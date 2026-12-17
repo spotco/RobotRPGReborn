@@ -8,10 +8,11 @@ import {
   animateTacticalPath,
   buildBattlefield,
   buildOrUpdateTacticalPath,
+  buildTelegraphGroup,
 } from './sceneBuilder';
 import { TacticalSim } from './tacticalSim';
 import { loadGameTextures } from './textures';
-import { RadioMessage, SimSnapshot, UnitState, Vec2 } from './types';
+import { PreviewAssessment, RadioMessage, SimSnapshot, UnitState, Vec2 } from './types';
 
 interface FxBurst {
   mesh: THREE.Mesh;
@@ -20,7 +21,6 @@ interface FxBurst {
   vz: number;
   age: number;
   maxAge: number;
-  startScale: number;
 }
 
 interface GlobalTestApi {
@@ -31,7 +31,8 @@ interface GlobalTestApi {
   selectUnit: (id: string) => void;
   orderMove: (id: string, x: number, z: number) => void;
   orderFocus: (id: string, enemyId: string) => void;
-  triggerOverdrive: (id: string) => boolean;
+  beginAbility: (id: string) => boolean;
+  castAbility: (id: string, x: number, z: number, enemyId?: string | null) => boolean;
   screenPosForWorld: (x: number, y: number, z: number) => { x: number; y: number };
 }
 
@@ -48,7 +49,7 @@ export class GameController {
   private pauseFrameEl: HTMLElement;
   private phasePillEl: HTMLButtonElement;
   private phaseLabelEl: HTMLElement;
-  private phaseSubEl: HTMLElement;
+  private contextHintEl: HTMLElement;
   private hostilesCountEl: HTMLElement;
   private radioBoxEl: HTMLElement;
   private radioPortraitEl: HTMLImageElement;
@@ -60,6 +61,7 @@ export class GameController {
   private outcomeEyebrowEl: HTMLElement;
   private outcomeTitleEl: HTMLElement;
   private outcomeSummaryEl: HTMLElement;
+  private outcomeRankEl: HTMLElement;
   private outcomeStatsEl: HTMLElement;
   private audioBtnEl: HTMLButtonElement;
 
@@ -74,38 +76,43 @@ export class GameController {
   private unitVisuals = new Map<string, UnitVisual>();
   private orderPaths = new Map<string, TacticalPathVisual>();
   private previewPath: TacticalPathVisual | undefined;
-  private focusLines = new Map<string, THREE.Line>();
-  private telegraphLines = new Map<string, THREE.Line>();
-  private repairBeamLine: THREE.Line;
+  private previewLinesGroup = new THREE.Group();
+  private queuedAbilityGroup = new THREE.Group();
+  private abilityAimGroup = new THREE.Group();
+  private telegraphGroup = new THREE.Group();
+  private beamGroup = new THREE.Group();
+  private shockwaveGroup = new THREE.Group();
   private projectileMeshes = new Map<string, THREE.Mesh>();
-  private rangeRing: THREE.Mesh;
   private fxBursts: FxBurst[] = [];
 
   private unitTagEls = new Map<string, HTMLElement>();
   private popupEls = new Map<string, HTMLElement>();
   private cardEls = new Map<string, HTMLElement>();
 
-  // Camera state
-  private camFocus = new THREE.Vector3(0, 0, 1.8);
-  private camTargetFocus = new THREE.Vector3(0, 0, 1.8);
-  private camZoom = 23.5;
-  private camTargetZoom = 23.5;
-  private camPitch = 0.56;
-  private camDist = 0.94;
-  private camLookY = 1.35;
-  private camLookZ = -3.4;
+  // Camera & Juice state
+  private camFocus = new THREE.Vector3(0, 0, 0.8);
+  private camTargetFocus = new THREE.Vector3(0, 0, 0.8);
+  private camZoom = 22.0;
+  private camTargetZoom = 22.0;
+  private camPitch = 0.58;
+  private camDist = 0.92;
+  private camLookY = 1.25;
+  private camLookZ = -2.8;
   private camShake = 0;
+  private hitstopTimer = 0;
 
-  // Input state
+  // Input & Live Preview state
   private keys = new Set<string>();
   private raycaster = new THREE.Raycaster();
   private pointerNdc = new THREE.Vector2();
+  private hoverWorldPt: Vec2 | null = null;
+  private hoverCoverSpotId: string | null = null;
+  private activePreviews = new Map<string, PreviewAssessment>();
   private isDraggingOrder = false;
   private dragUnitId: string | null = null;
   private dragStartScreen = { x: 0, y: 0 };
   private isPanningCamera = false;
   private panLastScreen = { x: 0, y: 0 };
-  private hoverCoverSpotId: string | null = null;
 
   private radioTimer = 0;
   private lastTime = performance.now();
@@ -119,7 +126,7 @@ export class GameController {
     this.pauseFrameEl = document.getElementById('pause-frame')!;
     this.phasePillEl = document.getElementById('btn-pause-toggle') as HTMLButtonElement;
     this.phaseLabelEl = document.getElementById('phase-label')!;
-    this.phaseSubEl = document.getElementById('phase-sub')!;
+    this.contextHintEl = document.getElementById('context-hint')!;
     this.hostilesCountEl = document.getElementById('hostiles-count')!;
     this.radioBoxEl = document.getElementById('radio-box')!;
     this.radioPortraitEl = document.getElementById('radio-portrait') as HTMLImageElement;
@@ -131,6 +138,7 @@ export class GameController {
     this.outcomeEyebrowEl = document.getElementById('outcome-eyebrow')!;
     this.outcomeTitleEl = document.getElementById('outcome-title')!;
     this.outcomeSummaryEl = document.getElementById('outcome-summary')!;
+    this.outcomeRankEl = document.getElementById('outcome-rank')!;
     this.outcomeStatsEl = document.getElementById('outcome-stats')!;
     this.audioBtnEl = document.getElementById('btn-audio') as HTMLButtonElement;
 
@@ -138,9 +146,9 @@ export class GameController {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.BasicShadowMap; // Crisp retro shadows!
+    this.renderer.shadowMap.type = THREE.BasicShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.14;
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
@@ -154,59 +162,51 @@ export class GameController {
       onExplosion: (x, y, z, color, big) => {
         if (big) {
           this.audio.playExplosion();
-          this.camShake = Math.min(0.65, this.camShake + 0.32);
+          this.camShake = Math.min(0.6, this.camShake + 0.28);
         }
-        this.spawnBurst(x, y, z, color, big ? 12 : 5, big ? 0.52 : 0.25);
+        this.spawnBurst(x, y, z, color, big ? 12 : 5, big ? 0.5 : 0.24);
       },
-      onFlankCrit: (x, y, z) => {
-        this.audio.playFlankCrit();
-        this.camShake = Math.min(0.55, this.camShake + 0.2);
-        this.spawnBurst(x, y, z, 0xffd24c, 10, 0.42);
+      onCrit: (x, y, z, shatter) => {
+        this.audio.playCrit(shatter);
+        this.spawnBurst(x, y, z, 0xffd24c, shatter ? 16 : 9, shatter ? 0.52 : 0.36);
       },
-      onShieldDeflect: (x, y, z) => {
-        this.audio.playShieldDeflect();
-        this.spawnBurst(x, y, z, 0xff47a8, 6, 0.26);
+      onRicochet: (x, y, z) => {
+        this.audio.playRicochet();
+        this.spawnBurst(x, y, z, 0xff69b4, 7, 0.24);
+      },
+      onInterrupt: (x, y, z) => {
+        this.audio.playInterrupt();
+        this.spawnBurst(x, y, z, 0x4fe6ff, 14, 0.45);
+      },
+      onDash: (x, y, z) => {
+        this.audio.playDash();
+        this.spawnBurst(x, y, z, 0x4fe6ff, 10, 0.36);
+      },
+      onTelegraphStart: () => {
+        this.audio.playTelegraphAlert();
+      },
+      onCoverDestroyed: (obs) => {
+        const mesh = this.battlefield.obstacleMeshes.get(obs.id);
+        if (mesh) mesh.visible = false;
+        this.spawnBurst(obs.x, 1.0, obs.z, 0xd8a85c, 16, 0.48);
+      },
+      onHitstop: (dur, shake) => {
+        this.hitstopTimer = Math.max(this.hitstopTimer, dur);
+        this.camShake = Math.min(0.75, this.camShake + shake);
       },
       onRadio: (msg) => this.showRadio(msg),
-      onOverdrive: (unit) => {
-        this.audio.playOverdrive();
-        this.camShake = Math.min(0.6, this.camShake + 0.25);
-        this.spawnBurst(unit.x, 1.5, unit.z, 0x4fe6ff, 14, 0.55);
-      },
       onOutcome: (phase) => this.showOutcomeModal(phase),
     });
 
-    this.battlefield = buildBattlefield(this.scene, this.textures, this.sim.coverSpots);
+    this.battlefield = buildBattlefield(this.scene, this.textures, this.sim.obstacles, this.sim.coverSpots);
+    this.scene.add(this.previewLinesGroup);
+    this.scene.add(this.queuedAbilityGroup);
+    this.scene.add(this.abilityAimGroup);
+    this.scene.add(this.telegraphGroup);
+    this.scene.add(this.beamGroup);
+    this.scene.add(this.shockwaveGroup);
 
-    // Selected unit weapon range ring (shown in Tactical Pause!)
-    const rrGeo = new THREE.RingGeometry(0.96, 1.0, 48);
-    rrGeo.rotateX(-Math.PI / 2);
-    this.rangeRing = new THREE.Mesh(
-      rrGeo,
-      new THREE.MeshBasicMaterial({
-        color: 0x4fe6ff,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.26,
-      })
-    );
-    this.rangeRing.position.y = 0.06;
-    this.rangeRing.visible = false;
-    this.scene.add(this.rangeRing);
-
-    // Mika cyan nanite repair tether beam
-    const repairGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(),
-      new THREE.Vector3(),
-    ]);
-    this.repairBeamLine = new THREE.Line(
-      repairGeo,
-      new THREE.LineBasicMaterial({ color: 0x44f2a8, transparent: true, opacity: 0.9 })
-    );
-    this.repairBeamLine.visible = false;
-    this.scene.add(this.repairBeamLine);
-
-    this.rebuildUnitVisuals();
+    this.rebuildVisuals();
     this.buildSquadDeck();
     this.bindEvents();
     this.exposeTestApi();
@@ -216,31 +216,40 @@ export class GameController {
     this.loop();
   }
 
-  private rebuildUnitVisuals(): void {
-    // Clean old visuals
-    for (const vis of this.unitVisuals.values()) {
-      this.scene.remove(vis.root);
+  private clearGroup(group: THREE.Group): void {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
+      child.traverse((o) => {
+        if ((o as THREE.Mesh).geometry) (o as THREE.Mesh).geometry.dispose();
+        const mat = (o as THREE.Mesh).material;
+        if (Array.isArray(mat)) mat.forEach((m) => m.dispose());
+        else if (mat) mat.dispose();
+      });
     }
+  }
+
+  private rebuildVisuals(): void {
+    // Restore obstacle visibility on reset
+    for (const obs of this.sim.obstacles) {
+      const mesh = this.battlefield.obstacleMeshes.get(obs.id);
+      if (mesh) mesh.visible = !obs.destroyed;
+    }
+
+    for (const vis of this.unitVisuals.values()) this.scene.remove(vis.root);
     this.unitVisuals.clear();
-    for (const path of this.orderPaths.values()) {
-      this.scene.remove(path.group);
-    }
+    for (const path of this.orderPaths.values()) this.scene.remove(path.group);
     this.orderPaths.clear();
-    for (const line of this.focusLines.values()) {
-      this.scene.remove(line);
-    }
-    this.focusLines.clear();
-    for (const line of this.telegraphLines.values()) {
-      this.scene.remove(line);
-    }
-    this.telegraphLines.clear();
-    for (const mesh of this.projectileMeshes.values()) {
-      this.scene.remove(mesh);
-    }
+    for (const mesh of this.projectileMeshes.values()) this.scene.remove(mesh);
     this.projectileMeshes.clear();
     this.clearPreviewPath();
+    this.clearGroup(this.previewLinesGroup);
+    this.clearGroup(this.queuedAbilityGroup);
+    this.clearGroup(this.abilityAimGroup);
+    this.clearGroup(this.telegraphGroup);
+    this.clearGroup(this.beamGroup);
+    this.clearGroup(this.shockwaveGroup);
 
-    // Clean overlay tags
     this.overlayEl.innerHTML = '';
     this.unitTagEls.clear();
     this.popupEls.clear();
@@ -252,15 +261,13 @@ export class GameController {
       this.scene.add(vis.root);
       this.unitVisuals.set(unit.id, vis);
 
-      // World-projected HUD tag
+      // Minimalist clean world tag (name + thin HP bar + Pause-only preview slot!)
       const tag = document.createElement('div');
       tag.className = `unit-tag ${unit.faction} ${unit.role}`;
       tag.innerHTML = `
-        <div class="unit-tag-head">
-          <span>${unit.faction === 'ally' ? unit.pilotName : unit.name}</span>
-        </div>
+        <div class="unit-name">${unit.faction === 'ally' ? unit.pilotName : unit.name}</div>
         <div class="unit-hp-track"><div class="unit-hp-fill" style="width:100%"></div></div>
-        <div class="unit-badges"></div>
+        <div class="unit-preview-slot"></div>
       `;
       this.overlayEl.appendChild(tag);
       this.unitTagEls.set(unit.id, tag);
@@ -271,20 +278,12 @@ export class GameController {
   private buildSquadDeck(): void {
     this.squadDeckEl.innerHTML = '';
     this.cardEls.clear();
-    const allies = this.sim.getAllies();
-    allies.forEach((ally, idx) => {
+    this.sim.getAllies().forEach((ally, idx) => {
       const card = document.createElement('div');
       card.className = 'squad-card';
       card.dataset.unitId = ally.id;
       card.dataset.testid = `squad-card-${ally.id}`;
       card.style.setProperty('--card-accent', ally.accentHex);
-
-      const roleText =
-        ally.role === 'striker'
-          ? 'FLANK STRIKER'
-          : ally.role === 'guardian'
-            ? 'AEGIS TANK'
-            : 'ARC MISSILE / REPAIR';
 
       card.innerHTML = `
         <div class="card-portrait-frame">
@@ -292,53 +291,37 @@ export class GameController {
           <span class="card-hotkey">${idx + 1}</span>
         </div>
         <div class="card-info">
-          <div>
-            <div class="card-top">
-              <span class="card-pilot">${ally.pilotName}</span>
-              <span class="card-mech">${ally.name}</span>
-            </div>
-            <div class="card-role-row">
-              <span>${roleText}</span>
-              <span class="order-pill" data-role="order">READY</span>
-            </div>
+          <div class="card-top">
+            <span class="card-pilot">${ally.pilotName}</span>
+            <span class="card-status" data-role="status"></span>
           </div>
-          <div>
-            <div class="bar-row">
-              <span class="bar-label">HP</span>
-              <div class="bar-track"><div class="bar-fill hp" data-role="hp-fill" style="width:100%"></div></div>
-              <span class="bar-num" data-role="hp-num">${ally.hp}/${ally.maxHp}</span>
-            </div>
-            <div class="bar-row">
-              <span class="bar-label">OD</span>
-              <div class="bar-track"><div class="bar-fill od" data-role="od-fill" style="width:${ally.overdriveCharge}%"></div></div>
-              <span class="bar-num" data-role="od-num">${Math.round(ally.overdriveCharge)}%</span>
-            </div>
-            <button type="button" class="od-btn" data-role="od-btn" data-testid="od-btn-${ally.id}">
-              [Q] ${ally.overdriveName}
-            </button>
+          <div class="bar-row">
+            <div class="bar-track"><div class="bar-fill hp" data-role="hp-fill" style="width:100%"></div></div>
+            <span class="bar-num" data-role="hp-num">${ally.hp}/${ally.maxHp}</span>
           </div>
+          <button type="button" class="ability-btn ready" data-role="ab-btn" data-testid="ab-btn-${ally.id}">
+            [Q] ${ally.ability?.name ?? ''}
+          </button>
         </div>
       `;
 
       card.addEventListener('click', (ev) => {
         const target = ev.target as HTMLElement;
-        if (target.closest('[data-role="od-btn"]')) {
+        this.audio.unlock();
+        if (target.closest('[data-role="ab-btn"]')) {
           ev.stopPropagation();
-          this.audio.unlock();
-          this.sim.selectUnit(ally.id);
-          this.sim.triggerOverdrive(ally.id);
-          this.updateSquadDeckUI();
+          if (this.sim.phase === 'live') this.enterPause();
+          if (this.sim.beginAbilityTargeting(ally.id)) {
+            this.audio.playOrderConfirm();
+          }
+          this.syncPhaseUI();
           return;
         }
-        this.audio.unlock();
         const picked = this.sim.selectUnit(ally.id);
         if (picked) {
-          this.camTargetFocus.set(picked.x * 0.45, 0, Math.min(8, Math.max(-7, picked.z * 0.45)));
-          if (this.sim.phase === 'live') {
-            this.enterPause();
-          }
+          if (this.sim.phase === 'live') this.enterPause();
           this.audio.playOrderConfirm();
-          this.updateSquadDeckUI();
+          this.syncPhaseUI();
         }
       });
 
@@ -367,8 +350,7 @@ export class GameController {
 
     this.audioBtnEl.addEventListener('click', () => {
       this.audio.unlock();
-      const on = this.audio.toggle();
-      this.audioBtnEl.textContent = on ? 'SFX ON' : 'SFX OFF';
+      this.audioBtnEl.textContent = this.audio.toggle() ? 'SFX' : 'MUTE';
     });
 
     window.addEventListener('keydown', (e) => {
@@ -378,35 +360,36 @@ export class GameController {
       if (e.code === 'Space' || e.code === 'Tab') {
         e.preventDefault();
         this.audio.unlock();
-        if (this.sim.phase === 'briefing') {
-          this.deployMission();
-        } else if (this.sim.phase === 'live') {
-          this.enterPause();
-        } else if (this.sim.phase === 'paused') {
-          this.resumeLive();
+        if (this.sim.phase === 'briefing') this.deployMission();
+        else if (this.sim.phase === 'live') this.enterPause();
+        else if (this.sim.phase === 'paused') this.resumeLive();
+      } else if (e.code === 'Escape') {
+        if (this.sim.targetingAbilityForUnitId) {
+          this.sim.cancelAbilityTargeting();
+          this.syncPhaseUI();
         }
       } else if (key === '1' || key === '2' || key === '3') {
-        const allies = this.sim.getAllies();
-        const chosen = allies[Number(key) - 1];
+        const chosen = this.sim.getAllies()[Number(key) - 1];
         if (chosen && chosen.alive) {
           this.audio.unlock();
           this.sim.selectUnit(chosen.id);
           if (this.sim.phase === 'live') this.enterPause();
           this.audio.playOrderConfirm();
-          this.updateSquadDeckUI();
+          this.syncPhaseUI();
         }
       } else if (key === 'q') {
         if (this.sim.selectedUnitId && (this.sim.phase === 'live' || this.sim.phase === 'paused')) {
           this.audio.unlock();
-          if (this.sim.triggerOverdrive(this.sim.selectedUnitId)) {
-            if (this.sim.phase === 'paused') this.resumeLive();
+          if (this.sim.phase === 'live') this.enterPause();
+          if (this.sim.beginAbilityTargeting(this.sim.selectedUnitId)) {
+            this.audio.playOrderConfirm();
           }
+          this.syncPhaseUI();
         }
       } else if (key === 'r' && this.sim.phase !== 'briefing') {
         this.restartMission();
       } else if (key === 'm') {
-        const on = this.audio.toggle();
-        this.audioBtnEl.textContent = on ? 'SFX ON' : 'SFX OFF';
+        this.audioBtnEl.textContent = this.audio.toggle() ? 'SFX' : 'MUTE';
       }
     });
 
@@ -415,44 +398,69 @@ export class GameController {
     });
 
     const canvas = this.renderer.domElement;
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (this.sim.targetingAbilityForUnitId) {
+        this.sim.cancelAbilityTargeting();
+        this.syncPhaseUI();
+      }
+    });
 
     canvas.addEventListener('pointerdown', (e) => {
       if (this.sim.phase !== 'live' && this.sim.phase !== 'paused') return;
       this.audio.unlock();
 
-      // Right or Middle drag pans camera
       if (e.button === 1 || e.button === 2) {
+        if (this.sim.targetingAbilityForUnitId) {
+          this.sim.cancelAbilityTargeting();
+          this.syncPhaseUI();
+          return;
+        }
         this.isPanningCamera = true;
         this.panLastScreen = { x: e.clientX, y: e.clientY };
         return;
       }
-
       if (e.button !== 0) return;
 
+      // 1. Ability Targeting Mode!
+      if (this.sim.targetingAbilityForUnitId) {
+        const casterId = this.sim.targetingAbilityForUnitId;
+        const hitUnit = this.pickUnit(e.clientX, e.clientY);
+        const groundPt = this.pickGround(e.clientX, e.clientY);
+        const targetX = hitUnit ? hitUnit.x : groundPt?.x ?? 0;
+        const targetZ = hitUnit ? hitUnit.z : groundPt?.z ?? 0;
+        const targetEnemyId = hitUnit && hitUnit.faction === 'enemy' ? hitUnit.id : null;
+        if (this.sim.queueOrCastAbility(casterId, targetX, targetZ, targetEnemyId)) {
+          this.audio.playOrderConfirm();
+          this.refreshOrderPaths();
+          this.syncPhaseUI();
+        }
+        return;
+      }
+
+      // 2. Clicking an ally selects them (and auto-pauses if live!) + starts drag-order
       const hitUnit = this.pickUnit(e.clientX, e.clientY);
       if (hitUnit && hitUnit.faction === 'ally' && hitUnit.alive) {
         this.sim.selectUnit(hitUnit.id);
-        if (this.sim.phase === 'live') {
-          this.enterPause();
-        }
+        if (this.sim.phase === 'live') this.enterPause();
         this.isDraggingOrder = true;
         this.dragUnitId = hitUnit.id;
         this.dragStartScreen = { x: e.clientX, y: e.clientY };
         this.audio.playOrderConfirm();
-        this.updateSquadDeckUI();
+        this.syncPhaseUI();
         return;
       }
 
+      // 3. Clicking an enemy sets Focus Target for selected ally
       if (hitUnit && hitUnit.faction === 'enemy' && hitUnit.alive && this.sim.selectedUnitId) {
         this.sim.issueFocusOrder(this.sim.selectedUnitId, hitUnit.id);
         this.audio.playOrderConfirm();
         this.refreshOrderPaths();
-        this.updateSquadDeckUI();
+        this.syncPhaseUI();
         return;
       }
 
-      // Ground click -> start drag preview for currently selected ally
+      // 4. Clicking/dragging ground sets Move order for selected ally
       if (this.sim.selectedUnitId) {
         const groundPt = this.pickGround(e.clientX, e.clientY);
         if (groundPt) {
@@ -469,14 +477,15 @@ export class GameController {
         const dx = e.clientX - this.panLastScreen.x;
         const dy = e.clientY - this.panLastScreen.y;
         this.panLastScreen = { x: e.clientX, y: e.clientY };
-        this.camTargetFocus.x = THREE.MathUtils.clamp(this.camTargetFocus.x - dx * 0.045, -14, 14);
-        this.camTargetFocus.z = THREE.MathUtils.clamp(this.camTargetFocus.z - dy * 0.045, -10, 10);
+        this.camTargetFocus.x = THREE.MathUtils.clamp(this.camTargetFocus.x - dx * 0.04, -11, 11);
+        this.camTargetFocus.z = THREE.MathUtils.clamp(this.camTargetFocus.z - dy * 0.04, -8, 8);
         return;
       }
 
       const groundPt = this.pickGround(e.clientX, e.clientY);
+      this.hoverWorldPt = groundPt;
       if (groundPt) {
-        const snap = this.sim.findSnapCoverSpot(groundPt.x, groundPt.z, 2.35);
+        const snap = this.sim.findSnapCoverSpot(groundPt.x, groundPt.z, 2.2);
         this.hoverCoverSpotId = snap ? snap.id : null;
         if (this.isDraggingOrder && this.dragUnitId) {
           this.updateDragPreview(groundPt);
@@ -498,24 +507,22 @@ export class GameController {
       this.clearPreviewPath();
 
       const hitUnit = this.pickUnit(e.clientX, e.clientY);
-      // If user clicked directly on ally without dragging, just keep selected
-      if (hitUnit && hitUnit.id === unitId && movedPx < 14) {
-        return;
-      }
+      if (hitUnit && hitUnit.id === unitId && movedPx < 14) return;
+
       if (hitUnit && hitUnit.faction === 'enemy' && hitUnit.alive) {
         this.sim.issueFocusOrder(unitId, hitUnit.id);
         this.audio.playOrderConfirm();
         this.refreshOrderPaths();
-        this.updateSquadDeckUI();
+        this.syncPhaseUI();
         return;
       }
 
       const groundPt = this.pickGround(e.clientX, e.clientY);
       if (groundPt) {
-        this.sim.issueMoveOrder(unitId, groundPt.x, groundPt.z, true);
+        this.sim.issueMoveOrder(unitId, groundPt.x, groundPt.z);
         this.audio.playOrderConfirm();
         this.refreshOrderPaths();
-        this.updateSquadDeckUI();
+        this.syncPhaseUI();
       }
     });
 
@@ -523,7 +530,7 @@ export class GameController {
       'wheel',
       (e) => {
         e.preventDefault();
-        this.camTargetZoom = THREE.MathUtils.clamp(this.camTargetZoom + e.deltaY * 0.015, 16, 35);
+        this.camTargetZoom = THREE.MathUtils.clamp(this.camTargetZoom + e.deltaY * 0.015, 16, 32);
       },
       { passive: false }
     );
@@ -536,11 +543,11 @@ export class GameController {
     this.sim.setPhase('live');
     this.audio.setPausedMode(false);
     this.syncPhaseUI();
-    const renji = this.sim.getUnit('ally_renji');
-    if (renji) {
+    const sora = this.sim.getUnit('ally_sora');
+    if (sora) {
       this.sim.emitRadio(
-        renji,
-        'Sector 07 intercept live! Sora, hold the center barrier — I am sweeping west behind the bus!',
+        sora,
+        'Goliath ahead with an impervious frontal shield! Watch for its red Siege Corridor — hit SPACE to coordinate!',
         true
       );
     }
@@ -551,14 +558,10 @@ export class GameController {
     this.briefingModalEl.classList.add('hidden');
     this.outcomeModalEl.classList.add('hidden');
     this.sim.reset('live');
-    this.rebuildUnitVisuals();
+    this.rebuildVisuals();
     this.buildSquadDeck();
     this.audio.setPausedMode(false);
     this.syncPhaseUI();
-    const sora = this.sim.getUnit('ally_sora');
-    if (sora) {
-      this.sim.emitRadio(sora, 'Squad reset. Ready for tactical orders — hit SPACE anytime to coordinate!', true);
-    }
   }
 
   public enterPause(): void {
@@ -575,6 +578,9 @@ export class GameController {
     this.sim.setPhase('live');
     this.audio.playPause(false);
     this.audio.setPausedMode(false);
+    this.clearGroup(this.previewLinesGroup);
+    this.clearGroup(this.abilityAimGroup);
+    this.activePreviews.clear();
     this.syncPhaseUI();
   }
 
@@ -586,11 +592,20 @@ export class GameController {
     this.phasePillEl.classList.toggle('live', !isPaused);
 
     if (isPaused) {
-      this.phaseLabelEl.textContent = 'TACTICAL PAUSE — EXECUTE ORDERS';
-      this.phaseSubEl.textContent = 'Select [1-3], click/drag to COVER or click ENEMY to focus · Press SPACE to execute';
+      this.phaseLabelEl.textContent = 'TACTICAL PAUSE — EXECUTE';
+      const aimUnit = this.sim.getUnit(this.sim.targetingAbilityForUnitId);
+      const selUnit = this.sim.getUnit(this.sim.selectedUnitId);
+      this.contextHintEl.classList.remove('hidden');
+      if (aimUnit && aimUnit.ability) {
+        this.contextHintEl.classList.add('aiming');
+        this.contextHintEl.textContent = `AIMING ${aimUnit.ability.name} (${aimUnit.pilotName}) · CLICK TARGET · [ESC] CANCEL`;
+      } else if (selUnit) {
+        this.contextHintEl.classList.remove('aiming');
+        this.contextHintEl.textContent = `${selUnit.pilotName} SELECTED · CLICK/DRAG GROUND TO MOVE · [Q] ${selUnit.ability?.name ?? ''} · [SPACE] EXECUTE`;
+      }
     } else {
       this.phaseLabelEl.textContent = 'LIVE COMBAT';
-      this.phaseSubEl.textContent = 'Click any mech or press SPACE to pause time & issue simultaneous orders';
+      this.contextHintEl.classList.add('hidden');
     }
     this.updateSquadDeckUI();
   }
@@ -599,16 +614,15 @@ export class GameController {
     if (!this.dragUnitId) return;
     const unit = this.sim.getUnit(this.dragUnitId);
     if (!unit || !unit.alive) return;
-    const snap = this.sim.findSnapCoverSpot(groundPt.x, groundPt.z, 2.35);
+    const snap = this.sim.findSnapCoverSpot(groundPt.x, groundPt.z, 2.2);
     const goal = snap ? { x: snap.x, z: snap.z } : groundPt;
     const wps = this.sim.computeWaypoints({ x: unit.x, z: unit.z }, goal, unit.radius);
-    const col = snap ? 0x44f2a8 : 0x4fe6ff;
     this.previewPath = buildOrUpdateTacticalPath(
       this.previewPath,
       this.scene,
       { x: unit.x, z: unit.z },
       wps,
-      col,
+      snap ? 0x44f2a8 : 0x4fe6ff,
       true
     );
   }
@@ -684,15 +698,14 @@ export class GameController {
       mesh.position.set(x, y, z);
       this.scene.add(mesh);
       const ang = Math.random() * Math.PI * 2;
-      const spd = 2.2 + Math.random() * 5.2;
+      const spd = 2.4 + Math.random() * 5.6;
       this.fxBursts.push({
         mesh,
         vx: Math.cos(ang) * spd,
-        vy: 1.5 + Math.random() * 4.5,
+        vy: 1.8 + Math.random() * 4.8,
         vz: Math.sin(ang) * spd,
         age: 0,
         maxAge: 0.25 + Math.random() * 0.28,
-        startScale: scale,
       });
     }
   }
@@ -712,22 +725,26 @@ export class GameController {
     this.audio.setPausedMode(true);
     this.outcomeModalEl.classList.remove('hidden');
     const m = this.sim.metrics;
+    const rank = phase === 'victory' ? this.sim.computeRank() : 'C';
+    this.outcomeRankEl.textContent = rank;
     if (phase === 'victory') {
       this.outcomeEyebrowEl.textContent = 'SECTOR 07 // INTERCEPT COMPLETE';
       this.outcomeTitleEl.innerHTML = 'OVERPASS <span>SECURED</span>';
       this.outcomeSummaryEl.textContent =
-        'Your squad shattered the Xeno-Bulwark vanguard and cleared Minato Overpass before sunset fell.';
+        rank === 'S'
+          ? 'Flawless tactical execution — clean interrupts, core shatters, and zero casualties!'
+          : 'Hostiles cleared. Chain Booster Dash core shatters and Intercept Rails for an S-Rank!';
     } else {
       this.outcomeEyebrowEl.textContent = 'SECTOR 07 // SQUAD DISABLED';
       this.outcomeTitleEl.innerHTML = 'LINE <span>BREACHED</span>';
       this.outcomeSummaryEl.textContent =
-        'The alien striders overwhelmed the barricade. Use SPACE pause to anchor Sora in cover and flank the Bulwark shield with Renji!';
+        'Pause whenever red telegraphs appear — shatter Goliath from behind, interrupt Mantis, or block Sniper beams with Sora!';
     }
     this.outcomeStatsEl.innerHTML = `
+      <div class="stat-box"><div class="stat-val">${m.coreShatters}</div><div class="stat-lbl">CORE SHATTERS</div></div>
+      <div class="stat-box"><div class="stat-val">${m.interrupts}</div><div class="stat-lbl">INTERRUPTS</div></div>
+      <div class="stat-box"><div class="stat-val">${m.telegraphsDodged}</div><div class="stat-lbl">DODGED/BLOCKED</div></div>
       <div class="stat-box"><div class="stat-val">${m.elapsedSec.toFixed(1)}s</div><div class="stat-lbl">TIME</div></div>
-      <div class="stat-box"><div class="stat-val">${m.flankCrits}</div><div class="stat-lbl">FLANK CRITS</div></div>
-      <div class="stat-box"><div class="stat-val">${m.coverMitigations}</div><div class="stat-lbl">COVER SAVES</div></div>
-      <div class="stat-box"><div class="stat-val">${Math.round(m.hpRepaired)}</div><div class="stat-lbl">HP REPAIRED</div></div>
     `;
   }
 
@@ -744,75 +761,73 @@ export class GameController {
       hpFill.classList.toggle('low', hpPct < 35);
       (card.querySelector('[data-role="hp-num"]') as HTMLElement).textContent = `${Math.round(ally.hp)}/${ally.maxHp}`;
 
-      const odPct = Math.round(ally.overdriveCharge);
-      (card.querySelector('[data-role="od-fill"]') as HTMLElement).style.width = `${odPct}%`;
-      (card.querySelector('[data-role="od-num"]') as HTMLElement).textContent = `${odPct}%`;
+      const statusEl = card.querySelector('[data-role="status"]') as HTMLElement;
+      if (!ally.alive) statusEl.textContent = 'DOWN';
+      else if (ally.aegisWallTimer > 0) statusEl.textContent = 'AEGIS WALL';
+      else if (ally.order.queuedAbility) statusEl.textContent = 'QUEUED';
+      else if (ally.inCover) statusEl.textContent = ally.coverType === 'high' ? 'HIGH COVER' : 'COVER';
+      else statusEl.textContent = '';
 
-      const odBtn = card.querySelector('[data-role="od-btn"]') as HTMLButtonElement;
-      const ready = ally.alive && ally.overdriveCharge >= 100;
-      odBtn.classList.toggle('ready', ready);
-      odBtn.textContent =
-        ally.overdriveActiveTimer > 0
-          ? `ACTIVE (${ally.overdriveActiveTimer.toFixed(1)}s)`
-          : ready
-            ? `[Q] FIRE ${ally.overdriveName}!`
-            : `[Q] ${ally.overdriveName} (${odPct}%)`;
-
-      const orderPill = card.querySelector('[data-role="order"]') as HTMLElement;
-      if (!ally.alive) {
-        orderPill.textContent = 'DOWN';
-        orderPill.className = 'order-pill';
-      } else if (ally.order.waypoints.length > 0) {
-        orderPill.textContent = ally.order.coverSpotId ? 'MOVING→COVER' : 'MOVING';
-        orderPill.className = 'order-pill';
-      } else if (ally.inCover) {
-        orderPill.textContent = ally.coverType === 'high' ? 'HIGH COVER' : 'IN COVER';
-        orderPill.className = 'order-pill cover';
-      } else if (ally.order.focusTargetId) {
-        orderPill.textContent = 'FOCUSING';
-        orderPill.className = 'order-pill';
-      } else {
-        orderPill.textContent = 'ENGAGING';
-        orderPill.className = 'order-pill';
+      const abBtn = card.querySelector('[data-role="ab-btn"]') as HTMLButtonElement;
+      if (ally.ability) {
+        const isAiming = this.sim.targetingAbilityForUnitId === ally.id;
+        const isQueued = ally.order.queuedAbility !== null;
+        const ready = ally.alive && ally.abilityCooldown <= 0;
+        abBtn.className = 'ability-btn';
+        if (isAiming) {
+          abBtn.classList.add('aiming');
+          abBtn.textContent = `AIMING ${ally.ability.name}...`;
+        } else if (isQueued) {
+          abBtn.classList.add('queued');
+          abBtn.textContent = `QUEUED · ${ally.ability.name}`;
+        } else if (ready) {
+          abBtn.classList.add('ready');
+          abBtn.textContent = `[Q] ${ally.ability.name}`;
+        } else {
+          abBtn.textContent = `${ally.ability.name} (${ally.abilityCooldown.toFixed(1)}s)`;
+        }
       }
     }
 
     const aliveEnemies = this.sim.getEnemies().filter((e) => e.alive).length;
-    this.hostilesCountEl.textContent = `${aliveEnemies} / ${this.sim.getEnemies().length}`;
+    this.hostilesCountEl.textContent = `${aliveEnemies}`;
   }
 
   private loop = (): void => {
     this.rafId = requestAnimationFrame(this.loop);
     const now = performance.now();
-    const dt = Math.min((now - this.lastTime) / 1000, 0.05);
+    const rawDt = Math.min((now - this.lastTime) / 1000, 0.05);
     this.lastTime = now;
 
-    // Camera WASD / Arrow panning
-    const panSpeed = 14 * dt;
-    if (this.keys.has('w') || this.keys.has('arrowup')) this.camTargetFocus.z -= panSpeed;
-    if (this.keys.has('s') || this.keys.has('arrowdown')) this.camTargetFocus.z += panSpeed;
-    if (this.keys.has('a') || this.keys.has('arrowleft')) this.camTargetFocus.x -= panSpeed;
-    if (this.keys.has('d') || this.keys.has('arrowright')) this.camTargetFocus.x += panSpeed;
-    this.camTargetFocus.x = THREE.MathUtils.clamp(this.camTargetFocus.x, -14, 14);
-    this.camTargetFocus.z = THREE.MathUtils.clamp(this.camTargetFocus.z, -10, 10);
+    // Camera WASD panning
+    const panSpd = 13 * rawDt;
+    if (this.keys.has('w') || this.keys.has('arrowup')) this.camTargetFocus.z -= panSpd;
+    if (this.keys.has('s') || this.keys.has('arrowdown')) this.camTargetFocus.z += panSpd;
+    if (this.keys.has('a') || this.keys.has('arrowleft')) this.camTargetFocus.x -= panSpd;
+    if (this.keys.has('d') || this.keys.has('arrowright')) this.camTargetFocus.x += panSpd;
+    this.camTargetFocus.x = THREE.MathUtils.clamp(this.camTargetFocus.x, -11, 11);
+    this.camTargetFocus.z = THREE.MathUtils.clamp(this.camTargetFocus.z, -8, 8);
 
-    // Step simulation (frozen cleanly during pause!)
-    this.sim.step(dt);
-
-    // Radio timer
-    if (this.radioTimer > 0) {
-      this.radioTimer -= dt;
-      if (this.radioTimer <= 0) {
-        this.radioBoxEl.classList.add('hidden');
-      }
+    // Visceral impact hitstop (brief 45–70ms freeze on Core Shatter / Interrupt / Kill!)
+    let simDt = rawDt;
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - rawDt);
+      simDt = 0;
     }
 
-    this.syncVisuals(dt, now / 1000);
-    this.updateCamera(dt);
+    this.sim.step(simDt);
+
+    if (this.radioTimer > 0) {
+      this.radioTimer -= rawDt;
+      if (this.radioTimer <= 0) this.radioBoxEl.classList.add('hidden');
+    }
+
+    this.syncVisuals(rawDt, now / 1000);
+    this.updateCamera(rawDt);
     this.renderer.render(this.scene, this.camera);
     this.updateWorldOverlays();
 
-    this.uiThrottle += dt;
+    this.uiThrottle += rawDt;
     if (this.uiThrottle > 0.08) {
       this.uiThrottle = 0;
       this.updateSquadDeckUI();
@@ -821,17 +836,17 @@ export class GameController {
 
   private updateCamera(dt: number): void {
     const isPaused = this.sim.phase === 'paused';
-    const desiredZoom = isPaused ? Math.max(this.camTargetZoom, 26.5) : this.camTargetZoom;
+    const desiredZoom = isPaused ? Math.max(this.camTargetZoom, 24.5) : this.camTargetZoom;
     this.camZoom += (desiredZoom - this.camZoom) * Math.min(1, dt * 6.5);
     this.camFocus.lerp(this.camTargetFocus, Math.min(1, dt * 7.5));
 
-    // Smooth cinematic 3/4 sunset angle in Live Combat <-> elevated tactical overview in Pause!
     const tCam = Math.min(1, dt * 6.8);
-    this.camPitch += ((isPaused ? 0.84 : 0.56) - this.camPitch) * tCam;
-    this.camDist += ((isPaused ? 0.76 : 0.94) - this.camDist) * tCam;
-    this.camLookY += ((isPaused ? 0.4 : 1.35) - this.camLookY) * tCam;
-    this.camLookZ += ((isPaused ? -1.4 : -3.4) - this.camLookZ) * tCam;
-    this.camShake = Math.max(0, this.camShake - dt * 2.4);
+    this.camPitch += ((isPaused ? 0.85 : 0.58) - this.camPitch) * tCam;
+    this.camDist += ((isPaused ? 0.72 : 0.92) - this.camDist) * tCam;
+    this.camLookY += ((isPaused ? 0.4 : 1.25) - this.camLookY) * tCam;
+    this.camLookZ += ((isPaused ? -1.2 : -2.8) - this.camLookZ) * tCam;
+
+    this.camShake = Math.max(0, this.camShake - dt * 2.5);
     const sx = (Math.random() - 0.5) * this.camShake;
     const sy = (Math.random() - 0.5) * this.camShake;
 
@@ -847,28 +862,21 @@ export class GameController {
     const isPaused = this.sim.phase === 'paused';
     const selectedAlly = this.sim.getUnit(this.sim.selectedUnitId);
 
-    // Selected unit weapon range ring
-    if (isPaused && selectedAlly && selectedAlly.alive) {
-      this.rangeRing.visible = true;
-      this.rangeRing.position.set(selectedAlly.x, 0.06, selectedAlly.z);
-      this.rangeRing.scale.setScalar(selectedAlly.weapon.range);
-    } else {
-      this.rangeRing.visible = false;
-    }
-
-    // Cover spot markers glow brightly in Tactical Pause or while dragging!
-    for (const spot of this.sim.coverSpots) {
-      const m = this.battlefield.coverSpotMarkers.get(spot.id);
-      if (!m) continue;
-      const mat = m.material as THREE.MeshBasicMaterial;
-      const isHovered = this.hoverCoverSpotId === spot.id;
-      const targetOp = isHovered ? 0.92 : isPaused || this.isDraggingOrder ? 0.45 : 0.0;
+    // Subtle Cover Spot Markers (ONLY during Pause or Drag!)
+    const activeSpotIds = new Set(this.sim.coverSpots.map((s) => s.id));
+    for (const [id, mesh] of this.battlefield.coverSpotMarkers.entries()) {
+      const mat = mesh.material as THREE.MeshBasicMaterial;
+      if (!activeSpotIds.has(id)) {
+        mat.opacity = 0;
+        continue;
+      }
+      const isHovered = this.hoverCoverSpotId === id;
+      const targetOp = isHovered ? 0.95 : isPaused || this.isDraggingOrder ? 0.36 : 0;
       mat.opacity += (targetOp - mat.opacity) * Math.min(1, dt * 10);
-      const sc = isHovered ? 1.3 : 1.0 + Math.sin(elapsed * 4) * 0.06;
-      m.scale.set(sc, sc, 1);
+      mesh.scale.setScalar(isHovered ? 1.3 : 1.0);
     }
 
-    // Sync unit meshes, animations, shields, flank zones, focus lines, telegraphs
+    // Sync unit meshes
     for (const unit of this.sim.units) {
       const vis = this.unitVisuals.get(unit.id);
       if (!vis) continue;
@@ -878,73 +886,75 @@ export class GameController {
       vis.root.position.set(unit.x, 0, unit.z);
       vis.root.rotation.y = unit.facing;
 
-      // Walk & hover animations
-      if (unit.role === 'needler') {
-        vis.body.position.y = 2.05 + Math.sin(elapsed * 3.8 + unit.walkPhase) * 0.24;
+      if (unit.role === 'weaver') {
+        vis.body.position.y = 2.1 + Math.sin(elapsed * 3.5 + unit.walkPhase) * 0.22;
         vis.body.rotation.y = elapsed * 1.4;
       } else {
         const speed = Math.hypot(unit.vx, unit.vz);
         const legSwing = speed > 0.35 ? Math.sin(unit.walkPhase) * 0.48 : 0;
         vis.leftLeg.rotation.x = legSwing;
         vis.rightLeg.rotation.x = -legSwing;
-        vis.body.position.y = (unit.role === 'bulwark' ? 1.25 : 1.05) + Math.abs(Math.sin(unit.walkPhase)) * (speed > 0.35 ? 0.08 : 0);
-        vis.body.rotation.x = speed > 0.5 ? 0.09 : 0;
+        vis.body.position.y = (unit.role === 'goliath' ? 1.25 : 1.05) + (unit.stunTimer > 0 ? -0.14 : 0);
+        vis.body.rotation.x = unit.dashTimer > 0 ? 0.32 : unit.stunTimer > 0 ? 0.18 : speed > 0.5 ? 0.08 : 0;
       }
 
-      // Weapon recoil kickback
       vis.weaponPivot.position.z = (unit.role === 'support' ? -0.22 : 0.24) - unit.recoil * 0.22;
 
-      // Thruster flame on Renji
       if (vis.thrusterFlame) {
-        const speed = Math.hypot(unit.vx, unit.vz);
-        const boost = unit.overdriveActiveTimer > 0 ? 1.7 : 1.0;
-        const sc = (speed > 0.5 ? 0.9 + Math.sin(elapsed * 28) * 0.25 : 0.25) * boost;
-        vis.thrusterFlame.scale.set(sc, sc, sc);
+        const boost = unit.dashTimer > 0 ? 2.4 : Math.hypot(unit.vx, unit.vz) > 0.5 ? 1.1 : 0.25;
+        vis.thrusterFlame.scale.set(boost, boost, boost);
       }
 
-      // Selection ring rotation (MNM_Mobile tribute!)
-      const isSelected = unit.id === this.sim.selectedUnitId;
-      vis.selectionRing.rotation.z += dt * (isSelected ? 2.6 : 0.7);
-      const rMat = vis.selectionRing.material as THREE.MeshBasicMaterial;
-      rMat.opacity = isSelected ? 0.92 : isPaused && unit.faction === 'ally' ? 0.62 : unit.faction === 'ally' ? 0.35 : 0.25;
-      const rScale = isSelected ? 1.2 : 1.0;
-      vis.selectionRing.scale.set(rScale, rScale, 1);
-
-      // Cover aura glow
-      const cMat = vis.coverAura.material as THREE.MeshBasicMaterial;
-      cMat.opacity = unit.inCover ? 0.58 + Math.sin(elapsed * 5) * 0.14 : 0;
-
-      // Frontal shield pulse + Rear flank zone clarity during Pause
-      if (vis.shieldArc) {
-        const sMat = vis.shieldArc.material as THREE.MeshBasicMaterial;
-        sMat.opacity = isPaused ? 0.5 : 0.28 + Math.sin(elapsed * 4.5) * 0.06;
+      // Goliath frontal shield wall vanishes cleanly when shattered!
+      if (vis.shieldWall) {
+        vis.shieldWall.visible = unit.shieldDownTimer <= 0;
+        (vis.shieldWall.material as THREE.MeshBasicMaterial).opacity = isPaused ? 0.5 : 0.34 + Math.sin(elapsed * 5) * 0.06;
+      }
+      if (vis.rearCore) {
+        const pulse = 1.0 + Math.sin(elapsed * 7) * 0.14;
+        vis.rearCore.scale.setScalar(pulse);
+        vis.rearCore.rotation.y = elapsed * 2.5;
       }
       if (vis.flankZone) {
-        const fMat = vis.flankZone.material as THREE.MeshBasicMaterial;
-        fMat.opacity = isPaused ? 0.58 + Math.sin(elapsed * 5) * 0.14 : 0.16;
+        vis.flankZone.visible = unit.shieldDownTimer <= 0;
+        (vis.flankZone.material as THREE.MeshBasicMaterial).opacity = isPaused ? 0.52 : 0.18;
+      }
+      // Sora's deployable Team Aegis Wall!
+      if (vis.aegisTeamWall) {
+        vis.aegisTeamWall.visible = unit.aegisWallTimer > 0;
+        (vis.aegisTeamWall.material as THREE.MeshBasicMaterial).opacity = 0.36 + Math.sin(elapsed * 8) * 0.08;
       }
 
-      // Subtle crisp rim hit-flash (keeps pixel-art mecha armor readable!)
+      // Spinning stun halo
+      vis.stunHalo.visible = unit.stunTimer > 0;
+      if (vis.stunHalo.visible) vis.stunHalo.rotation.z = elapsed * 5.0;
+
+      // Selection ring
+      const isSelected = unit.id === this.sim.selectedUnitId;
+      vis.selectionRing.rotation.z += dt * (isSelected ? 2.6 : 0.7);
+      (vis.selectionRing.material as THREE.MeshBasicMaterial).opacity =
+        isSelected ? 0.92 : isPaused && unit.faction === 'ally' ? 0.52 : 0.28;
+      vis.selectionRing.scale.setScalar(isSelected ? 1.18 : 1.0);
+
+      // Subtle green cover ring
+      (vis.coverAura.material as THREE.MeshBasicMaterial).opacity = unit.inCover ? 0.55 : 0;
+
+      // Crisp hit flash (keeps low-poly pixel armor texture clearly readable!)
       for (let i = 0; i < vis.hitMeshes.length; i++) {
         const mat = vis.hitMeshes[i].material as THREE.MeshStandardMaterial;
         if (mat.emissive) {
           if (unit.hitFlash > 0.05) {
             mat.emissive.setHex(unit.faction === 'ally' ? 0x6beeff : 0xffb347);
-            mat.emissiveIntensity = unit.hitFlash * 0.55;
+            mat.emissiveIntensity = unit.hitFlash * 0.36;
           } else {
             mat.emissive.copy(vis.originalEmissives[i]);
-            mat.emissiveIntensity = unit.overdriveActiveTimer > 0 ? 0.75 : 0.35;
+            mat.emissiveIntensity = unit.exposedTimer > 0 ? 0.42 : 0.3;
           }
         }
       }
-
-      // Ally focus-fire order line
-      this.updateFocusLine(unit, isPaused);
-      // Needler laser lock-on telegraph line
-      this.updateTelegraphLine(unit);
     }
 
-    // Refresh moving paths cleanly as units arrive
+    // Animate marching dotted paths
     for (const ally of this.sim.getAllies()) {
       const path = this.orderPaths.get(ally.id);
       if (path) {
@@ -956,51 +966,168 @@ export class GameController {
         }
       }
     }
-    if (this.previewPath) {
-      animateTacticalPath(this.previewPath, dt, true);
+    if (this.previewPath) animateTacticalPath(this.previewPath, dt, true);
+
+    // 1. Rebuild Enemy 3D Telegraphs (clean, crystal-clear danger zones!)
+    this.clearGroup(this.telegraphGroup);
+    for (const tg of this.sim.getActiveTelegraphs()) {
+      this.telegraphGroup.add(buildTelegraphGroup(tg));
     }
 
-    // Mika repair tether beam
-    const mika = this.sim.getUnit('ally_mika');
-    const repairTarget = mika?.alive ? this.sim.getUnit(mika.repairTargetId) : undefined;
-    if (mika && repairTarget && repairTarget.alive) {
-      this.repairBeamLine.visible = true;
-      const pos = this.repairBeamLine.geometry.attributes.position as THREE.BufferAttribute;
-      pos.setXYZ(0, mika.x, 1.5, mika.z);
-      pos.setXYZ(1, repairTarget.x, 1.4, repairTarget.z);
-      pos.needsUpdate = true;
-    } else {
-      this.repairBeamLine.visible = false;
+    // 2. Rebuild Queued Ally Ability Indicators (so your whole coordinated plan is visible while paused!)
+    this.clearGroup(this.queuedAbilityGroup);
+    for (const ally of this.sim.getAllies()) {
+      const q = ally.order.queuedAbility;
+      if (!ally.alive || !q || !ally.ability) continue;
+      const col = q.specId === 'booster_dash' ? 0xffb347 : 0x4fe6ff;
+      // Line from ally to queued ability target
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(ally.x, 0.28, ally.z),
+        new THREE.Vector3(q.targetX, 0.28, q.targetZ),
+      ]);
+      this.queuedAbilityGroup.add(
+        new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.92 }))
+      );
+      const r = q.specId === 'starfall_emp' ? ally.ability.radius : 1.1;
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(r - 0.16, r, 24),
+        new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(q.targetX, 0.13, q.targetZ);
+      this.queuedAbilityGroup.add(ring);
     }
 
-    // Sync projectiles
+    // 3. Ability Aiming Reticle OR Live Tactical Firing Preview Lines while Paused!
+    this.clearGroup(this.abilityAimGroup);
+    this.clearGroup(this.previewLinesGroup);
+    this.activePreviews.clear();
+
+    const aimUnit = this.sim.getUnit(this.sim.targetingAbilityForUnitId);
+    if (aimUnit && aimUnit.alive && aimUnit.ability && this.hoverWorldPt) {
+      const spec = aimUnit.ability;
+      const dx = this.hoverWorldPt.x - aimUnit.x;
+      const dz = this.hoverWorldPt.z - aimUnit.z;
+      const d = Math.hypot(dx, dz);
+      const tx = d > spec.range ? aimUnit.x + (dx / d) * spec.range : this.hoverWorldPt.x;
+      const tz = d > spec.range ? aimUnit.z + (dz / d) * spec.range : this.hoverWorldPt.z;
+
+      const rad = spec.id === 'starfall_emp' ? spec.radius : 1.2;
+      const aimRing = new THREE.Mesh(
+        new THREE.RingGeometry(rad - 0.18, rad, 28),
+        new THREE.MeshBasicMaterial({ color: 0xffc64b, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+      );
+      aimRing.rotation.x = -Math.PI / 2;
+      aimRing.position.set(tx, 0.15, tz);
+      this.abilityAimGroup.add(aimRing);
+
+      const aimFill = new THREE.Mesh(
+        new THREE.CircleGeometry(rad, 24),
+        new THREE.MeshBasicMaterial({ color: 0xffc64b, side: THREE.DoubleSide, transparent: true, opacity: 0.18 })
+      );
+      aimFill.rotation.x = -Math.PI / 2;
+      aimFill.position.set(tx, 0.13, tz);
+      this.abilityAimGroup.add(aimFill);
+
+      const aimLine = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(aimUnit.x, 0.35, aimUnit.z),
+          new THREE.Vector3(tx, 0.35, tz),
+        ]),
+        new THREE.LineBasicMaterial({ color: 0xffc64b, transparent: true, opacity: 0.85 })
+      );
+      this.abilityAimGroup.add(aimLine);
+    } else if (isPaused && selectedAlly && selectedAlly.alive) {
+      // Live firing preview from hovered spot (or queued destination, or current spot)
+      let previewOrigin: Vec2 = selectedAlly.order.moveTarget || { x: selectedAlly.x, z: selectedAlly.z };
+      if (this.hoverWorldPt) {
+        const snap = this.sim.findSnapCoverSpot(this.hoverWorldPt.x, this.hoverWorldPt.z, 2.2);
+        previewOrigin = snap ? { x: snap.x, z: snap.z } : this.hoverWorldPt;
+      }
+      const assessments = this.sim.evaluatePositionPreviews(selectedAlly, previewOrigin.x, previewOrigin.z);
+      for (const a of assessments) {
+        this.activePreviews.set(a.enemyId, a);
+        const enemy = this.sim.getUnit(a.enemyId);
+        if (!enemy || !a.inRange) continue;
+        const lineCol =
+          a.outcome === 'backstab'
+            ? 0xffd24c
+            : a.outcome === 'arc_bypass' || a.outcome === 'clear'
+              ? 0x4fe6ff
+              : a.outcome === 'ricochet'
+                ? 0xff3f9b
+                : 0x5c6882;
+        const lineGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(previewOrigin.x, 0.45, previewOrigin.z),
+          new THREE.Vector3(enemy.x, 1.3, enemy.z),
+        ]);
+        this.previewLinesGroup.add(
+          new THREE.Line(
+            lineGeo,
+            new THREE.LineBasicMaterial({
+              color: lineCol,
+              transparent: true,
+              opacity: a.outcome === 'blocked_los' ? 0.25 : 0.72,
+            })
+          )
+        );
+      }
+    }
+
+    // 4. Lingering Beam Flashes (Sora's Railgun, Goliath's Siege Beam, Sniper Shots!)
+    this.clearGroup(this.beamGroup);
+    for (const bm of this.sim.beams) {
+      const t = Math.max(0, 1 - bm.age / bm.maxAge);
+      const len = Math.hypot(bm.x2 - bm.x1, bm.y2 - bm.y1, bm.z2 - bm.z1);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(bm.width * t, bm.width * t, len),
+        new THREE.MeshBasicMaterial({ color: bm.color, transparent: true, opacity: t })
+      );
+      mesh.position.set((bm.x1 + bm.x2) * 0.5, (bm.y1 + bm.y2) * 0.5, (bm.z1 + bm.z2) * 0.5);
+      mesh.lookAt(bm.x2, bm.y2, bm.z2);
+      this.beamGroup.add(mesh);
+    }
+
+    // 5. Shockwave Rings (EMP, Core Shatter, Explosions, Booster Dash!)
+    this.clearGroup(this.shockwaveGroup);
+    for (const sw of this.sim.shockwaves) {
+      const u = Math.min(1, sw.age / sw.maxAge);
+      const r = Math.max(0.25, sw.maxRadius * (0.25 + 0.75 * u));
+      const mesh = new THREE.Mesh(
+        new THREE.RingGeometry(Math.max(0.05, r - 0.35 * (1 - u)), r, 24),
+        new THREE.MeshBasicMaterial({
+          color: sw.color,
+          side: THREE.DoubleSide,
+          transparent: true,
+          opacity: (1 - u) * 0.9,
+        })
+      );
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(sw.x, sw.y, sw.z);
+      this.shockwaveGroup.add(mesh);
+    }
+
+    // 6. Sync Projectiles
     const activeProjIds = new Set<string>();
     for (const p of this.sim.projectiles) {
       activeProjIds.add(p.id);
       let mesh = this.projectileMeshes.get(p.id);
       if (!mesh) {
-        const geo = p.isRail
-          ? new THREE.BoxGeometry(0.18, 0.18, 2.65)
-          : p.isMissile
-            ? new THREE.ConeGeometry(0.22, 0.85, 5)
-            : new THREE.BoxGeometry(0.18, 0.18, 0.85);
-        if (p.isMissile) geo.rotateX(Math.PI / 2);
+        const isArc = p.kind === 'mortar' || p.kind === 'emp_starfall';
+        const geo = isArc
+          ? new THREE.OctahedronGeometry(0.28, 0)
+          : new THREE.BoxGeometry(0.18, 0.18, 0.95);
         mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: p.color }));
         this.scene.add(mesh);
         this.projectileMeshes.set(p.id, mesh);
       }
-      // Subtle exhaust/contrail sparks on arcing missiles!
-      if (p.isMissile && this.sim.phase === 'live' && Math.random() < 0.45) {
-        this.spawnBurst(p.x, p.y, p.z, 0xffe4a8, 1, 0.18);
-      }
-      const prevPos = mesh.position.clone();
+      const prev = mesh.position.clone();
       mesh.position.set(p.x, p.y, p.z);
-      if (prevPos.distanceToSquared(mesh.position) > 0.0001) {
-        mesh.lookAt(
-          p.x + (p.x - prevPos.x),
-          p.y + (p.y - prevPos.y),
-          p.z + (p.z - prevPos.z)
-        );
+      if (prev.distanceToSquared(mesh.position) > 0.0001) {
+        mesh.lookAt(p.x + (p.x - prev.x), p.y + (p.y - prev.y), p.z + (p.z - prev.z));
+      }
+      if ((p.kind === 'mortar' || p.kind === 'emp_starfall') && this.sim.phase === 'live' && Math.random() < 0.5) {
+        this.spawnBurst(p.x, p.y, p.z, p.color, 1, 0.16);
       }
     }
     for (const [id, mesh] of this.projectileMeshes.entries()) {
@@ -1012,8 +1139,8 @@ export class GameController {
       }
     }
 
-    // Update burst particles (only advance when live!)
-    const fxDt = this.sim.phase === 'live' ? dt : 0;
+    // 7. Burst FX particles
+    const fxDt = this.sim.phase === 'live' && this.hitstopTimer <= 0 ? dt : 0;
     for (let i = this.fxBursts.length - 1; i >= 0; i--) {
       const b = this.fxBursts[i];
       b.age += fxDt;
@@ -1032,80 +1159,27 @@ export class GameController {
       }
     }
 
-    // Gentle twilight dust drift
+    // Dust drift
     const dustAttr = this.battlefield.dustParticles.geometry.attributes.position as THREE.BufferAttribute;
     const dustDt = isPaused ? dt * 0.15 : dt;
     for (let i = 0; i < dustAttr.count; i++) {
       let y = dustAttr.getY(i) + dustDt * 0.45;
-      if (y > 9.5) y = 0.5;
+      if (y > 9.0) y = 0.5;
       dustAttr.setY(i, y);
     }
     dustAttr.needsUpdate = true;
   }
 
-  private updateFocusLine(unit: UnitState, isPaused: boolean): void {
-    let line = this.focusLines.get(unit.id);
-    const target = unit.faction === 'ally' && unit.alive ? this.sim.getUnit(unit.order.focusTargetId) : undefined;
-    if (!target || !target.alive) {
-      if (line) {
-        this.scene.remove(line);
-        this.focusLines.delete(unit.id);
-      }
-      return;
-    }
-    if (!line) {
-      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-      line = new THREE.Line(
-        geo,
-        new THREE.LineBasicMaterial({ color: 0xff5a6e, transparent: true, opacity: 0.7 })
-      );
-      this.scene.add(line);
-      this.focusLines.set(unit.id, line);
-    }
-    const pos = line.geometry.attributes.position as THREE.BufferAttribute;
-    pos.setXYZ(0, unit.x, 1.35, unit.z);
-    pos.setXYZ(1, target.x, 1.4, target.z);
-    pos.needsUpdate = true;
-    (line.material as THREE.LineBasicMaterial).opacity = isPaused ? 0.9 : 0.35;
-  }
-
-  private updateTelegraphLine(unit: UnitState): void {
-    let line = this.telegraphLines.get(unit.id);
-    const target = unit.alive && unit.telegraphTimer > 0 ? this.sim.getUnit(unit.telegraphTargetId) : undefined;
-    if (!target || !target.alive) {
-      if (line) {
-        this.scene.remove(line);
-        this.telegraphLines.delete(unit.id);
-      }
-      return;
-    }
-    if (!line) {
-      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-      line = new THREE.Line(
-        geo,
-        new THREE.LineBasicMaterial({ color: 0xff2b6d, transparent: true, opacity: 0.92 })
-      );
-      this.scene.add(line);
-      this.telegraphLines.set(unit.id, line);
-    }
-    const pos = line.geometry.attributes.position as THREE.BufferAttribute;
-    pos.setXYZ(0, unit.x, 2.2, unit.z);
-    pos.setXYZ(1, target.x, 1.3, target.z);
-    pos.needsUpdate = true;
-  }
-
   private worldToScreen(x: number, y: number, z: number): { x: number; y: number; visible: boolean } {
     const v = new THREE.Vector3(x, y, z).project(this.camera);
-    const visible = v.z >= -1 && v.z <= 1;
     return {
       x: (v.x * 0.5 + 0.5) * window.innerWidth,
       y: (-v.y * 0.5 + 0.5) * window.innerHeight,
-      visible,
+      visible: v.z >= -1 && v.z <= 1,
     };
   }
 
   private updateWorldOverlays(): void {
-    const selectedAlly = this.sim.getUnit(this.sim.selectedUnitId);
     const isPaused = this.sim.phase === 'paused';
 
     for (const unit of this.sim.units) {
@@ -1116,7 +1190,7 @@ export class GameController {
         continue;
       }
 
-      const topY = unit.role === 'bulwark' ? 3.2 : unit.role === 'needler' ? 3.2 : 2.65;
+      const topY = unit.role === 'goliath' ? 3.25 : unit.role === 'weaver' ? 3.15 : 2.55;
       const scr = this.worldToScreen(unit.x, topY, unit.z);
       if (!scr.visible) {
         tag.style.display = 'none';
@@ -1130,39 +1204,23 @@ export class GameController {
       const fill = tag.querySelector('.unit-hp-fill') as HTMLElement;
       fill.style.width = `${Math.max(0, (unit.hp / unit.maxHp) * 100)}%`;
 
-      const badges = tag.querySelector('.unit-badges') as HTMLElement;
-      const parts: string[] = [];
-      if (unit.inCover) {
-        parts.push(`<span class="micro-badge cover">${unit.coverType === 'high' ? 'HIGH COVER' : 'COVER -50%'}</span>`);
-      }
-      if (unit.role === 'bulwark') {
-        if (selectedAlly && selectedAlly.alive) {
-          const fromPos = selectedAlly.order.moveTarget || { x: selectedAlly.x, z: selectedAlly.z };
-          const rel = this.sim.evaluateAttackRelation(selectedAlly, unit, fromPos.x, fromPos.z);
-          if (selectedAlly.weapon.arcHeight > 0) {
-            parts.push(`<span class="micro-badge flank">ARC BYPASS!</span>`);
-          } else if (rel.isFlank) {
-            parts.push(`<span class="micro-badge flank">FLANK +65%!</span>`);
-          } else if (rel.isShielded) {
-            parts.push(`<span class="micro-badge shield">SHIELD -80%</span>`);
-          }
+      // Show crisp tactical callout ONLY when Stunned OR during Pause Preview! (Zero Live clutter!)
+      const slot = tag.querySelector('.unit-preview-slot') as HTMLElement;
+      if (unit.stunTimer > 0) {
+        slot.innerHTML = `<span class="preview-pill stunned">STUNNED ${unit.stunTimer.toFixed(1)}s</span>`;
+      } else if (isPaused && unit.faction === 'enemy') {
+        const pv = this.activePreviews.get(unit.id);
+        if (pv && pv.inRange) {
+          slot.innerHTML = `<span class="preview-pill ${pv.outcome}">${pv.label}</span>`;
         } else {
-          parts.push(`<span class="micro-badge shield">FRONT SHIELD</span>`);
+          slot.innerHTML = '';
         }
-      } else if (unit.faction === 'enemy' && isPaused && selectedAlly && selectedAlly.alive) {
-        const fromPos = selectedAlly.order.moveTarget || { x: selectedAlly.x, z: selectedAlly.z };
-        const rel = this.sim.evaluateAttackRelation(selectedAlly, unit, fromPos.x, fromPos.z);
-        if (rel.isFlank) {
-          parts.push(`<span class="micro-badge flank">FLANK CRIT</span>`);
-        }
+      } else {
+        slot.innerHTML = '';
       }
-      if (unit.telegraphTimer > 0) {
-        parts.push(`<span class="micro-badge locked">LOCKING!</span>`);
-      }
-      badges.innerHTML = parts.join('');
     }
 
-    // Floating damage popups (honoring robotrpg1/FlyUpDamageTextUIParticle.cs!)
+    // Impactful, uncluttered popups
     const activePopups = new Set<string>();
     for (const p of this.sim.popups) {
       activePopups.add(p.id);
@@ -1195,21 +1253,27 @@ export class GameController {
       resume: () => this.resumeLive(),
       selectUnit: (id: string) => {
         this.sim.selectUnit(id);
-        this.updateSquadDeckUI();
+        this.syncPhaseUI();
       },
       orderMove: (id: string, x: number, z: number) => {
-        this.sim.issueMoveOrder(id, x, z, true);
+        this.sim.issueMoveOrder(id, x, z);
         this.refreshOrderPaths();
-        this.updateSquadDeckUI();
+        this.syncPhaseUI();
       },
       orderFocus: (id: string, enemyId: string) => {
         this.sim.issueFocusOrder(id, enemyId);
         this.refreshOrderPaths();
-        this.updateSquadDeckUI();
+        this.syncPhaseUI();
       },
-      triggerOverdrive: (id: string) => {
-        const ok = this.sim.triggerOverdrive(id);
-        this.updateSquadDeckUI();
+      beginAbility: (id: string) => {
+        const ok = this.sim.beginAbilityTargeting(id);
+        this.syncPhaseUI();
+        return ok;
+      },
+      castAbility: (id: string, x: number, z: number, enemyId = null) => {
+        const ok = this.sim.queueOrCastAbility(id, x, z, enemyId);
+        this.refreshOrderPaths();
+        this.syncPhaseUI();
         return ok;
       },
       screenPosForWorld: (x: number, y: number, z: number) => {

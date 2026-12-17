@@ -1,61 +1,40 @@
-# AEGIS LINE: SECTOR 07 — RobotRPGReborn
+# AEGIS LINE: SECTOR 07 — Tactical Mecha Combat Vignette
 
 **Play live on GitHub Pages:** https://spotco.github.io/RobotRPGReborn/
 
-A stylized low-poly 3D + 2D anime real-time-with-pause mecha squad tactics combat vignette built in **Three.js + TypeScript**.
+A deliberate, readable real-time-with-pause low-poly 3D + 2D anime mecha squad tactics encounter built in **Three.js + TypeScript**.
 
-## Quickstart
+## Core Tactical Loop — Telegraph → Pause → Counterplay → Execution
 
-### Prerequisites
-- Node.js 20+ and npm
+Every enemy projects crisp, readable 3D spatial telegraphs before striking. Hit **`SPACE`** at any moment to freeze time, inspect live firing preview beams (`CORE 2.5×!`, `SHIELD IMMUNE`, `ARC BYPASS`, `BLOCKED`), queue simultaneous movement and signature abilities for all three mechs, and watch your plan snap into action.
 
-### Run locally (Dev server)
-```powershell
-cd WebGame
-npm install
-npm run dev
-```
-Open **http://localhost:5179/** in your browser and click **DEPLOY SQUAD**.
+### Your Squad
+| Mech / Pilot | Weapon | Signature Action (`[Q]`) |
+|---|---|---|
+| **Renji — `KESTREL-01`** | Twin Pulse Carbines (`2.5×` backstab crits) | **Booster Dash** — Invulnerable jet-dash through danger zones + point-blank Core Breaker burst |
+| **Sora — `BASTION-04`** | Magnetic Coil Railgun | **Intercept Rail** — Raises a 5s **Team Aegis Shield Wall** (blocks sniper beams for allies) & **INTERRUPTS** any charging enemy |
+| **Mika — `VALKYRIE-07`** | Cover-ignoring Arcing Micro-Mortar | **Starfall EMP** — High-arcing EMP zone that **shatters Goliath's shield**, stuns/exposes hostiles, and pulses nanite heals |
 
-### Production build & preview
-```powershell
-cd WebGame
-npm run build
-npm run preview
-```
-Preview runs at **http://localhost:4179/**.
+### Enemy Threats & Counterplay
+- **Goliath (`SHIELD SIEGE`)**: Impervious 150° frontal shield (ricochets frontal kinetic fire for 0 damage). Locks its facing to charge a massive red **Siege Beam Corridor** that shatters barricades — creating the golden window to **Booster Dash behind its glowing gold back core** or hit it with **Starfall EMP** for a **CORE SHATTER!**
+- **Razor-Mantis (`HUNTER`)**: Stalks the west transit-bus alley and projects crimson **Pounce Rings** — dodge the ring to leave it `EXPOSED`, or **Interrupt** it mid-charge with Sora!
+- **Lance-01 & Mortar-02 (`WEAVER PRISMS`)**: Alternate between lethal **Sniper Lock** beams (break LOS behind the Bus/Pylon, block with Sora's Aegis Wall, or Interrupt) and cover-flushing **Mortar Rings**.
 
-### Focused Playwright E2E smoke test (Pause / Orders / Resume / Flanking)
-```powershell
-cd WebGame
-npm run build
-npm run test:e2e
-```
-
-## Controls & Tactical Loop
-
-This is **pure real-time-with-pause squad tactics** (no direct shooter control, no mandatory turn order):
-
+## Controls
 | Input | Action |
 |---|---|
-| `SPACE` / `TAB` / Top Phase Pill | Toggle **Tactical Pause** ↔ **Live Simultaneous Execution** |
-| `1` / `2` / `3` / Click Mech / Click Pilot Card | Select **Renji (Kestrel-01)**, **Sora (Bastion-04)**, or **Mika (Valkyrie-07)** (auto-pauses if live) |
-| **Click or Drag** on Ground | Issue Move order with animated dotted route; snaps automatically to nearby **Low/High Cover** |
-| **Click Enemy** | Issue Focus-Fire order (displays projected `SHIELD -80%`, `FLANK +65%!`, or `ARC BYPASS!` preview) |
-| `Q` / Glowing Overdrive Button | Fire unit's **Overdrive** special (`Overboost Flank`, `Aegis Salvo`, `Starfall Volley`) |
-| `WASD` / Arrow Keys / Right- or Middle-Drag | Pan camera |
-| Mouse Wheel | Zoom camera |
-| `R` / `M` | Restart encounter / Toggle procedural Web Audio synth & SFX |
+| `SPACE` / `TAB` / Top Phase Pill | Toggle **Tactical Pause** ↔ **Live Execution** |
+| `1` / `2` / `3` / Click Mech / Click Portrait Card | Select mech (auto-pauses if live) |
+| **Click or Drag** on Ground | Issue Move order (magnetically snaps to cover; live preview beams show firing angles) |
+| `Q` / Signature Action Button | Aim & queue mech's Signature Action (`ESC` or right-click cancels) |
+| **Click Enemy** | Set Focus-Fire target |
+| `WASD` / Arrows / Right-Drag / Mouse Wheel | Pan & zoom camera |
+| `R` / `M` | Restart encounter / Toggle audio |
 
-## Tactical Mechanics That Matter
-
-1. **Directional Frontal Shield vs. Flanking (`Xeno-Bulwark`)**: The Xeno-Bulwark projects a massive 144° frontal plasma shield blocking **80% frontal damage**. Pin its attention in center cover with **Sora**, then pause and flank Renji around the west transit bus into the glowing amber rear arc for **+65% FLANK CRITS** that shred its exposed magenta core!
-2. **Directional Low & High Cover**: Concrete highway barriers (`-48%` incoming damage) and high cover (`-58%` + LOS blocking behind the wrecked bus / overpass pylon) protect your mechs from Stalker crossfire and telegraphed Needler sniper lances.
-3. **Cover-Ignoring Arcing Fire & Support Repair (`Mika`)**: Mika's dorsal micro-missiles arc high over barriers and bypass frontal shields, while her automatic cyan **Nanite Repair Tether** heals damaged squadmates within 9.8m.
-
-## Legacy Inspiration & Original Assets
-
-- **Borrowed concepts (no legacy engine dependencies)**:
-  - From `robotrpg1`: animated pulse-wave dotted tactical paths (`PathRenderer`), floating enemy telemetry & flying damage popups (`GameUI`, `EnemyFloatingTargetingUI`), urban twilight street setting.
-  - From `MNM_Mobile`: instant Tactical Timeout pause/redirect/resume (`LevelController`), drag-to-move (`CommandMoveTo`), rotating ground reticles, lowpass-muffled pause audio (`UiPanelGame`), steering & team/unit FSM AI (`Steering`, `BotStates`, `TeamStates`).
-- **Original visual assets**: All 3 teenage anime pilot portraits (`pilot_renji.png`, `pilot_sora.png`, `pilot_mika.png`) and all 5 surface textures (`tex_asphalt_road.png`, `tex_concrete_cover.png`, `tex_building_facade.png`, `tex_mech_armor.png`, `tex_alien_chitin.png`) were freshly generated via **Google Flow (Nano Banana 3)** and processed for crisp nearest-neighbor retro-stylized rendering (`THREE.NearestFilter`, no mipmaps).
+## Run Locally & Test
+```powershell
+npm install
+npm run dev        # http://localhost:5179/
+npm run build      # Typecheck + Vite production build
+npm run test:e2e   # Focused Playwright E2E smoke suite
+```

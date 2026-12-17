@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AEGIS LINE // SECTOR 07 — Tactical Mecha Vignette</title>
+    <title>AEGIS LINE // SECTOR 07 — Tactical Mecha Combat</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -15,26 +15,23 @@
     <div id="app">
       <div id="canvas-host"></div>
 
-      <!-- Pause Tactical Vignette Frame -->
+      <!-- Subtle Pause Frame -->
       <div id="pause-frame" class="pause-frame" aria-hidden="true">
         <div class="pause-corner tl"></div>
         <div class="pause-corner tr"></div>
         <div class="pause-corner bl"></div>
         <div class="pause-corner br"></div>
-        <div class="pause-scanlines"></div>
       </div>
 
-      <!-- World-Projected Floating Layer (Reticles, HP, Cover, Damage Popups) -->
+      <!-- Minimal World-Projected Overlay (Clean HP bars, Pause Previews, Big Impact Popups) -->
       <div id="world-overlay" class="world-overlay"></div>
 
-      <!-- Top Tactical Header -->
+      <!-- Slim Top Header -->
       <header class="hud-top">
-        <div class="mission-badge">
-          <div class="mission-tag">AEGIS LINE // SECTOR 07</div>
-          <div class="mission-title">MINATO OVERPASS — TWILIGHT INTERCEPT</div>
-          <div class="mission-objective" id="objective-text">
-            BREAK THE XENO-BULWARK SHIELD · FLANK OR ARC MISSILES
-          </div>
+        <div class="sector-pill">
+          <span class="sector-code">SECTOR 07</span>
+          <span class="sector-sep">//</span>
+          <span class="sector-name">MINATO OVERPASS</span>
         </div>
 
         <div class="phase-center">
@@ -43,22 +40,20 @@
             <span id="phase-label">LIVE COMBAT</span>
             <kbd>SPACE</kbd>
           </button>
-          <div class="phase-sub" id="phase-sub">
-            Click unit or press SPACE to pause &amp; coordinate squad orders
-          </div>
+          <div id="context-hint" class="context-hint hidden"></div>
         </div>
 
         <div class="top-controls">
-          <div class="threat-counter" id="threat-counter" data-testid="threat-counter">
-            <span class="label">HOSTILES</span>
-            <span class="value" id="hostiles-count">5 / 5</span>
+          <div class="threat-pill" data-testid="threat-counter">
+            <span class="threat-lbl">HOSTILES</span>
+            <span class="threat-val" id="hostiles-count">4</span>
           </div>
-          <button id="btn-audio" class="icon-btn" type="button" title="Toggle Audio (M)">SFX ON</button>
-          <button id="btn-restart" class="icon-btn" type="button" data-testid="restart-btn" title="Restart Encounter (R)">RETRY</button>
+          <button id="btn-audio" class="icon-btn" type="button" title="Toggle Audio (M)">SFX</button>
+          <button id="btn-restart" class="icon-btn" type="button" data-testid="restart-btn" title="Restart (R)">RETRY</button>
         </div>
       </header>
 
-      <!-- Pilot Radio Chatter Box -->
+      <!-- Compact Pilot Radio Chatter -->
       <aside id="radio-box" class="radio-box hidden" aria-live="polite">
         <div class="radio-portrait-wrap">
           <img id="radio-portrait" src="" alt="" />
@@ -72,63 +67,56 @@
         </div>
       </aside>
 
-      <!-- Tactical Quick-Guide Ribbon -->
-      <div id="tactical-tip" class="tactical-tip">
-        <span><b>SPACE</b> Pause / Execute</span>
-        <span><b>1-3</b> Select Mech</span>
-        <span><b>CLICK / DRAG</b> Move to Cover</span>
-        <span><b>CLICK ENEMY</b> Focus Fire</span>
-        <span><b>Q</b> Overdrive</span>
-        <span><b>WASD / WHEEL</b> Camera</span>
-      </div>
-
       <!-- Bottom Squad Command Deck -->
       <footer class="hud-bottom">
         <div id="squad-deck" class="squad-deck" data-testid="squad-deck"></div>
       </footer>
 
-      <!-- Start / Briefing Overlay -->
+      <!-- Crisp, Scannable Tactical Briefing -->
       <div id="briefing-modal" class="modal-backdrop" data-testid="briefing-modal">
         <div class="briefing-card">
-          <div class="briefing-eyebrow">ACADEMY DEFENSE COMMAND // REAL-TIME TACTICAL INTERCEPT</div>
+          <div class="briefing-eyebrow">REAL-TIME WITH PAUSE // SQUAD TACTICS</div>
           <h1 class="briefing-title">AEGIS LINE: <span>SECTOR 07</span></h1>
           <p class="briefing-lead">
-            A shielded <b>Xeno-Bulwark</b> and flanking alien striders have breached the Minato sunset overpass.
-            Command all three student mechs simultaneously — <b>pause time at any moment</b> to draw movement routes,
-            snap into cover, and coordinate a flank.
+            Read enemy red telegraphs, hit <b>SPACE</b> to freeze time, and chain all three mechs into a single clean counterplay.
           </p>
           <div class="briefing-tactics">
             <div class="tactic-pill">
-              <div class="tactic-k">01 · PIN THE FRONT</div>
-              <div class="tactic-v"><b>Sora (Bastion-04)</b> anchors center barriers with her tower shield and railgun.</div>
+              <div class="tactic-k">1 · RENJI · BOOSTER DASH</div>
+              <div class="tactic-v">Goliath's front shield is <b>immune</b>. Dash behind its glowing gold core mid-charge to <b>SHATTER</b> it.</div>
             </div>
             <div class="tactic-pill">
-              <div class="tactic-k">02 · FLANK THE SHIELD</div>
-              <div class="tactic-v"><b>Renji (Kestrel-01)</b> dashes the west bus lane for <b>+65% FLANK CRITS</b> past the 80% shield.</div>
+              <div class="tactic-k">2 · SORA · INTERCEPT RAIL</div>
+              <div class="tactic-v">Raises a <b>Team Shield Wall</b> and fires a disruptor shot that <b>INTERRUPTS</b> any charging enemy.</div>
             </div>
             <div class="tactic-pill">
-              <div class="tactic-k">03 · ARC &amp; REPAIR</div>
-              <div class="tactic-v"><b>Mika (Valkyrie-07)</b> arcs missiles over cover and projects a cyan repair beam to nearby allies.</div>
+              <div class="tactic-k">3 · MIKA · STARFALL EMP</div>
+              <div class="tactic-v">Arcs over cover to <b>drop Goliath's shield</b>, stun nearby hostiles, and pulse nanite heals.</div>
             </div>
           </div>
           <div class="briefing-actions">
             <button id="btn-deploy" class="deploy-btn" type="button" data-testid="deploy-btn">
-              DEPLOY SQUAD <span class="arrow">▶</span>
+              DEPLOY SQUAD <span>▶</span>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Victory / Defeat Modal -->
+      <!-- Victory / Defeat Screen with Tactical Rank -->
       <div id="outcome-modal" class="modal-backdrop hidden" data-testid="outcome-modal">
         <div class="briefing-card outcome-card">
-          <div id="outcome-eyebrow" class="briefing-eyebrow">INTERCEPT COMPLETE</div>
-          <h2 id="outcome-title" class="briefing-title">SECTOR 07 <span>SECURED</span></h2>
-          <p id="outcome-summary" class="briefing-lead"></p>
+          <div class="outcome-top">
+            <div>
+              <div id="outcome-eyebrow" class="briefing-eyebrow">INTERCEPT COMPLETE</div>
+              <h2 id="outcome-title" class="briefing-title">OVERPASS <span>SECURED</span></h2>
+              <p id="outcome-summary" class="briefing-lead"></p>
+            </div>
+            <div id="outcome-rank" class="rank-badge">S</div>
+          </div>
           <div id="outcome-stats" class="outcome-stats"></div>
           <div class="briefing-actions">
             <button id="btn-play-again" class="deploy-btn" type="button" data-testid="play-again-btn">
-              RUN INTERCEPT AGAIN ↻
+              PLAY AGAIN FOR S-RANK ↻
             </button>
           </div>
         </div>

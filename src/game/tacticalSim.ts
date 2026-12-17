@@ -1,30 +1,38 @@
 import {
   ARENA_HALF_D,
   ARENA_HALF_W,
-  COVER_OBSTACLES,
   buildCoverSpots,
+  createInitialObstacles,
   createInitialUnits,
 } from './levelData';
 import {
+  BeamFlash,
   CombatMetrics,
   CoverObstacle,
   CoverSpot,
   FloatingPopup,
   GamePhase,
+  PreviewAssessment,
   ProjectileState,
   RadioMessage,
+  ShockwaveRing,
   SimSnapshot,
+  TelegraphState,
   UnitState,
   Vec2,
 } from './types';
 
 export interface SimCallbacks {
-  onShot?: (kind: 'autocannon' | 'railgun' | 'missile' | 'alien', x: number, y: number, z: number, color: number) => void;
+  onShot?: (kind: 'autocannon' | 'railgun' | 'mortar' | 'alien', x: number, y: number, z: number, color: number) => void;
   onExplosion?: (x: number, y: number, z: number, color: number, big: boolean) => void;
-  onFlankCrit?: (x: number, y: number, z: number) => void;
-  onShieldDeflect?: (x: number, y: number, z: number) => void;
+  onCrit?: (x: number, y: number, z: number, shatter: boolean) => void;
+  onRicochet?: (x: number, y: number, z: number) => void;
+  onInterrupt?: (x: number, y: number, z: number) => void;
+  onDash?: (x: number, y: number, z: number) => void;
+  onTelegraphStart?: (t: TelegraphState) => void;
+  onCoverDestroyed?: (obs: CoverObstacle) => void;
+  onHitstop?: (durationSec: number, shake: number) => void;
   onRadio?: (msg: RadioMessage) => void;
-  onOverdrive?: (unit: UnitState) => void;
   onOutcome?: (phase: 'victory' | 'defeat') => void;
 }
 
@@ -51,6 +59,7 @@ function segmentIntersectsRect(
   obs: CoverObstacle,
   pad = 0
 ): boolean {
+  if (obs.destroyed) return false;
   const minX = obs.x - obs.width * 0.5 - pad;
   const maxX = obs.x + obs.width * 0.5 + pad;
   const minZ = obs.z - obs.depth * 0.5 - pad;
@@ -87,26 +96,53 @@ function segmentIntersectsRect(
   return true;
 }
 
+function pointInCorridor(
+  px: number,
+  pz: number,
+  ox: number,
+  oz: number,
+  angle: number,
+  halfWidth: number,
+  length: number
+): boolean {
+  const fx = Math.sin(angle);
+  const fz = Math.cos(angle);
+  const rx = fz;
+  const rz = -fx;
+  const dx = px - ox;
+  const dz = pz - oz;
+  const along = dx * fx + dz * fz;
+  const across = Math.abs(dx * rx + dz * rz);
+  return along >= 0 && along <= length && across <= halfWidth;
+}
+
+function pointToSegmentDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const lenSq = vx * vx + vz * vz;
+  if (lenSq < 1e-6) return dist2D(px, pz, ax, az);
+  const t = clamp(((px - ax) * vx + (pz - az) * vz) / lenSq, 0, 1);
+  return dist2D(px, pz, ax + vx * t, az + vz * t);
+}
+
 export class TacticalSim {
-  public phase: GamePhase = 'briefing';
+  public phase: GamePhase = 'paused';
   public units: UnitState[] = [];
-  public obstacles: CoverObstacle[] = COVER_OBSTACLES;
-  public coverSpots: CoverSpot[] = buildCoverSpots(COVER_OBSTACLES);
+  public obstacles: CoverObstacle[] = [];
+  public coverSpots: CoverSpot[] = [];
   public projectiles: ProjectileState[] = [];
+  public beams: BeamFlash[] = [];
+  public shockwaves: ShockwaveRing[] = [];
   public popups: FloatingPopup[] = [];
   public selectedUnitId: string | null = 'ally_renji';
-  public enemyTeamMode: 'press' | 'flank' | 'crossfire' = 'press';
+  public targetingAbilityForUnitId: string | null = null;
   public metrics: CombatMetrics = this.emptyMetrics();
 
-  private projSeq = 1;
-  private popupSeq = 1;
-  private teamModeTimer = 6.5;
+  private seq = 1;
   private radioCooldown = 0;
-  private firedFlankHint = false;
-  private firedShieldHint = false;
-  private firedFirstFlankBark = false;
-  private firedRepairBark = false;
   private callbacks: SimCallbacks;
+  private announcedSiege = false;
+  private announcedRicochet = false;
 
   constructor(callbacks: SimCallbacks = {}) {
     this.callbacks = callbacks;
@@ -118,34 +154,35 @@ export class TacticalSim {
       elapsedSec: 0,
       pausesUsed: 0,
       ordersIssued: 0,
-      flankCrits: 0,
-      shieldedBlocks: 0,
-      coverMitigations: 0,
-      hpRepaired: 0,
-      overdrivesUsed: 0,
+      abilitiesUsed: 0,
+      coreShatters: 0,
+      interrupts: 0,
+      telegraphsDodged: 0,
+      shieldRicochets: 0,
+      coverSaves: 0,
+      damageBlockedByAegis: 0,
     };
   }
 
-  public reset(startPhase: GamePhase = 'live'): void {
+  public reset(startPhase: GamePhase = 'paused'): void {
     this.phase = startPhase;
+    this.obstacles = createInitialObstacles();
+    this.coverSpots = buildCoverSpots(this.obstacles);
     this.units = createInitialUnits();
     this.projectiles = [];
+    this.beams = [];
+    this.shockwaves = [];
     this.popups = [];
     this.selectedUnitId = 'ally_renji';
-    this.enemyTeamMode = 'press';
-    this.teamModeTimer = 6.5;
+    this.targetingAbilityForUnitId = null;
     this.metrics = this.emptyMetrics();
     this.radioCooldown = 0;
-    this.firedFlankHint = false;
-    this.firedShieldHint = false;
-    this.firedFirstFlankBark = false;
-    this.firedRepairBark = false;
+    this.announcedSiege = false;
+    this.announcedRicochet = false;
 
-    // Initial smart deployment orders: Sora takes center barrier cover, Renji eyes west lane, Mika takes east barrier
-    this.issueMoveOrder('ally_sora', 0, 6.2, false);
-    this.issueMoveOrder('ally_renji', -7.8, 6.9, false);
-    this.issueMoveOrder('ally_mika', 7.8, 6.3, false);
-    this.metrics.ordersIssued = 0;
+    for (const u of this.units) {
+      this.updateUnitCoverStatus(u);
+    }
   }
 
   public getUnit(id: string | null): UnitState | undefined {
@@ -161,31 +198,46 @@ export class TacticalSim {
     return this.units.filter((u) => u.faction === 'enemy');
   }
 
+  public getActiveTelegraphs(): TelegraphState[] {
+    const out: TelegraphState[] = [];
+    for (const u of this.units) {
+      if (u.alive && u.telegraph) out.push(u.telegraph);
+    }
+    return out;
+  }
+
   public setPhase(next: GamePhase): void {
     if (this.phase === next) return;
     if (next === 'paused' && this.phase === 'live') {
       this.metrics.pausesUsed++;
     }
-    this.phase = next;
-  }
-
-  public togglePause(): GamePhase {
-    if (this.phase === 'live') {
-      this.setPhase('paused');
-    } else if (this.phase === 'paused') {
-      this.setPhase('live');
+    if (next !== 'paused') {
+      this.targetingAbilityForUnitId = null;
     }
-    return this.phase;
+    this.phase = next;
   }
 
   public selectUnit(unitId: string): UnitState | null {
     const unit = this.getUnit(unitId);
     if (!unit || unit.faction !== 'ally' || !unit.alive) return null;
     this.selectedUnitId = unit.id;
+    this.targetingAbilityForUnitId = null;
     return unit;
   }
 
-  public findSnapCoverSpot(x: number, z: number, maxSnapDist = 2.4): CoverSpot | null {
+  public beginAbilityTargeting(unitId: string): boolean {
+    const unit = this.getUnit(unitId);
+    if (!unit || !unit.alive || !unit.ability || unit.abilityCooldown > 0) return false;
+    this.selectedUnitId = unit.id;
+    this.targetingAbilityForUnitId = this.targetingAbilityForUnitId === unit.id ? null : unit.id;
+    return this.targetingAbilityForUnitId !== null;
+  }
+
+  public cancelAbilityTargeting(): void {
+    this.targetingAbilityForUnitId = null;
+  }
+
+  public findSnapCoverSpot(x: number, z: number, maxSnapDist = 2.2): CoverSpot | null {
     let best: CoverSpot | null = null;
     let bestDist = maxSnapDist;
     for (const spot of this.coverSpots) {
@@ -198,22 +250,18 @@ export class TacticalSim {
     return best;
   }
 
-  /**
-   * Computes simple obstacle-avoiding waypoints so paths smoothly route around
-   * the commuter bus, overpass pylon, and barriers.
-   */
   public computeWaypoints(start: Vec2, goal: Vec2, radius: number): Vec2[] {
     const clampedGoal: Vec2 = {
-      x: clamp(goal.x, -ARENA_HALF_W + 1.5, ARENA_HALF_W - 1.5),
-      z: clamp(goal.z, -ARENA_HALF_D + 1.5, ARENA_HALF_D - 1.5),
+      x: clamp(goal.x, -ARENA_HALF_W + 1.4, ARENA_HALF_W - 1.4),
+      z: clamp(goal.z, -ARENA_HALF_D + 1.4, ARENA_HALF_D - 1.4),
     };
-    const resolvedGoal = this.pushOutOfObstacles(clampedGoal.x, clampedGoal.z, radius + 0.25);
+    const resolved = this.pushOutOfObstacles(clampedGoal.x, clampedGoal.z, radius + 0.25);
 
-    // Check if straight segment hits any large obstacle
     let blocking: CoverObstacle | null = null;
     let nearestD = Infinity;
     for (const obs of this.obstacles) {
-      if (segmentIntersectsRect(start.x, start.z, resolvedGoal.x, resolvedGoal.z, obs, radius * 0.75)) {
+      if (obs.destroyed) continue;
+      if (segmentIntersectsRect(start.x, start.z, resolved.x, resolved.z, obs, radius * 0.72)) {
         const d = dist2D(start.x, start.z, obs.x, obs.z);
         if (d < nearestD) {
           nearestD = d;
@@ -221,66 +269,43 @@ export class TacticalSim {
         }
       }
     }
+    if (!blocking) return [resolved];
 
-    if (!blocking) {
-      return [resolvedGoal];
-    }
-
-    const padX = blocking.width * 0.5 + radius + 0.9;
-    const padZ = blocking.depth * 0.5 + radius + 0.9;
+    const padX = blocking.width * 0.5 + radius + 0.95;
+    const padZ = blocking.depth * 0.5 + radius + 0.95;
     const corners: Vec2[] = [
       { x: blocking.x - padX, z: blocking.z - padZ },
       { x: blocking.x + padX, z: blocking.z - padZ },
       { x: blocking.x - padX, z: blocking.z + padZ },
       { x: blocking.x + padX, z: blocking.z + padZ },
     ];
-
     let bestCorner = corners[0];
     let bestScore = Infinity;
     for (const c of corners) {
       if (Math.abs(c.x) > ARENA_HALF_W - 1.2 || Math.abs(c.z) > ARENA_HALF_D - 1.2) continue;
-      const score = dist2D(start.x, start.z, c.x, c.z) + dist2D(c.x, c.z, resolvedGoal.x, resolvedGoal.z);
+      const score = dist2D(start.x, start.z, c.x, c.z) + dist2D(c.x, c.z, resolved.x, resolved.z);
       if (score < bestScore) {
         bestScore = score;
         bestCorner = c;
       }
     }
-    return [bestCorner, resolvedGoal];
+    return [bestCorner, resolved];
   }
 
-  public issueMoveOrder(unitId: string, worldX: number, worldZ: number, countMetric = true): boolean {
+  public issueMoveOrder(unitId: string, worldX: number, worldZ: number): boolean {
     const unit = this.getUnit(unitId);
     if (!unit || !unit.alive || unit.faction !== 'ally') return false;
 
-    const snap = this.findSnapCoverSpot(worldX, worldZ, 2.35);
-    const targetX = snap ? snap.x : worldX;
-    const targetZ = snap ? snap.z : worldZ;
-    const waypoints = this.computeWaypoints({ x: unit.x, z: unit.z }, { x: targetX, z: targetZ }, unit.radius);
+    const snap = this.findSnapCoverSpot(worldX, worldZ, 2.2);
+    const tx = snap ? snap.x : worldX;
+    const tz = snap ? snap.z : worldZ;
+    const waypoints = this.computeWaypoints({ x: unit.x, z: unit.z }, { x: tx, z: tz }, unit.radius);
     const finalPt = waypoints[waypoints.length - 1];
 
-    unit.order = {
-      type: 'move',
-      moveTarget: finalPt,
-      waypoints,
-      focusTargetId: unit.order.focusTargetId,
-      coverSpotId: snap ? snap.id : null,
-    };
-    unit.aiState = 'execute_order';
-    if (countMetric) {
-      this.metrics.ordersIssued++;
-      if (snap) {
-        this.emitRadio(
-          unit,
-          unit.role === 'guardian'
-            ? 'Taking barrier anchor — raising Aegis shield.'
-            : unit.role === 'striker'
-              ? 'Moving to cover! Setting up the flank angle.'
-              : 'Repositioning to cover — repair beam standing by!'
-        );
-      } else if (unit.role === 'striker' && finalPt.z < -2.5) {
-        this.emitRadio(unit, 'Flanking around the blind spot! Watch that rear core!');
-      }
-    }
+    unit.order.moveTarget = finalPt;
+    unit.order.waypoints = waypoints;
+    unit.order.coverSpotId = snap ? snap.id : null;
+    this.metrics.ordersIssued++;
     return true;
   }
 
@@ -290,68 +315,83 @@ export class TacticalSim {
     if (!unit || !unit.alive || unit.faction !== 'ally' || !enemy || !enemy.alive || enemy.faction !== 'enemy') {
       return false;
     }
-
     unit.order.focusTargetId = enemy.id;
     unit.currentTargetId = enemy.id;
-    if (unit.order.type === 'idle') {
-      unit.order.type = 'attack_move';
+    this.metrics.ordersIssued++;
+    return true;
+  }
+
+  public queueOrCastAbility(unitId: string, targetX: number, targetZ: number, targetUnitId: string | null): boolean {
+    const unit = this.getUnit(unitId);
+    if (!unit || !unit.alive || !unit.ability || unit.abilityCooldown > 0) return false;
+
+    const spec = unit.ability;
+    // Clamp destination to ability range
+    const dx = targetX - unit.x;
+    const dz = targetZ - unit.z;
+    const d = Math.hypot(dx, dz);
+    let tx = targetX;
+    let tz = targetZ;
+    if (d > spec.range && d > 0.01) {
+      tx = unit.x + (dx / d) * spec.range;
+      tz = unit.z + (dz / d) * spec.range;
     }
+    tx = clamp(tx, -ARENA_HALF_W + 1.4, ARENA_HALF_W - 1.4);
+    tz = clamp(tz, -ARENA_HALF_D + 1.4, ARENA_HALF_D - 1.4);
+
+    if (spec.id === 'booster_dash') {
+      const safe = this.pushOutOfObstacles(tx, tz, unit.radius + 0.25);
+      tx = safe.x;
+      tz = safe.z;
+    }
+
+    unit.order.queuedAbility = {
+      specId: spec.id,
+      targetX: tx,
+      targetZ: tz,
+      targetUnitId,
+    };
+    this.targetingAbilityForUnitId = null;
     this.metrics.ordersIssued++;
 
-    const relation = this.evaluateAttackRelation(unit, enemy, unit.x, unit.z);
-    if (relation.isShielded && unit.weapon.arcHeight === 0) {
-      this.emitRadio(unit, `${enemy.name}'s frontal shield is heavy — flank it or use Mika's missiles!`);
-    } else if (relation.isFlank) {
-      this.emitRadio(unit, `Clear flank angle on ${enemy.name}! Shredding its core!`);
-    } else if (unit.weapon.arcHeight > 0) {
-      this.emitRadio(unit, `Locking Starfall trajectory over cover onto ${enemy.name}!`);
-    } else {
-      this.emitRadio(unit, `Focusing fire on ${enemy.name}!`);
+    if (this.phase === 'live') {
+      this.executeQueuedAbility(unit);
     }
     return true;
   }
 
-  public triggerOverdrive(unitId: string): boolean {
-    const unit = this.getUnit(unitId);
-    if (!unit || !unit.alive || unit.faction !== 'ally' || unit.overdriveCharge < 100) return false;
-    unit.overdriveCharge = 0;
-    unit.overdriveActiveTimer = 5.5;
-    this.metrics.overdrivesUsed++;
-    this.spawnPopup(unit.x, 2.8, unit.z, `${unit.overdriveName}!`, 'overdrive');
-    this.callbacks.onOverdrive?.(unit);
-
-    if (unit.role === 'striker') {
-      this.emitRadio(unit, 'OVERBOOST ENGAGED! Nobody blink — tearing through their flank!', true);
-      unit.fireCooldown = 0.05;
-    } else if (unit.role === 'guardian') {
-      this.emitRadio(unit, 'AEGIS SALVO ONLINE! Holding the line — rail capacitors maxed!', true);
-      unit.hp = Math.min(unit.maxHp, unit.hp + 45);
-      this.spawnPopup(unit.x, 2.3, unit.z, '+45 SHIELD', 'heal');
-      unit.fireCooldown = 0.05;
-    } else if (unit.role === 'support') {
-      this.emitRadio(unit, 'STARFALL VOLLEY AWAY! Launching 6 shield-breakers + nanite pulse!', true);
-      // Immediate heal pulse to all nearby allies
-      for (const ally of this.getAllies()) {
-        if (!ally.alive) continue;
-        const heal = Math.min(ally.maxHp - ally.hp, 45);
-        if (heal > 0) {
-          ally.hp += heal;
-          this.metrics.hpRepaired += Math.round(heal);
-          this.spawnPopup(ally.x, 2.2, ally.z, `+${Math.round(heal)} HP`, 'heal');
-        }
+  public evaluatePositionPreviews(unit: UnitState, fromX: number, fromZ: number): PreviewAssessment[] {
+    const out: PreviewAssessment[] = [];
+    for (const enemy of this.getEnemies()) {
+      if (!enemy.alive) continue;
+      const d = dist2D(fromX, fromZ, enemy.x, enemy.z);
+      if (d > unit.weapon.range) {
+        out.push({ enemyId: enemy.id, outcome: 'out_of_range', label: 'OUT OF RANGE', inRange: false });
+        continue;
       }
-      // Fire immediate 6-missile cluster at Bulwark or focus target
-      const target =
-        this.getUnit(unit.order.focusTargetId) ||
-        this.getUnit('enemy_bulwark') ||
-        this.findBestTarget(unit);
-      if (target && target.alive) {
-        for (let i = 0; i < 6; i++) {
-          this.spawnProjectile(unit, target, true, (i - 2.5) * 0.45);
-        }
+      if (unit.weapon.arcHeight > 0) {
+        out.push({ enemyId: enemy.id, outcome: 'arc_bypass', label: 'ARC BYPASS', inRange: true });
+        continue;
+      }
+      if (!this.hasLineOfSightPoints(fromX, fromZ, enemy.x, enemy.z)) {
+        out.push({ enemyId: enemy.id, outcome: 'blocked_los', label: 'BLOCKED', inRange: true });
+        continue;
+      }
+      const rel = this.evaluateAttackRelation(unit, enemy, fromX, fromZ);
+      if (rel.isRicochet) {
+        out.push({ enemyId: enemy.id, outcome: 'ricochet', label: 'SHIELD IMMUNE', inRange: true });
+      } else if (rel.isBackstab) {
+        out.push({
+          enemyId: enemy.id,
+          outcome: 'backstab',
+          label: enemy.role === 'goliath' ? 'CORE 2.5×!' : 'FLANK 1.7×!',
+          inRange: true,
+        });
+      } else {
+        out.push({ enemyId: enemy.id, outcome: 'clear', label: 'CLEAR SHOT', inRange: true });
       }
     }
-    return true;
+    return out;
   }
 
   public evaluateAttackRelation(
@@ -359,109 +399,123 @@ export class TacticalSim {
     defender: UnitState,
     fromX = attacker.x,
     fromZ = attacker.z
-  ): { isFlank: boolean; isShielded: boolean; isCovered: boolean; multiplier: number } {
+  ): { isBackstab: boolean; isRicochet: boolean; isCovered: boolean; multiplier: number } {
     const toAtkX = fromX - defender.x;
     const toAtkZ = fromZ - defender.z;
     const len = Math.hypot(toAtkX, toAtkZ) || 1;
     const nx = toAtkX / len;
     const nz = toAtkZ / len;
 
-    // Defender facing vector (facing=0 => +Z, Math.PI/2 => +X)
     const fx = Math.sin(defender.facing);
     const fz = Math.cos(defender.facing);
     const frontDot = nx * fx + nz * fz;
 
-    const ignoresCoverAndShield = attacker.weapon.arcHeight > 0;
-    const isFlank = frontDot < 0.25; // Attacking from side (>75 deg) or rear!
-    const isShielded =
-      !ignoresCoverAndShield &&
-      defender.hasFrontalShield &&
+    const ignoresShieldAndCover = attacker.weapon.arcHeight > 0;
+    const activeShield = defender.hasFrontalShield && defender.shieldDownTimer <= 0;
+
+    // Goliath has a binary IMMUNE frontal shield (clean, unforgettable tactical rule!)
+    const isRicochet =
+      !ignoresShieldAndCover &&
+      defender.role === 'goliath' &&
+      activeShield &&
       frontDot >= defender.shieldArcCos;
 
-    // Directional cover check: attacker must be on the protected side of defender's cover
+    const isBackstab = !isRicochet && defender.faction === 'enemy' && frontDot < 0.25;
+
     let isCovered = false;
-    if (!ignoresCoverAndShield && defender.inCover) {
+    if (!ignoresShieldAndCover && defender.inCover) {
       const coverDot = nx * defender.coverNormalX + nz * defender.coverNormalZ;
-      if (coverDot > 0.35) {
-        isCovered = true;
-      }
+      if (coverDot > 0.3) isCovered = true;
     }
 
     let multiplier = 1.0;
-    if (isShielded) {
-      multiplier *= 1 - defender.shieldMitigation;
-    } else if (isFlank && defender.faction === 'enemy') {
-      // Renji gets an even stronger flank crit bonus!
-      multiplier *= attacker.role === 'striker' ? 1.65 : 1.35;
+    if (isRicochet) {
+      multiplier = 0;
+    } else {
+      if (isBackstab) {
+        multiplier *= defender.role === 'goliath' ? 2.5 : attacker.role === 'striker' ? 1.85 : 1.45;
+      }
+      if (defender.exposedTimer > 0) {
+        multiplier *= 1.5;
+      }
+      if (defender.role === 'guardian' && activeShield && frontDot >= defender.shieldArcCos) {
+        multiplier *= defender.aegisWallTimer > 0 ? 0.25 : 0.45;
+      }
+      if (isCovered) {
+        multiplier *= defender.coverType === 'high' ? 0.3 : 0.4;
+      }
     }
-    if (isCovered) {
-      multiplier *= defender.coverType === 'high' ? 0.42 : 0.52;
-    }
+    return { isBackstab, isRicochet, isCovered, multiplier };
+  }
 
-    return { isFlank, isShielded, isCovered, multiplier };
+  public hasLineOfSightPoints(ax: number, az: number, bx: number, bz: number): boolean {
+    for (const obs of this.obstacles) {
+      if (obs.destroyed || obs.coverType !== 'high') continue;
+      if (segmentIntersectsRect(ax, az, bx, bz, obs, -0.05)) return false;
+    }
+    return true;
   }
 
   public step(dt: number): void {
-    // Always decay visual popups gently even if brief/end, but freeze combat during pause!
-    if (this.phase !== 'live') {
-      return;
-    }
+    if (this.phase !== 'live') return;
 
     const stepDt = Math.min(dt, 0.05);
     this.metrics.elapsedSec += stepDt;
     this.radioCooldown = Math.max(0, this.radioCooldown - stepDt);
 
-    // Enemy team-level tactical FSM (inspired by MNM_Mobile TeamStates)
-    this.teamModeTimer -= stepDt;
-    if (this.teamModeTimer <= 0) {
-      this.teamModeTimer = 7.0;
-      const aliveStalkers = this.units.filter((u) => u.alive && u.role === 'stalker').length;
-      if (aliveStalkers > 0) {
-        this.enemyTeamMode = this.enemyTeamMode === 'flank' ? 'crossfire' : 'flank';
-      } else {
-        this.enemyTeamMode = 'press';
-      }
-    }
-
-    // Update all units
     for (const unit of this.units) {
       if (!unit.alive) continue;
       unit.hitFlash = Math.max(0, unit.hitFlash - stepDt * 4.5);
       unit.recoil = Math.max(0, unit.recoil - stepDt * 5.0);
-      unit.staggerTimer = Math.max(0, unit.staggerTimer - stepDt);
-      if (unit.overdriveActiveTimer > 0) {
-        unit.overdriveActiveTimer = Math.max(0, unit.overdriveActiveTimer - stepDt);
-      } else if (unit.faction === 'ally') {
-        unit.overdriveCharge = Math.min(100, unit.overdriveCharge + stepDt * 3.8);
+      unit.stunTimer = Math.max(0, unit.stunTimer - stepDt);
+      unit.exposedTimer = Math.max(0, unit.exposedTimer - stepDt);
+      unit.shieldDownTimer = Math.max(0, unit.shieldDownTimer - stepDt);
+      unit.aegisWallTimer = Math.max(0, unit.aegisWallTimer - stepDt);
+      unit.abilityCooldown = Math.max(0, unit.abilityCooldown - stepDt);
+
+      // Execute queued ability immediately upon entering live!
+      if (unit.faction === 'ally' && unit.order.queuedAbility && unit.stunTimer <= 0) {
+        this.executeQueuedAbility(unit);
+      }
+
+      if (unit.dashTimer > 0 && unit.dashFrom && unit.dashTo) {
+        this.updateDash(unit, stepDt);
+        continue;
+      }
+
+      if (unit.stunTimer > 0) {
+        unit.vx *= 0.8;
+        unit.vz *= 0.8;
+        continue;
       }
 
       if (unit.faction === 'ally') {
-        this.updateAllyUnit(unit, stepDt);
+        this.updateAllyMovement(unit, stepDt);
+        this.updateUnitCoverStatus(unit);
+        this.updateStandardCombat(unit, stepDt);
       } else {
-        this.updateEnemyUnit(unit, stepDt);
+        this.updateEnemyBehavior(unit, stepDt);
+        this.updateUnitCoverStatus(unit);
       }
-
-      this.updateUnitCoverStatus(unit);
-      this.updateUnitCombat(unit, stepDt);
     }
 
-    // Update Mika's support repair tether
-    this.updateSupportRepairs(stepDt);
-
-    // Update projectiles
     this.updateProjectiles(stepDt);
 
-    // Update floating damage popups
+    for (let i = this.beams.length - 1; i >= 0; i--) {
+      this.beams[i].age += stepDt;
+      if (this.beams[i].age >= this.beams[i].maxAge) this.beams.splice(i, 1);
+    }
+    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+      this.shockwaves[i].age += stepDt;
+      if (this.shockwaves[i].age >= this.shockwaves[i].maxAge) this.shockwaves.splice(i, 1);
+    }
     for (let i = this.popups.length - 1; i >= 0; i--) {
       const p = this.popups[i];
       p.age += stepDt;
-      p.y += stepDt * 1.45;
-      if (p.age >= p.maxAge) {
-        this.popups.splice(i, 1);
-      }
+      p.y += stepDt * 1.4;
+      if (p.age >= p.maxAge) this.popups.splice(i, 1);
     }
 
-    // Check victory / defeat
     const aliveAllies = this.getAllies().filter((u) => u.alive).length;
     const aliveEnemies = this.getEnemies().filter((u) => u.alive).length;
     if (aliveEnemies === 0) {
@@ -473,13 +527,112 @@ export class TacticalSim {
     }
   }
 
-  private updateAllyUnit(unit: UnitState, dt: number): void {
-    // Follow queued waypoints if moving
+  private executeQueuedAbility(unit: UnitState): void {
+    const q = unit.order.queuedAbility;
+    if (!q || !unit.ability) return;
+    unit.order.queuedAbility = null;
+    unit.abilityCooldown = unit.ability.cooldown;
+    this.metrics.abilitiesUsed++;
+
+    if (q.specId === 'booster_dash') {
+      unit.dashFrom = { x: unit.x, z: unit.z };
+      unit.dashTo = { x: q.targetX, z: q.targetZ };
+      unit.dashTimer = 0.28;
+      unit.facing = Math.atan2(q.targetX - unit.x, q.targetZ - unit.z);
+      unit.order.waypoints = [];
+      unit.order.moveTarget = null;
+      this.spawnPopup(unit.x, 2.5, unit.z, 'BOOSTER DASH!', 'crit');
+      this.callbacks.onDash?.(unit.x, 1.2, unit.z);
+      this.emitRadio(unit, 'Thrusters maxed — cutting straight behind their line!');
+    } else if (q.specId === 'aegis_intercept') {
+      // Raise Sora's Team Aegis Shield Wall (5.2s) AND fire Disruptor Interrupt Rail!
+      unit.aegisWallTimer = 5.2;
+      this.spawnShockwave(unit.x, 0.25, unit.z, 3.8, 0x4fe6ff, 0.55);
+      const target =
+        this.getUnit(q.targetUnitId) ||
+        this.getEnemies().find((e) => e.alive && e.telegraph !== null) ||
+        this.findBestTarget(unit);
+
+      if (target && target.alive) {
+        unit.facing = Math.atan2(target.x - unit.x, target.z - unit.z);
+        unit.recoil = 1.0;
+        this.spawnBeam(unit.x, 1.65, unit.z, target.x, 1.6, target.z, 0x54f0ff, 0.26, 0.45);
+        this.callbacks.onShot?.('railgun', unit.x, 1.65, unit.z, 0x54f0ff);
+
+        if (target.telegraph) {
+          this.interruptUnit(target, unit, 'INTERCEPTED!');
+        } else {
+          // Still deals heavy armor-cracking damage if no telegraph active
+          this.applyDamage(unit, target, 65, unit.x, unit.z, true, false);
+        }
+      }
+      this.emitRadio(unit, 'Aegis Wall raised — firing Disruptor Rail to break their lock!');
+    } else if (q.specId === 'starfall_emp') {
+      // Launch 3 high-arcing EMP Starfall shells onto target zone!
+      unit.facing = Math.atan2(q.targetX - unit.x, q.targetZ - unit.z);
+      unit.recoil = 1.0;
+      const offsets: Vec2[] = [
+        { x: 0, z: 0 },
+        { x: -1.1, z: 0.7 },
+        { x: 1.1, z: -0.7 },
+      ];
+      for (const off of offsets) {
+        this.projectiles.push({
+          id: `p_${this.seq++}`,
+          ownerId: unit.id,
+          faction: 'ally',
+          startX: unit.x,
+          startY: 2.1,
+          startZ: unit.z,
+          x: unit.x,
+          y: 2.1,
+          z: unit.z,
+          targetX: q.targetX + off.x,
+          targetY: 0.4,
+          targetZ: q.targetZ + off.z,
+          targetUnitId: null,
+          progress: 0,
+          duration: 0.85,
+          arcHeight: 7.4,
+          damage: 22,
+          splashRadius: unit.ability.radius,
+          color: 0x4fe6ff,
+          kind: 'emp_starfall',
+        });
+      }
+      this.callbacks.onShot?.('mortar', unit.x, 2.1, unit.z, 0x4fe6ff);
+      this.spawnPopup(unit.x, 2.5, unit.z, 'STARFALL EMP!', 'interrupt');
+      this.emitRadio(unit, 'Starfall EMP inbound — dropping their shields and pulsing nanites!');
+    }
+  }
+
+  private updateDash(unit: UnitState, dt: number): void {
+    if (!unit.dashFrom || !unit.dashTo) return;
+    unit.dashTimer = Math.max(0, unit.dashTimer - dt);
+    const t = 1 - unit.dashTimer / 0.28;
+    const ease = 1 - Math.pow(1 - t, 3);
+    unit.x = unit.dashFrom.x + (unit.dashTo.x - unit.dashFrom.x) * ease;
+    unit.z = unit.dashFrom.z + (unit.dashTo.z - unit.dashFrom.z) * ease;
+    if (unit.dashTimer <= 0) {
+      unit.dashFrom = null;
+      unit.dashTo = null;
+      this.spawnShockwave(unit.x, 0.2, unit.z, 2.6, 0x4fe6ff, 0.35);
+      // Point-blank Core Breaker burst on arrival!
+      const nearestEnemy = this.getEnemies()
+        .filter((e) => e.alive && dist2D(unit.x, unit.z, e.x, e.z) <= 7.5)
+        .sort((a, b) => dist2D(unit.x, unit.z, a.x, a.z) - dist2D(unit.x, unit.z, b.x, b.z))[0];
+      if (nearestEnemy) {
+        unit.facing = Math.atan2(nearestEnemy.x - unit.x, nearestEnemy.z - unit.z);
+        this.spawnBeam(unit.x, 1.5, unit.z, nearestEnemy.x, 1.5, nearestEnemy.z, 0xffc64b, 0.18, 0.28);
+        this.callbacks.onShot?.('autocannon', unit.x, 1.5, unit.z, 0xffc64b);
+        this.applyDamage(unit, nearestEnemy, 56, unit.x, unit.z, false, true);
+      }
+    }
+  }
+
+  private updateAllyMovement(unit: UnitState, dt: number): void {
     let desiredVx = 0;
     let desiredVz = 0;
-    const speedMult = unit.overdriveActiveTimer > 0 && unit.role === 'striker' ? 1.48 : 1.0;
-    const maxSpeed = unit.speed * speedMult;
-
     if (unit.order.waypoints.length > 0) {
       const wp = unit.order.waypoints[0];
       const dx = wp.x - unit.x;
@@ -489,92 +642,659 @@ export class TacticalSim {
         unit.order.waypoints.shift();
         if (unit.order.waypoints.length === 0) {
           unit.order.moveTarget = null;
-          unit.order.type = unit.order.focusTargetId ? 'attack_move' : 'idle';
-          unit.aiState = 'hold_cover';
         }
       } else {
-        // Arrive steering (MNM_Mobile Steering.cs)
-        const arriveSpeed = Math.min(maxSpeed, (d / 0.55) * maxSpeed);
-        desiredVx = (dx / d) * arriveSpeed;
-        desiredVz = (dz / d) * arriveSpeed;
-      }
-    } else if (unit.order.focusTargetId) {
-      const focus = this.getUnit(unit.order.focusTargetId);
-      if (focus && focus.alive) {
-        const d = dist2D(unit.x, unit.z, focus.x, focus.z);
-        if (d > unit.weapon.range * 0.92) {
-          const dx = focus.x - unit.x;
-          const dz = focus.z - unit.z;
-          desiredVx = (dx / d) * maxSpeed;
-          desiredVz = (dz / d) * maxSpeed;
-        }
-      } else {
-        unit.order.focusTargetId = null;
+        const arriveSpd = Math.min(unit.speed, (d / 0.5) * unit.speed);
+        desiredVx = (dx / d) * arriveSpd;
+        desiredVz = (dz / d) * arriveSpd;
       }
     }
-
-    this.applySteeringAndCollisions(unit, desiredVx, desiredVz, maxSpeed, dt);
+    this.applySteeringAndCollisions(unit, desiredVx, desiredVz, unit.speed, dt);
   }
 
-  private updateEnemyUnit(unit: UnitState, dt: number): void {
+  private updateEnemyBehavior(unit: UnitState, dt: number): void {
+    // 1. If currently charging a telegraph, advance it!
+    if (unit.telegraph) {
+      const tg = unit.telegraph;
+      tg.elapsed += dt;
+
+      // Sniper lock tracks its target smoothly UNTIL final 0.55s lock-in, unless LOS is broken by high cover!
+      if (tg.kind === 'sniper_lock' && tg.targetUnitId) {
+        const tgt = this.getUnit(tg.targetUnitId);
+        if (!tgt || !tgt.alive) {
+          unit.telegraph = null;
+          return;
+        }
+        tg.originX = unit.x;
+        tg.originZ = unit.z;
+        if (tg.duration - tg.elapsed > 0.5) {
+          tg.targetX = tgt.x;
+          tg.targetZ = tgt.z;
+          tg.angle = Math.atan2(tgt.x - unit.x, tgt.z - unit.z);
+          unit.facing = tg.angle;
+        }
+        // Check if target broke LOS behind high cover!
+        if (!this.hasLineOfSightPoints(unit.x, unit.z, tgt.x, tgt.z)) {
+          unit.telegraph = null;
+          unit.specialCooldown = 4.2;
+          this.metrics.telegraphsDodged++;
+          this.spawnPopup(tgt.x, 2.5, tgt.z, 'LOS BROKEN!', 'cover');
+          return;
+        }
+      }
+
+      // Goliath's Siege Beam locks facing completely while charging (so flanking behind it is ALWAYS readable & fair!)
+      if (tg.kind === 'siege_beam') {
+        unit.facing = tg.angle;
+        unit.vx = 0;
+        unit.vz = 0;
+      }
+
+      if (tg.elapsed >= tg.duration) {
+        this.resolveTelegraph(unit, tg);
+        unit.telegraph = null;
+      }
+      return;
+    }
+
+    // 2. Movement & Positioning per enemy archetype
     const target = this.findBestTarget(unit);
     unit.currentTargetId = target ? target.id : null;
     if (!target) return;
 
-    let goalX = unit.x;
-    let goalZ = unit.z;
-    let shouldMove = false;
-    const dToTarget = dist2D(unit.x, unit.z, target.x, target.z);
-
-    if (unit.role === 'bulwark') {
-      // Advances steadily down center highway toward z = -2.2 while keeping frontal shield angled toward main threat!
-      const anchorZ = -3.8;
-      if (unit.z < anchorZ - 0.5) {
-        goalX = clamp(target.x * 0.35, -3.5, 3.5);
-        goalZ = anchorZ;
-        shouldMove = true;
-      } else if (dToTarget > unit.weapon.range * 0.85) {
-        goalX = target.x * 0.5;
-        goalZ = unit.z + 2.0;
-        shouldMove = true;
-      }
-    } else if (unit.role === 'stalker') {
-      // Aggressive flankers: swing along west/east lanes and try to get around cover!
-      const laneSide = unit.id.endsWith('_w') ? -1 : 1;
-      if (this.enemyTeamMode === 'flank' && unit.z < 1.5) {
-        goalX = laneSide * 13.8;
-        goalZ = 3.2;
-        shouldMove = true;
-      } else if (dToTarget > 9.2) {
-        goalX = target.x + laneSide * 3.8;
-        goalZ = target.z - 2.2;
-        shouldMove = true;
-      } else if (dToTarget < 5.2) {
-        // Strafe laterally
-        goalX = unit.x + laneSide * 2.5;
-        goalZ = unit.z - 1.5;
-        shouldMove = true;
-      }
-    } else if (unit.role === 'needler') {
-      // Hovering backline rail drones: keep distance 14..19m and drift gently to get clear LOS
-      const laneSide = unit.id.endsWith('_w') ? -1 : 1;
-      const sway = Math.sin(this.metrics.elapsedSec * 0.8 + (laneSide > 0 ? 1.5 : 0)) * 3.2;
-      goalX = laneSide * 7.2 + sway;
-      goalZ = -10.8;
-      shouldMove = dist2D(unit.x, unit.z, goalX, goalZ) > 0.8;
-    }
-
     let desiredVx = 0;
     let desiredVz = 0;
-    if (shouldMove && unit.staggerTimer <= 0) {
-      const dx = goalX - unit.x;
-      const dz = goalZ - unit.z;
-      const d = Math.hypot(dx, dz) || 1;
-      desiredVx = (dx / d) * unit.speed;
-      desiredVz = (dz / d) * unit.speed;
+    const d = dist2D(unit.x, unit.z, target.x, target.z);
+
+    if (unit.role === 'goliath') {
+      // Advances deliberately down main highway toward z = -2.2 while keeping frontal shield toward center threat
+      const anchorZ = -2.4;
+      if (unit.z < anchorZ - 0.5) {
+        const gx = clamp(target.x * 0.35, -2.5, 4.0);
+        const dx = gx - unit.x;
+        const dz = anchorZ - unit.z;
+        const len = Math.hypot(dx, dz) || 1;
+        desiredVx = (dx / len) * unit.speed;
+        desiredVz = (dz / len) * unit.speed;
+      }
+      // Deliberate slow turn rate so flanking stays super rewarding!
+      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
+      unit.facing = angleLerp(unit.facing, desiredFacing, dt * 0.72);
+    } else if (unit.role === 'mantis') {
+      // Stalks west alley to pressure Mika/flankers
+      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
+      unit.facing = angleLerp(unit.facing, desiredFacing, dt * 5.2);
+      if (d > 6.5) {
+        const gx = unit.z < -2 ? -11.5 : target.x;
+        const gz = unit.z < -2 ? 1.5 : target.z;
+        const dx = gx - unit.x;
+        const dz = gz - unit.z;
+        const len = Math.hypot(dx, dz) || 1;
+        desiredVx = (dx / len) * unit.speed;
+        desiredVz = (dz / len) * unit.speed;
+      }
+    } else {
+      // Weavers hover along the north ridge with gentle lateral drift
+      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
+      unit.facing = angleLerp(unit.facing, desiredFacing, dt * 4.5);
+      const isSniper = unit.id === 'enemy_weaver_sniper';
+      const baseX = isSniper ? 10.6 : -4.2;
+      const gx = baseX + Math.sin(this.metrics.elapsedSec * 0.65 + (isSniper ? 0 : 2)) * 2.4;
+      const gz = isSniper ? -9.0 : -10.2;
+      if (dist2D(unit.x, unit.z, gx, gz) > 0.7) {
+        const dx = gx - unit.x;
+        const dz = gz - unit.z;
+        const len = Math.hypot(dx, dz) || 1;
+        desiredVx = (dx / len) * unit.speed;
+        desiredVz = (dz / len) * unit.speed;
+      }
     }
 
     this.applySteeringAndCollisions(unit, desiredVx, desiredVz, unit.speed, dt);
+
+    // 3. Signature Telegraph Trigger (the core tactical loop!)
+    unit.specialCooldown -= dt;
+    if (unit.specialCooldown <= 0) {
+      if (this.tryStartEnemyTelegraph(unit, target)) {
+        return;
+      }
+    }
+
+    // 4. Slow deliberate baseline weapon fire between telegraphs
+    this.updateStandardCombat(unit, dt);
+  }
+
+  private tryStartEnemyTelegraph(unit: UnitState, primaryTarget: UnitState): boolean {
+    if (unit.role === 'goliath' && unit.shieldDownTimer <= 0) {
+      // Lock onto Sora (or closest ally) and project the massive crimson Siege Beam corridor!
+      const sora = this.getUnit('ally_sora');
+      const tgt = sora && sora.alive ? sora : primaryTarget;
+      const angle = Math.atan2(tgt.x - unit.x, tgt.z - unit.z);
+      unit.facing = angle;
+      const tg: TelegraphState = {
+        id: `tg_${this.seq++}`,
+        ownerId: unit.id,
+        kind: 'siege_beam',
+        originX: unit.x,
+        originZ: unit.z,
+        targetX: unit.x + Math.sin(angle) * 22,
+        targetZ: unit.z + Math.cos(angle) * 22,
+        targetUnitId: tgt.id,
+        angle,
+        width: 3.6,
+        length: 22,
+        radius: 0,
+        elapsed: 0,
+        duration: 3.3,
+        damage: 130,
+        shattersCover: true,
+      };
+      unit.telegraph = tg;
+      unit.specialCooldown = 8.5;
+      this.callbacks.onTelegraphStart?.(tg);
+      if (!this.announcedSiege) {
+        this.announcedSiege = true;
+        const soraUnit = this.getUnit('ally_sora');
+        if (soraUnit && soraUnit.alive) {
+          this.emitRadio(
+            soraUnit,
+            'Goliath locked its facing for Siege Beam! Pause — Renji, Booster Dash behind its back core to SHATTER it!',
+            true
+          );
+        }
+      }
+      return true;
+    }
+
+    if (unit.role === 'mantis') {
+      // Pick Mika or nearest ally within 13.5m for telegraphed Pounce!
+      const mika = this.getUnit('ally_mika');
+      const tgt =
+        mika && mika.alive && dist2D(unit.x, unit.z, mika.x, mika.z) <= 15
+          ? mika
+          : primaryTarget;
+      if (dist2D(unit.x, unit.z, tgt.x, tgt.z) > 15) return false;
+      const tg: TelegraphState = {
+        id: `tg_${this.seq++}`,
+        ownerId: unit.id,
+        kind: 'pounce',
+        originX: unit.x,
+        originZ: unit.z,
+        targetX: tgt.x,
+        targetZ: tgt.z,
+        targetUnitId: tgt.id,
+        angle: Math.atan2(tgt.x - unit.x, tgt.z - unit.z),
+        width: 0,
+        length: 0,
+        radius: 3.2,
+        elapsed: 0,
+        duration: 2.35,
+        damage: 85,
+        shattersCover: false,
+      };
+      unit.telegraph = tg;
+      unit.specialCooldown = 7.5;
+      this.callbacks.onTelegraphStart?.(tg);
+      this.emitRadio(tgt, `Mantis locking pounce on me! Dodging the circle or need an Interrupt!`);
+      return true;
+    }
+
+    if (unit.role === 'weaver') {
+      if (unit.id === 'enemy_weaver_sniper') {
+        // Sniper Lock on an ally with clear LOS!
+        const candidates = this.getAllies().filter(
+          (a) => a.alive && this.hasLineOfSightPoints(unit.x, unit.z, a.x, a.z)
+        );
+        if (candidates.length === 0) return false;
+        const tgt = candidates.sort((a, b) => a.hp - b.hp)[0];
+        const tg: TelegraphState = {
+          id: `tg_${this.seq++}`,
+          ownerId: unit.id,
+          kind: 'sniper_lock',
+          originX: unit.x,
+          originZ: unit.z,
+          targetX: tgt.x,
+          targetZ: tgt.z,
+          targetUnitId: tgt.id,
+          angle: Math.atan2(tgt.x - unit.x, tgt.z - unit.z),
+          width: 0.4,
+          length: 26,
+          radius: 0,
+          elapsed: 0,
+          duration: 2.85,
+          damage: 95,
+          shattersCover: false,
+        };
+        unit.telegraph = tg;
+        unit.specialCooldown = 7.2;
+        this.callbacks.onTelegraphStart?.(tg);
+        return true;
+      } else {
+        // Mortar Ring on an ally sitting in cover (flushes campers!)
+        const inCoverAllies = this.getAllies().filter((a) => a.alive && a.inCover);
+        const tgt = inCoverAllies.length > 0 ? inCoverAllies[0] : primaryTarget;
+        const tg: TelegraphState = {
+          id: `tg_${this.seq++}`,
+          ownerId: unit.id,
+          kind: 'mortar_ring',
+          originX: unit.x,
+          originZ: unit.z,
+          targetX: tgt.x,
+          targetZ: tgt.z,
+          targetUnitId: tgt.id,
+          angle: 0,
+          width: 0,
+          length: 0,
+          radius: 3.5,
+          elapsed: 0,
+          duration: 2.55,
+          damage: 78,
+          shattersCover: false,
+        };
+        unit.telegraph = tg;
+        unit.specialCooldown = 6.8;
+        this.callbacks.onTelegraphStart?.(tg);
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private resolveTelegraph(owner: UnitState, tg: TelegraphState): void {
+    if (tg.kind === 'siege_beam') {
+      const endX = tg.originX + Math.sin(tg.angle) * tg.length;
+      const endZ = tg.originZ + Math.cos(tg.angle) * tg.length;
+      this.spawnBeam(tg.originX, 1.85, tg.originZ, endX, 1.4, endZ, 0xff3ca6, 1.05, 0.55);
+      this.callbacks.onExplosion?.(endX * 0.5 + tg.originX * 0.5, 1.5, endZ * 0.5 + tg.originZ * 0.5, 0xff3ca6, true);
+      this.callbacks.onHitstop?.(0.055, 0.48);
+
+      // Shatter any destructible cover barricades inside the beam corridor!
+      for (const obs of this.obstacles) {
+        if (!obs.destructible || obs.destroyed) continue;
+        if (pointInCorridor(obs.x, obs.z, tg.originX, tg.originZ, tg.angle, tg.width * 0.5 + obs.width * 0.35, tg.length)) {
+          obs.destroyed = true;
+          this.coverSpots = buildCoverSpots(this.obstacles);
+          this.spawnShockwave(obs.x, 0.4, obs.z, 4.0, 0xff8a47, 0.5);
+          this.spawnPopup(obs.x, 2.2, obs.z, 'COVER SHATTERED!', 'danger');
+          this.callbacks.onCoverDestroyed?.(obs);
+        }
+      }
+
+      let hitAny = false;
+      for (const ally of this.getAllies()) {
+        if (!ally.alive || ally.dashTimer > 0) continue;
+        if (pointInCorridor(ally.x, ally.z, tg.originX, tg.originZ, tg.angle, tg.width * 0.5 + ally.radius * 0.5, tg.length)) {
+          hitAny = true;
+          const mult = ally.role === 'guardian' && ally.aegisWallTimer > 0 ? 0.35 : 1.0;
+          const dmg = Math.round(tg.damage * mult);
+          if (mult < 1) {
+            this.metrics.damageBlockedByAegis += tg.damage - dmg;
+            this.spawnPopup(ally.x, 2.5, ally.z, `AEGIS HELD! -${dmg}`, 'cover');
+          } else {
+            this.spawnPopup(ally.x, 2.5, ally.z, `SIEGE HIT! -${dmg}`, 'danger');
+          }
+          this.damageUnitDirect(ally, dmg);
+        }
+      }
+      if (!hitAny) {
+        this.metrics.telegraphsDodged++;
+      }
+    } else if (tg.kind === 'pounce') {
+      // Leap Mantis to landing ring!
+      const safe = this.pushOutOfObstacles(tg.targetX, tg.targetZ, owner.radius + 0.1);
+      owner.x = safe.x;
+      owner.z = safe.z;
+      this.spawnShockwave(owner.x, 0.2, owner.z, tg.radius, 0xff4275, 0.45);
+      this.callbacks.onExplosion?.(owner.x, 0.9, owner.z, 0xff4275, true);
+
+      let hitAny = false;
+      for (const ally of this.getAllies()) {
+        if (!ally.alive || ally.dashTimer > 0) continue;
+        if (dist2D(ally.x, ally.z, tg.targetX, tg.targetZ) <= tg.radius + ally.radius * 0.5) {
+          hitAny = true;
+          this.damageUnitDirect(ally, tg.damage);
+          this.spawnPopup(ally.x, 2.4, ally.z, `SLASH! -${tg.damage}`, 'danger');
+        }
+      }
+      if (!hitAny) {
+        this.metrics.telegraphsDodged++;
+        owner.exposedTimer = 3.0; // Whiffed pounce exposes Mantis!
+        this.spawnPopup(owner.x, 2.6, owner.z, 'WHIFFED · EXPOSED!', 'crit');
+      }
+    } else if (tg.kind === 'sniper_lock') {
+      const tgt = this.getUnit(tg.targetUnitId);
+      const tx = tgt && tgt.alive ? tgt.x : tg.targetX;
+      const tz = tgt && tgt.alive ? tgt.z : tg.targetZ;
+
+      // Check if Sora's Aegis Wall intercepts the beam line!
+      const sora = this.getUnit('ally_sora');
+      if (
+        sora &&
+        sora.alive &&
+        sora.aegisWallTimer > 0 &&
+        tgt &&
+        tgt.id !== sora.id &&
+        pointToSegmentDist(sora.x, sora.z, tg.originX, tg.originZ, tx, tz) <= 2.9
+      ) {
+        this.spawnBeam(tg.originX, 2.1, tg.originZ, sora.x, 1.5, sora.z, 0xd06bff, 0.22, 0.4);
+        this.spawnShockwave(sora.x, 1.3, sora.z, 2.4, 0x4fe6ff, 0.4);
+        this.callbacks.onRicochet?.(sora.x, 1.5, sora.z);
+        this.metrics.damageBlockedByAegis += tg.damage;
+        this.metrics.telegraphsDodged++;
+        this.spawnPopup(sora.x, 2.6, sora.z, 'BLOCKED BY AEGIS!', 'cover');
+        return;
+      }
+
+      this.spawnBeam(tg.originX, 2.1, tg.originZ, tx, 1.4, tz, 0xd06bff, 0.24, 0.42);
+      this.callbacks.onShot?.('alien', tg.originX, 2.1, tg.originZ, 0xd06bff);
+
+      if (tgt && tgt.alive && tgt.dashTimer <= 0 && this.hasLineOfSightPoints(tg.originX, tg.originZ, tgt.x, tgt.z)) {
+        const mult = tgt.role === 'guardian' && tgt.aegisWallTimer > 0 ? 0.25 : 1.0;
+        const dmg = Math.round(tg.damage * mult);
+        this.damageUnitDirect(tgt, dmg);
+        this.spawnPopup(tgt.x, 2.5, tgt.z, mult < 1 ? `AEGIS -${dmg}` : `SNIPED! -${dmg}`, mult < 1 ? 'cover' : 'danger');
+      } else {
+        this.metrics.telegraphsDodged++;
+      }
+    } else if (tg.kind === 'mortar_ring') {
+      this.spawnShockwave(tg.targetX, 0.25, tg.targetZ, tg.radius, 0xff7a45, 0.45);
+      this.callbacks.onExplosion?.(tg.targetX, 0.8, tg.targetZ, 0xff7a45, true);
+      let hitAny = false;
+      for (const ally of this.getAllies()) {
+        if (!ally.alive || ally.dashTimer > 0) continue;
+        if (dist2D(ally.x, ally.z, tg.targetX, tg.targetZ) <= tg.radius + ally.radius * 0.4) {
+          hitAny = true;
+          this.damageUnitDirect(ally, tg.damage);
+          this.spawnPopup(ally.x, 2.4, ally.z, `BLAST! -${tg.damage}`, 'danger');
+        }
+      }
+      if (!hitAny) {
+        this.metrics.telegraphsDodged++;
+        this.spawnPopup(tg.targetX, 2.1, tg.targetZ, 'DODGED!', 'cover');
+      }
+    }
+  }
+
+  private interruptUnit(victim: UnitState, _attacker: UnitState, label: string): void {
+    victim.telegraph = null;
+    victim.stunTimer = Math.max(victim.stunTimer, 3.5);
+    victim.exposedTimer = Math.max(victim.exposedTimer, 4.5);
+    if (victim.role === 'goliath') {
+      victim.shieldDownTimer = Math.max(victim.shieldDownTimer, 4.8);
+      this.metrics.coreShatters++;
+    }
+    this.metrics.interrupts++;
+    this.spawnShockwave(victim.x, 1.3, victim.z, 3.8, 0xffd24c, 0.55);
+    this.spawnPopup(victim.x, 3.0, victim.z, `${label} STUNNED!`, 'interrupt');
+    this.callbacks.onInterrupt?.(victim.x, 1.6, victim.z);
+    this.callbacks.onHitstop?.(0.065, 0.42);
+  }
+
+  private updateStandardCombat(unit: UnitState, dt: number): void {
+    const target = this.findBestTarget(unit);
+    unit.currentTargetId = target ? target.id : null;
+    if (!target) return;
+
+    if (unit.faction === 'ally') {
+      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
+      unit.facing = angleLerp(unit.facing, desiredFacing, dt * 6.5);
+    }
+
+    const d = dist2D(unit.x, unit.z, target.x, target.z);
+    const inRange = d <= unit.weapon.range;
+    const hasLos = unit.weapon.arcHeight > 0 || this.hasLineOfSightPoints(unit.x, unit.z, target.x, target.z);
+
+    if (unit.burstRemaining > 0) {
+      unit.burstTimer -= dt;
+      if (unit.burstTimer <= 0) {
+        this.spawnWeaponShot(unit, target);
+        unit.burstRemaining--;
+        unit.burstTimer = unit.weapon.burstGap;
+      }
+      return;
+    }
+
+    unit.fireCooldown = Math.max(0, unit.fireCooldown - dt);
+    if (unit.fireCooldown <= 0 && inRange && hasLos) {
+      this.spawnWeaponShot(unit, target);
+      unit.burstRemaining = Math.max(0, unit.weapon.burstCount - 1);
+      unit.burstTimer = unit.weapon.burstGap;
+      unit.fireCooldown = unit.weapon.fireInterval;
+    }
+  }
+
+  private spawnWeaponShot(owner: UnitState, target: UnitState): void {
+    owner.recoil = 1.0;
+    const startY = owner.role === 'weaver' ? 2.2 : owner.role === 'goliath' ? 2.0 : 1.55;
+    const targetY = target.role === 'weaver' ? 2.1 : 1.35;
+    const dist = Math.max(1.5, dist2D(owner.x, owner.z, target.x, target.z));
+    const duration = clamp(dist / owner.weapon.projectileSpeed, 0.11, 1.25);
+
+    const kind: ProjectileState['kind'] =
+      owner.faction === 'enemy'
+        ? 'plasma'
+        : owner.role === 'guardian'
+          ? 'rail'
+          : owner.role === 'support'
+            ? 'mortar'
+            : 'bullet';
+
+    if (kind === 'rail') {
+      // Instant lingering cyan rail trail for Sora's punchy magnetic railgun!
+      this.spawnBeam(owner.x, startY, owner.z, target.x, targetY, target.z, 0x54f0ff, 0.14, 0.24);
+    }
+
+    this.projectiles.push({
+      id: `p_${this.seq++}`,
+      ownerId: owner.id,
+      faction: owner.faction,
+      startX: owner.x + Math.sin(owner.facing) * 0.85,
+      startY,
+      startZ: owner.z + Math.cos(owner.facing) * 0.85,
+      x: owner.x,
+      y: startY,
+      z: owner.z,
+      targetX: target.x,
+      targetY,
+      targetZ: target.z,
+      targetUnitId: target.id,
+      progress: 0,
+      duration,
+      arcHeight: owner.weapon.arcHeight,
+      damage: owner.weapon.damage,
+      splashRadius: owner.weapon.splashRadius,
+      color: owner.weapon.color,
+      kind,
+    });
+
+    const soundKind =
+      owner.faction === 'enemy'
+        ? 'alien'
+        : owner.role === 'guardian'
+          ? 'railgun'
+          : owner.role === 'support'
+            ? 'mortar'
+            : 'autocannon';
+    this.callbacks.onShot?.(soundKind, owner.x, startY, owner.z, owner.weapon.color);
+  }
+
+  private updateProjectiles(dt: number): void {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const p = this.projectiles[i];
+      p.progress += dt / p.duration;
+
+      if ((p.kind === 'bullet' || p.kind === 'rail' || p.kind === 'plasma') && p.targetUnitId) {
+        const tgt = this.getUnit(p.targetUnitId);
+        if (tgt && tgt.alive) {
+          p.targetX = tgt.x;
+          p.targetZ = tgt.z;
+        }
+      }
+
+      const u = clamp(p.progress, 0, 1);
+      p.x = p.startX + (p.targetX - p.startX) * u;
+      p.z = p.startZ + (p.targetZ - p.startZ) * u;
+      p.y = p.startY + (p.targetY - p.startY) * u + (p.arcHeight > 0 ? Math.sin(u * Math.PI) * p.arcHeight : 0);
+
+      if (p.progress >= 1) {
+        this.resolveProjectileImpact(p);
+        this.projectiles.splice(i, 1);
+      }
+    }
+  }
+
+  private resolveProjectileImpact(p: ProjectileState): void {
+    const owner = this.getUnit(p.ownerId);
+
+    if (p.kind === 'emp_starfall') {
+      this.spawnShockwave(p.targetX, 0.25, p.targetZ, p.splashRadius, 0x4fe6ff, 0.55);
+      this.callbacks.onExplosion?.(p.targetX, 0.8, p.targetZ, 0x4fe6ff, true);
+      this.callbacks.onHitstop?.(0.045, 0.28);
+
+      // Shatter enemy shields + stun + expose enemies in EMP radius
+      for (const e of this.getEnemies()) {
+        if (!e.alive) continue;
+        if (dist2D(p.targetX, p.targetZ, e.x, e.z) <= p.splashRadius + e.radius) {
+          e.stunTimer = Math.max(e.stunTimer, 2.8);
+          e.exposedTimer = Math.max(e.exposedTimer, 5.5);
+          if (e.role === 'goliath' && e.shieldDownTimer <= 0) {
+            e.shieldDownTimer = 5.5;
+            e.telegraph = null;
+            this.metrics.coreShatters++;
+            this.spawnPopup(e.x, 3.0, e.z, 'SHIELD SHATTERED!', 'interrupt');
+          } else if (e.telegraph) {
+            this.interruptUnit(e, owner!, 'EMP INTERRUPT!');
+          } else {
+            this.spawnPopup(e.x, 2.4, e.z, 'EMP STUN!', 'interrupt');
+          }
+          this.damageUnitDirect(e, Math.round(p.damage));
+        }
+      }
+      // Heal allies in or near the nanite EMP zone!
+      for (const ally of this.getAllies()) {
+        if (!ally.alive) continue;
+        if (dist2D(p.targetX, p.targetZ, ally.x, ally.z) <= p.splashRadius + 4.5) {
+          const heal = Math.min(ally.maxHp - ally.hp, 38);
+          if (heal > 0) {
+            ally.hp += heal;
+            this.spawnPopup(ally.x, 2.3, ally.z, `+${Math.round(heal)} HP`, 'heal');
+          }
+        }
+      }
+      return;
+    }
+
+    const foes = this.units.filter((u) => u.alive && u.faction !== p.faction);
+    const hits: UnitState[] = [];
+    if (p.splashRadius > 0) {
+      for (const f of foes) {
+        if (dist2D(p.targetX, p.targetZ, f.x, f.z) <= p.splashRadius + f.radius) hits.push(f);
+      }
+      this.spawnShockwave(p.targetX, 0.2, p.targetZ, p.splashRadius, p.color, 0.35);
+    } else if (p.targetUnitId) {
+      const direct = this.getUnit(p.targetUnitId);
+      if (direct && direct.alive && direct.dashTimer <= 0 && dist2D(p.targetX, p.targetZ, direct.x, direct.z) <= direct.radius + 1.9) {
+        hits.push(direct);
+      }
+    }
+
+    this.callbacks.onExplosion?.(p.targetX, p.targetY, p.targetZ, p.color, p.kind === 'mortar' || p.kind === 'rail');
+
+    for (const victim of hits) {
+      if (owner) {
+        this.applyDamage(owner, victim, p.damage, p.startX, p.startZ, false, false);
+      } else {
+        this.damageUnitDirect(victim, p.damage);
+      }
+    }
+  }
+
+  private applyDamage(
+    attacker: UnitState,
+    victim: UnitState,
+    baseDamage: number,
+    fromX: number,
+    fromZ: number,
+    ignoreShield: boolean,
+    isCoreBreaker: boolean
+  ): void {
+    const rel = this.evaluateAttackRelation(attacker, victim, fromX, fromZ);
+
+    if (rel.isRicochet && !ignoreShield) {
+      this.metrics.shieldRicochets++;
+      this.callbacks.onRicochet?.(victim.x, 1.7, victim.z);
+      this.spawnPopup(victim.x, 2.4, victim.z, 'RICOCHET!', 'ricochet');
+      if (!this.announcedRicochet && attacker.faction === 'ally') {
+        this.announcedRicochet = true;
+        const mika = this.getUnit('ally_mika');
+        if (mika && mika.alive) {
+          this.emitRadio(
+            mika,
+            'Goliath front shield is impervious! Flank its back core with Renji or shatter it with my Starfall EMP!',
+            true
+          );
+        }
+      }
+      return;
+    }
+
+    const mult = ignoreShield ? Math.max(1, rel.multiplier) : rel.multiplier;
+    const dmg = Math.max(4, Math.round(baseDamage * mult));
+    this.damageUnitDirect(victim, dmg);
+
+    // Core Shatter mechanic: hitting Goliath's rear core while it charges Siege Beam OR with Renji's Core Breaker!
+    if (
+      victim.role === 'goliath' &&
+      rel.isBackstab &&
+      (victim.telegraph !== null || (isCoreBreaker && victim.shieldDownTimer <= 0))
+    ) {
+      victim.telegraph = null;
+      victim.shieldDownTimer = 5.0;
+      victim.stunTimer = Math.max(victim.stunTimer, 3.0);
+      victim.exposedTimer = Math.max(victim.exposedTimer, 5.0);
+      this.metrics.coreShatters++;
+      this.spawnShockwave(victim.x, 1.4, victim.z, 4.4, 0xffd24c, 0.55);
+      this.spawnPopup(victim.x, 3.1, victim.z, `CORE SHATTER! ${dmg}`, 'crit');
+      this.callbacks.onCrit?.(victim.x, 1.7, victim.z, true);
+      this.callbacks.onHitstop?.(0.07, 0.45);
+      this.emitRadio(attacker, 'CORE SHATTERED! Goliath shield is offline — pour everything into it!', true);
+      return;
+    }
+
+    if (rel.isBackstab && victim.faction === 'enemy') {
+      this.spawnPopup(victim.x, 2.6, victim.z, `CRIT ${dmg}!`, 'crit');
+      this.callbacks.onCrit?.(victim.x, 1.6, victim.z, false);
+    } else if (rel.isCovered) {
+      this.metrics.coverSaves++;
+      this.spawnPopup(victim.x, 2.1, victim.z, `${dmg} COVER`, 'cover');
+    } else if (dmg >= 40) {
+      this.spawnPopup(victim.x, 2.2, victim.z, `${dmg}`, victim.faction === 'ally' ? 'danger' : 'normal');
+    }
+  }
+
+  private damageUnitDirect(victim: UnitState, dmg: number): void {
+    victim.hp = Math.max(0, victim.hp - dmg);
+    victim.hitFlash = 1.0;
+    if (victim.hp <= 0 && victim.alive) {
+      victim.alive = false;
+      victim.telegraph = null;
+      this.spawnShockwave(victim.x, 1.2, victim.z, 4.5, 0xff8a47, 0.6);
+      this.callbacks.onExplosion?.(victim.x, 1.4, victim.z, 0xff8a47, true);
+      this.callbacks.onHitstop?.(0.06, 0.42);
+      this.spawnPopup(victim.x, 2.9, victim.z, `${victim.name} DESTROYED`, 'crit');
+      if (victim.faction === 'enemy') {
+        const speaker = this.getAllies().find((a) => a.alive);
+        if (speaker) {
+          this.emitRadio(
+            speaker,
+            victim.role === 'goliath'
+              ? 'Goliath is down! Sweep the remaining hostiles!'
+              : `${victim.name} neutralized! Keep moving!`,
+            victim.role === 'goliath'
+          );
+        }
+      }
+    }
   }
 
   private applySteeringAndCollisions(
@@ -584,7 +1304,6 @@ export class TacticalSim {
     maxSpeed: number,
     dt: number
   ): void {
-    // Unit-unit soft separation so mechs never overlap
     let sepX = 0;
     let sepZ = 0;
     for (const other of this.units) {
@@ -600,31 +1319,24 @@ export class TacticalSim {
       }
     }
 
-    const targetVx = desiredVx + sepX;
-    const targetVz = desiredVz + sepZ;
-    const blend = clamp(dt * 8.5, 0, 1);
-    unit.vx += (targetVx - unit.vx) * blend;
-    unit.vz += (targetVz - unit.vz) * blend;
+    const blend = clamp(dt * 9, 0, 1);
+    unit.vx += (desiredVx + sepX - unit.vx) * blend;
+    unit.vz += (desiredVz + sepZ - unit.vz) * blend;
 
-    const speed = Math.hypot(unit.vx, unit.vz);
-    if (speed > maxSpeed * 1.15) {
-      unit.vx = (unit.vx / speed) * maxSpeed * 1.15;
-      unit.vz = (unit.vz / speed) * maxSpeed * 1.15;
+    const spd = Math.hypot(unit.vx, unit.vz);
+    if (spd > maxSpeed * 1.15) {
+      unit.vx = (unit.vx / spd) * maxSpeed * 1.15;
+      unit.vz = (unit.vz / spd) * maxSpeed * 1.15;
     }
 
-    if (unit.staggerTimer > 0) {
-      unit.vx *= 0.4;
-      unit.vz *= 0.4;
-    }
-
-    let nextX = clamp(unit.x + unit.vx * dt, -ARENA_HALF_W + 1.2, ARENA_HALF_W - 1.2);
-    let nextZ = clamp(unit.z + unit.vz * dt, -ARENA_HALF_D + 1.2, ARENA_HALF_D - 1.2);
-    const pushed = this.pushOutOfObstacles(nextX, nextZ, unit.radius);
+    const nx = clamp(unit.x + unit.vx * dt, -ARENA_HALF_W + 1.2, ARENA_HALF_W - 1.2);
+    const nz = clamp(unit.z + unit.vz * dt, -ARENA_HALF_D + 1.2, ARENA_HALF_D - 1.2);
+    const pushed = this.pushOutOfObstacles(nx, nz, unit.radius);
     unit.x = pushed.x;
     unit.z = pushed.z;
 
-    if (speed > 0.45) {
-      unit.walkPhase += speed * dt * 2.1;
+    if (spd > 0.45) {
+      unit.walkPhase += spd * dt * 2.1;
     }
   }
 
@@ -632,6 +1344,7 @@ export class TacticalSim {
     let rx = x;
     let rz = z;
     for (const obs of this.obstacles) {
+      if (obs.destroyed) continue;
       const halfW = obs.width * 0.5 + radius;
       const halfD = obs.depth * 0.5 + radius;
       const dx = rx - obs.x;
@@ -639,58 +1352,43 @@ export class TacticalSim {
       if (Math.abs(dx) < halfW && Math.abs(dz) < halfD) {
         const penX = halfW - Math.abs(dx);
         const penZ = halfD - Math.abs(dz);
-        if (penX < penZ) {
-          rx += dx >= 0 ? penX : -penX;
-        } else {
-          rz += dz >= 0 ? penZ : -penZ;
-        }
+        if (penX < penZ) rx += dx >= 0 ? penX : -penX;
+        else rz += dz >= 0 ? penZ : -penZ;
       }
     }
     return { x: rx, z: rz };
   }
 
   private updateUnitCoverStatus(unit: UnitState): void {
-    if (unit.role === 'bulwark' || unit.role === 'needler') {
+    if (unit.role === 'goliath' || unit.role === 'weaver') {
       unit.inCover = false;
       unit.coverType = 'none';
       return;
     }
-    let bestSpot: CoverSpot | null = null;
-    let bestDist = 1.65;
+    let best: CoverSpot | null = null;
+    let bestD = 1.65;
     for (const spot of this.coverSpots) {
       const d = dist2D(unit.x, unit.z, spot.x, spot.z);
-      if (d < bestDist) {
-        bestDist = d;
-        bestSpot = spot;
+      if (d < bestD) {
+        bestD = d;
+        best = spot;
       }
     }
-    if (bestSpot) {
+    if (best) {
       unit.inCover = true;
-      unit.coverType = bestSpot.coverType;
-      unit.coverNormalX = bestSpot.normalX;
-      unit.coverNormalZ = bestSpot.normalZ;
+      unit.coverType = best.coverType;
+      unit.coverNormalX = best.normalX;
+      unit.coverNormalZ = best.normalZ;
     } else {
       unit.inCover = false;
       unit.coverType = 'none';
     }
   }
 
-  public hasLineOfSight(a: UnitState, b: UnitState): boolean {
-    if (a.weapon.arcHeight > 0) return true; // Indirect arcing missiles fire over cover!
-    for (const obs of this.obstacles) {
-      if (obs.coverType !== 'high') continue;
-      if (segmentIntersectsRect(a.x, a.z, b.x, b.z, obs, -0.1)) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   private findBestTarget(unit: UnitState): UnitState | null {
-    // Respect explicit focus target for player units if alive
     if (unit.faction === 'ally' && unit.order.focusTargetId) {
-      const focus = this.getUnit(unit.order.focusTargetId);
-      if (focus && focus.alive) return focus;
+      const f = this.getUnit(unit.order.focusTargetId);
+      if (f && f.alive) return f;
       unit.order.focusTargetId = null;
     }
 
@@ -701,17 +1399,15 @@ export class TacticalSim {
     let bestScore = -Infinity;
     for (const foe of foes) {
       const d = dist2D(unit.x, unit.z, foe.x, foe.z);
-      const los = this.hasLineOfSight(unit, foe);
+      const los = unit.weapon.arcHeight > 0 || this.hasLineOfSightPoints(unit.x, unit.z, foe.x, foe.z);
       let score = -d;
-      if (d <= unit.weapon.range) score += 18;
-      if (los) score += 14;
-      // Bulwark prioritizes Sora (Guardian) when she anchors center!
-      if (unit.role === 'bulwark' && foe.role === 'guardian') score += 9;
-      // Allies prioritize unshielded flankable targets or closer stalkers
+      if (d <= unit.weapon.range) score += 20;
+      if (los) score += 16;
+      if (unit.role === 'goliath' && foe.role === 'guardian') score += 12;
       if (unit.faction === 'ally') {
         const rel = this.evaluateAttackRelation(unit, foe);
-        if (rel.isFlank) score += 10;
-        if (rel.isShielded) score -= 8;
+        if (rel.isBackstab) score += 18;
+        if (rel.isRicochet) score -= 22; // Allies smartly prefer non-ricochet targets unless explicitly focused!
       }
       if (score > bestScore) {
         bestScore = score;
@@ -721,355 +1417,77 @@ export class TacticalSim {
     return best;
   }
 
-  private updateUnitCombat(unit: UnitState, dt: number): void {
-    const target = this.findBestTarget(unit);
-    unit.currentTargetId = target ? target.id : null;
-
-    // Facing rotation: Bulwark turns slowly (so flanking matters!), agile units track crisply
-    if (target) {
-      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
-      const turnRate =
-        unit.role === 'bulwark'
-          ? 0.58 // Slow heavy turn rate -> flanking window is genuinely rewarding!
-          : unit.role === 'guardian'
-            ? 4.2
-            : 6.5;
-      unit.facing = angleLerp(unit.facing, desiredFacing, dt * turnRate);
-    } else if (Math.hypot(unit.vx, unit.vz) > 0.5) {
-      const moveFacing = Math.atan2(unit.vx, unit.vz);
-      unit.facing = angleLerp(unit.facing, moveFacing, dt * 6.0);
-    }
-
-    if (unit.staggerTimer > 0 || !target) {
-      unit.telegraphTimer = 0;
-      unit.telegraphTargetId = null;
-      return;
-    }
-
-    const d = dist2D(unit.x, unit.z, target.x, target.z);
-    const inRange = d <= unit.weapon.range;
-    const hasLos = this.hasLineOfSight(unit, target);
-
-    // Handle active burst
-    if (unit.burstRemaining > 0) {
-      unit.burstTimer -= dt;
-      if (unit.burstTimer <= 0) {
-        this.spawnProjectile(unit, target, unit.overdriveActiveTimer > 0);
-        unit.burstRemaining--;
-        unit.burstTimer = unit.weapon.burstGap;
-      }
-      return;
-    }
-
-    // Needler drone telegraphed laser lock-on before firing
-    if (unit.role === 'needler' && unit.telegraphTimer > 0) {
-      unit.telegraphTimer -= dt;
-      if (unit.telegraphTimer <= 0) {
-        const locked = this.getUnit(unit.telegraphTargetId) || target;
-        unit.telegraphTargetId = null;
-        if (locked && locked.alive && this.hasLineOfSight(unit, locked)) {
-          this.spawnProjectile(unit, locked, false);
-        }
-        unit.fireCooldown = unit.weapon.fireInterval;
-      }
-      return;
-    }
-
-    const cdSpeed = unit.overdriveActiveTimer > 0 ? 1.8 : 1.0;
-    unit.fireCooldown = Math.max(0, unit.fireCooldown - dt * cdSpeed);
-
-    if (unit.fireCooldown <= 0 && inRange && hasLos) {
-      if (unit.role === 'needler') {
-        unit.telegraphTimer = 1.15;
-        unit.telegraphTargetId = target.id;
-        return;
-      }
-      const extraBurst = unit.overdriveActiveTimer > 0 && unit.role === 'striker' ? 2 : 0;
-      this.spawnProjectile(unit, target, unit.overdriveActiveTimer > 0);
-      unit.burstRemaining = Math.max(0, unit.weapon.burstCount + extraBurst - 1);
-      unit.burstTimer = unit.weapon.burstGap;
-      unit.fireCooldown = unit.weapon.fireInterval;
-    }
-  }
-
-  private spawnProjectile(
-    owner: UnitState,
-    target: UnitState,
-    isOverdrive: boolean,
-    lateralSpread = 0
+  private spawnBeam(
+    x1: number,
+    y1: number,
+    z1: number,
+    x2: number,
+    y2: number,
+    z2: number,
+    color: number,
+    width: number,
+    maxAge: number
   ): void {
-    const startY = owner.role === 'needler' ? 2.4 : owner.role === 'bulwark' ? 2.1 : 1.65;
-    const targetY = target.role === 'needler' ? 2.2 : 1.35;
-    const spread = owner.role === 'striker' ? (Math.random() - 0.5) * 0.45 : lateralSpread;
-    const tx = target.x + spread;
-    const tz = target.z + (Math.random() - 0.5) * 0.35;
-    const dist = Math.max(1.5, dist2D(owner.x, owner.z, tx, tz));
-    const duration = clamp(dist / owner.weapon.projectileSpeed, 0.14, 1.35);
-
-    const proj: ProjectileState = {
-      id: `p_${this.projSeq++}`,
-      ownerId: owner.id,
-      faction: owner.faction,
-      startX: owner.x + Math.sin(owner.facing) * 0.9,
-      startY,
-      startZ: owner.z + Math.cos(owner.facing) * 0.9,
-      x: owner.x,
-      y: startY,
-      z: owner.z,
-      targetX: tx,
-      targetY,
-      targetZ: tz,
-      targetUnitId: target.id,
-      progress: 0,
-      duration,
-      arcHeight: owner.weapon.arcHeight,
-      damage: owner.weapon.damage * (isOverdrive ? 1.35 : 1.0),
-      splashRadius: owner.weapon.splashRadius,
-      color: owner.weapon.color,
-      isMissile: owner.weapon.arcHeight > 0,
-      isRail: owner.role === 'guardian' || owner.role === 'needler',
-      isOverdrive,
-      staggerChance: owner.weapon.staggerChance,
-      alive: true,
-    };
-
-    owner.recoil = 1.0;
-    this.projectiles.push(proj);
-
-    const shotKind =
-      owner.faction === 'enemy'
-        ? 'alien'
-        : owner.role === 'guardian'
-          ? 'railgun'
-          : owner.role === 'support'
-            ? 'missile'
-            : 'autocannon';
-    this.callbacks.onShot?.(shotKind, proj.startX, proj.startY, proj.startZ, proj.color);
+    this.beams.push({ id: `bm_${this.seq++}`, x1, y1, z1, x2, y2, z2, color, width, age: 0, maxAge });
   }
 
-  private updateProjectiles(dt: number): void {
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const p = this.projectiles[i];
-      p.progress += dt / p.duration;
-
-      // Homing nudge for missiles so arcing salvos feel super crisp
-      if (p.isMissile && p.targetUnitId) {
-        const t = this.getUnit(p.targetUnitId);
-        if (t && t.alive) {
-          p.targetX += (t.x - p.targetX) * Math.min(1, dt * 6);
-          p.targetZ += (t.z - p.targetZ) * Math.min(1, dt * 6);
-        }
-      }
-
-      const u = clamp(p.progress, 0, 1);
-      p.x = p.startX + (p.targetX - p.startX) * u;
-      p.z = p.startZ + (p.targetZ - p.startZ) * u;
-      const linearY = p.startY + (p.targetY - p.startY) * u;
-      const arc = p.arcHeight > 0 ? Math.sin(u * Math.PI) * p.arcHeight : 0;
-      p.y = linearY + arc;
-
-      if (p.progress >= 1) {
-        this.resolveProjectileImpact(p);
-        this.projectiles.splice(i, 1);
-      }
-    }
+  private spawnShockwave(x: number, y: number, z: number, maxRadius: number, color: number, maxAge: number): void {
+    this.shockwaves.push({ id: `sw_${this.seq++}`, x, y, z, maxRadius, color, age: 0, maxAge });
   }
 
-  private resolveProjectileImpact(p: ProjectileState): void {
-    const owner = this.getUnit(p.ownerId);
-    const foes = this.units.filter((u) => u.alive && u.faction !== p.faction);
-    const hitUnits: UnitState[] = [];
-
-    if (p.splashRadius > 0) {
-      for (const f of foes) {
-        if (dist2D(p.targetX, p.targetZ, f.x, f.z) <= p.splashRadius + f.radius) {
-          hitUnits.push(f);
-        }
-      }
-    } else if (p.targetUnitId) {
-      const direct = this.getUnit(p.targetUnitId);
-      if (direct && direct.alive && dist2D(p.targetX, p.targetZ, direct.x, direct.z) <= direct.radius + 1.8) {
-        hitUnits.push(direct);
-      }
-    }
-
-    this.callbacks.onExplosion?.(p.targetX, p.targetY, p.targetZ, p.color, p.isMissile || p.isRail);
-
-    for (const victim of hitUnits) {
-      const rel = owner
-        ? this.evaluateAttackRelation(owner, victim, p.startX, p.startZ)
-        : { isFlank: false, isShielded: false, isCovered: false, multiplier: 1 };
-
-      // Guard overdrive reinforces Sora's shield even more
-      let mult = rel.multiplier;
-      if (victim.role === 'guardian' && victim.overdriveActiveTimer > 0) {
-        mult *= 0.55;
-      }
-
-      const finalDmg = Math.max(3, Math.round(p.damage * mult));
-      victim.hp = Math.max(0, victim.hp - finalDmg);
-      victim.hitFlash = 1.0;
-
-      if (owner && owner.faction === 'ally') {
-        owner.overdriveCharge = Math.min(100, owner.overdriveCharge + (rel.isFlank ? 7.5 : 3.5));
-      }
-
-      if (Math.random() < p.staggerChance && !rel.isShielded) {
-        victim.staggerTimer = Math.max(victim.staggerTimer, 0.45);
-      }
-
-      if (rel.isShielded) {
-        this.metrics.shieldedBlocks++;
-        this.spawnPopup(victim.x, 2.3, victim.z, `${finalDmg} SHIELDED`, 'blocked');
-        this.callbacks.onShieldDeflect?.(victim.x, 1.8, victim.z);
-        if (!this.firedShieldHint && victim.role === 'bulwark' && owner?.faction === 'ally') {
-          this.firedShieldHint = true;
-          const sora = this.getUnit('ally_sora');
-          if (sora && sora.alive) {
-            this.emitRadio(
-              sora,
-              'Frontal plasma shield is absorbing 80%! Pause and send Renji around the west bus to flank its core!',
-              true
-            );
-          }
-        }
-      } else if (rel.isFlank && victim.faction === 'enemy') {
-        this.metrics.flankCrits++;
-        this.spawnPopup(victim.x, 2.5, victim.z, `${finalDmg} FLANK!`, 'flank');
-        this.callbacks.onFlankCrit?.(victim.x, 1.8, victim.z);
-        if (!this.firedFirstFlankBark && owner && owner.alive) {
-          this.firedFirstFlankBark = true;
-          this.emitRadio(owner, 'Direct hit on the unshielded flank! Keep the crossfire rolling!', true);
-        }
-      } else if (rel.isCovered) {
-        this.metrics.coverMitigations++;
-        this.spawnPopup(
-          victim.x,
-          2.1,
-          victim.z,
-          `${finalDmg} COVER`,
-          victim.faction === 'ally' ? 'blocked' : 'normal'
-        );
-      } else {
-        this.spawnPopup(
-          victim.x,
-          2.1,
-          victim.z,
-          `${finalDmg}`,
-          victim.faction === 'ally' ? 'enemy_hit' : 'normal'
-        );
-      }
-
-      if (victim.hp <= 0) {
-        victim.alive = false;
-        victim.telegraphTimer = 0;
-        victim.telegraphTargetId = null;
-        this.callbacks.onExplosion?.(victim.x, 1.5, victim.z, 0xff8638, true);
-        this.spawnPopup(victim.x, 2.9, victim.z, `${victim.name} DOWN!`, 'overdrive');
-        if (victim.faction === 'enemy') {
-          const speaker = owner && owner.alive ? owner : this.getAllies().find((a) => a.alive);
-          if (speaker) {
-            this.emitRadio(
-              speaker,
-              victim.role === 'bulwark'
-                ? 'XENO-BULWARK DESTROYED! Clean up the remaining striders!'
-                : `Scratch one ${victim.name}! Pressing the advantage!`,
-              victim.role === 'bulwark'
-            );
-          }
-        }
-      }
-    }
-
-    // Gentle tactical prompt after 7s if player hasn't paused yet
-    if (!this.firedFlankHint && this.metrics.elapsedSec > 7 && this.metrics.pausesUsed === 0) {
-      this.firedFlankHint = true;
-      const mika = this.getUnit('ally_mika');
-      if (mika && mika.alive) {
-        this.emitRadio(
-          mika,
-          'Tip: Hit SPACE anytime to pause time, drag routes to cover, and coordinate a simultaneous flank!'
-        );
-      }
-    }
-  }
-
-  private updateSupportRepairs(dt: number): void {
-    const mika = this.getUnit('ally_mika');
-    if (!mika || !mika.alive) return;
-
-    let mostInjured: UnitState | null = null;
-    let lowestRatio = 0.96;
-    for (const ally of this.getAllies()) {
-      if (!ally.alive || ally.id === mika.id) continue;
-      const d = dist2D(mika.x, mika.z, ally.x, ally.z);
-      if (d <= mika.repairRange) {
-        const ratio = ally.hp / ally.maxHp;
-        if (ratio < lowestRatio) {
-          lowestRatio = ratio;
-          mostInjured = ally;
-        }
-      }
-    }
-
-    if (mostInjured) {
-      mika.repairTargetId = mostInjured.id;
-      const healAmount = mika.repairPerSec * dt;
-      const prev = Math.floor(mostInjured.hp);
-      mostInjured.hp = Math.min(mostInjured.maxHp, mostInjured.hp + healAmount);
-      this.metrics.hpRepaired += healAmount;
-      if (Math.floor(mostInjured.hp) > prev && Math.floor(mostInjured.hp) % 14 === 0) {
-        this.spawnPopup(mostInjured.x, 2.35, mostInjured.z, '+14 REPAIR', 'heal');
-      }
-      if (!this.firedRepairBark) {
-        this.firedRepairBark = true;
-        this.emitRadio(mika, `Nanite repair tether locked onto ${mostInjured.pilotName}! Stay near me for heals!`);
-      }
-    } else {
-      mika.repairTargetId = null;
-    }
-  }
-
-  private spawnPopup(
-    x: number,
-    y: number,
-    z: number,
-    text: string,
-    kind: FloatingPopup['kind']
-  ): void {
+  private spawnPopup(x: number, y: number, z: number, text: string, kind: FloatingPopup['kind']): void {
     this.popups.push({
-      id: `pop_${this.popupSeq++}`,
+      id: `pop_${this.seq++}`,
       x,
       y,
       z,
       text,
       kind,
       age: 0,
-      maxAge: kind === 'flank' || kind === 'overdrive' ? 1.25 : 0.85,
+      maxAge: kind === 'crit' || kind === 'interrupt' ? 1.35 : 0.95,
     });
   }
 
   public emitRadio(unit: UnitState, text: string, force = false): void {
     if (!force && this.radioCooldown > 0) return;
-    this.radioCooldown = 4.2;
+    this.radioCooldown = 4.6;
     this.callbacks.onRadio?.({
       pilotName: unit.pilotName,
       callsign: unit.name,
       portraitUrl: unit.portraitUrl,
       accentHex: unit.accentHex,
       text,
-      duration: 4.5,
+      duration: 4.6,
     });
+  }
+
+  public computeRank(): 'S' | 'A' | 'B' | 'C' {
+    const aliveAllies = this.getAllies().filter((u) => u.alive).length;
+    const stylePoints =
+      this.metrics.coreShatters * 2 + this.metrics.interrupts * 2 + this.metrics.telegraphsDodged;
+    if (aliveAllies === 3 && stylePoints >= 3) return 'S';
+    if (aliveAllies >= 2 && stylePoints >= 1) return 'A';
+    if (aliveAllies >= 1) return 'B';
+    return 'C';
   }
 
   public getSnapshot(): SimSnapshot {
     return {
       phase: this.phase,
       selectedUnitId: this.selectedUnitId,
+      targetingAbilityForUnitId: this.targetingAbilityForUnitId,
       aliveAllies: this.getAllies().filter((u) => u.alive).length,
       aliveEnemies: this.getEnemies().filter((u) => u.alive).length,
       totalEnemies: this.getEnemies().length,
+      activeTelegraphs: this.getActiveTelegraphs().map((t) => ({
+        ownerId: t.ownerId,
+        kind: t.kind,
+        progress: Number((t.elapsed / t.duration).toFixed(2)),
+        targetX: Number(t.targetX.toFixed(2)),
+        targetZ: Number(t.targetZ.toFixed(2)),
+      })),
       metrics: { ...this.metrics },
+      rank: this.computeRank(),
       units: this.units.map((u) => ({
         id: u.id,
         name: u.name,
@@ -1080,10 +1498,14 @@ export class TacticalSim {
         maxHp: u.maxHp,
         alive: u.alive,
         inCover: u.inCover,
-        orderType: u.order.type,
-        moveTarget: u.order.moveTarget ? { x: Number(u.order.moveTarget.x.toFixed(2)), z: Number(u.order.moveTarget.z.toFixed(2)) } : null,
+        stunned: u.stunTimer > 0,
+        shieldDown: u.shieldDownTimer > 0,
+        abilityReady: u.ability !== null && u.abilityCooldown <= 0,
+        moveTarget: u.order.moveTarget
+          ? { x: Number(u.order.moveTarget.x.toFixed(2)), z: Number(u.order.moveTarget.z.toFixed(2)) }
+          : null,
         focusTargetId: u.order.focusTargetId,
-        overdriveCharge: Math.round(u.overdriveCharge),
+        hasQueuedAbility: u.order.queuedAbility !== null,
       })),
     };
   }

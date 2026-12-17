@@ -1,9 +1,9 @@
 export type Faction = 'ally' | 'enemy';
 
 export type AllyRole = 'striker' | 'guardian' | 'support';
-export type EnemyRole = 'bulwark' | 'stalker' | 'needler';
+export type EnemyRole = 'goliath' | 'mantis' | 'weaver';
 
-export type OrderType = 'idle' | 'move' | 'attack_move' | 'overdrive';
+export type AbilityTargetMode = 'none' | 'point' | 'enemy' | 'self';
 
 export interface Vec2 {
   x: number;
@@ -20,7 +20,10 @@ export interface CoverObstacle {
   height: number;
   coverType: 'low' | 'high';
   kind: 'barrier' | 'bus' | 'pylon' | 'checkpoint';
-  rotationY?: number;
+  destructible: boolean;
+  hp: number;
+  maxHp: number;
+  destroyed: boolean;
 }
 
 export interface CoverSpot {
@@ -41,18 +44,55 @@ export interface WeaponSpec {
   burstCount: number;
   burstGap: number;
   projectileSpeed: number;
-  arcHeight: number; // > 0 ignores cover and frontal shields!
+  arcHeight: number; // > 0 arcs over cover & frontal shields
   splashRadius: number;
   color: number;
-  staggerChance: number;
+}
+
+export interface AbilitySpec {
+  id: 'booster_dash' | 'aegis_intercept' | 'starfall_emp';
+  name: string;
+  shortDesc: string;
+  cooldown: number;
+  range: number;
+  radius: number;
+  targetMode: AbilityTargetMode;
+}
+
+export interface QueuedAbility {
+  specId: AbilitySpec['id'];
+  targetX: number;
+  targetZ: number;
+  targetUnitId: string | null;
 }
 
 export interface UnitOrder {
-  type: OrderType;
   moveTarget: Vec2 | null;
   waypoints: Vec2[];
   focusTargetId: string | null;
   coverSpotId: string | null;
+  queuedAbility: QueuedAbility | null;
+}
+
+export type TelegraphKind = 'siege_beam' | 'pounce' | 'sniper_lock' | 'mortar_ring';
+
+export interface TelegraphState {
+  id: string;
+  ownerId: string;
+  kind: TelegraphKind;
+  originX: number;
+  originZ: number;
+  targetX: number;
+  targetZ: number;
+  targetUnitId: string | null;
+  angle: number;
+  width: number;
+  length: number;
+  radius: number;
+  elapsed: number;
+  duration: number;
+  damage: number;
+  shattersCover: boolean;
 }
 
 export interface UnitState {
@@ -81,31 +121,30 @@ export interface UnitState {
   hitFlash: number;
   recoil: number;
   walkPhase: number;
-  staggerTimer: number;
-  // Tactical status
+  // Status effects
+  stunTimer: number;
+  exposedTimer: number; // Takes +50% damage (from EMP or Core Shatter)
+  shieldDownTimer: number; // Goliath frontal shield shattered!
+  aegisWallTimer: number; // Sora's deployed directional team shield wall
+  dashTimer: number; // Renji invulnerable booster dash
+  dashFrom: Vec2 | null;
+  dashTo: Vec2 | null;
+  // Tactical cover & shield
   inCover: boolean;
   coverType: 'none' | 'low' | 'high';
   coverNormalX: number;
   coverNormalZ: number;
   hasFrontalShield: boolean;
-  shieldArcCos: number; // cosine of half-angle of frontal shield
-  shieldMitigation: number;
-  // Overdrive / Abilities
-  overdriveCharge: number; // 0..100
-  overdriveActiveTimer: number;
-  overdriveName: string;
-  overdriveDesc: string;
-  // Support repair beam (Mika)
-  repairRange: number;
-  repairPerSec: number;
-  repairTargetId: string | null;
+  shieldArcCos: number;
+  // Deliberate Signature Ability
+  ability: AbilitySpec | null;
+  abilityCooldown: number;
   // Orders & AI
   order: UnitOrder;
-  aiState: 'advance' | 'hold_cover' | 'flank' | 'suppress' | 'kite' | 'execute_order';
-  aiTimer: number;
   currentTargetId: string | null;
-  telegraphTimer: number; // Needler laser lock-on telegraph
-  telegraphTargetId: string | null;
+  aiTimer: number;
+  specialCooldown: number;
+  telegraph: TelegraphState | null;
 }
 
 export interface ProjectileState {
@@ -128,11 +167,34 @@ export interface ProjectileState {
   damage: number;
   splashRadius: number;
   color: number;
-  isMissile: boolean;
-  isRail: boolean;
-  isOverdrive: boolean;
-  staggerChance: number;
-  alive: boolean;
+  kind: 'bullet' | 'rail' | 'mortar' | 'emp_starfall' | 'sniper' | 'plasma';
+  isInterrupt?: boolean;
+  isCoreBreaker?: boolean;
+}
+
+export interface BeamFlash {
+  id: string;
+  x1: number;
+  y1: number;
+  z1: number;
+  x2: number;
+  y2: number;
+  z2: number;
+  color: number;
+  width: number;
+  age: number;
+  maxAge: number;
+}
+
+export interface ShockwaveRing {
+  id: string;
+  x: number;
+  y: number;
+  z: number;
+  maxRadius: number;
+  color: number;
+  age: number;
+  maxAge: number;
 }
 
 export interface FloatingPopup {
@@ -141,7 +203,7 @@ export interface FloatingPopup {
   y: number;
   z: number;
   text: string;
-  kind: 'normal' | 'flank' | 'blocked' | 'heal' | 'overdrive' | 'enemy_hit';
+  kind: 'normal' | 'crit' | 'ricochet' | 'interrupt' | 'heal' | 'danger' | 'cover';
   age: number;
   maxAge: number;
 }
@@ -159,22 +221,40 @@ export interface CombatMetrics {
   elapsedSec: number;
   pausesUsed: number;
   ordersIssued: number;
-  flankCrits: number;
-  shieldedBlocks: number;
-  coverMitigations: number;
-  hpRepaired: number;
-  overdrivesUsed: number;
+  abilitiesUsed: number;
+  coreShatters: number;
+  interrupts: number;
+  telegraphsDodged: number;
+  shieldRicochets: number;
+  coverSaves: number;
+  damageBlockedByAegis: number;
 }
 
 export type GamePhase = 'briefing' | 'live' | 'paused' | 'victory' | 'defeat';
 
+export interface PreviewAssessment {
+  enemyId: string;
+  outcome: 'backstab' | 'clear' | 'arc_bypass' | 'ricochet' | 'blocked_los' | 'out_of_range';
+  label: string;
+  inRange: boolean;
+}
+
 export interface SimSnapshot {
   phase: GamePhase;
   selectedUnitId: string | null;
+  targetingAbilityForUnitId: string | null;
   aliveAllies: number;
   aliveEnemies: number;
   totalEnemies: number;
+  activeTelegraphs: Array<{
+    ownerId: string;
+    kind: TelegraphKind;
+    progress: number;
+    targetX: number;
+    targetZ: number;
+  }>;
   metrics: CombatMetrics;
+  rank: 'S' | 'A' | 'B' | 'C';
   units: Array<{
     id: string;
     name: string;
@@ -185,9 +265,11 @@ export interface SimSnapshot {
     maxHp: number;
     alive: boolean;
     inCover: boolean;
-    orderType: OrderType;
+    stunned: boolean;
+    shieldDown: boolean;
+    abilityReady: boolean;
     moveTarget: Vec2 | null;
     focusTargetId: string | null;
-    overdriveCharge: number;
+    hasQueuedAbility: boolean;
   }>;
 }
