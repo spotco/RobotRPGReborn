@@ -1,0 +1,21 @@
+{
+	"id":5,
+	"title":"Check phone",
+	"background":"bg_school_hallway",
+	"music":"daily",
+	"requirementitem":[],
+	"event":[
+		{"type":"dialogue","text":"I check to phone to see if I can figure out who it belongs to.","xpos":0,"ypos":0},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"Is this...the pink-haired girl...in cosplay?"},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_gasp"},
+		{"type":"dialogue","character":"Kurumi","text":"Wow wow so cuuuuuuute! (´｡• ω •｡`) ♡"},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+		{"type":"dialogue","text":"This was the pink-haired girl's phone, and her wallpaper was her AMAZING Sailor Moon cosplay.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"I could totally see her being totally into this stuff. Hmm, maybe I should try it too...","xpos":0,"ypos":0},
+		{"type":"addaffinity"}
+	],
+	"links":[
+		3
+	]
+}

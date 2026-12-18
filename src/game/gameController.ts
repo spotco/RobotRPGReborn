@@ -12,7 +12,7 @@ import {
 } from './sceneBuilder';
 import { TacticalSim } from './tacticalSim';
 import { loadGameTextures } from './textures';
-import { PreviewAssessment, RadioMessage, SimSnapshot, UnitState, Vec2 } from './types';
+import { CutInEvent, PreviewAssessment, RadioMessage, SimSnapshot, UnitState, Vec2 } from './types';
 
 interface FxBurst {
   mesh: THREE.Mesh;
@@ -62,7 +62,14 @@ export class GameController {
   private outcomeTitleEl: HTMLElement;
   private outcomeSummaryEl: HTMLElement;
   private outcomeRankEl: HTMLElement;
+  private outcomePilotsEl: HTMLElement;
   private outcomeStatsEl: HTMLElement;
+  private cutinEl: HTMLElement;
+  private cutinImgEl: HTMLImageElement;
+  private cutinPilotEl: HTMLElement;
+  private cutinCallsignEl: HTMLElement;
+  private cutinSkillEl: HTMLElement;
+  private cutinSubEl: HTMLElement;
   private audioBtnEl: HTMLButtonElement;
 
   private renderer: THREE.WebGLRenderer;
@@ -89,17 +96,19 @@ export class GameController {
   private popupEls = new Map<string, HTMLElement>();
   private cardEls = new Map<string, HTMLElement>();
 
-  // Camera & Juice state
+  // Camera & Juice state (framed to showcase giant mechs, Shiba Park greenery, daytime Tokyo skyline & Tokyo Tower!)
   private camFocus = new THREE.Vector3(0, 0, 0.8);
   private camTargetFocus = new THREE.Vector3(0, 0, 0.8);
-  private camZoom = 22.0;
-  private camTargetZoom = 22.0;
-  private camPitch = 0.58;
-  private camDist = 0.92;
-  private camLookY = 1.25;
-  private camLookZ = -2.8;
+  private camZoom = 22.5;
+  private camTargetZoom = 22.5;
+  private camPitch = 0.445;
+  private camDist = 0.97;
+  private camLookY = 2.25;
+  private camLookZ = -4.2;
   private camShake = 0;
   private hitstopTimer = 0;
+  private cutinTimeoutId: number | null = null;
+  private actionPortraitTimers = new Map<string, number>();
 
   // Input & Live Preview state
   private keys = new Set<string>();
@@ -139,7 +148,14 @@ export class GameController {
     this.outcomeTitleEl = document.getElementById('outcome-title')!;
     this.outcomeSummaryEl = document.getElementById('outcome-summary')!;
     this.outcomeRankEl = document.getElementById('outcome-rank')!;
+    this.outcomePilotsEl = document.getElementById('outcome-pilots')!;
     this.outcomeStatsEl = document.getElementById('outcome-stats')!;
+    this.cutinEl = document.getElementById('pilot-cutin')!;
+    this.cutinImgEl = document.getElementById('cutin-img') as HTMLImageElement;
+    this.cutinPilotEl = document.getElementById('cutin-pilot')!;
+    this.cutinCallsignEl = document.getElementById('cutin-callsign')!;
+    this.cutinSkillEl = document.getElementById('cutin-skill')!;
+    this.cutinSubEl = document.getElementById('cutin-sub')!;
     this.audioBtnEl = document.getElementById('btn-audio') as HTMLButtonElement;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -152,7 +168,7 @@ export class GameController {
     this.container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 220);
+    this.camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.5, 380);
 
     this.sim = new TacticalSim({
       onShot: (kind, x, y, z, color) => {
@@ -188,13 +204,16 @@ export class GameController {
       onCoverDestroyed: (obs) => {
         const mesh = this.battlefield.obstacleMeshes.get(obs.id);
         if (mesh) mesh.visible = false;
-        this.spawnBurst(obs.x, 1.0, obs.z, 0xd8a85c, 16, 0.48);
+        const rubble = this.battlefield.obstacleRubbleMeshes.get(obs.id);
+        if (rubble) rubble.visible = true;
+        this.spawnBurst(obs.x, 1.0, obs.z, 0xd8b88c, 16, 0.48);
       },
       onHitstop: (dur, shake) => {
         this.hitstopTimer = Math.max(this.hitstopTimer, dur);
         this.camShake = Math.min(0.75, this.camShake + shake);
       },
       onRadio: (msg) => this.showRadio(msg),
+      onCutIn: (ev) => this.triggerCutIn(ev),
       onOutcome: (phase) => this.showOutcomeModal(phase),
     });
 
@@ -230,11 +249,14 @@ export class GameController {
   }
 
   private rebuildVisuals(): void {
-    // Restore obstacle visibility on reset
+    // Restore obstacle & rubble visibility on reset
     for (const obs of this.sim.obstacles) {
       const mesh = this.battlefield.obstacleMeshes.get(obs.id);
       if (mesh) mesh.visible = !obs.destroyed;
+      const rubble = this.battlefield.obstacleRubbleMeshes.get(obs.id);
+      if (rubble) rubble.visible = obs.destroyed;
     }
+    this.actionPortraitTimers.clear();
 
     for (const vis of this.unitVisuals.values()) this.scene.remove(vis.root);
     this.unitVisuals.clear();
@@ -287,7 +309,7 @@ export class GameController {
 
       card.innerHTML = `
         <div class="card-portrait-frame">
-          <img src="${ally.portraitUrl}" alt="${ally.pilotName}" />
+          <img data-role="portrait" src="${ally.portraitUrl}" alt="${ally.pilotName}" />
           <span class="card-hotkey">${idx + 1}</span>
         </div>
         <div class="card-info">
@@ -543,11 +565,11 @@ export class GameController {
     this.sim.setPhase('live');
     this.audio.setPausedMode(false);
     this.syncPhaseUI();
-    const sora = this.sim.getUnit('ally_sora');
-    if (sora) {
+    const kurumi = this.sim.getUnit('ally_kurumi');
+    if (kurumi) {
       this.sim.emitRadio(
-        sora,
-        'Goliath ahead with an impervious frontal shield! Watch for its red Siege Corridor — hit SPACE to coordinate!',
+        kurumi,
+        'Goliath ahead on Minato Avenue! Watch for its red Siege Corridor — hit SPACE to coordinate!',
         true
       );
     }
@@ -721,6 +743,28 @@ export class GameController {
     this.radioTimer = msg.duration;
   }
 
+  private triggerCutIn(ev: CutInEvent): void {
+    this.actionPortraitTimers.set(ev.unitId, 1.9);
+    this.cutinImgEl.src = ev.portraitUrl;
+    this.cutinPilotEl.textContent = ev.pilotName;
+    this.cutinCallsignEl.textContent = ev.callsign;
+    this.cutinSkillEl.textContent = ev.skillLabel;
+    this.cutinSubEl.textContent = ev.subLabel;
+    this.cutinEl.style.setProperty('--cutin-accent', ev.accentHex);
+
+    this.cutinEl.classList.remove('hidden');
+    this.cutinEl.classList.remove('play');
+    void this.cutinEl.offsetWidth;
+    this.cutinEl.classList.add('play');
+
+    if (this.cutinTimeoutId !== null) window.clearTimeout(this.cutinTimeoutId);
+    this.cutinTimeoutId = window.setTimeout(() => {
+      this.cutinEl.classList.add('hidden');
+      this.cutinEl.classList.remove('play');
+      this.cutinTimeoutId = null;
+    }, 1250);
+  }
+
   private showOutcomeModal(phase: 'victory' | 'defeat'): void {
     this.audio.setPausedMode(true);
     this.outcomeModalEl.classList.remove('hidden');
@@ -729,17 +773,27 @@ export class GameController {
     this.outcomeRankEl.textContent = rank;
     if (phase === 'victory') {
       this.outcomeEyebrowEl.textContent = 'SECTOR 07 // INTERCEPT COMPLETE';
-      this.outcomeTitleEl.innerHTML = 'OVERPASS <span>SECURED</span>';
+      this.outcomeTitleEl.innerHTML = 'MINATO <span>SECURED</span>';
       this.outcomeSummaryEl.textContent =
         rank === 'S'
           ? 'Flawless tactical execution — clean interrupts, core shatters, and zero casualties!'
-          : 'Hostiles cleared. Chain Booster Dash core shatters and Intercept Rails for an S-Rank!';
+          : 'Hostiles cleared from Minato Avenue. Chain Booster Dash core shatters and Intercept Rails for an S-Rank!';
     } else {
       this.outcomeEyebrowEl.textContent = 'SECTOR 07 // SQUAD DISABLED';
       this.outcomeTitleEl.innerHTML = 'LINE <span>BREACHED</span>';
       this.outcomeSummaryEl.textContent =
-        'Pause whenever red telegraphs appear — shatter Goliath from behind, interrupt Mantis, or block Sniper beams with Sora!';
+        'Pause whenever red telegraphs appear — shatter Goliath from behind with Haru, interrupt Mantis, or block Sniper beams with Kurumi!';
     }
+    this.outcomePilotsEl.innerHTML = this.sim
+      .getAllies()
+      .map(
+        (ally) => `
+      <div class="outcome-pilot-chip ${ally.alive ? '' : 'down'}" style="--pilot-accent:${ally.accentHex}">
+        <img src="${phase === 'victory' && ally.alive ? ally.portraitUrl : ally.actionPortraitUrl}" alt="${ally.pilotName}" />
+        <span>${ally.pilotName}</span>
+      </div>`
+      )
+      .join('');
     this.outcomeStatsEl.innerHTML = `
       <div class="stat-box"><div class="stat-val">${m.coreShatters}</div><div class="stat-lbl">CORE SHATTERS</div></div>
       <div class="stat-box"><div class="stat-val">${m.interrupts}</div><div class="stat-lbl">INTERRUPTS</div></div>
@@ -754,6 +808,18 @@ export class GameController {
       if (!card) continue;
       card.classList.toggle('selected', ally.id === this.sim.selectedUnitId);
       card.classList.toggle('down', !ally.alive);
+      card.classList.toggle('hit', ally.hitFlash > 0.15);
+
+      const actionTimer = this.actionPortraitTimers.get(ally.id) ?? 0;
+      const useAction = actionTimer > 0 || ally.dashTimer > 0 || ally.aegisWallTimer > 3.6;
+      card.classList.toggle('surge', useAction);
+      const portraitImg = card.querySelector('[data-role="portrait"]') as HTMLImageElement | null;
+      if (portraitImg) {
+        const desiredSrc = useAction ? ally.actionPortraitUrl : ally.portraitUrl;
+        if (portraitImg.getAttribute('src') !== desiredSrc) {
+          portraitImg.setAttribute('src', desiredSrc);
+        }
+      }
 
       const hpPct = Math.max(0, (ally.hp / ally.maxHp) * 100);
       const hpFill = card.querySelector('[data-role="hp-fill"]') as HTMLElement;
@@ -821,6 +887,10 @@ export class GameController {
       this.radioTimer -= rawDt;
       if (this.radioTimer <= 0) this.radioBoxEl.classList.add('hidden');
     }
+    for (const [uid, t] of this.actionPortraitTimers.entries()) {
+      if (t <= rawDt) this.actionPortraitTimers.delete(uid);
+      else this.actionPortraitTimers.set(uid, t - rawDt);
+    }
 
     this.syncVisuals(rawDt, now / 1000);
     this.updateCamera(rawDt);
@@ -841,10 +911,10 @@ export class GameController {
     this.camFocus.lerp(this.camTargetFocus, Math.min(1, dt * 7.5));
 
     const tCam = Math.min(1, dt * 6.8);
-    this.camPitch += ((isPaused ? 0.85 : 0.58) - this.camPitch) * tCam;
-    this.camDist += ((isPaused ? 0.72 : 0.92) - this.camDist) * tCam;
-    this.camLookY += ((isPaused ? 0.4 : 1.25) - this.camLookY) * tCam;
-    this.camLookZ += ((isPaused ? -1.2 : -2.8) - this.camLookZ) * tCam;
+    this.camPitch += ((isPaused ? 0.84 : 0.445) - this.camPitch) * tCam;
+    this.camDist += ((isPaused ? 0.72 : 0.97) - this.camDist) * tCam;
+    this.camLookY += ((isPaused ? 0.4 : 2.25) - this.camLookY) * tCam;
+    this.camLookZ += ((isPaused ? -1.2 : -4.2) - this.camLookZ) * tCam;
 
     this.camShake = Math.max(0, this.camShake - dt * 2.5);
     const sx = (Math.random() - 0.5) * this.camShake;
@@ -1159,12 +1229,23 @@ export class GameController {
       }
     }
 
-    // Dust drift
+    // Gliding Tokyo elevated commuter train (freezes smoothly during Tactical Pause!)
+    if (!isPaused && this.hitstopTimer <= 0) {
+      this.battlefield.elevatedTrain.position.x += dt * 7.4;
+      if (this.battlefield.elevatedTrain.position.x > 74) {
+        this.battlefield.elevatedTrain.position.x = -74;
+      }
+    }
+
+    // Gentle sunlit breeze carrying sakura petals & pollen motes across the avenue
     const dustAttr = this.battlefield.dustParticles.geometry.attributes.position as THREE.BufferAttribute;
-    const dustDt = isPaused ? dt * 0.15 : dt;
+    const dustDt = isPaused ? dt * 0.12 : dt;
     for (let i = 0; i < dustAttr.count; i++) {
-      let y = dustAttr.getY(i) + dustDt * 0.45;
-      if (y > 9.0) y = 0.5;
+      let x = dustAttr.getX(i) + dustDt * 0.85;
+      let y = dustAttr.getY(i) - dustDt * 0.28;
+      if (x > 24) x = -24;
+      if (y < 0.4) y = 9.5;
+      dustAttr.setX(i, x);
       dustAttr.setY(i, y);
     }
     dustAttr.needsUpdate = true;

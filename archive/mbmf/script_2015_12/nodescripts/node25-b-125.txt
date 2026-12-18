@@ -1,0 +1,89 @@
+{
+	"id":125,
+	"title":"The Secret",
+	"background":"bg_apartment",
+	"music":"decisions",
+	"requirementitem":[],
+	"event":[
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":1},
+
+		{"type":"dialogue","character":"Mana","text":"Okay. So. The secret. Ready for this?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"Ready as I'll ever be."},
+		{"type":"dialogue","character":"Mana","text":"Alright. So you've seen those monsters attacking the city. Crazy, right?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"And you saw that heroine in pink, saving everyone?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"Sure."},
+		{"type":"dialogue","character":"Mana","text":"So you'd say she's pretty cool, right? Fighting monsters and being pretty and stuff?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"Well...if you put it that way."},
+		{"type":"dialogue","character":"Mana","text":"Alright, now let me blow your mind. Here we go...!","xpos":0,"ypos":77},
+
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"Mana steps back, does a twirl and a pink light fills the room.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_apartment"},
+
+		{"type":"showcharacter","character":"Mana","image":"char_mana_hero","xpos":170,"xscale":1},
+		{"type":"dialogue","character":"Mana","text":"Ta-da!","xpos":0,"ypos":77},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_gasp","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"That hero... that was you!"},
+		{"type":"dialogue","text":"There were stars in my eyes. I couldn't help but clap my hands together as I gasped.","xpos":0,"ypos":0},
+
+		{"type":"dialogue","character":"Mana","text":"Yep! Now listen, I'm Mana Magi-Knight Manaka! Don't wanna get into too many details but...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"I've been entrusted with this power to protect the city.","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+
+		{"type":"dialogue","character":"Kurumi","text":"Wow...that's..."},
+		{"type":"dialogue","character":"Mana","text":"Pretty cool, right?","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"She beams and I do along with her. The delinquent, invisible Mana from school is gone.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"She's actually... Mana Magi-Knight Manaka. Fighter of evil and protector of the city!","xpos":0,"ypos":0},
+
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"A brief pink light fills the room and Mana transforms back to regular form.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_apartment"},
+
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":1},
+
+		{"type":"dialogue","character":"Mana","text":"But... You gotta keep it a secret, okay?","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_aloof"},
+		{"type":"dialogue","character":"Mana","text":"There's a lot of danger out there...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"Regular folks could get hurt...","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_happy"},
+		{"type":"dialogue","character":"Mana","text":"And, I don't want the paparazzi following me!","xpos":0,"ypos":77},
+
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"dialogue","text":"She grabs my hands suddenly.","xpos":0,"ypos":0},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-300,"xscale":1},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal_aloof","xpos":300,"xscale":1},
+
+		{"type":"dialogue","character":"Mana","text":"But... Seriously.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"I..."},
+		{"type":"dialogue","text":"...","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"So really just who was this girl? And what's the deal with all this crazy stuff?","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"But... How could I say no to something like that?","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+		{"type":"dialogue","character":"Kurumi","text":"...I'll keep your secret."},
+
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_happy"},
+		{"type":"dialogue","text":"She looks really happy.","xpos":0,"ypos":0},
+
+		{"type":"dialogue","character":"Mana","text":"I just had to get that off my chest.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"...You're the first person I've told, you know that?","xpos":0,"ypos":77},
+
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"changebackground","background":"bg_black"},
+
+		{"type":"dialogue","character":"Kurumi","text":"I'm...flattered."},
+		{"type":"dialogue","character":"Mana","text":"Now, you haven't seen anything yet. Let me show you something REALLY cool...","xpos":0,"ypos":77},
+
+		{"type":"dialogue","text":"I don't think I got any sleep that night.","xpos":0,"ypos":0}
+	],
+	"links":[
+		26
+	]
+}

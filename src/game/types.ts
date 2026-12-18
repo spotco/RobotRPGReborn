@@ -19,7 +19,7 @@ export interface CoverObstacle {
   depth: number;
   height: number;
   coverType: 'low' | 'high';
-  kind: 'barrier' | 'bus' | 'pylon' | 'checkpoint';
+  kind: 'midrise' | 'tower' | 'arcade' | 'konbini' | 'shopblock';
   destructible: boolean;
   hp: number;
   maxHp: number;
@@ -101,6 +101,7 @@ export interface UnitState {
   callsign: string;
   pilotName: string;
   portraitUrl: string;
+  actionPortraitUrl: string;
   faction: Faction;
   role: AllyRole | EnemyRole;
   accentHex: string;
@@ -215,6 +216,16 @@ export interface RadioMessage {
   accentHex: string;
   text: string;
   duration: number;
+}
+
+export interface CutInEvent {
+  unitId: string;
+  pilotName: string;
+  callsign: string;
+  skillLabel: string;
+  subLabel: string;
+  portraitUrl: string;
+  accentHex: string;
 }
 
 export interface CombatMetrics {

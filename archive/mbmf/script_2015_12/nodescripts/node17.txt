@@ -1,0 +1,27 @@
+{
+	"id":17,
+	"title":"Home Sweet Home",
+	"background":"bg_apartment",
+	"music":"normal_day",
+	"requirementitem":[],
+	"event":[
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"What a crazy day. But I'm finally home.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_apartment"},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-300,"xscale":1},
+		{"type":"dialogue","text":"I find a note from my parents saying they'll be home late.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"I hope they weren't caught up in the monster attack as well..."},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"dialogue","text":"I turn on the TV to the news.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"Monster attack, eighth one this year. Wow!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"There's a graph presented that shows a huge increase in monster attacks in the past twenty years.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"But also, more heroes emerging to stop them!!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"There's a spot on a hero from an other big city - looks like she's promoting her fashion line.","xpos":0,"ypos":0},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"Well, I guess heroes gotta make money too!"},
+		{"type":"dialogue","character":"Kurumi","text":"I can't believe I was caught up in all of that today."}
+	],
+	"links":[
+		19, 20
+	]
+}

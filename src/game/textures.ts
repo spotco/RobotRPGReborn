@@ -3,17 +3,18 @@ import * as THREE from 'three';
 export interface GameTextures {
   asphalt: THREE.Texture;
   concreteCover: THREE.Texture;
-  buildingFacade: THREE.Texture;
+  tokyoOffice: THREE.Texture;
+  tokyoShop: THREE.Texture;
   mechArmor: THREE.Texture;
   alienChitin: THREE.Texture;
 }
 
-function configureRetroPixelTexture(
+export function configureRetroPixelTexture(
   tex: THREE.Texture,
   repeatX = 1,
   repeatY = 1
 ): THREE.Texture {
-  // Deliberately crisp low-res nearest-neighbor sampling!
+  // Deliberately crisp low-res nearest-neighbor sampling (retro PS1 / low-poly anime look)
   tex.magFilter = THREE.NearestFilter;
   tex.minFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
@@ -25,7 +26,7 @@ function configureRetroPixelTexture(
   return tex;
 }
 
-function makePixelFallback(bg: string, accent: string, stripe = false): THREE.Texture {
+function makePixelFallback(bg: string, accent: string, grid = false): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = 64;
   c.height = 64;
@@ -33,15 +34,11 @@ function makePixelFallback(bg: string, accent: string, stripe = false): THREE.Te
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 64, 64);
   ctx.fillStyle = accent;
-  if (stripe) {
-    for (let i = -64; i < 128; i += 16) {
-      ctx.beginPath();
-      ctx.moveTo(i, 48);
-      ctx.lineTo(i + 8, 48);
-      ctx.lineTo(i + 16, 64);
-      ctx.lineTo(i + 8, 64);
-      ctx.closePath();
-      ctx.fill();
+  if (grid) {
+    for (let y = 6; y < 58; y += 14) {
+      for (let x = 6; x < 58; x += 14) {
+        ctx.fillRect(x, y, 8, 9);
+      }
     }
   } else {
     ctx.strokeStyle = accent;
@@ -60,9 +57,9 @@ function loadRetroTexture(
   repeatY: number,
   fallbackBg: string,
   fallbackAccent: string,
-  stripe = false
+  grid = false
 ): THREE.Texture {
-  const fallback = makePixelFallback(fallbackBg, fallbackAccent, stripe);
+  const fallback = makePixelFallback(fallbackBg, fallbackAccent, grid);
   configureRetroPixelTexture(fallback, repeatX, repeatY);
   const loaded = loader.load(
     url,
@@ -81,10 +78,11 @@ function loadRetroTexture(
 export function loadGameTextures(): GameTextures {
   const loader = new THREE.TextureLoader();
   return {
-    asphalt: loadRetroTexture(loader, './assets/tex_asphalt_road.png', 1, 3, '#24293d', '#e8c468'),
-    concreteCover: loadRetroTexture(loader, './assets/tex_concrete_cover.png', 1, 1, '#5d6370', '#f5b82e', true),
-    buildingFacade: loadRetroTexture(loader, './assets/tex_building_facade.png', 2, 3, '#1a2038', '#ffb357'),
-    mechArmor: loadRetroTexture(loader, './assets/tex_mech_armor.png', 1, 1, '#9aa8bd', '#2d3748'),
-    alienChitin: loadRetroTexture(loader, './assets/tex_alien_chitin.png', 1, 1, '#1d132b', '#ff3ea5'),
+    asphalt: loadRetroTexture(loader, './assets/tex_tokyo_asphalt.png', 4, 4, '#6d7888', '#838e9e'),
+    concreteCover: loadRetroTexture(loader, './assets/tex_concrete_cover.png', 1, 1, '#c8cfd8', '#98a2b2'),
+    tokyoOffice: loadRetroTexture(loader, './assets/tex_tokyo_office.png', 1, 1, '#e6e8ec', '#7cb9e8', true),
+    tokyoShop: loadRetroTexture(loader, './assets/tex_tokyo_shop.png', 1, 1, '#efe4cc', '#8ab4cc', true),
+    mechArmor: loadRetroTexture(loader, './assets/tex_mech_armor.png', 1, 1, '#d8e0eb', '#6e7c91'),
+    alienChitin: loadRetroTexture(loader, './assets/tex_alien_chitin.png', 1, 1, '#261838', '#ff3ea5'),
   };
 }

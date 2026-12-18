@@ -1,0 +1,59 @@
+{
+	"id":43,
+	"title":"A Certain Video",
+	"background":"bg_school_hallway",
+	"music":"daily",
+	"requirementitem":["fan video"],
+	"event":[
+		
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+
+		{"type":"changebackground","background":"bg_city"},
+		{"type":"dialogue","character":"Kurumi","text":"Mana-chan...you know what we should do?"},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal_aloof","xpos":300,"xscale":1},
+		{"type":"dialogue","character":"Mana","text":"Mmm...?","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"She looks up from her phone.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"She's been on it a whole lot more recently too...Something new?","xpos":0,"ypos":0},
+
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_happy"},
+		{"type":"dialogue","character":"Kurumi","text":"WE should totally join a club or something!"},
+		{"type":"dialogue","character":"Kurumi","text":"I heard there were a couple of interesting clubs going on after school today..."},
+
+		{"type":"dialogue","character":"Mana","text":"Mmmhmm...","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"She's back on it, messaging away.","xpos":0,"ypos":0},
+
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+		{"type":"dialogue","character":"Kurumi","text":"...like Manga Club, Art Club, and they even have a Tea Ceremony Club..."},
+		{"type":"dialogue","text":"She hasn't glanced away.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled"},
+		{"type":"dialogue","character":"Kurumi","text":"MANA! Are you even listening?"},
+		{"type":"dialogue","text":"She looks up.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Mana","text":"...Listen, Kuru. I'm gonna be a little busy tonight, okay? We can do your club stuff tomorrow.","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"Busy? This was a first.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_shock"},
+		{"type":"dialogue","character":"Mana","text":"Sorry...I...I gotta get ready! I gotta go! Sorry!","xpos":0,"ypos":77},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"dialogue","text":"She was acting a little odd. Suspicious.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"Why was she apologizing so much...?"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"Since I had some free time I decided to head back to school to check these clubs out.","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_school_classroom"},
+		{"type":"dialogue","text":"Manga club was suuuuper cool! I didn't know there were so many people here that read the same stuff!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"I'm totally gonna come back next week, and I'll bring Mana-chan and everything!","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_school_hallway"},
+		{"type":"dialogue","text":"As I'm leaving I see a familiar face.","xpos":0,"ypos":0},
+		{"type":"showcharacter","character":"Raichi","image":"char_raichi_normal_serious","xpos":300,"xscale":1},
+		{"type":"dialogue","character":"Raichi","text":"I see you're staying late.","xpos":0,"ypos":77},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"Kashiwagi-san."},
+		{"type":"dialogue","character":"Raichi","text":"There was something I've been meaning to ask you.","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"He pulls out his phone, and shows it to me.","xpos":0,"ypos":0},
+		{"type":"removeitem","item":"fan video"},
+		{"type":"dialogue","text":"It's the fan video of Mana-chan beating Simone!","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Raichi","text":"This look familiar to you at all?","xpos":0,"ypos":77}
+	],
+	"links":[44,45]
+}

@@ -1,0 +1,3523 @@
+{
+  "archive_created_utc": "2026-12-17",
+  "source_repository": "https://github.com/spotco/MBMF_VN",
+  "primary_art_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+  "script_2015_12_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+  "total_archived_files": 299,
+  "art_primary_files": 223,
+  "art_historical_recovered_files": 28,
+  "script_2015_12_files": 48,
+  "duplicate_blobs_skipped_count": 61,
+  "total_bytes": 99430252,
+  "runtime_bundle_excluded": true,
+  "files": [
+    {
+      "archive_path": "art/img/ui/item_back_panel.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/item_back_panel.png",
+      "bytes": 18243,
+      "sha256": "a46d920d45f233a31e9b10ef601334f481d98ed0aeb8b35ac7dacc2af5ee8146",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student1.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student1.png",
+      "bytes": 37367,
+      "sha256": "dcebe2962f69365f59728b0c37df4b8b3fa8f203886bfd11e1aff6b24c85637a",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_1/prologue_frame1_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_1/prologue_frame1_mana.png",
+      "bytes": 84747,
+      "sha256": "972ccb1f95a4de8affa900bdc8e01337268f4a9ea9120a9f57ecd04a0c7bbcdd",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/title/new_logo.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/title/new_logo.png",
+      "bytes": 586292,
+      "sha256": "41d96a7a64eb91e515a5fb9031e90ba7130e1b2ea715e2059f448d3660ef87d9",
+      "category": "title",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_black/bg_black_logo.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_black/bg_black_logo.png",
+      "bytes": 567565,
+      "sha256": "5899e7308abe46e67cd9897f98992c1139de56331ce0b0956b59b078bbd30d4f",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_city_afternoon/bg_city_afternoon_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_city_afternoon/bg_city_afternoon_mana.png",
+      "bytes": 153667,
+      "sha256": "a1ba9e6fc0b5479e56fc0f312aac5356dc2e345f636d361780d53cabd7d518d2",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student3.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student3.png",
+      "bytes": 25497,
+      "sha256": "8248cef5ed215abe5adcd2af3903b3ace2119010a7519c760038732651e1e101",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_creepy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_creepy.png",
+      "bytes": 3632021,
+      "sha256": "32bd3159aaee1cd6e58e7ebcd5206b399f2e8bd748db721e6d87031fe6337b15",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/class/row1.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/class/row1.png",
+      "bytes": 82978,
+      "sha256": "488db948b802a0f765916115d047d5dc3c5f0b79ab454c03f88b9b2f1a69e033",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student0.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student0.png",
+      "bytes": 66333,
+      "sha256": "57e344e759ba925fb7d1c4297c7b8e3749cd2358c246554ed6b12b4346ca2157",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/lock.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/lock.png",
+      "bytes": 17981,
+      "sha256": "f4cf8b83aaf2d26746111df866e43de5f31b237a98890180d018ba68649bd3bd",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_festival_hill/bg_moonhill.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_festival_hill/bg_moonhill.png",
+      "bytes": 397859,
+      "sha256": "bad110d483397c54fd94d139f3c8b41355614f191a57c57c47238d1dca58cbc2",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/pre_class/student3.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/pre_class/student3.png",
+      "bytes": 26436,
+      "sha256": "c061d1742f13720fe2953a508b14cd4d07c382033f9c96f42a74c1d636655bd4",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_nametag_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_nametag_mana.png",
+      "bytes": 7186,
+      "sha256": "e0d39e1942a7d73e653af035fb0d662d9afd5f66d1bafc758a1085d1ca3b7273",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student5.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student5.png",
+      "bytes": 45251,
+      "sha256": "cc16d151d5ae82ff657749bcf028f0877ba68cfb74427743680ba66b6add6d3f",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/bg_school_hallway.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/bg_school_hallway.png",
+      "bytes": 369792,
+      "sha256": "af8ba5ec474334de6735b47892e77f22b852a7185b6858e339657a7672caa784",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_1/prologue_frame1_mana_shadow.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_1/prologue_frame1_mana_shadow.png",
+      "bytes": 34267,
+      "sha256": "ad6a2eca2c780500256322f92b21f70b42a72dde51525666f939d0f81d04460d",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_black/bg_black.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_black/bg_black.png",
+      "bytes": 223084,
+      "sha256": "357cd669b54473e523e6d8bca3bbea12102b73c64b2c368e1091143bacfb2c4e",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_festival_hill/bg_moon_hill_end_good.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_festival_hill/bg_moon_hill_end_good.png",
+      "bytes": 570878,
+      "sha256": "a62a395cb51b504c497deef79fa4642ec9f8dee76161529092e52093a5bd23e6",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_city_afternoon/bg_city_afternoon_backbuildings.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_city_afternoon/bg_city_afternoon_backbuildings.png",
+      "bytes": 274470,
+      "sha256": "e49e2e1a67e939e5d0cd8bc3c24ab0783c7725c77a7de45a13376c3481bc1b72",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_bubble_kurumi.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_bubble_kurumi.png",
+      "bytes": 7349,
+      "sha256": "c73c78512cef6e45db65844dbd78ae3f255df7d2e585be2498ec78e740a0c945",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/character_blobshadow.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/character_blobshadow.png",
+      "bytes": 4946,
+      "sha256": "b2683109811207378de05acd0f6dab23655e226b5aa4943ac60b3be547ce7536",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/pre_class/student0.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/pre_class/student0.png",
+      "bytes": 32109,
+      "sha256": "962c0c5b0234c81ae7b351adfafb59a630a2a11188d070efc3de287115aa31a8",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/class/teacher.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/class/teacher.png",
+      "bytes": 29215,
+      "sha256": "95e8e2ae4dba4b2d4c336098e0e20c1812e73957ea47e04c70346667b912df04",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_nametag_raichi.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_nametag_raichi.png",
+      "bytes": 7270,
+      "sha256": "0509e7543ffe3f4db38d10699d5bbfae6357af95f4331a5afa634c7c48a0d1e4",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_nametag_simone.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_nametag_simone.png",
+      "bytes": 7124,
+      "sha256": "5fa1200f2290b0c3e43266f1799f346dc7bc12c5cd54648577effd62b6270483",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/simone_hero/normal_nomask.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/simone_hero/normal_nomask.png",
+      "bytes": 384927,
+      "sha256": "a0fa86619b39550f80d1aa5fd2380e4ec177b4bc65ea0087953a1db597d860e7",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student7.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student7.png",
+      "bytes": 26784,
+      "sha256": "47dadbcf2cb2b078063467763b3167b860e899a9a123786736c0142b923e7ad6",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_bubble_naoko.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_bubble_naoko.png",
+      "bytes": 28290,
+      "sha256": "211b040dd7b1871677434b8d866e76395a80901b94fb739a085d6bc32543c6da",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_8/prologue_frame8_yuuto_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_8/prologue_frame8_yuuto_mana.png",
+      "bytes": 605702,
+      "sha256": "ec5e56d3609bf650a7a3d1456efbcc87aa969794c8d955eff78dad741a7d3108",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student9.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student9.png",
+      "bytes": 45350,
+      "sha256": "cf3e63aaea5478e182c8f48639d3bd0a6d7c2b346c4bcc3b689d47392a404066",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_4/prologue_frame4_circle.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_4/prologue_frame4_circle.png",
+      "bytes": 59620,
+      "sha256": "8a6a8ebb53ef64292dafb8092de41f188556269a5ec3961603b15b178bc7cdd6",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_3/prologue_frame3_yuuto.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_3/prologue_frame3_yuuto.png",
+      "bytes": 96400,
+      "sha256": "ccbb0beebb024a06d8ffbe15b748237aae9ee1ecce60540c9c0104e7b6a7b56e",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/class/row0.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/class/row0.png",
+      "bytes": 121660,
+      "sha256": "d023c026c6602311b880ee482cf067c1fa12fa30aefcb2d6d1034075b92acc55",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_2/prologue_frame2_mana_alt.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_2/prologue_frame2_mana_alt.png",
+      "bytes": 252566,
+      "sha256": "1d3fb89e0c6e69ee4cc4a0c00a1fec1a660ffce63f61445bfccd9cfbfaa63a9b",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/title/title_simone.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/title/title_simone.png",
+      "bytes": 357668,
+      "sha256": "9a8438d29f324d434a93348f5297604bf81d7a30200c15433c6d076e5680fdb8",
+      "category": "title",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/classroom_BG_creepy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/classroom_BG_creepy.png",
+      "bytes": 4059143,
+      "sha256": "d157850baf318e0e0501c13302239fd7d6c5bc8792402f337ba245191b490379",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/title/title_raichi.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/title/title_raichi.png",
+      "bytes": 162291,
+      "sha256": "49ee855d4b99522512116e79e419528179ec7d8e7bb958ee1e4c4443cc539105",
+      "category": "title",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/item_splat_bg.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/item_splat_bg.png",
+      "bytes": 27023,
+      "sha256": "b3f441130b857aaf1e6be537083b68664eb820022740babab4686c238a1cf7f7",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/pre_class/student1.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/pre_class/student1.png",
+      "bytes": 42774,
+      "sha256": "92e9c3b091998e71886eed54d58b4d5aa6eaccb6ab18f1f2711da887b64161a0",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/title/logo_particle.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/title/logo_particle.png",
+      "bytes": 23017,
+      "sha256": "5d9a407334fc38c4a025c39391a50ce18521d3478b9ba62db084962dcca889a9",
+      "category": "title",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/pre_class/student2.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/pre_class/student2.png",
+      "bytes": 58092,
+      "sha256": "03baa3f92f6f704fcd63b38721f65eccdd182094df720f60be2696cf91568b62",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_city_afternoon/bg_city_afternoon_monster.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_city_afternoon/bg_city_afternoon_monster.png",
+      "bytes": 315631,
+      "sha256": "a195c9fa807adbe19ebb90bdeff3c19e6172cc4edf6a705f6f67b6925e4c1f13",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_nametag_naoko.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_nametag_naoko.png",
+      "bytes": 24875,
+      "sha256": "adfa5b97f906cd47408bbf488c63f22d1e294c8dc381838485808dc23c0aeb4b",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/title/title_bg.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/title/title_bg.png",
+      "bytes": 524333,
+      "sha256": "4ee819f02807e3f59af9913b135daa025547d202106d2bacd2ada80b1a436b9d",
+      "category": "title",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_roof/bg_school_roof.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_roof/bg_school_roof.png",
+      "bytes": 600276,
+      "sha256": "e74eb3dc3010efe14f5fc6da0153257bf46552e2c00872ef68ef39edb7194f77",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/map_cursor_kurumi_temp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/map_cursor_kurumi_temp.png",
+      "bytes": 23164,
+      "sha256": "aa3b854d341e1e45829c24f7bd599aa81f182bb387db929aaf98817fd2a20dbd",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_5/prologue_frame5_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_5/prologue_frame5_mana.png",
+      "bytes": 154268,
+      "sha256": "79d862949d6d2f4fd229897b348bc06d91a6a7cd022e31a7f473995a2179dd5c",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/get_popup.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/get_popup.png",
+      "bytes": 25408,
+      "sha256": "873a445cecd7774c8913c3abb637092c9dc33009562fef617a7e35535bfabd96",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/kurumi_map.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/kurumi_map.png",
+      "bytes": 609685,
+      "sha256": "595323945072be83f63e40e667a33d5cd01bdf2bcd563bbdbc875a7d58d81e27",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_courtyard/bg_school_courtyard.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_courtyard/bg_school_courtyard.png",
+      "bytes": 51792,
+      "sha256": "c4ffd4f6a6b20e025725c6ea4b295612b5a49daf319d9738b24bd78608f36d4f",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_1/prologue_frame1_mana_body.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_1/prologue_frame1_mana_body.png",
+      "bytes": 62854,
+      "sha256": "646c6cd1fb44f424c1173013609763c8ab1d469120c2a30cccd2148f99e98cfb",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_black/transition_BG_pattern.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_black/transition_BG_pattern.png",
+      "bytes": 242690,
+      "sha256": "e0240ab8c45a3179f960f488417e9a671efbecd0344e4060bce5102aed33f2eb",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_bubble_generic.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_bubble_generic.png",
+      "bytes": 6818,
+      "sha256": "0a69249a160248bc4bcb78582e0925a3c7cff85a5657c4524eea0ef09fc2a915",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_9/prologue_frame9_yuuto_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_9/prologue_frame9_yuuto_mana.png",
+      "bytes": 502479,
+      "sha256": "de81b83fa40004fd7c72807d2234e3d947e53e9dc54a935512c07ec8742a9a79",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/class/row3.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/class/row3.png",
+      "bytes": 65124,
+      "sha256": "7ab7a546ced19a16a19cc8cafaac2fec96943786e2b65b3c13fa641ff860efb6",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_10/prologue_frame10_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_10/prologue_frame10_mana.png",
+      "bytes": 51771,
+      "sha256": "ed8d363028e5b8ceca175d340a9ad51e8574ff1ada048e61f36dbddff7577092",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/pre_class/student4.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/pre_class/student4.png",
+      "bytes": 62221,
+      "sha256": "9415f88eb799a4495022e7d02adc38ff5273b5952a3850a6ab8ffa5779cf71af",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_1/prologue_frame1_yuuto.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_1/prologue_frame1_yuuto.png",
+      "bytes": 85067,
+      "sha256": "49bff459112d15f890ed335d73cdf5f38f0faf80c8dc428beb49f126a8b57c3e",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_outside/bg_school_outside.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_outside/bg_school_outside.png",
+      "bytes": 41831,
+      "sha256": "8b40d9bd985c86477b9b7fe4261435ecc46c46780a9a3afdd68f3a9326e3d284",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_4/prologue_frame4_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_4/prologue_frame4_mana.png",
+      "bytes": 228800,
+      "sha256": "28c10c3bf4c8985e1cdaa8b511b4b585902284a0349f4642e323a9ec33ad4fc7",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_nametag_kurumi.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_nametag_kurumi.png",
+      "bytes": 7209,
+      "sha256": "da49f6bf030dc60e237bdc319f84b0ea774b8aeee0ae12fbbb935e00adb99c6c",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_bubble_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_bubble_mana.png",
+      "bytes": 7206,
+      "sha256": "35e888c1a8a154fa70bd20e612b8ab9a91e8cef207816423a3f9c040e42a85e0",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_park_night/bg_park_night.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_park_night/bg_park_night.png",
+      "bytes": 61492,
+      "sha256": "5243c6bcfcc6d8ed960fe91c7c93bf910dde7a5b7b53005e370e9b7574a44e2c",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student2.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student2.png",
+      "bytes": 50751,
+      "sha256": "15227c87384c2c065ca04941720df851d50d172cadf7c8006e9862c364ef5297",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_nametag_generic.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_nametag_generic.png",
+      "bytes": 6898,
+      "sha256": "06985ab1b1056a8acd12ed8ae0368ee9ee7cb9407c3c7e8c1d39029c01f68f90",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/class/row2.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/class/row2.png",
+      "bytes": 112543,
+      "sha256": "486d5ae7ec5ace7395c37b158ecbbbc38f78f5d6ce3a13b64a26a12175afb53d",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_7/prologue_frame7_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_7/prologue_frame7_mana.png",
+      "bytes": 234505,
+      "sha256": "7c808f2e8b61856ca5d8e86eb23ab36977a25a9ec71c1393e6d3bbec43c1508c",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/pre_class/student5.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/pre_class/student5.png",
+      "bytes": 38579,
+      "sha256": "bcf2e3be6a942937025bc4728d637f0cc511c04d5d2e31a96301ad2a78e3572b",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_city_day/bg_city.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_city_day/bg_city.png",
+      "bytes": 691107,
+      "sha256": "ad8a3f919ffa8abf7d5574fb09c43ecfd4d449d89613f27ccad607ba397371c6",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/effects/mana_god_energy_particle.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/effects/mana_god_energy_particle.png",
+      "bytes": 3336,
+      "sha256": "0a44d6b6dc18f4128efcd09e745b50f2d22b55ff45022cfe9fbcfd289c024796",
+      "category": "effects",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_city_afternoon/bg_city_afternoon_background.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_city_afternoon/bg_city_afternoon_background.png",
+      "bytes": 659102,
+      "sha256": "f1fe6c544c6b2482b9beccd90bb27c0cac2881378df04c5af54f1df3890f4f21",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_11/prologue_frame11_yuuto_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_11/prologue_frame11_yuuto_mana.png",
+      "bytes": 316474,
+      "sha256": "e4a80a7210a392136599e2631c425ced43227006e1b4d3c50725cbb7fb22ceb3",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_10/prologue_frame10_yuuto.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_10/prologue_frame10_yuuto.png",
+      "bytes": 53489,
+      "sha256": "8a9f9af368bba5d19e987bf7097668600cfba129d566c280a2c6a821061c33d6",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/title/title_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/title/title_mana.png",
+      "bytes": 283519,
+      "sha256": "180d9afb22da745a949fc3371a5a25a693e012a9b483df77f7a19936c3464875",
+      "category": "title",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/pre_class/student6.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/pre_class/student6.png",
+      "bytes": 46159,
+      "sha256": "7b43a89c0264a3e56fa218b8975f9f083139ce97109d00d9bfbd0c74c4a078ec",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student6.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student6.png",
+      "bytes": 60623,
+      "sha256": "19bd876218d2938ea9f31df86d511123dfd7d5778f1dae592255680801c2823a",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_2/prologue_frame2_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_2/prologue_frame2_mana.png",
+      "bytes": 118851,
+      "sha256": "eb9de418c0908645596cd574d94448e57bcbf611d0188b8d6aa1216fe7bf5387",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_black/fade_grad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_black/fade_grad.png",
+      "bytes": 2918,
+      "sha256": "0751dab553404707e2fdad3567520fab53ab23eb48eafbda3a07071e89b15f18",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_taxi/taxi_bg.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_taxi/taxi_bg.png",
+      "bytes": 5665631,
+      "sha256": "acb848ebfc818a7150453bd9477c0b35f37360dd42823d43d5768098324aaf3a",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_city_afternoon/bg_city_afternoon_frontbuildings.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_city_afternoon/bg_city_afternoon_frontbuildings.png",
+      "bytes": 634492,
+      "sha256": "d7eb2b12c7b2a5c800d715317f231cdd007d486e7964388c4a46554c8d4f8549",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_black/bg_black_dark.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_black/bg_black_dark.png",
+      "bytes": 21584,
+      "sha256": "d5024ddab49d18503357fbe6e8b52cc2b8f07dc6aa8877657689093b75ee7720",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student8.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student8.png",
+      "bytes": 27321,
+      "sha256": "6fc368c25b8fd54336c1d6f52a7193e183c076cd18e993cd6b8b35f8da74f365",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front_student4.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front_student4.png",
+      "bytes": 94839,
+      "sha256": "c164559694779ece960eac621fcaba6d2c52c154f6dde8dc5e51d41fc3f637ff",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_bubble_raichi.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_bubble_raichi.png",
+      "bytes": 7168,
+      "sha256": "f92bb724c4fbe7fedbb65d575bd0484b199f7a347c3e47c8aba5bc5194224bff",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_festival_hill/bg_moon_hill_end_bad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_festival_hill/bg_moon_hill_end_bad.png",
+      "bytes": 568560,
+      "sha256": "9fe0b29353f9ff8433addb46ff6aa9cf1cacc16316103856641a8807117234df",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/title/title_kurumi.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/title/title_kurumi.png",
+      "bytes": 223903,
+      "sha256": "47d19ab7c3d968d77d39d0c48e837e8b8340a2b387d3292b6c7613ce8c0f5cf0",
+      "category": "title",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/ui/neu_dialogue_bubble_simone.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/neu_dialogue_bubble_simone.png",
+      "bytes": 7121,
+      "sha256": "b8b5f5e27deb6740e2208f79d816e7f49b70949dc28cb4eacd64ca2041de8dda",
+      "category": "ui",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/prologue_frames/frame_6/prologue_frame6_yuuto.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/prologue_frames/frame_6/prologue_frame6_yuuto.png",
+      "bytes": 111488,
+      "sha256": "592b7cb724120e1b97ec683da74f5e6b82b17e60b59a5ae4bce763f2c54cc053",
+      "category": "prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/classroom_FG_creepy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/classroom_FG_creepy.png",
+      "bytes": 1030100,
+      "sha256": "523d1e2e499a16424f05a769a2831bd37b7b4bf38f928c338e018da9572300e1",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/item/item_generic.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/item/item_generic.png",
+      "bytes": 19829,
+      "sha256": "816a21f1d19fd80069986e4e3d4f4635e27e69fe6800c5face6e7095a7a4cb99",
+      "category": "item",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_festival/bg_festival.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_festival/bg_festival.png",
+      "bytes": 686866,
+      "sha256": "4d002ab9ad858149de4271bbed377f6905b945b3eb2dc876512331d7cf97271b",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_apartment/bg_apartment_prop_tv.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_apartment/bg_apartment_prop_tv.png",
+      "bytes": 275254,
+      "sha256": "06f8f67d9104ae3ca89a8fd535179bfcb6fc4fa200302d44fc446070f0212180",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/old/char_raichi_normal.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/old/char_raichi_normal.png",
+      "bytes": 154107,
+      "sha256": "e1c7c809b1874790927996030e1fa75cdfa70c62a044293e882768b43f966b85",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/hallway_people_1.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/hallway_people_1.png",
+      "bytes": 45898,
+      "sha256": "39e6af3f60cc4e2d38ab401f0f13e0b9b527bd5900a92e9a3092d4d1fc1a1dac",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/hallway_people_6.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/hallway_people_6.png",
+      "bytes": 3268,
+      "sha256": "6c16c2408e1008195b7db9bf60b0d96a95aee697e3edb554ae6baa751ed95004",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/old/char_mana_hero.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/old/char_mana_hero.png",
+      "bytes": 442175,
+      "sha256": "9977a224ee29885507d71755455216008f97e900e4d9d34e6ae66fce46f9eb41",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/map_mana_yukata_temp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/map_mana_yukata_temp.png",
+      "bytes": 35607,
+      "sha256": "1b9f7636163a189c14ec987a1229a76fe60f904e6cc0e2601afe2bef81b455d7",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko/shy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko/shy.png",
+      "bytes": 108513,
+      "sha256": "d7db46b760f02b4ce3964c7ae2216544aebac31744b96b60faabe592700b806d",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_apartment_night/bg_apartment_prop_tv.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_apartment_night/bg_apartment_prop_tv.png",
+      "bytes": 363813,
+      "sha256": "ed504e95f0873279e551180c50c6591a7c25b90fffbacd326d22925817f38d06",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_casual/shock.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_casual/shock.png",
+      "bytes": 162512,
+      "sha256": "54196b4046fd476c978703fb7fdcaab18d9ed150f180baf0c0a53c3365aec6dc",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana/angry.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana/angry.png",
+      "bytes": 215674,
+      "sha256": "0f57a5825dcc70efa0c3c8cf53b27b302c0f5227dd7b92d6d4fa049e351fd70e",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom_front/bg_classroom_front.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom_front/bg_classroom_front.png",
+      "bytes": 4134470,
+      "sha256": "ad49ac12ba74867037f3f18dce1415bcbe1609ee36e323a539fa0a362eb3e0fb",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto_casual/grin.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto_casual/grin.png",
+      "bytes": 148449,
+      "sha256": "3339a076c904bdd8c6834834777337bbf0f7a3f9796df6a1c78b49363f6e18dd",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_apartment/bg_apartment.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_apartment/bg_apartment.png",
+      "bytes": 2141341,
+      "sha256": "73b82d83107fd29d69b1936dcd4b3c568d871f5707d503fa14af4ce24c96f4e7",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_festival/char_mana_festival.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_festival/char_mana_festival.png",
+      "bytes": 311598,
+      "sha256": "23bd64450c4f626c1c6778822da4137a17b4d5429816af7f86e60d60c22a134c",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/old/char_raichi_normal_serious.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/old/char_raichi_normal_serious.png",
+      "bytes": 153520,
+      "sha256": "397396920b1bde605756df3b5236b75fed665412be972686708d8f5d0143557a",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_festival/sleep.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/sleep.png",
+      "bytes": 231483,
+      "sha256": "8f0869eefb72a5bdf93a4b2aa436cdca5f7a9564e13b3f008c8f884b5981ae67",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko/sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko/sad.png",
+      "bytes": 106057,
+      "sha256": "fa9149534ffaf891490d47b8699041cb0d7f3cbaa4e013fa8d18548766622d1b",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto_casual/neutral.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto_casual/neutral.png",
+      "bytes": 148975,
+      "sha256": "0fb0a2ebff6b5bfa5be45e91737d6ee877da0fb701251b4d9a0310c61ac63338",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana/shock.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana/shock.png",
+      "bytes": 263523,
+      "sha256": "26f4e78a6b91134da753f6390604807ccd5e862125ed27a0cfa85090c15da28f",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_festival_hill/neu_mockup.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_festival_hill/neu_mockup.png",
+      "bytes": 2942598,
+      "sha256": "ca850b86abb6a0483e91534c4a390a85a05002d7c464853862ffe5d6ddec9cf7",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_base.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_base.png",
+      "bytes": 85067,
+      "sha256": "02bb6336fdb8743716b334a38b26fca72bb6936c15b360884ec7d15f76599fb3",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_apartment/bg_apartment_prop_boxes.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_apartment/bg_apartment_prop_boxes.png",
+      "bytes": 881021,
+      "sha256": "747ef1853e4a97b6c8c8c7fc3d93ca57417f91a3f7f9eef7ede3b9af12d59a5c",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/item/item_Her Name.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/item/item_Her Name.png",
+      "bytes": 26732,
+      "sha256": "b0b9fe8ef776e651486717f45edb00badf5e0d6b26df611401d7e7555d8e3e87",
+      "category": "item",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko/happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko/happy.png",
+      "bytes": 108663,
+      "sha256": "373b4a091e65566c5ec06b29811e276df254515af7ab57dbb86343367fd5ccb8",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_apartment_night/bg_apartment_night_prop_boxes.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_apartment_night/bg_apartment_night_prop_boxes.png",
+      "bytes": 919843,
+      "sha256": "e014b6d35a4daa9bc68cc2c3cb4bf52cf748cec2043a755910aeffde6479eaf9",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/item/item_video.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/item/item_video.png",
+      "bytes": 17612,
+      "sha256": "d00910ca399a551ea76a8e278c32dac02b450c77f3cf16aa3a806e40bfa7d75c",
+      "category": "item",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto/neutral.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto/neutral.png",
+      "bytes": 151923,
+      "sha256": "e3d7362b5d1ba513c8151e98ee513b1271f351d6dbea3f6525d6753803466582",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_casual/sleep.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_casual/sleep.png",
+      "bytes": 173267,
+      "sha256": "ab0b4ebce0f9b9b07e4b9800d0475f19a43071475f1c877f7eb68ea732d657bb",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_top_1.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_top_1.png",
+      "bytes": 4509,
+      "sha256": "46ac8616b28a7136df944810d3d08c821c35908ef76439261352d4ba43bcd6ca",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto_hero/normal_nomask.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto_hero/normal_nomask.png",
+      "bytes": 318969,
+      "sha256": "dfb9d3ed91ab9a4cc62e7611142f1561a302c43555d20d37b27d04d4e596e64e",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_casual/smile.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_casual/smile.png",
+      "bytes": 173828,
+      "sha256": "c1c5a2a54a554c553131302eaa212aff0f766c97865c11be7d9ce7044d1e79dc",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_road_night/bg_road_night.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_road_night/bg_road_night.png",
+      "bytes": 3529940,
+      "sha256": "818f5e46fd35e9162f0b861b3c94beb32128c30edc76e36d7619e1b745de07ad",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_festival/normal.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/normal.png",
+      "bytes": 232245,
+      "sha256": "74232dfbc18fa6fa2b540bed717afef947de8032b365b0598dd3f9b3562404a6",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko/grin.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko/grin.png",
+      "bytes": 106486,
+      "sha256": "9fe1fb302dce7029198197144d320ae3b9c0247bd234b719ede877378160219c",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/hallway_people_7.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/hallway_people_7.png",
+      "bytes": 3238,
+      "sha256": "c24904c4b92e9776db3d60a425592da3c17750fc325f15dc3da5b5bd1b77d1dc",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_casual/sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_casual/sad.png",
+      "bytes": 162436,
+      "sha256": "7fbf8a5b979f1a1ee1972ab049376391f2f78fd418bd7701750c71627853a6a5",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_festival/char_mana_festival_shock.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_festival/char_mana_festival_shock.png",
+      "bytes": 311844,
+      "sha256": "46d7dd545ea735b1ab424c2c8698362774ca199ab571915542b7623565fd2489",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_roof/roof_city.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_roof/roof_city.png",
+      "bytes": 379268,
+      "sha256": "a119c433a6a81938588ebd71da0697f61f9a7b390208fe0809cc6b20f4684d0a",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/magic_circle_glow.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/magic_circle_glow.png",
+      "bytes": 1012453,
+      "sha256": "04f2ef16a0b54f666f1ff3beb46180c8f2c0aef108b9e2dc67127362d57621a0",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/hallway_people_2.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/hallway_people_2.png",
+      "bytes": 45855,
+      "sha256": "3795039900abe50b40289cf41e5b64b56876ec3c431358a498bc15d8f00d61f9",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko_casual/grin.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko_casual/grin.png",
+      "bytes": 139744,
+      "sha256": "02343e408b0e788ee27029e622770fa32a88c516cffc6eb2b423ccbcdbcde675",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_top_2.1.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_top_2.1.png",
+      "bytes": 3831,
+      "sha256": "cb9a2b25ce5905e57d2fa7421b8d5b4db2e89a2b9d5c6ce645680a28af5fb29a",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/hallway_people_4.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/hallway_people_4.png",
+      "bytes": 18339,
+      "sha256": "e38efa2283bfe00c9b82005ab0ec46cf841a88f60d0701bfbb1598a5a87748f7",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_top_4.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_top_4.png",
+      "bytes": 4415,
+      "sha256": "880cbe437592151002ccd55790f9bc0ca42c41904358048b9eb6ec78c08f25df",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko/smile.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko/smile.png",
+      "bytes": 108231,
+      "sha256": "ddf258b17650cb99de28512ca26016cab6a699baaabbd92dcc7a29bd9d1233b4",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/item/item_phone.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/item/item_phone.png",
+      "bytes": 19160,
+      "sha256": "3592fdb01afd4ee4dafe176c36184d3b01a26256ac64f7d20d2da6e740d05cb1",
+      "category": "item",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/item/item_wand.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/item/item_wand.png",
+      "bytes": 24339,
+      "sha256": "7222b53fda7293faec8f0aa0226acd349f8150026afb44828910ca92dd19c806",
+      "category": "item",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/old/char_raichi_normal_happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/old/char_raichi_normal_happy.png",
+      "bytes": 153142,
+      "sha256": "5b728d55941142805a06daa03a763b7c560346cb6ea496a235a77b1189014d52",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_roof/roof_rooftop.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_roof/roof_rooftop.png",
+      "bytes": 1941661,
+      "sha256": "9d0225d1d9aaa86fa4e553dc11518a3ddeeabedc43c7777a7d941611bb215b80",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto_casual/smile.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto_casual/smile.png",
+      "bytes": 149177,
+      "sha256": "946175108fc6cf544d5be61851cfbfeb7c8a673be27c738c6ef4217ffbd06974",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_shadow.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_shadow.png",
+      "bytes": 17141,
+      "sha256": "31bfed030bb7ff5b81228c49054dc6d42370852209176431067de7b463a92958",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/map_yuuto_temp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/map_yuuto_temp.png",
+      "bytes": 27339,
+      "sha256": "6908bf58c8b8cb61a83ba7acf815393cd4f8d6108b8cfe744a66856426c40436",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_roof/roof_sky.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_roof/roof_sky.png",
+      "bytes": 2610902,
+      "sha256": "0e17732e82bf64f0180fc3da5f99e1d844aab8135b9aa48c57045797107be300",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi/sleep.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi/sleep.png",
+      "bytes": 193775,
+      "sha256": "3bcaf500d304dcb373c0ea77155550995159c464bb908ad8865b3e1d1dbdcc75",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_festival_hill/neu_mockup_shine.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_festival_hill/neu_mockup_shine.png",
+      "bytes": 195327,
+      "sha256": "c89fc1e33c5cef25cf554056248060dc17bd6d85a9dbd79c400c4f41f54d4ba7",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi/puzzled.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi/puzzled.png",
+      "bytes": 216233,
+      "sha256": "43e0b1d3e1912f56684b49e3a2cd99ccc5bbcdf8329ed16bc74d98b64aa1546d",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_festival/angry.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/angry.png",
+      "bytes": 232235,
+      "sha256": "51c345920b0816f9fb4f754b3b9be818e8533265498838006d7ddc6cc17e7fc7",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/map_mana_temp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/map_mana_temp.png",
+      "bytes": 32211,
+      "sha256": "c71b0ea3e5341fa4664fbb09fa18cd745eed1b78c6e686c581456bcfd6b32789",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi/shock.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi/shock.png",
+      "bytes": 217045,
+      "sha256": "cc238835fc7569dc59a21c6f32cec1f9cc80b1db770636ea88581a0dbf86c375",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_casual/neutral.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_casual/neutral.png",
+      "bytes": 161266,
+      "sha256": "e608dd7638fba6a05a98482d930b61a913e7cf7e4c4d3bf4b1a8827405ccdc8b",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko/neutral.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko/neutral.png",
+      "bytes": 107990,
+      "sha256": "34c60b6184bb7392e12cdb9697e8741a2955cf8458a50f2cd43290fba0572db4",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_casual/angry.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_casual/angry.png",
+      "bytes": 172939,
+      "sha256": "c43fb79d0688a9644932b5c376f440a913610ced2ca83ed4045e5d2c80dd8806",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_apartment_night/bg_apartment_night.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_apartment_night/bg_apartment_night.png",
+      "bytes": 2229076,
+      "sha256": "d5a81d9c44d5cc8ac68078bf5b94cdb961e8d97e7bb69e7d3ac7b8d9f4175b5b",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/item/item_heart.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/item/item_heart.png",
+      "bytes": 8411,
+      "sha256": "ae95e3b12f7a935d16f173a540c57d08a0d65df8be9fc41f3d850cf7eb64277f",
+      "category": "item",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_top_3.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_top_3.png",
+      "bytes": 3951,
+      "sha256": "e7565de6ebbc6083793f2adcc6bb5a2a816f9de51fba8ddee3ecc5c8c5aa79cb",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi/angry.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi/angry.png",
+      "bytes": 215830,
+      "sha256": "dc3bb45158633ecf32a642604d53182dcd3134e7c8104dfff7abc0d82db01691",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko_casual/scared.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko_casual/scared.png",
+      "bytes": 141721,
+      "sha256": "08f8930a45f29d9d04d190fa6c0f59f580ca84d7e541b04aa8ceda1091549a04",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_casual/shock.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_casual/shock.png",
+      "bytes": 174575,
+      "sha256": "df6d4aea2385e538fff8bc1de662d41a58c22f91c834b3a71fb0bdd798d44dd3",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_casual/angry.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_casual/angry.png",
+      "bytes": 161684,
+      "sha256": "3114628c6560f75cdab711426de34281b1c17ca6f6e1560886c3bdffee98c287",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/magic_circle_glow_white.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/magic_circle_glow_white.png",
+      "bytes": 983023,
+      "sha256": "ba54591665e5e12067ee8d4bb6374767efcc506075973f29b6de62f1cda22d8c",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi/happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi/happy.png",
+      "bytes": 216360,
+      "sha256": "c2c3219b303017e18d09af57a348ae2b3a1deb37038f4285a6a305d588fdaff7",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_road/bg_road.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_road/bg_road.png",
+      "bytes": 3559340,
+      "sha256": "ac01dd8c616a55a1ec4f522945cfb77603b500b9242d3fe6ca17a6278c9bc88b",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_festival/char_mana_festival_angry.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_festival/char_mana_festival_angry.png",
+      "bytes": 237476,
+      "sha256": "2f21fac6ac788ff984966efc8db54a5e2d00a85292d6067dd5cfb43738355839",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana/aloof.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana/aloof.png",
+      "bytes": 263064,
+      "sha256": "4785e808e579e25be6b294e1d8b73f8d8484511bb226625ad2faaee777c2ad2f",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_festival/char_mana_festival_aloof.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_festival/char_mana_festival_aloof.png",
+      "bytes": 311266,
+      "sha256": "4cd282b7a9397319a8abec75b1b562b337442588a7aa3d6c1a2cf0c2dec62f49",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_hero/normal_nomask.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_hero/normal_nomask.png",
+      "bytes": 255735,
+      "sha256": "e65a56c997d83585c97722d2bec40d9a0ab305d4b39425ab9ee06a9d5e9f57fe",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko_casual/neutral.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko_casual/neutral.png",
+      "bytes": 141225,
+      "sha256": "316a930270a03e37d646b0f307817f1784f032b715d86f62afdafc035d68d713",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/map_mana_hero_temp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/map_mana_hero_temp.png",
+      "bytes": 42012,
+      "sha256": "b2d7cd89f513b08f3e45545a92851697199f34cb7055e3d85b704dd38b8e5063",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_festival/happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/happy.png",
+      "bytes": 231734,
+      "sha256": "cf120fa35529c26af4d1d321e5cb3b03162d4d753f385ea9942c2e94732aa9d4",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi/sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi/sad.png",
+      "bytes": 215953,
+      "sha256": "b1008d30451969a7830551b2fec36315b2ebf6c6f54ef4b019b4a21a16c3c0f3",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/old/char_raichi_demon.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/old/char_raichi_demon.png",
+      "bytes": 436000,
+      "sha256": "9cad39e316c475420ac846b9ef78f669fa377ba07fc534a7bb3fd66dd51cc5a1",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_festival/char_mana_festival_happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_festival/char_mana_festival_happy.png",
+      "bytes": 312220,
+      "sha256": "85ccd324d1dc787845ffe8ed04a1b472c27b466d999a1b4ebaffbab770fdd026",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/hallway_people_5.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/hallway_people_5.png",
+      "bytes": 5302,
+      "sha256": "5e5aa017ae5d5dd0bd29ac451d07709c1a5d8be51a9c2b827a1cb564b0a4b79a",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana/sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana/sad.png",
+      "bytes": 215528,
+      "sha256": "28e8509998c66057fcfc20dcbc2246d47e02ce897afe905af3c5e3e0d6a4fa3f",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/item/item_leftovers.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/item/item_leftovers.png",
+      "bytes": 21652,
+      "sha256": "cf7edf14d2517848f0da2259bf6e4e875b6f04969b2aaffb8eca407ea06fa643",
+      "category": "item",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko_casual/shy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko_casual/shy.png",
+      "bytes": 141544,
+      "sha256": "582ce5af756fc6a3a96c56e4b2f42b778c550b4423b7aadcbcb67b5ca6918e9d",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_casual/normal.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_casual/normal.png",
+      "bytes": 173451,
+      "sha256": "64e4837d297c182598a15cfd4840dcd1f5b556c46beaeac9377f80b946797016",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_apartment/bg_apartment_prop_table.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_apartment/bg_apartment_prop_table.png",
+      "bytes": 358440,
+      "sha256": "d12637b0a33f63c283d2c468fdcf9c7f196013bc9f1f769dc19a94548f40ceec",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/old/char_raichi_normal_angry.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/old/char_raichi_normal_angry.png",
+      "bytes": 154354,
+      "sha256": "486b977b8ab9d69d2381489bf5596e7ebdb2cd8c50b721a72ae44b014a6df077",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto_casual/serious.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto_casual/serious.png",
+      "bytes": 149008,
+      "sha256": "ef9f881c97f0bba3b0451e858350727a91158a555661fc7ea82ee2f1f02a02d0",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_casual/puzzled.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_casual/puzzled.png",
+      "bytes": 173190,
+      "sha256": "c5b6f21388d742f037568229433b717195179878ba6d500100b48d0ea72449c1",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/classroom_BG.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/classroom_BG.png",
+      "bytes": 3810388,
+      "sha256": "76468bd031f0376ddbc6715f3d2cc6f7ee3ec1fe4a9027a3b27a5bf58f5a7909",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko/scared.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko/scared.png",
+      "bytes": 108579,
+      "sha256": "a45143bc18a7d60ed2c390c4f27713599293a878812858ed569191ebce1838a2",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_casual/happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_casual/happy.png",
+      "bytes": 173297,
+      "sha256": "4afba386beff9cfb352a16b6d19f29829df24638c2a373ee096529153541c5ab",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_shrine/city.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_shrine/city.png",
+      "bytes": 1561572,
+      "sha256": "d3fc20b70c6b72f2772e1cc0f5eea4f9e736598837d18e55cd82958fe40d1e70",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/magic_circle.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/magic_circle.png",
+      "bytes": 898279,
+      "sha256": "96bb278b41a7b98899ff90e096694f790d5ad88373bc0ac4de1a9be8090f6972",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/battle_bg.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/battle_bg.png",
+      "bytes": 4715983,
+      "sha256": "c6e923513d11685531c4570c7efc085528c4e0983e5dca3ab6e1426d87384cc4",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_casual/happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_casual/happy.png",
+      "bytes": 161741,
+      "sha256": "e20c515d3c738e4244febaffb528021e342d59ecf4b088e1c767fb4205b27ffb",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_shrine/sky.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_shrine/sky.png",
+      "bytes": 3559272,
+      "sha256": "b828d9ff249be3a1c81e4a276bc3ab53afe36092dbfaebbbd81bf77cf584feb2",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto_casual/pleasant.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto_casual/pleasant.png",
+      "bytes": 149548,
+      "sha256": "a16360e1966bbc99a345218e1bd9122dcea68b4044716e458a572a14e5c56d2b",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto/smile.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto/smile.png",
+      "bytes": 152147,
+      "sha256": "728b536d4f3f73b4c1af9c3a00cc4c2f626d3aea45251119f87e0ba952eb4c95",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_rear_3.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_rear_3.png",
+      "bytes": 44838,
+      "sha256": "7c22f9b28943b339513b50394414538d973ac81277d059543e0003a993911492",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto/laugh.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto/laugh.png",
+      "bytes": 156611,
+      "sha256": "438051e6f6688c54f90e790f1d53d71908ff63260340e45b8517f0d36701c2f0",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_rear_2.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_rear_2.png",
+      "bytes": 5580,
+      "sha256": "065997e338f8c947d5a71b1f44cbb735e72be0a38a4d2d58d9eb26f2ace7fd01",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto/grin.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto/grin.png",
+      "bytes": 150898,
+      "sha256": "2cf54cb3633c885746a534d1de45a062159a1256a7154fc355e2028ebf0b050d",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_casual/smile.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_casual/smile.png",
+      "bytes": 161474,
+      "sha256": "5430feb68e0f2183711d4affc88b50a61298ca50768d3a5526dcee53e3f8032b",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko_casual/smile.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko_casual/smile.png",
+      "bytes": 141528,
+      "sha256": "c1be3c932d40531ad66d88209a55b7643191aab3bc676fb37671d22c5fe295e9",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_rear_1.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/AnimationSprites/Character_Mana/prologue_frame1_mana_hair_rear_1.png",
+      "bytes": 2455,
+      "sha256": "6bfdfad415a47c3d6f1f7ac06b2a0bf5cf63ffa4628d9db823b850ffb9b17e66",
+      "category": "layered_animation_and_prologue",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana/happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana/happy.png",
+      "bytes": 264108,
+      "sha256": "afba8027aa222af1613b39d758ce636a84df50f2e82423fceffc8f2a76fd8445",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_classroom/classroom_FG.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/classroom_FG.png",
+      "bytes": 996762,
+      "sha256": "599f7b4e725b653729577ec5e10c345577dd3fff4a80f6bf442a311ca84b48bf",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_shrine/foreground.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_shrine/foreground.png",
+      "bytes": 2356523,
+      "sha256": "7203ef699bf363b6d9bc0f7873e9fc6f07b246eedc1a5ea6c71cfa86bec8142e",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/map_simone_temp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/map_simone_temp.png",
+      "bytes": 54365,
+      "sha256": "2d3ca56f7f28185a14728515ca6687ff86b2ee874bc27dc9cb53113418890146",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_apartment_night/bg_apartment_night_prop_table.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_apartment_night/bg_apartment_night_prop_table.png",
+      "bytes": 371374,
+      "sha256": "3664a733e359b4659b009d5246a2572c7eee190bc8f4e679064f485964641633",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto_casual/laugh.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto_casual/laugh.png",
+      "bytes": 149055,
+      "sha256": "5ac75222f36b93def511c0bb76129bdea36908f20525ce90530aea4e524a2fec",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/grid/cursor_char/map_naoko_temp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/grid/cursor_char/map_naoko_temp.png",
+      "bytes": 46918,
+      "sha256": "8461708d847910033474f63eae708d74de5620e943dde03a6311e2186a63863e",
+      "category": "map_sprites",
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/hallway_people_3.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/hallway_people_3.png",
+      "bytes": 17737,
+      "sha256": "085d4682fc4fda6a33739079059d2856bc9008667499446089a9d74bfbc6ed3a",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana_festival/char_mana_festival_sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana_festival/char_mana_festival_sad.png",
+      "bytes": 237335,
+      "sha256": "9436fbdfd14ba8688dc137ecbe4724275ba04801206e105c03ccb5b5dc7f4fca",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/old/char_mana_hero_v2.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/old/char_mana_hero_v2.png",
+      "bytes": 707671,
+      "sha256": "d3f6ae0a66e90b10ff7870d465d60d21a164ac57bdeffa91b7571b6f74e07237",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi/normal.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi/normal.png",
+      "bytes": 216702,
+      "sha256": "cb45ffda6c08ce496adc656f9ce919522548889e92303dda3a0cd6a2cee0b0ae",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_casual/sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_casual/sad.png",
+      "bytes": 173002,
+      "sha256": "4993d1e40b5301dbf48730f46510910139864f8fe5291387febdca6d8556b72f",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko_casual/sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko_casual/sad.png",
+      "bytes": 139412,
+      "sha256": "954a089c040c3eae0fe5f507de6b1a8e0d64d8d8eee7ab79ee92ab0066feb027",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/bg/bg_school_hallway/bg_school_hallway_bg.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway/bg_school_hallway_bg.png",
+      "bytes": 669088,
+      "sha256": "38ece1932294ee240a0b4efb9771952edab3f2f2170ebf3d4bfcc14aadcf03cd",
+      "category": "background",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko_casual/happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko_casual/happy.png",
+      "bytes": 141724,
+      "sha256": "e5ce2984bf597e87774cc8f4dba2495abc2ce76db046c78afc38b668b47997fa",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/mana/normal.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/mana/normal.png",
+      "bytes": 263289,
+      "sha256": "83efe527aeaaf732e430e8e0061f8fd3277c9a4de027acbdc8e64d45a6d337e7",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko/surprised.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko/surprised.png",
+      "bytes": 107991,
+      "sha256": "88d19323e6d86af35656b643892c75d880d6ef3abef074ed76d3b29449ce2d68",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto/pleasant.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto/pleasant.png",
+      "bytes": 152646,
+      "sha256": "9d5b6f8e20cd86e6ef57a022fb8b787b74b62c8f61df6c51e67dfbae5ac8203b",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_festival/puzzled.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/puzzled.png",
+      "bytes": 231824,
+      "sha256": "cad23662f2eb4be1204ed6cdad09e5b6556f4006f0ad5b7f35983ef9b1a0de4b",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/yuuto/serious.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/yuuto/serious.png",
+      "bytes": 151881,
+      "sha256": "f530c42a76caa37464413de2fdf3d8677e5cbc2df82d2d12d73713eccfbaf3c3",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_festival/sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/sad.png",
+      "bytes": 231419,
+      "sha256": "17c65690036873ea0035c19939389539d2ec81ab126d11de2aec53ffe9d23e43",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/naoko_casual/surprised.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/naoko_casual/surprised.png",
+      "bytes": 141208,
+      "sha256": "79235893088ec6afe13384a777466f52095601de09cdf65c2b04f089f3d28bd2",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art/img/character/kurumi_festival/shock.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/shock.png",
+      "bytes": 233866,
+      "sha256": "dfd176bde1c8f5c45458dde20d51cbefca4007dd39b2c146b67a79a9eb203bf1",
+      "category": "character",
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/28e526a5/img/bg/bg_apartment.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_apartment.png",
+      "bytes": 485735,
+      "sha256": "93f67dc69627768937082ac1ba4056855d27a00ac64ae74ff9ddfac951ef382a",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/28e526a5/img/bg/bg_apartment_night.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_apartment_night.png",
+      "bytes": 264878,
+      "sha256": "ea3a4501baf32910b881f815c2a84ba369e44651f9cd2262521198503dc7140f",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/28e526a5/img/bg/bg_city_late.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_city_late.png",
+      "bytes": 721716,
+      "sha256": "10270ebd0b433facc1170ca2d9e9616d5cf62c4b32649d4f9db57c4b1d86ae28",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/28e526a5/img/bg/bg_city_monster.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_city_monster.png",
+      "bytes": 734860,
+      "sha256": "c835b36c11c56ffebbdb96cf6cebaffecbf84746a9c3e0d1787ece35c19cba99",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/c213a1a7/img/bg/bg_city_monster_2.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "c213a1a7f6b3b2794a5b77d5b066c55784b309fb",
+      "source_path": "Assets/Resources/img/bg/bg_city_monster_2.png",
+      "bytes": 719231,
+      "sha256": "389d436183b058ce82a899a093e0df16627fdfc86ed734d16c5ee4a9a8a33ce9",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/28e526a5/img/bg/bg_city_monster_fight.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_city_monster_fight.png",
+      "bytes": 745386,
+      "sha256": "1cbf0cdaa34fc94edf3ccf60dd7755a673feb2198c83182190b0158bb00ba005",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/28e526a5/img/bg/bg_road.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_road.png",
+      "bytes": 424446,
+      "sha256": "3ad772f7f2373d5a06bbd9576daafa98d8da0dafc4ffaf88a41a694fde8deb59",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/28e526a5/img/bg/bg_school_classroom.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom.png",
+      "bytes": 514837,
+      "sha256": "62228d6b475e9104a034d161dde109090cdea1889710d26f1f007fb43db3bd4c",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/28e526a5/img/bg/bg_title_and_logo.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_title_and_logo.png",
+      "bytes": 508257,
+      "sha256": "1fe034ce86c7af82d5ec5434324bd3355b3b5e7b542a1e395a331b2c4c878c59",
+      "category": "background",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/5df497ef/img/character/char_kurumi_festival_gasp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "5df497ef931e406d9851390b9316089da3439a4c",
+      "source_path": "Assets/Resources/img/character/char_kurumi_festival_gasp.png",
+      "bytes": 210822,
+      "sha256": "cb57d68d24b94cf42ea618df8eea53355beb2514b356a7b3a93deee593391d91",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/5df497ef/img/character/char_kurumi_normal_gasp.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "5df497ef931e406d9851390b9316089da3439a4c",
+      "source_path": "Assets/Resources/img/character/char_kurumi_normal_gasp.png",
+      "bytes": 182797,
+      "sha256": "6305a86a24a311645e36c83772394a2c67863d2d8ead4e60e130b2edabcd7486",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/b099e78f/img/character/char_naoko_happy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_naoko_happy.png",
+      "bytes": 107998,
+      "sha256": "d1fad331963beedd1c1f567e9ac637b9a93f26a2235950c51ba78374fc2f5ef4",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/b099e78f/img/character/char_naoko_normal.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_naoko_normal.png",
+      "bytes": 122712,
+      "sha256": "981195af23330ef277e24065ea37469df7e5b86eedda027e0b3499a857ec124f",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/b099e78f/img/character/char_naoko_sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_naoko_sad.png",
+      "bytes": 106761,
+      "sha256": "7556fc2a03a42bf296ca886b0eec08a5c9ac96f600f25bf19134b6069da3a7f5",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/b099e78f/img/character/char_naoko_scared.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_naoko_scared.png",
+      "bytes": 108260,
+      "sha256": "0b307a37716f5464deda86da2642ab672c6ede6b4e9638c7c62d821e476fe1ef",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/b099e78f/img/character/char_naoko_shock.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_naoko_shock.png",
+      "bytes": 107727,
+      "sha256": "7b4954cedf249eea96a946088080e6cbdbdef4fdc211151488edbe0ab35bb449",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/b099e78f/img/character/char_naoko_shy.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_naoko_shy.png",
+      "bytes": 107784,
+      "sha256": "252eeccdc15be7d48cfac34b1f38e773fc36efa705b39dab751b8cebdcd95c42",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/5df497ef/img/character/char_raichi_evilsilhouette.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "5df497ef931e406d9851390b9316089da3439a4c",
+      "source_path": "Assets/Resources/img/character/char_raichi_evilsilhouette.png",
+      "bytes": 39691,
+      "sha256": "2413fe1e3fd176d4f35a7ad7a81eb027b41a8c93a5a93e1b876aa7eb7dfb348d",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/5df497ef/img/character/char_raichi_normal_evil.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "5df497ef931e406d9851390b9316089da3439a4c",
+      "source_path": "Assets/Resources/img/character/char_raichi_normal_evil.png",
+      "bytes": 154372,
+      "sha256": "de3a138a259238a2c159d1cc0fa17d07b245dc126938f552f39ae67767f61b53",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/5df497ef/img/character/char_raichi_normal_sad.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "5df497ef931e406d9851390b9316089da3439a4c",
+      "source_path": "Assets/Resources/img/character/char_raichi_normal_sad.png",
+      "bytes": 153875,
+      "sha256": "1c82485ae98e7a745bb6aaad4d24a09c0a0b0d465537a2aee77e3e6ad7bb7b35",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/5df497ef/img/character/char_raichi_normal_silouhette.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "5df497ef931e406d9851390b9316089da3439a4c",
+      "source_path": "Assets/Resources/img/character/char_raichi_normal_silouhette.png",
+      "bytes": 21693,
+      "sha256": "f91b06d499a0a758ec457c8353737b4e4bfd8f1e6e3e532625c78460dbbfe1ad",
+      "category": "character",
+      "historical_recovery": true,
+      "rights_status": "UNCERTAIN_THIRD_PARTY_OR_COMMISSION_VERIFY_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/ee5f1d34/img/ui/dialogue_bubble_generic.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "ee5f1d34d8140e7ecdfaa045dbbac7c7f7610bc8",
+      "source_path": "Assets/Resources/img/ui/dialogue_bubble_generic.png",
+      "bytes": 32542,
+      "sha256": "38f9ad120cf3e7afbaed591c76e078a336c937a972092f2c841811af37dcb399",
+      "category": "ui",
+      "historical_recovery": true,
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/ee5f1d34/img/ui/dialogue_bubble_kurumi.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "ee5f1d34d8140e7ecdfaa045dbbac7c7f7610bc8",
+      "source_path": "Assets/Resources/img/ui/dialogue_bubble_kurumi.png",
+      "bytes": 31556,
+      "sha256": "e133cb44c47a6ae1d1a73698a1f58a8303d180c83a7f4852eb55f9504b2f9522",
+      "category": "ui",
+      "historical_recovery": true,
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/1dfe108a/img/ui/dialogue_bubble_left.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "1dfe108a00d7c93f49b59c657896ebcdb5cc5f84",
+      "source_path": "Assets/Resources/img/ui/dialogue_bubble_left.png",
+      "bytes": 26022,
+      "sha256": "20fbf2f6579bb6648df6750d74c7b2e361e23155f054073500af283ce2d6c970",
+      "category": "ui",
+      "historical_recovery": true,
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/ee5f1d34/img/ui/dialogue_bubble_mana.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "ee5f1d34d8140e7ecdfaa045dbbac7c7f7610bc8",
+      "source_path": "Assets/Resources/img/ui/dialogue_bubble_mana.png",
+      "bytes": 25776,
+      "sha256": "0d143c0c173cb970c61c4833fcb3f9233101ba79e00013d61b393e6bba91675e",
+      "category": "ui",
+      "historical_recovery": true,
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/ee5f1d34/img/ui/dialogue_bubble_raichi.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "ee5f1d34d8140e7ecdfaa045dbbac7c7f7610bc8",
+      "source_path": "Assets/Resources/img/ui/dialogue_bubble_raichi.png",
+      "bytes": 39369,
+      "sha256": "e03bd01d6ffadf1ffe61e94f6ca8b28ebd581b4c5ec55b00a89ad75415d53f7a",
+      "category": "ui",
+      "historical_recovery": true,
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/1dfe108a/img/ui/dialogue_bubble_right.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "1dfe108a00d7c93f49b59c657896ebcdb5cc5f84",
+      "source_path": "Assets/Resources/img/ui/dialogue_bubble_right.png",
+      "bytes": 23979,
+      "sha256": "ccf251bddbcd03e40bb25f7e2d567d8e64118f3e84c398235ca600b0bd3d33bb",
+      "category": "ui",
+      "historical_recovery": true,
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "art_historical/ee5f1d34/img/ui/dialogue_bubble_simone.png",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "ee5f1d34d8140e7ecdfaa045dbbac7c7f7610bc8",
+      "source_path": "Assets/Resources/img/ui/dialogue_bubble_simone.png",
+      "bytes": 40517,
+      "sha256": "bb5545e63ab74c911e5aa43d4d0e599932e747a46b9e20e64c755a8710648693",
+      "category": "ui",
+      "historical_recovery": true,
+      "rights_status": "HISTORICAL_GAME_ASSET_VERIFY_RIGHTS_BEFORE_PUBLIC_REDISTRIBUTION"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node51.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node51.txt",
+      "bytes": 4548,
+      "sha256": "b63b158b6314e0550fcf50ccea92a0f08964ac9f7bc8229f900a7df21a82b778",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node48.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node48.txt",
+      "bytes": 4011,
+      "sha256": "e7accecf77f1facdee5424c73e6c584de32295124f4fb896a00e5e9058990bd3",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node53.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node53.txt",
+      "bytes": 9865,
+      "sha256": "6113dacbafca01b3b91d96e8ec21fb865e55115004ab869fc10fd48df1f39bb8",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node25-b-125.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node25-b-125.txt",
+      "bytes": 5815,
+      "sha256": "c7aae76e22c9e00cdf90c7c1c1eb43fcca22e42d44108338939f4a8b372d3ce9",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node52.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node52.txt",
+      "bytes": 7532,
+      "sha256": "30c1f52b9705753fcc37834b6bb845a8199139a8ef5db50a671f5c234d11be88",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node47.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node47.txt",
+      "bytes": 4578,
+      "sha256": "dc9974a2681048f3452ba6a2818a9945935b1956c9a751a03e44b1596855b368",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node29.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node29.txt",
+      "bytes": 983,
+      "sha256": "0bf7b54a721b661a9e4ff034916fec609243c74322f612b4f633f6016c368a1f",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node15-b-116.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node15-b-116.txt",
+      "bytes": 588,
+      "sha256": "35a0fb8ee76d939f442d69df717e9870135de5e9fec91b462ae52ae058da05a0",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node40.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node40.txt",
+      "bytes": 1690,
+      "sha256": "29219fe168bd5dff7b130c2630168132196d8155a3dae6bf4be4e1085649027d",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node13.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node13.txt",
+      "bytes": 1830,
+      "sha256": "d89d959fa3b6247b63ed3cc5924f4207ee0b696471ae9cf712d852371b9149be",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node1.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node1.txt",
+      "bytes": 6695,
+      "sha256": "566aaf7ea320f7b2df78bcf2283d6c0cc2c3f174a8945897031fb3143f30dea8",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node37.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node37.txt",
+      "bytes": 687,
+      "sha256": "0e3005d6af7f397b2f09bed4f43bb8951f6369c12b79a02d5ad9df6b762e2aa6",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node6.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node6.txt",
+      "bytes": 2325,
+      "sha256": "7d9a8415ce2dd640c81a0a130f90727c851e84a6c7cf158c4d185dcb6ca78470",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node33.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node33.txt",
+      "bytes": 1270,
+      "sha256": "400675ab79fb1f85785cbc90a75712ded422b6647a700046166d2eb5549e1891",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node44.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node44.txt",
+      "bytes": 1730,
+      "sha256": "4195a790f69a93568f734a75d22dafa34bbdfd0635678a060d7387fc6a936d16",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node30.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node30.txt",
+      "bytes": 2443,
+      "sha256": "b4ca6d90e52c38d8e054f8af9979c82f7207aeb58e34888071507a3de737c7bf",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node7.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node7.txt",
+      "bytes": 1255,
+      "sha256": "9cea2c8ba03629db9ed141b842267a4b08c2ad52821d27aa1508b827b61059e8",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node50.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node50.txt",
+      "bytes": 15519,
+      "sha256": "63d23447828b7fd0526d42cf898cba9f45a64a8c64cc7129b16f90d90dc60709",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node29-a-129.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node29-a-129.txt",
+      "bytes": 1357,
+      "sha256": "87ebd222e130d2bc0d0572c487d092c07dae71a54ea240450316cfb03f0f525c",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node34.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node34.txt",
+      "bytes": 3087,
+      "sha256": "5e86a8ef0b19140cafe67116280e60ed393146361927fe8bbe0d1a8046473167",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node41.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node41.txt",
+      "bytes": 870,
+      "sha256": "c838dd170741a1693f087f7244c9abda3499c22383385df3a004087ed6e2c9ea",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node35.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node35.txt",
+      "bytes": 2302,
+      "sha256": "9e789d55227cccae5f03653e8f8ab9b546b704ccd09bcb6509de27c85d5c04bd",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node22.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node22.txt",
+      "bytes": 1138,
+      "sha256": "24bf899eb2b911e8fa8280a7ec354c5c2d318c0c51c4b9cb6df3f934187b1478",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node28.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node28.txt",
+      "bytes": 1179,
+      "sha256": "94f8b6ef30496b844989805e299edc746919feb06143b6e81594d412effa56ee",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node5.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node5.txt",
+      "bytes": 1041,
+      "sha256": "1d5bc71b8ed3315338381c2d4755741e7338d23c5829cd9c6f808e8aec3cc744",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node45.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node45.txt",
+      "bytes": 3244,
+      "sha256": "254e3010e6a0464530b76dead70a7b39c8704c5e8015bcaf5b6f4d028acd1766",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node15.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node15.txt",
+      "bytes": 2786,
+      "sha256": "3f76fbd617ea9b671b138ab7c3919e5917fe381809b5a5f9a68b5f63d22f6b21",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node10.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node10.txt",
+      "bytes": 2939,
+      "sha256": "8fbc0153efd61379bed387b54c52ff0a050e4a05dc56a034ee3ed2647f61a8b9",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node19.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node19.txt",
+      "bytes": 480,
+      "sha256": "666343cf2174458d898e27c55904e83732dc0ba57d31001cbc895de8968db132",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node15-a-115.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node15-a-115.txt",
+      "bytes": 2464,
+      "sha256": "ca688db3a2d1ac89a5685d4423181f3abbc8c87dc9b6b8ff06ececabfc12f591",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node25.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node25.txt",
+      "bytes": 2141,
+      "sha256": "3d63b12b2bd2f5bb1d276fc1efa4b9ec211780980383f2753adba6f035621f60",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node9.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node9.txt",
+      "bytes": 1349,
+      "sha256": "012b42c39d3788b0462bfe86de79c8c50cdd2d874fcae6790d45397fa0f2b5e6",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node38.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node38.txt",
+      "bytes": 2858,
+      "sha256": "4dc7ed9e0f7195b38c5fc8d272b907fd5636576d760a9bbb29afaa35da095bf5",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node12.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node12.txt",
+      "bytes": 3749,
+      "sha256": "10d244e52e839a2d3c387cd7d4e65b2c147032bdf53aa83b4ff70a8b0ccb7163",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node26.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node26.txt",
+      "bytes": 6287,
+      "sha256": "df3ad9425ad0d8d1ab59ca96104cf859150d6b5740ac77fe35a0c4e777520f07",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node17.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node17.txt",
+      "bytes": 1608,
+      "sha256": "39cfee764133d8291f53b166916a86e029f609c561a10bfad8abb1af4eb42b5e",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node14.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node14.txt",
+      "bytes": 4657,
+      "sha256": "290bf890776efab0d66cf667d25871541ad5f10c05c2c30d7174d26a95840353",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node2.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node2.txt",
+      "bytes": 3670,
+      "sha256": "002db1de604af4f89eababc5ba68a4e1396baaf46b5e1b5c1cc457e33aae97d1",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node32.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node32.txt",
+      "bytes": 1914,
+      "sha256": "5d4b033fb8ea7941948183d41dcb4a105509ed660c7c7ecf2c9fe01bcd896405",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node49.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node49.txt",
+      "bytes": 5910,
+      "sha256": "65098f0cf6fb75dfbf3d9862e46a37ee14e8724b394d613d9e407d970573f99f",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node23.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node23.txt",
+      "bytes": 2034,
+      "sha256": "16ded2666e21535aff02844ba8b3325f09a6286a34e3ad4fdf1f829b50065739",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node3.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node3.txt",
+      "bytes": 711,
+      "sha256": "8ba91ce12e1635424ef6f0a3676f01128b095392a9ef275373d169f46c9088de",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node24.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node24.txt",
+      "bytes": 1859,
+      "sha256": "3a0f4f6120447d963c5120f0468036292544facd0b905be59102120973997f7b",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node11.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node11.txt",
+      "bytes": 2849,
+      "sha256": "972e218a439b584289346668c1cec43d2fe9b7b199358bca55488d7715ada5c4",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node43.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node43.txt",
+      "bytes": 4048,
+      "sha256": "58c33c091d696ccb514192df8db93a972eb99f95661360592c4862437c715107",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node4.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node4.txt",
+      "bytes": 1180,
+      "sha256": "4f1f634794b041f3a685203e3971099c6928a0daa5eeb154d2e958c49291dbfb",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node16.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node16.txt",
+      "bytes": 4413,
+      "sha256": "cd1871c6badea498568671df13d7e9b4caa8b775dcee8ddc656fccf2d0df6495",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    },
+    {
+      "archive_path": "script_2015_12/nodescripts/node20.txt",
+      "source_repo": "https://github.com/spotco/MBMF_VN",
+      "source_commit": "df23e922844659d7df9b86fb45205507f5a7a836",
+      "source_path": "Assets/Resources/nodescripts/node20.txt",
+      "bytes": 1490,
+      "sha256": "04a5a20e02763508eb10dcbf1afcad257f8cb3c5c8f20ee26515cac44411ee14",
+      "category": "script_2015_12",
+      "rights_status": "OWNER_ORIGINAL_DEC_2015_SCRIPT_HISTORICAL_ARCHIVE_ONLY"
+    }
+  ],
+  "duplicates_skipped": [
+    {
+      "source_commit": "53396b47297963a36b22ec92aa9b51f198ef872f",
+      "source_path": "Assets/Resources/img/ui/affinity_heart.png",
+      "bytes": 8411,
+      "sha256": "ae95e3b12f7a935d16f173a540c57d08a0d65df8be9fc41f3d850cf7eb64277f",
+      "duplicate_of": "art/img/item/item_heart.png",
+      "category": "ui"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_black.png",
+      "bytes": 223084,
+      "sha256": "357cd669b54473e523e6d8bca3bbea12102b73c64b2c368e1091143bacfb2c4e",
+      "duplicate_of": "art/img/bg/bg_black/bg_black.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_black_dark.png",
+      "bytes": 21584,
+      "sha256": "d5024ddab49d18503357fbe6e8b52cc2b8f07dc6aa8877657689093b75ee7720",
+      "duplicate_of": "art/img/bg/bg_black/bg_black_dark.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_black_logo.png",
+      "bytes": 567565,
+      "sha256": "5899e7308abe46e67cd9897f98992c1139de56331ce0b0956b59b078bbd30d4f",
+      "duplicate_of": "art/img/bg/bg_black/bg_black_logo.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_city.png",
+      "bytes": 691107,
+      "sha256": "ad8a3f919ffa8abf7d5574fb09c43ecfd4d449d89613f27ccad607ba397371c6",
+      "duplicate_of": "art/img/bg/bg_city_day/bg_city.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_festival.png",
+      "bytes": 686866,
+      "sha256": "4d002ab9ad858149de4271bbed377f6905b945b3eb2dc876512331d7cf97271b",
+      "duplicate_of": "art/img/bg/bg_festival/bg_festival.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_moon_hill_end_bad.png",
+      "bytes": 568560,
+      "sha256": "9fe0b29353f9ff8433addb46ff6aa9cf1cacc16316103856641a8807117234df",
+      "duplicate_of": "art/img/bg/bg_festival_hill/bg_moon_hill_end_bad.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_moon_hill_end_good.png",
+      "bytes": 570878,
+      "sha256": "a62a395cb51b504c497deef79fa4642ec9f8dee76161529092e52093a5bd23e6",
+      "duplicate_of": "art/img/bg/bg_festival_hill/bg_moon_hill_end_good.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_moonhill.png",
+      "bytes": 397859,
+      "sha256": "bad110d483397c54fd94d139f3c8b41355614f191a57c57c47238d1dca58cbc2",
+      "duplicate_of": "art/img/bg/bg_festival_hill/bg_moonhill.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "0a1d981ed56922e59e3978371ecf4164c67e67f8",
+      "source_path": "Assets/Resources/img/bg/bg_school_classroom/bg_school_classroom.png",
+      "bytes": 514837,
+      "sha256": "62228d6b475e9104a034d161dde109090cdea1889710d26f1f007fb43db3bd4c",
+      "duplicate_of": "art_historical/28e526a5/img/bg/bg_school_classroom.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_school_hallway.png",
+      "bytes": 369792,
+      "sha256": "af8ba5ec474334de6735b47892e77f22b852a7185b6858e339657a7672caa784",
+      "duplicate_of": "art/img/bg/bg_school_hallway/bg_school_hallway.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "28e526a58b58fa02b649409fa0927a4fc10d99fa",
+      "source_path": "Assets/Resources/img/bg/bg_school_roof.png",
+      "bytes": 600276,
+      "sha256": "e74eb3dc3010efe14f5fc6da0153257bf46552e2c00872ef68ef39edb7194f77",
+      "duplicate_of": "art/img/bg/bg_school_roof/bg_school_roof.png",
+      "category": "background"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_kurumi_festival.png",
+      "bytes": 232245,
+      "sha256": "74232dfbc18fa6fa2b540bed717afef947de8032b365b0598dd3f9b3562404a6",
+      "duplicate_of": "art/img/character/kurumi_festival/normal.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_kurumi_festival_angry.png",
+      "bytes": 232235,
+      "sha256": "51c345920b0816f9fb4f754b3b9be818e8533265498838006d7ddc6cc17e7fc7",
+      "duplicate_of": "art/img/character/kurumi_festival/angry.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_kurumi_festival_happy.png",
+      "bytes": 231734,
+      "sha256": "cf120fa35529c26af4d1d321e5cb3b03162d4d753f385ea9942c2e94732aa9d4",
+      "duplicate_of": "art/img/character/kurumi_festival/happy.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_kurumi_festival_puzzled.png",
+      "bytes": 231824,
+      "sha256": "cad23662f2eb4be1204ed6cdad09e5b6556f4006f0ad5b7f35983ef9b1a0de4b",
+      "duplicate_of": "art/img/character/kurumi_festival/puzzled.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_kurumi_festival_sad.png",
+      "bytes": 231419,
+      "sha256": "17c65690036873ea0035c19939389539d2ec81ab126d11de2aec53ffe9d23e43",
+      "duplicate_of": "art/img/character/kurumi_festival/sad.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_kurumi_festival_shock.png",
+      "bytes": 233866,
+      "sha256": "dfd176bde1c8f5c45458dde20d51cbefca4007dd39b2c146b67a79a9eb203bf1",
+      "duplicate_of": "art/img/character/kurumi_festival/shock.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_kurumi_festival_sleep.png",
+      "bytes": 231483,
+      "sha256": "8f0869eefb72a5bdf93a4b2aa436cdca5f7a9564e13b3f008c8f884b5981ae67",
+      "duplicate_of": "art/img/character/kurumi_festival/sleep.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_kurumi_normal.png",
+      "bytes": 216702,
+      "sha256": "cb45ffda6c08ce496adc656f9ce919522548889e92303dda3a0cd6a2cee0b0ae",
+      "duplicate_of": "art/img/character/kurumi/normal.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_kurumi_normal_angry.png",
+      "bytes": 215830,
+      "sha256": "dc3bb45158633ecf32a642604d53182dcd3134e7c8104dfff7abc0d82db01691",
+      "duplicate_of": "art/img/character/kurumi/angry.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_kurumi_normal_happy.png",
+      "bytes": 216360,
+      "sha256": "c2c3219b303017e18d09af57a348ae2b3a1deb37038f4285a6a305d588fdaff7",
+      "duplicate_of": "art/img/character/kurumi/happy.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_kurumi_normal_puzzled.png",
+      "bytes": 216233,
+      "sha256": "43e0b1d3e1912f56684b49e3a2cd99ccc5bbcdf8329ed16bc74d98b64aa1546d",
+      "duplicate_of": "art/img/character/kurumi/puzzled.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_kurumi_normal_sad.png",
+      "bytes": 215953,
+      "sha256": "b1008d30451969a7830551b2fec36315b2ebf6c6f54ef4b019b4a21a16c3c0f3",
+      "duplicate_of": "art/img/character/kurumi/sad.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_kurumi_normal_shock.png",
+      "bytes": 217045,
+      "sha256": "cc238835fc7569dc59a21c6f32cec1f9cc80b1db770636ea88581a0dbf86c375",
+      "duplicate_of": "art/img/character/kurumi/shock.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_kurumi_normal_sleep.png",
+      "bytes": 193775,
+      "sha256": "3bcaf500d304dcb373c0ea77155550995159c464bb908ad8865b3e1d1dbdcc75",
+      "duplicate_of": "art/img/character/kurumi/sleep.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_mana_festival.png",
+      "bytes": 311598,
+      "sha256": "23bd64450c4f626c1c6778822da4137a17b4d5429816af7f86e60d60c22a134c",
+      "duplicate_of": "art/img/character/mana_festival/char_mana_festival.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_mana_festival_aloof.png",
+      "bytes": 311266,
+      "sha256": "4cd282b7a9397319a8abec75b1b562b337442588a7aa3d6c1a2cf0c2dec62f49",
+      "duplicate_of": "art/img/character/mana_festival/char_mana_festival_aloof.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_mana_festival_angry.png",
+      "bytes": 237476,
+      "sha256": "2f21fac6ac788ff984966efc8db54a5e2d00a85292d6067dd5cfb43738355839",
+      "duplicate_of": "art/img/character/mana_festival/char_mana_festival_angry.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_mana_festival_happy.png",
+      "bytes": 312220,
+      "sha256": "85ccd324d1dc787845ffe8ed04a1b472c27b466d999a1b4ebaffbab770fdd026",
+      "duplicate_of": "art/img/character/mana_festival/char_mana_festival_happy.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_mana_festival_sad.png",
+      "bytes": 237335,
+      "sha256": "9436fbdfd14ba8688dc137ecbe4724275ba04801206e105c03ccb5b5dc7f4fca",
+      "duplicate_of": "art/img/character/mana_festival/char_mana_festival_sad.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_mana_festival_shock.png",
+      "bytes": 311844,
+      "sha256": "46d7dd545ea735b1ab424c2c8698362774ca199ab571915542b7623565fd2489",
+      "duplicate_of": "art/img/character/mana_festival/char_mana_festival_shock.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_mana_hero.png",
+      "bytes": 442175,
+      "sha256": "9977a224ee29885507d71755455216008f97e900e4d9d34e6ae66fce46f9eb41",
+      "duplicate_of": "art/img/character/old/char_mana_hero.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_mana_hero_v2.png",
+      "bytes": 707671,
+      "sha256": "d3f6ae0a66e90b10ff7870d465d60d21a164ac57bdeffa91b7571b6f74e07237",
+      "duplicate_of": "art/img/character/old/char_mana_hero_v2.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_mana_normal.png",
+      "bytes": 263289,
+      "sha256": "83efe527aeaaf732e430e8e0061f8fd3277c9a4de027acbdc8e64d45a6d337e7",
+      "duplicate_of": "art/img/character/mana/normal.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_mana_normal_aloof.png",
+      "bytes": 263064,
+      "sha256": "4785e808e579e25be6b294e1d8b73f8d8484511bb226625ad2faaee777c2ad2f",
+      "duplicate_of": "art/img/character/mana/aloof.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_mana_normal_angry.png",
+      "bytes": 215674,
+      "sha256": "0f57a5825dcc70efa0c3c8cf53b27b302c0f5227dd7b92d6d4fa049e351fd70e",
+      "duplicate_of": "art/img/character/mana/angry.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_mana_normal_happy.png",
+      "bytes": 264108,
+      "sha256": "afba8027aa222af1613b39d758ce636a84df50f2e82423fceffc8f2a76fd8445",
+      "duplicate_of": "art/img/character/mana/happy.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_mana_normal_sad.png",
+      "bytes": 215528,
+      "sha256": "28e8509998c66057fcfc20dcbc2246d47e02ce897afe905af3c5e3e0d6a4fa3f",
+      "duplicate_of": "art/img/character/mana/sad.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/char_mana_normal_shock.png",
+      "bytes": 263523,
+      "sha256": "26f4e78a6b91134da753f6390604807ccd5e862125ed27a0cfa85090c15da28f",
+      "duplicate_of": "art/img/character/mana/shock.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_raichi_demon.png",
+      "bytes": 436000,
+      "sha256": "9cad39e316c475420ac846b9ef78f669fa377ba07fc534a7bb3fd66dd51cc5a1",
+      "duplicate_of": "art/img/character/old/char_raichi_demon.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "5df497ef931e406d9851390b9316089da3439a4c",
+      "source_path": "Assets/Resources/img/character/char_raichi_evilsilouhette.png",
+      "bytes": 39691,
+      "sha256": "2413fe1e3fd176d4f35a7ad7a81eb027b41a8c93a5a93e1b876aa7eb7dfb348d",
+      "duplicate_of": "art_historical/5df497ef/img/character/char_raichi_evilsilhouette.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_raichi_normal.png",
+      "bytes": 154107,
+      "sha256": "e1c7c809b1874790927996030e1fa75cdfa70c62a044293e882768b43f966b85",
+      "duplicate_of": "art/img/character/old/char_raichi_normal.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_raichi_normal_angry.png",
+      "bytes": 154354,
+      "sha256": "486b977b8ab9d69d2381489bf5596e7ebdb2cd8c50b721a72ae44b014a6df077",
+      "duplicate_of": "art/img/character/old/char_raichi_normal_angry.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_raichi_normal_happy.png",
+      "bytes": 153142,
+      "sha256": "5b728d55941142805a06daa03a763b7c560346cb6ea496a235a77b1189014d52",
+      "duplicate_of": "art/img/character/old/char_raichi_normal_happy.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_raichi_normal_serious.png",
+      "bytes": 153520,
+      "sha256": "397396920b1bde605756df3b5236b75fed665412be972686708d8f5d0143557a",
+      "duplicate_of": "art/img/character/old/char_raichi_normal_serious.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "b099e78f630ae942bc2f96648a29b40c01ec24bb",
+      "source_path": "Assets/Resources/img/character/char_simone_hero.png",
+      "bytes": 384927,
+      "sha256": "a0fa86619b39550f80d1aa5fd2380e4ec177b4bc65ea0087953a1db597d860e7",
+      "duplicate_of": "art/img/character/simone_hero/normal_nomask.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/char_kurumi_festival.png",
+      "bytes": 232245,
+      "sha256": "74232dfbc18fa6fa2b540bed717afef947de8032b365b0598dd3f9b3562404a6",
+      "duplicate_of": "art/img/character/kurumi_festival/normal.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/char_kurumi_festival_angry.png",
+      "bytes": 232235,
+      "sha256": "51c345920b0816f9fb4f754b3b9be818e8533265498838006d7ddc6cc17e7fc7",
+      "duplicate_of": "art/img/character/kurumi_festival/angry.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/char_kurumi_festival_happy.png",
+      "bytes": 231734,
+      "sha256": "cf120fa35529c26af4d1d321e5cb3b03162d4d753f385ea9942c2e94732aa9d4",
+      "duplicate_of": "art/img/character/kurumi_festival/happy.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/char_kurumi_festival_puzzled.png",
+      "bytes": 231824,
+      "sha256": "cad23662f2eb4be1204ed6cdad09e5b6556f4006f0ad5b7f35983ef9b1a0de4b",
+      "duplicate_of": "art/img/character/kurumi_festival/puzzled.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/char_kurumi_festival_sad.png",
+      "bytes": 231419,
+      "sha256": "17c65690036873ea0035c19939389539d2ec81ab126d11de2aec53ffe9d23e43",
+      "duplicate_of": "art/img/character/kurumi_festival/sad.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/char_kurumi_festival_shock.png",
+      "bytes": 233866,
+      "sha256": "dfd176bde1c8f5c45458dde20d51cbefca4007dd39b2c146b67a79a9eb203bf1",
+      "duplicate_of": "art/img/character/kurumi_festival/shock.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/kurumi_festival/char_kurumi_festival_sleep.png",
+      "bytes": 231483,
+      "sha256": "8f0869eefb72a5bdf93a4b2aa436cdca5f7a9564e13b3f008c8f884b5981ae67",
+      "duplicate_of": "art/img/character/kurumi_festival/sleep.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/mana_hero/hero_nomask.png",
+      "bytes": 255735,
+      "sha256": "e65a56c997d83585c97722d2bec40d9a0ab305d4b39425ab9ee06a9d5e9f57fe",
+      "duplicate_of": "art/img/character/mana_hero/normal_nomask.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/simone/char_simone_hero.png",
+      "bytes": 384927,
+      "sha256": "a0fa86619b39550f80d1aa5fd2380e4ec177b4bc65ea0087953a1db597d860e7",
+      "duplicate_of": "art/img/character/simone_hero/normal_nomask.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "795497ca3733189315345be53ef5813f04a78f4d",
+      "source_path": "Assets/Resources/img/character/yuuto_hero/hero_nomask.png",
+      "bytes": 318969,
+      "sha256": "dfb9d3ed91ab9a4cc62e7611142f1561a302c43555d20d37b27d04d4e596e64e",
+      "duplicate_of": "art/img/character/yuuto_hero/normal_nomask.png",
+      "category": "character"
+    },
+    {
+      "source_commit": "0f9583bdc720fb792d46314d9d52ed15efa9219c",
+      "source_path": "Assets/Resources/img/grid/cursor_char/map_raichi_temp.png",
+      "bytes": 27339,
+      "sha256": "6908bf58c8b8cb61a83ba7acf815393cd4f8d6108b8cfe744a66856426c40436",
+      "duplicate_of": "art/img/grid/cursor_char/map_yuuto_temp.png",
+      "category": "map_sprites"
+    },
+    {
+      "source_commit": "b4351a9475cbd33a7a1ef36e28a25d0f268d3391",
+      "source_path": "Assets/Resources/img/item/item_fan video.png",
+      "bytes": 17612,
+      "sha256": "d00910ca399a551ea76a8e278c32dac02b450c77f3cf16aa3a806e40bfa7d75c",
+      "duplicate_of": "art/img/item/item_video.png",
+      "category": "item"
+    },
+    {
+      "source_commit": "c9cf8f94c6c5719654640cef502293a490bdaffa",
+      "source_path": "Assets/Resources/img/item/item_fight video.png",
+      "bytes": 17612,
+      "sha256": "d00910ca399a551ea76a8e278c32dac02b450c77f3cf16aa3a806e40bfa7d75c",
+      "duplicate_of": "art/img/item/item_video.png",
+      "category": "item"
+    },
+    {
+      "source_commit": "b4351a9475cbd33a7a1ef36e28a25d0f268d3391",
+      "source_path": "Assets/Resources/img/item/item_sceptre.png",
+      "bytes": 24339,
+      "sha256": "7222b53fda7293faec8f0aa0226acd349f8150026afb44828910ca92dd19c806",
+      "duplicate_of": "art/img/item/item_wand.png",
+      "category": "item"
+    }
+  ]
+}

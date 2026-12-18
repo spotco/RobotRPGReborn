@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AEGIS LINE // SECTOR 07 — Tactical Mecha Combat</title>
+    <title>AEGIS LINE // SECTOR 07 — Minato Daytime Intercept</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -31,7 +31,7 @@
         <div class="sector-pill">
           <span class="sector-code">SECTOR 07</span>
           <span class="sector-sep">//</span>
-          <span class="sector-name">MINATO OVERPASS</span>
+          <span class="sector-name">MINATO DISTRICT</span>
         </div>
 
         <div class="phase-center">
@@ -53,45 +53,71 @@
         </div>
       </header>
 
-      <!-- Compact Pilot Radio Chatter -->
+      <!-- Compact Pilot Radio Chatter (Transparent Character Cutout) -->
       <aside id="radio-box" class="radio-box hidden" aria-live="polite">
         <div class="radio-portrait-wrap">
           <img id="radio-portrait" src="" alt="" />
         </div>
         <div class="radio-body">
           <div class="radio-header">
-            <span id="radio-name" class="radio-name">RENJI</span>
-            <span id="radio-callsign" class="radio-callsign">KESTREL-01</span>
+            <span id="radio-name" class="radio-name">KURUMI</span>
+            <span id="radio-callsign" class="radio-callsign">BASTION-04</span>
           </div>
           <div id="radio-text" class="radio-text"></div>
         </div>
       </aside>
+
+      <!-- Dramatic Anime Pilot Combat Cut-In (Transparent Action Cutout) -->
+      <div id="pilot-cutin" class="pilot-cutin hidden" aria-hidden="true" data-testid="pilot-cutin">
+        <div class="cutin-ribbon">
+          <div class="cutin-speedlines"></div>
+          <img id="cutin-img" class="cutin-portrait" src="" alt="" />
+          <div class="cutin-copy">
+            <div class="cutin-meta">
+              <span id="cutin-pilot" class="cutin-pilot">KURUMI</span>
+              <span class="cutin-slash">//</span>
+              <span id="cutin-callsign" class="cutin-callsign">BASTION-04</span>
+            </div>
+            <div id="cutin-skill" class="cutin-skill">INTERCEPT RAIL</div>
+            <div id="cutin-sub" class="cutin-sub">AEGIS WALL DEPLOYED</div>
+          </div>
+        </div>
+      </div>
 
       <!-- Bottom Squad Command Deck -->
       <footer class="hud-bottom">
         <div id="squad-deck" class="squad-deck" data-testid="squad-deck"></div>
       </footer>
 
-      <!-- Crisp, Scannable Tactical Briefing -->
+      <!-- Crisp, Scannable Tactical Briefing Featuring Returning Pilot Cutouts -->
       <div id="briefing-modal" class="modal-backdrop" data-testid="briefing-modal">
         <div class="briefing-card">
-          <div class="briefing-eyebrow">REAL-TIME WITH PAUSE // SQUAD TACTICS</div>
+          <div class="briefing-eyebrow">TOKYO DAYTIME INTERCEPT // REAL-TIME WITH PAUSE</div>
           <h1 class="briefing-title">AEGIS LINE: <span>SECTOR 07</span></h1>
           <p class="briefing-lead">
-            Read enemy red telegraphs, hit <b>SPACE</b> to freeze time, and chain all three mechs into a single clean counterplay.
+            Hostiles have breached Minato District. Read enemy red telegraphs, hit <b>SPACE</b> to freeze time, and chain all three giant mechs into a single clean counterplay.
           </p>
           <div class="briefing-tactics">
-            <div class="tactic-pill">
-              <div class="tactic-k">1 · RENJI · BOOSTER DASH</div>
+            <div class="tactic-pill" style="--pilot-accent: #ff644a">
+              <div class="tactic-portrait-stage">
+                <img src="./assets/pilots/haru.png" alt="Haru" />
+              </div>
+              <div class="tactic-k">1 · HARU · BOOSTER DASH</div>
               <div class="tactic-v">Goliath's front shield is <b>immune</b>. Dash behind its glowing gold core mid-charge to <b>SHATTER</b> it.</div>
             </div>
-            <div class="tactic-pill">
-              <div class="tactic-k">2 · SORA · INTERCEPT RAIL</div>
+            <div class="tactic-pill" style="--pilot-accent: #38e6d0">
+              <div class="tactic-portrait-stage">
+                <img src="./assets/pilots/kurumi.png" alt="Kurumi" />
+              </div>
+              <div class="tactic-k">2 · KURUMI · INTERCEPT RAIL</div>
               <div class="tactic-v">Raises a <b>Team Shield Wall</b> and fires a disruptor shot that <b>INTERRUPTS</b> any charging enemy.</div>
             </div>
-            <div class="tactic-pill">
-              <div class="tactic-k">3 · MIKA · STARFALL EMP</div>
-              <div class="tactic-v">Arcs over cover to <b>drop Goliath's shield</b>, stun nearby hostiles, and pulse nanite heals.</div>
+            <div class="tactic-pill" style="--pilot-accent: #ff6ca8">
+              <div class="tactic-portrait-stage">
+                <img src="./assets/pilots/saya.png" alt="Saya" />
+              </div>
+              <div class="tactic-k">3 · SAYA · STARFALL EMP</div>
+              <div class="tactic-v">Arcs over city blocks to <b>drop Goliath's shield</b>, stun nearby hostiles, and pulse nanite heals.</div>
             </div>
           </div>
           <div class="briefing-actions">
@@ -102,17 +128,18 @@
         </div>
       </div>
 
-      <!-- Victory / Defeat Screen with Tactical Rank -->
+      <!-- Victory / Defeat Screen with Tactical Rank & Pilot Lineup -->
       <div id="outcome-modal" class="modal-backdrop hidden" data-testid="outcome-modal">
         <div class="briefing-card outcome-card">
           <div class="outcome-top">
             <div>
               <div id="outcome-eyebrow" class="briefing-eyebrow">INTERCEPT COMPLETE</div>
-              <h2 id="outcome-title" class="briefing-title">OVERPASS <span>SECURED</span></h2>
+              <h2 id="outcome-title" class="briefing-title">MINATO <span>SECURED</span></h2>
               <p id="outcome-summary" class="briefing-lead"></p>
             </div>
             <div id="outcome-rank" class="rank-badge">S</div>
           </div>
+          <div id="outcome-pilots" class="outcome-pilots"></div>
           <div id="outcome-stats" class="outcome-stats"></div>
           <div class="briefing-actions">
             <button id="btn-play-again" class="deploy-btn" type="button" data-testid="play-again-btn">

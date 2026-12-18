@@ -1,0 +1,36 @@
+{
+	"id":6,
+	"title":"To the Senior Classroom",
+	"background":"bg_school_classroom",
+	"music":"happy_end",
+	"requirementitem":[],
+	"event":[
+		{"type":"dialogue","text":"I find myself in a senior classroom. I can tell since everyone looks so much older than me.","xpos":0,"ypos":0},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		{"type":"showcharacter","character":"Raichi","image":"char_raichi_normal","xpos":300,"xscale":1},
+		{"type":"dialogue","text":"In the front I see Raichi-san. Looks like he just got back.","xpos":0,"ypos":0},
+
+		{"type":"dialogue","character":"Raichi","text":"Ah, Kurumi-chan. What brings you here, did you get lost?","xpos":22,"ypos":53},
+		{"type":"dialogue","character":"Kurumi","text":"Well I..."},
+
+		{"type":"dialogue","character":"Raichi","text":"I see, then you must be here to ask about joining a club, right?","xpos":22,"ypos":53},
+		{"type":"dialogue","text":"His eyes light up.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Raichi","image":"char_raichi_normal_happy"},
+		{"type":"dialogue","character":"Raichi","text":"So I did a bit of research and saw that you were in a tea ceremony club back at your old school...","xpos":22,"ypos":53},
+		{"type":"dialogue","character":"Raichi","text":"...and I'll have you know that we've got one of the most prestigious ones here at our school...","xpos":22,"ypos":53},
+		{"type":"dialogue","character":"Raichi","text":"...They've won multiple awards and have been to the district finals...","xpos":22,"ypos":53},
+		
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled"},
+		{"type":"dialogue","character":"Kurumi","text":"...UMMM I actually didn't come for that!"},
+		{"type":"transitioncharacter","character":"Raichi","image":"char_raichi_normal"},
+		{"type":"dialogue","character":"Raichi","text":"Oh? I'm sorry. Do you need anything else while you're here?","xpos":22,"ypos":53},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+		{"type":"dialogue","character":"Kurumi","text":"I'm just getting a feel for stuff right now, sorry!"},
+		{"type":"dialogue","character":"Raichi","text":"Well, just ask me if you need anything at all, Kurumi-chan.","xpos":22,"ypos":53}
+
+
+	],
+	"links":[
+		2,7
+	]
+}

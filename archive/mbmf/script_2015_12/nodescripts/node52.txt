@@ -1,0 +1,110 @@
+
+{
+	"id":52,
+	"title":"Before the Festival - 2",
+	"background":"bg_school_classroom",
+	"music":"happy_day",
+	"requirementitem":[],
+	"event":[
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"The days leading up to the festival pass by uneventfully."},
+
+		{"type":"changebackground","background":"bg_school_classroom"},
+
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":-1},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-300,"xscale":1},
+
+		{"type":"dialogue","text":"If there's one good thing that's come out of this...","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"...it's that Mana-chan's been coming to school consistently nowadays.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"...as if to impress Raichi-san or something.","xpos":0,"ypos":0},
+
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"Class ends and she comes straight up to me.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_school_hallway"},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":1},
+		{"type":"dialogue","character":"Mana","text":"Kuru! Let's go shopping! There's a Yukata out there with my name on it!","xpos":0,"ypos":77},
+		{"type":"hidecharacter","character":"Mana"},
+
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"We walk to the city. She's in a good mood.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_city"},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":-1},
+		{"type":"dialogue","character":"Mana","text":"Kuru! You know what we should do after this? Ice cream!","xpos":0,"ypos":77},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"We haven't even bought it yet! And you sure you know where you're going?"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"We find it eventually. One of those boutique shops that still sell traditional wear.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_city"},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal_happy","xpos":300,"xscale":-1},
+		{"type":"dialogue","character":"Mana","text":"Hmm hmm hmm~! Kuru, what do you think of this?","xpos":0,"ypos":77},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"Blue and white? Doesn't go with your hair. Besides, that's two sizes too big!"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"We eventually find just the perfect thing.","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_city_late"},
+		{"type":"dialogue","text":"It takes us several hours, but we eventually finish by late afternoon.","xpos":0,"ypos":0},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":1},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+
+		{"type":"dialogue","character":"Mana","text":"Hey, Kuru?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"What's up, Mana-chan?"},
+		{"type":"dialogue","character":"Mana","text":"I'm gonna leave a little early. I promised Kashiwagi-senpai I'd study with him today.","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+		{"type":"dialogue","character":"Kurumi","text":"Oh, studying...eh? And what comes after studying?"},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_shock"},
+		{"type":"dialogue","text":"She blushes bright red.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Mana","text":"W-w-we're not even...You've got the wrong idea here!","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_aloof"},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled"},
+		{"type":"dialogue","character":"Mana","text":"But okay, I'm trying to be serious again.","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"She looks right at me.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Mana","text":"You're my best friend, so I can tell you this but...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"I'm... a little scared. Tomorrow and all, it's gonna be...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"Our first date. Us, alone...together. You see?","xpos":0,"ypos":77},
+
+		{"type":"dialogue","character":"Kurumi","text":"Aren't you alone when you study with him?"},
+		{"type":"dialogue","character":"Mana","text":"N-n-no! We're at the library! I don't think he'd try anything there...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"It's just... I'm just a little nervous is all.","xpos":0,"ypos":77},
+
+		{"type":"dialogue","text":"I told myself I would support her.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"Alright. How about this."},
+		{"type":"dialogue","character":"Kurumi","text":"I'll go with you... up until you and Kashiwagi-senpai want a little alone time."},
+		{"type":"dialogue","character":"Kurumi","text":"That make you feel better?"},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal"},
+		{"type":"dialogue","character":"Mana","text":"...Thanks, Kuru. You're the bestest friend ever. Seeya tomorrow!","xpos":0,"ypos":77},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"dialogue","text":"She runs off.","xpos":0,"ypos":0},
+		{"type":"hidecharacter","character":"Kurumi"},
+
+
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"playBGM","bgm":"decisions"},
+		{"type":"dialogue","text":"It's the night before the festival.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"I promised her I'd go. I still think Raichi might be up to something but...","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"...if I'm there, I don't think anyone would dare try anything!","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_apartment_night"},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"So I've still got it...my yukata from back home."},
+
+		{"type":"dialogue","text":"I had to dig through all my old suitcases to find it.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"Hmm... does it still fit? Looks a bit tight."},
+
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"I'm going to the summer festival. And if I'm going, I'm going in style!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"Mana-chan... we're still best friends, after all.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"And if my suspicions are true... she'll need someone to back her up!","xpos":0,"ypos":0}
+	],
+	"links":[53]
+}

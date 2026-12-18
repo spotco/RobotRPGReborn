@@ -1,0 +1,35 @@
+{
+	"id":13,
+	"title":"Accept your fate",
+	"background":"bg_school_hallway",
+	"music":"normal_day",
+	"requirementitem":[],
+	"event":[
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_sad","xpos":-217,"xscale":1},		
+		{"type":"showcharacter","character":"Raichi","image":"char_raichi_normal_serious","xpos":373,"xscale":1},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal_aloof","xpos":-394,"xscale":-1},
+
+		{"type":"dialogue","character":"Kurumi","text":"I'm sorry, Kashiwagi-Senpai. It won't happen again.","xpos":82},
+		{"type":"dialogue","text":"I really did mess up. Skipping school on my first day? What was I thinking?","xpos":82,"ypos":0},
+		{"type":"dialogue","character":"Raichi","text":"It's fine, but I hope this doesn't become a regular thing.","xpos":82,"ypos":0},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_sad"},
+
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"dialogue","text":"Mana looks a little disappointed as she leaves.","xpos":82,"ypos":0},
+		{"type":"dialogue","text":"Then again, I should probably be disappointed in myself.","xpos":82,"ypos":0},
+		
+		{"type":"dialogue","character":"Raichi","text":"I'm sorry, Kurumi-chan. I want you to succeed here...","xpos":82,"ypos":0},
+		{"type":"dialogue","character":"Raichi","text":"Students... Most students who attend this school go onto do great things.","xpos":82,"ypos":0},
+
+		{"type":"hidecharacter","character":"Raichi"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"changebackground","background":"bg_black"},
+
+		{"type":"dialogue","text":"I follow him out. The school library's closed, so we go to the local library a few blocks away.","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_school_hallway"}
+	],
+	"links":[
+		15
+	]
+}

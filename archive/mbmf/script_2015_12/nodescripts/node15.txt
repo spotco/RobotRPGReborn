@@ -1,0 +1,49 @@
+{
+	"id":15,
+	"title":"A Hero Arrives",
+	"background":"bg_city_late",
+	"music":"epic",
+	"requirementitem":[],
+	"event":[
+		{"type":"dialogue","text":"I was following Raichi back from the library, when suddenly sirens start sounding!","xpos":0,"ypos":0},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_shock","xpos":-300,"xscale":1},		
+		{"type":"showcharacter","character":"Raichi","image":"char_raichi_normal_angry","xpos":300,"xscale":1},
+		{"type":"dialogue","character":"Raichi","text":"An attack?! Not again! Kurumi, we should run."},
+		{"type":"dialogue","character":"Kurumi","text":"Wait, attack? What kind of attack?"},
+
+		{"type":"hidecharacter","character":"Raichi"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"The ground started shaking as I could hear a noise in the distance.","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_city_monster"},
+
+		{"type":"dialogue","text":"A giant monster, attacking the city?!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"Then, suddenly, I'm blinded by a streak of pink light in the skies.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","character":"Kurumi","text":"Is that...a superhero?"},
+		{"type":"changebackground","background":"bg_city_monster"},
+
+		{"type":"showcharacter","character":"Pink Hair","image":"char_mana_hero","xpos":170,"xscale":1},
+		{"type":"dialogue","text":"It was a beautiful hero, clad in an over-the-top outfit of purple and blue.","xpos":0,"ypos":0},
+		{"type":"movecharacter","character":"Pink Hair","xto":-422},
+		{"type":"dialogue","character":"Kurumi","text":"Wow...so cool!"},
+		{"type":"dialogue","character":"Raichi","text":"Motoyama-san, it's dangerous to be here! Run!","xpos":204,"ypos":55},
+
+		{"type":"hidecharacter","character":"Pink Hair"},
+		{"type":"dialogue","text":"I follow his advice and start running.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"However, in the crowd of fleeing people I lose sight of him.","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_city_monster_fight"},
+
+		{"type":"dialogue","text":"Above in the skies I see streaks of light shooting across.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"The hero's fighting to protect us. She's so cool and strong!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"But suddenly, the monster knocks her from behind! She falls to the ground not far from me.","xpos":0,"ypos":0},
+
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_shock","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"Ohmygosh...is she alright? What should I do?"}
+	],
+	"links":[
+		115,116
+	]
+}

@@ -1,0 +1,64 @@
+﻿{
+	"id":16,
+	"title":"Going Home",
+	"background":"bg_road",
+	"music":"normal_day",
+	"requirementitem":[],
+	"event":[
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"I run and I run until the chaos fades from view.","xpos":0,"ypos":0},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_sleep","xpos":-300,"xscale":1},
+		{"type":"changebackground","background":"bg_road"},
+		{"type":"dialogue","character":"Kurumi","text":"*Huff*...*Pant*...Where...am I?"},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled"},
+		{"type":"dialogue","text":"Unfortunately, now I'm lost.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"However in the crowd I see a familiar face. It's Raichi!","xpos":0,"ypos":0},
+
+		{"type":"showcharacter","character":"Raichi","image":"char_raichi_normal","xpos":300,"xscale":1},
+		{"type":"dialogue","character":"Raichi","text":"Kurumi-chan! I see you made it out. I'm so glad you're safe."},
+		{"type":"dialogue","character":"Kurumi","text":"Umm...so can you PLEASE explain to me what's going on?"},
+
+		{"type":"hidecharacter","character":"Raichi"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"The rumors were true, and I realize just how much I didn't know.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"As he helps me find my way back home, he explains.","xpos":0,"ypos":0},
+
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-300,"xscale":1},
+		{"type":"showcharacter","character":"Raichi","image":"char_raichi_normal_serious","xpos":300,"xscale":1},
+		{"type":"changebackground","background":"bg_road"},
+
+		{"type":"dialogue","character":"Kurumi","text":"I had no idea this was so common in the major cities!"},
+		{"type":"dialogue","character":"Kurumi","text":"So... to fight these monsters, the military wasn't enough?"},
+		{"type":"dialogue","character":"Raichi","text":"At first they were. Then the heroes arrived."},
+
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_gasp"},
+		{"type":"dialogue","character":"Kurumi","text":"You mean like...!"},
+		{"type":"dialogue","text":"I think about the beautiful pink haired hero...	(⁄ ⁄•⁄ω⁄•⁄ ⁄)","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Raichi","text":"Yes... Like that hero who defeated the monster today."},
+		{"type":"dialogue","character":"Raichi","text":"I'm fascinated by them."},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+		{"type":"dialogue","text":"He adjusted his glasses.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Raichi","text":"Heroes like her -- people with special powers-- appeared a few years ago."},
+		{"type":"dialogue","character":"Raichi","text":"Their unofficial duty is to destroy the monsters, and... You can see to what effect."},
+		{"type":"dialogue","character":"Kurumi","text":"That's amazing!!"},
+		{"type":"transitioncharacter","character":"Raichi","image":"char_raichi_normal_angry"},
+		{"type":"dialogue","character":"Raichi","text":"Yes. Well, so long as they consider it their duty to protect the public."},
+		{"type":"dialogue","text":"We come to a stop in front of my house.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Raichi","text":"And... As long as the power is in the right hands... And the monsters are destroyed."},
+		{"type":"dialogue","text":"He looks thoughtfully back at where the hero was fighting.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"Umm...Kashiwagi-San? This is my house. Thank you for helping me find my way."},
+		{"type":"dialogue","text":"He looks deep in thought. However, he snaps out of it and responds.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Raichi","image":"char_raichi_normal"},
+		{"type":"dialogue","character":"Raichi","text":"Ah, yes. I knew that. Anyway, have a good night Mrs. Motoyama."},
+		{"type":"dialogue","character":"Raichi","text":"And please... Do your best to be at school tomorrow."},
+
+		{"type":"hidecharacter","character":"Raichi"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"He leaves and I head inside.","xpos":0,"ypos":0}
+	],
+	"links":[
+		17
+	]
+}

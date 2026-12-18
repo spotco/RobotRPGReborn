@@ -1,0 +1,43 @@
+{
+	"id":38,
+	"title":"Cleaning Up",
+	"background":"bg_apartment",
+	"music":"normal_day",
+	"requirementitem":[],
+	"event":[
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":1},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-300,"xscale":1},
+		
+		{"type":"dialogue","character":"Kurumi","text":"Okay Mana-chan. It's intervention time. We NEED to fix this place up."},
+		{"type":"dialogue","character":"Mana","text":"Fix it up? I know the shower's broken but I wasn't going to--","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_shock"},
+		{"type":"dialogue","character":"Kurumi","text":"By fix up I mean CLEAN, Mana-chan! I can't have you living in this filth!"},
+
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_shock"},
+		{"type":"dialogue","character":"Mana","text":"Filth? Well, some of this stuff has sentimental value to me I'll have you know.","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_happy"},
+		{"type":"dialogue","character":"Kurumi","text":"I'll help, so it'll be fun! Cleaning is FUN!"},
+		{"type":"dialogue","character":"Mana","text":"Cleaning is definitely NOT fun. And as a Magi Magical Knight I definitely DON'T have time to do it!","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"It's really calming. You can't expect to get good rest when your apartment is this messy!"},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_gasp"},
+		{"type":"dialogue","character":"Kurumi","text":"It's important for a Hero to maintain a Happy Home Life!"},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_aloof"},
+		{"type":"dialogue","character":"Mana","text":"Happy...Home...Life? I swear you just make things up sometimes.","xpos":0,"ypos":77},
+
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_angry"},
+		{"type":"dialogue","text":"...","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"...","xpos":0,"ypos":0},
+
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_shock"},
+		{"type":"dialogue","character":"Mana","text":"OKAY, OKAY! I'll help you clean up. Just don't look at me like that...","xpos":0,"ypos":77},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"It takes a good hour and half but we finally manage to get her apartment in a reasonable shape.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"I find something that looks valuable under a pile of laundry.","xpos":0,"ypos":0},
+		{"type":"additem","item":"sceptre"}
+	],
+	"links":[
+		35,40,41
+	]
+}

@@ -1,0 +1,39 @@
+{
+	"id":23,
+	"title":"Throw something!",
+	"background":"bg_apartment_night",
+	"music":"happy_end",
+	"requirementitem":[],
+	"event":[
+		{"type":"dialogue","text":"I'm not scared...Not in the slightest!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"I grab the closest thing to me, which happens to be a pillow, and throw it.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Voice","text":"Ooof! Hey, don't hit me!","xpos":0,"ypos":77},
+
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_angry","xpos":-300,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"Bullseye, right in the face!"},
+
+		{"type":"dialogue","text":"The intruder grabs this pillow and throws it right back.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Voice","text":"Take that!","xpos":0,"ypos":77},
+
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"changebackground","background":"bg_black"},
+
+		{"type":"dialogue","text":"We start throwing things at each other. It's dark, so I'm throwing whatever I can grab.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"I suddenly bump into the light and it turns on.","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_apartment"},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_shock","xpos":-300,"xscale":1},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":1},
+		{"type":"dialogue","text":"It's Mana, from my class!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"She looks worn out, but she's still got that energetic sparkle in her eyes.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"Mana?! What are you doing here?"},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_happy"},
+		{"type":"dialogue","character":"Mana","text":"Oh, great! So this IS the place.","xpos":0,"ypos":77},
+
+		{"type":"dialogue","text":"The room's a complete mess.","xpos":0,"ypos":0},
+		{"type":"addaffinity"}
+	],
+	"links":[
+		24
+	]
+}

@@ -1,0 +1,51 @@
+{
+	"id":45,
+	"title":"Deny",
+	"background":"bg_school_hallway",
+	"music":"worry",
+	"requirementitem":[],
+	"event":[
+		{"type":"showcharacter","character":"Raichi","image":"char_raichi_normal_serious","xpos":300,"xscale":1},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-300,"xscale":1},
+
+		{"type":"dialogue","text":"I do my best to lie.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"I...I-I've never seen that in my life!"},
+		{"type":"dialogue","text":"...","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Raichi","text":"Don't lie to me!","xpos":0,"ypos":77},
+		
+		{"type":"dialogue","text":"He fast-forwards the video.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"That's me! I'm in the crowd cheering Mana-chan on!","xpos":0,"ypos":0},
+
+		{"type":"dialogue","character":"Raichi","text":"This is you, is it not?","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_sad"},
+		{"type":"dialogue","character":"Kurumi","text":"I..."},
+		{"type":"dialogue","text":"What was he trying to get at?","xpos":0,"ypos":0},
+
+		{"type":"dialogue","character":"Raichi","text":"This video was recorded two days ago at exactly 1:35 PM.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Raichi","text":"At that time, both you and Ms. Ichijou were absent from class.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Raichi","text":"You were in the city, weren't you?","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"..."},
+		{"type":"dialogue","character":"Raichi","text":"What do you think you're doing?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"I..."},
+		{"type":"transitioncharacter","character":"Raichi","image":"char_raichi_normal_angry"},
+		{"type":"dialogue","character":"Raichi","text":"Tell me, Ms. Motoyama.","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_shock"},
+		{"type":"dialogue","character":"Kurumi","text":"We were just -- I mean...! No!"},
+
+		{"type":"dialogue","text":"I remember that this whole superhero deal was meant to be our secret.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_sad"},
+		{"type":"dialogue","text":"But it was too late. I stifle tears welling in my eyes.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Raichi","image":"char_raichi_normal_serious"},
+		{"type":"dialogue","text":"Raichi seems tinged with frustration, but then...","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"He folds his phone and composes himself again.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"He puts his phone away and turns around.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Raichi","text":"I see. I... Should have seen this before.","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"He leaves without another word.","xpos":0,"ypos":0},
+		{"type":"hidecharacter","character":"Raichi"},
+
+		{"type":"dialogue","text":"What was going on? And what is he planning to do?","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"Mana-chan...Please be careful."},
+		{"type":"addaffinity"}
+	],
+	"links":[47]
+}

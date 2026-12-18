@@ -1,0 +1,37 @@
+{
+	"id":32,
+	"title":"Simone Saber Knight",
+	"background":"bg_city_late",
+	"music":"epic",
+	"requirementitem":[],
+	"event":[
+		{"type":"showcharacter","character":"Simone","image":"char_simone_hero","xpos":-134,"xscale":1},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":1},
+
+		{"type":"dialogue","character":"Mana","text":"Simone, was it?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Simone","text":"What is it? If you want Simone-sama's autograph, get in line!"},
+		{"type":"dialogue","character":"Mana","text":"So there are other Magi-Knights around? I always thought I was the only one in this city!","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_aloof"},
+		{"type":"dialogue","character":"Simone","text":"Ugly girl? A Magical Girl-Knight like Simone-sama? Dohoho~!!"},
+		{"type":"dialogue","character":"Simone","text":"I don't believe it! Where's ugly girl's fancy dress, or elegant weapon?"},
+
+		{"type":"dialogue","character":"Fans","text":"Simone-sama so kawaii!!","xpos":0,"ypos":0},
+
+		{"type":"dialogue","character":"Simone","text":"And where is ugly girl's fanbase? Is that it, another ugly girl?"},
+
+		{"type":"dialogue", "text":"Simone points at me."},
+
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":300,"xscale":-1},
+		{"type":"dialogue","character":"Kurumi","text":"Fanbase? Ugly?","xpos":0,"ypos":77},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal_angry","xpos":300,"xscale":1},
+
+		{"type":"dialogue","character":"Simone","text":"This town belongs to Simone-sama now! Ugly girl go home!"},
+
+		{"type":"dialogue","character":"Fans","text":"Simone-sama! Simone-sama! Simone-sama!","xpos":0,"ypos":0}
+	],
+	"links":[
+		30
+	]
+}

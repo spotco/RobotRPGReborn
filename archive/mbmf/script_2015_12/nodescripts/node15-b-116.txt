@@ -1,0 +1,17 @@
+{
+	"id":116,
+	"title":"Get Outta There!",
+	"background":"bg_city_monster",
+	"music":"epic",
+	"requirementitem":[],
+	"event":[
+		{"type":"dialogue","text":"It was at this point I decided to run.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"As fast as I could before I got killed by some giant monster...","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"...pink lasers or any of this other stuff.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"I ran as fast and as far as I could.","xpos":0,"ypos":0}
+	],
+	"links":[
+		16
+	]
+}

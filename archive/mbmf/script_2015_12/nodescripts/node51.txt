@@ -1,0 +1,63 @@
+{
+	"id":51,
+	"title":"Do Nothing",
+	"background":"bg_city_late",
+	"music":"decisions",
+	"requirementitem":[],
+	"event":[
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal_aloof","xpos":-300,"xscale":-1},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":300,"xscale":-1},
+
+		{"type":"dialogue","text":"I decide against it.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"Yes, his behaviour was suspicious but...","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"...she was so happy, I didn't want to upset her.","xpos":0,"ypos":0},
+
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_happy","xscale":-1},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal","xscale":-1},
+		{"type":"dialogue","character":"Kurumi","text":"Don't... Go shopping for yukata without me!"},
+		{"type":"dialogue","text":"I made my best fake smile.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal","xscale":-1},
+		{"type":"dialogue","character":"Kurumi","text":"I think you guys are super cute together."},
+		{"type":"dialogue","character":"Mana","text":"Oh-stop! I bet... he doesn't even think of it as a date!","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"Was this really the right choice?","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"Would she have forgiven me if I broke her heart?","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"Maybe I didn't know her well enough to make to make that call anyway.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Mana","text":"You know... I bet you're just wondering.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"Why do I like this guy? Being like, polar opposites and all.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"I'd be lying if I said I wasn't."},
+
+		{"type":"dialogue","character":"Mana","text":"Well... you already know... he's smart and funny and handsome...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"Are you trying to get ME to like him too now?"},
+		{"type":"dialogue","character":"Mana","text":"Kuru, I'm trying to be serious here!","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"Okay, okay. Go ahead."},
+		{"type":"dialogue","character":"Mana","text":"And... well... I don't have my life together. I'm a mess.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"What? No, of course you--"},
+		{"type":"dialogue","text":"She isn't usually this introspective.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Mana","text":"So it... I think he's a very responsible person. I wish I was more like that.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"..."},
+		{"type":"dialogue","character":"Mana","text":"So I think... If he likes me... I could be... a little more like that.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"..."},
+
+		{"type":"dialogue","text":"It's all true. It does all seem right. It's perfect.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"But then why... why do I feel so uneasy?","xpos":0,"ypos":0},
+
+		{"type":"playBGM","bgm":"happy_end"},
+
+		{"type":"dialogue","character":"Mana","text":"Aww... c'mon, Kuru! We're still gonna be best friends and stuff!","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"..."},
+		{"type":"dialogue","character":"Mana","text":"And hey... remember when I said still need to get a Yukata?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"WE are still totally gonna do that.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"You gotta help me pick something out that when he sees it...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"...he's gonna drop down and ask you to marry him or what?"},
+
+		{"type":"dialogue","text":"Had to say it.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Mana","text":"Whaaaaaaaaaaaaaa~~~?!","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"Hehe... just wanted to see your reaction."},
+		{"type":"dialogue","character":"Mana","text":"You're getting the wrong idea here!","xpos":0,"ypos":77},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"dialogue","text":"If she's happy... then I'm happy.","xpos":0,"ypos":0}
+	],
+	"links":[52]
+}

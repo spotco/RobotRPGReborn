@@ -1,0 +1,57 @@
+{
+	"id":48,
+	"title":"A Tough Choice.",
+	"background":"bg_city_late",
+	"music":"decisions",
+	"requirementitem":[],
+	"affinityrequirement":true,
+	"event":[
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":-300,"xscale":-1},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":300,"xscale":-1},
+
+		{"type":"dialogue","text":"I had to tell her. It's my duty as a friend, after all.","xpos":0,"ypos":0},
+
+		{"type":"dialogue","character":"Kurumi","text":"Raichi-san...I wouldn't trust him."},
+		{"type":"dialogue","character":"Mana","text":"Wait...what?","xpos":0,"ypos":77},
+
+		{"type":"dialogue","character":"Kurumi","text":"There's...something wrong here. I can feel it."},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_shock","xscale":-1},
+		{"type":"dialogue","character":"Mana","text":"Just... what are you trying to say?","xpos":0,"ypos":77},
+
+		{"type":"dialogue","character":"Kurumi","text":"You know, my first day here he was telling me all these bad things about you."},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_aloof","xscale":-1},
+		{"type":"dialogue","character":"Mana","text":"...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"A-about...how you were a delinquent and a menace and a bad influence and..."},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_sad","xscale":-1},
+		{"type":"dialogue","character":"Mana","text":"...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"...and that I shouldn't be around you so much and stuff..."},
+		{"type":"dialogue","character":"Kurumi","text":"...and he also saw that video online, and then started asking all these weird questio--"},
+
+		{"type":"dialogue","character":"Mana","text":"Hmmph. I think I get it.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"...you do?"},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_aloof","xscale":-1},
+		{"type":"dialogue","character":"Mana","text":"I know what you're thinking.","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"Do you?"},
+
+		{"type":"dialogue","character":"Mana","text":"Yeah. It's a little something like...","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_angry","xscale":-1},
+		{"type":"dialogue","character":"Mana","text":"Poor little me. My cool best friend is about to go on a date with her longtime crush...","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Mana","text":"...and I'm SO jealous, I'm just gonna make up all these LIES and stuff...","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_shock","xscale":-1},
+		{"type":"dialogue","character":"Kurumi","text":"W-w-wait...Mana-chan...it's the tru--"},
+		{"type":"dialogue","character":"Mana","text":"...that...that...","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_sad","xscale":-1},
+		{"type":"dialogue","text":"Tears start coming from her eyes. She gets up.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Mana","text":"Listen. I was gonna ask you to come too b-but...","xpos":0,"ypos":77},
+		{"type":"hidecharacter","character":"Mana"},
+		{"type":"dialogue","text":"Tears still flowing, she turns around.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Mana","text":"...you can STAY home!","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"She leaves.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_sad","xscale":-1},
+		{"type":"dialogue","character":"Kurumi","text":"Mana-chan, I didn't mean to..."},
+
+		{"type":"dialogue","text":"I told her everything that happened and thought I did the right thing but...","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"I'm...sorry..."}
+	],
+	"links":[49]
+}

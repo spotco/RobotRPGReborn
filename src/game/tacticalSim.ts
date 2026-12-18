@@ -10,6 +10,7 @@ import {
   CombatMetrics,
   CoverObstacle,
   CoverSpot,
+  CutInEvent,
   FloatingPopup,
   GamePhase,
   PreviewAssessment,
@@ -33,6 +34,7 @@ export interface SimCallbacks {
   onCoverDestroyed?: (obs: CoverObstacle) => void;
   onHitstop?: (durationSec: number, shake: number) => void;
   onRadio?: (msg: RadioMessage) => void;
+  onCutIn?: (ev: CutInEvent) => void;
   onOutcome?: (phase: 'victory' | 'defeat') => void;
 }
 
@@ -134,7 +136,7 @@ export class TacticalSim {
   public beams: BeamFlash[] = [];
   public shockwaves: ShockwaveRing[] = [];
   public popups: FloatingPopup[] = [];
-  public selectedUnitId: string | null = 'ally_renji';
+  public selectedUnitId: string | null = 'ally_haru';
   public targetingAbilityForUnitId: string | null = null;
   public metrics: CombatMetrics = this.emptyMetrics();
 
@@ -173,7 +175,7 @@ export class TacticalSim {
     this.beams = [];
     this.shockwaves = [];
     this.popups = [];
-    this.selectedUnitId = 'ally_renji';
+    this.selectedUnitId = 'ally_haru';
     this.targetingAbilityForUnitId = null;
     this.metrics = this.emptyMetrics();
     this.radioCooldown = 0;
@@ -543,11 +545,12 @@ export class TacticalSim {
       unit.order.moveTarget = null;
       this.spawnPopup(unit.x, 2.5, unit.z, 'BOOSTER DASH!', 'crit');
       this.callbacks.onDash?.(unit.x, 1.2, unit.z);
-      this.emitRadio(unit, 'Thrusters maxed — cutting straight behind their line!');
+      this.emitCutIn(unit, 'BOOSTER DASH', 'FLANK VECTOR LOCKED');
+      this.emitRadio(unit, 'Full burn — cutting around the block behind their shield!', false, true);
     } else if (q.specId === 'aegis_intercept') {
-      // Raise Sora's Team Aegis Shield Wall (5.2s) AND fire Disruptor Interrupt Rail!
+      // Raise Kurumi's Team Aegis Shield Wall (5.2s) AND fire Disruptor Interrupt Rail!
       unit.aegisWallTimer = 5.2;
-      this.spawnShockwave(unit.x, 0.25, unit.z, 3.8, 0x4fe6ff, 0.55);
+      this.spawnShockwave(unit.x, 0.25, unit.z, 3.8, 0x38e6d0, 0.55);
       const target =
         this.getUnit(q.targetUnitId) ||
         this.getEnemies().find((e) => e.alive && e.telegraph !== null) ||
@@ -556,17 +559,17 @@ export class TacticalSim {
       if (target && target.alive) {
         unit.facing = Math.atan2(target.x - unit.x, target.z - unit.z);
         unit.recoil = 1.0;
-        this.spawnBeam(unit.x, 1.65, unit.z, target.x, 1.6, target.z, 0x54f0ff, 0.26, 0.45);
-        this.callbacks.onShot?.('railgun', unit.x, 1.65, unit.z, 0x54f0ff);
+        this.spawnBeam(unit.x, 1.65, unit.z, target.x, 1.6, target.z, 0x38e6d0, 0.26, 0.45);
+        this.callbacks.onShot?.('railgun', unit.x, 1.65, unit.z, 0x38e6d0);
 
         if (target.telegraph) {
           this.interruptUnit(target, unit, 'INTERCEPTED!');
         } else {
-          // Still deals heavy armor-cracking damage if no telegraph active
           this.applyDamage(unit, target, 65, unit.x, unit.z, true, false);
         }
       }
-      this.emitRadio(unit, 'Aegis Wall raised — firing Disruptor Rail to break their lock!');
+      this.emitCutIn(unit, 'INTERCEPT RAIL', 'AEGIS WALL DEPLOYED');
+      this.emitRadio(unit, 'Stay behind me — Aegis Wall up and firing disruptor rail!', false, true);
     } else if (q.specId === 'starfall_emp') {
       // Launch 3 high-arcing EMP Starfall shells onto target zone!
       unit.facing = Math.atan2(q.targetX - unit.x, q.targetZ - unit.z);
@@ -596,13 +599,14 @@ export class TacticalSim {
           arcHeight: 7.4,
           damage: 22,
           splashRadius: unit.ability.radius,
-          color: 0x4fe6ff,
+          color: 0xff6ca8,
           kind: 'emp_starfall',
         });
       }
-      this.callbacks.onShot?.('mortar', unit.x, 2.1, unit.z, 0x4fe6ff);
+      this.callbacks.onShot?.('mortar', unit.x, 2.1, unit.z, 0xff6ca8);
       this.spawnPopup(unit.x, 2.5, unit.z, 'STARFALL EMP!', 'interrupt');
-      this.emitRadio(unit, 'Starfall EMP inbound — dropping their shields and pulsing nanites!');
+      this.emitCutIn(unit, 'STARFALL EMP', 'SHIELD BREAKER SALVO');
+      this.emitRadio(unit, 'Dropping Starfall EMP over the rooftops — shields down and nanites out.', false, true);
     }
   }
 
@@ -766,9 +770,9 @@ export class TacticalSim {
 
   private tryStartEnemyTelegraph(unit: UnitState, primaryTarget: UnitState): boolean {
     if (unit.role === 'goliath' && unit.shieldDownTimer <= 0) {
-      // Lock onto Sora (or closest ally) and project the massive crimson Siege Beam corridor!
-      const sora = this.getUnit('ally_sora');
-      const tgt = sora && sora.alive ? sora : primaryTarget;
+      // Lock onto Kurumi (or closest ally) and project the massive crimson Siege Beam corridor!
+      const kurumi = this.getUnit('ally_kurumi');
+      const tgt = kurumi && kurumi.alive ? kurumi : primaryTarget;
       const angle = Math.atan2(tgt.x - unit.x, tgt.z - unit.z);
       unit.facing = angle;
       const tg: TelegraphState = {
@@ -794,11 +798,12 @@ export class TacticalSim {
       this.callbacks.onTelegraphStart?.(tg);
       if (!this.announcedSiege) {
         this.announcedSiege = true;
-        const soraUnit = this.getUnit('ally_sora');
-        if (soraUnit && soraUnit.alive) {
+        const kurumiUnit = this.getUnit('ally_kurumi');
+        if (kurumiUnit && kurumiUnit.alive) {
           this.emitRadio(
-            soraUnit,
-            'Goliath locked its facing for Siege Beam! Pause — Renji, Booster Dash behind its back core to SHATTER it!',
+            kurumiUnit,
+            'Goliath locked its beam right down the avenue! Hit SPACE — Haru, dash behind its core to shatter it!',
+            true,
             true
           );
         }
@@ -807,11 +812,11 @@ export class TacticalSim {
     }
 
     if (unit.role === 'mantis') {
-      // Pick Mika or nearest ally within 13.5m for telegraphed Pounce!
-      const mika = this.getUnit('ally_mika');
+      // Pick Saya or nearest ally within 15m for telegraphed Pounce!
+      const saya = this.getUnit('ally_saya');
       const tgt =
-        mika && mika.alive && dist2D(unit.x, unit.z, mika.x, mika.z) <= 15
-          ? mika
+        saya && saya.alive && dist2D(unit.x, unit.z, saya.x, saya.z) <= 15
+          ? saya
           : primaryTarget;
       if (dist2D(unit.x, unit.z, tgt.x, tgt.z) > 15) return false;
       const tg: TelegraphState = {
@@ -966,22 +971,22 @@ export class TacticalSim {
       const tx = tgt && tgt.alive ? tgt.x : tg.targetX;
       const tz = tgt && tgt.alive ? tgt.z : tg.targetZ;
 
-      // Check if Sora's Aegis Wall intercepts the beam line!
-      const sora = this.getUnit('ally_sora');
+      // Check if Kurumi's Aegis Wall intercepts the beam line!
+      const kurumi = this.getUnit('ally_kurumi');
       if (
-        sora &&
-        sora.alive &&
-        sora.aegisWallTimer > 0 &&
+        kurumi &&
+        kurumi.alive &&
+        kurumi.aegisWallTimer > 0 &&
         tgt &&
-        tgt.id !== sora.id &&
-        pointToSegmentDist(sora.x, sora.z, tg.originX, tg.originZ, tx, tz) <= 2.9
+        tgt.id !== kurumi.id &&
+        pointToSegmentDist(kurumi.x, kurumi.z, tg.originX, tg.originZ, tx, tz) <= 2.9
       ) {
-        this.spawnBeam(tg.originX, 2.1, tg.originZ, sora.x, 1.5, sora.z, 0xd06bff, 0.22, 0.4);
-        this.spawnShockwave(sora.x, 1.3, sora.z, 2.4, 0x4fe6ff, 0.4);
-        this.callbacks.onRicochet?.(sora.x, 1.5, sora.z);
+        this.spawnBeam(tg.originX, 2.1, tg.originZ, kurumi.x, 1.5, kurumi.z, 0xd06bff, 0.22, 0.4);
+        this.spawnShockwave(kurumi.x, 1.3, kurumi.z, 2.4, 0x38e6d0, 0.4);
+        this.callbacks.onRicochet?.(kurumi.x, 1.5, kurumi.z);
         this.metrics.damageBlockedByAegis += tg.damage;
         this.metrics.telegraphsDodged++;
-        this.spawnPopup(sora.x, 2.6, sora.z, 'BLOCKED BY AEGIS!', 'cover');
+        this.spawnPopup(kurumi.x, 2.6, kurumi.z, 'BLOCKED BY AEGIS!', 'cover');
         return;
       }
 
@@ -1226,11 +1231,11 @@ export class TacticalSim {
       this.spawnPopup(victim.x, 2.4, victim.z, 'RICOCHET!', 'ricochet');
       if (!this.announcedRicochet && attacker.faction === 'ally') {
         this.announcedRicochet = true;
-        const mika = this.getUnit('ally_mika');
-        if (mika && mika.alive) {
+        const saya = this.getUnit('ally_saya');
+        if (saya && saya.alive) {
           this.emitRadio(
-            mika,
-            'Goliath front shield is impervious! Flank its back core with Renji or shatter it with my Starfall EMP!',
+            saya,
+            'That front shield is solid — flank its back core with Haru or let me crack it with Starfall EMP.',
             true
           );
         }
@@ -1242,7 +1247,7 @@ export class TacticalSim {
     const dmg = Math.max(4, Math.round(baseDamage * mult));
     this.damageUnitDirect(victim, dmg);
 
-    // Core Shatter mechanic: hitting Goliath's rear core while it charges Siege Beam OR with Renji's Core Breaker!
+    // Core Shatter mechanic: hitting Goliath's rear core while it charges Siege Beam OR with Haru's Core Breaker!
     if (
       victim.role === 'goliath' &&
       rel.isBackstab &&
@@ -1257,7 +1262,10 @@ export class TacticalSim {
       this.spawnPopup(victim.x, 3.1, victim.z, `CORE SHATTER! ${dmg}`, 'crit');
       this.callbacks.onCrit?.(victim.x, 1.7, victim.z, true);
       this.callbacks.onHitstop?.(0.07, 0.45);
-      this.emitRadio(attacker, 'CORE SHATTERED! Goliath shield is offline — pour everything into it!', true);
+      if (attacker.faction === 'ally') {
+        this.emitCutIn(attacker, 'CORE SHATTER!', 'GOLIATH SHIELD OFFLINE');
+      }
+      this.emitRadio(attacker, 'Core shattered! Goliath shield is down — focus fire now!', true, true);
       return;
     }
 
@@ -1448,13 +1456,27 @@ export class TacticalSim {
     });
   }
 
-  public emitRadio(unit: UnitState, text: string, force = false): void {
+  public emitCutIn(unit: UnitState, skillLabel: string, subLabel: string): void {
+    const portraitUrl = unit.actionPortraitUrl || unit.portraitUrl;
+    if (!portraitUrl) return;
+    this.callbacks.onCutIn?.({
+      unitId: unit.id,
+      pilotName: unit.pilotName,
+      callsign: unit.name,
+      skillLabel,
+      subLabel,
+      portraitUrl,
+      accentHex: unit.accentHex,
+    });
+  }
+
+  public emitRadio(unit: UnitState, text: string, force = false, intense = false): void {
     if (!force && this.radioCooldown > 0) return;
     this.radioCooldown = 4.6;
     this.callbacks.onRadio?.({
       pilotName: unit.pilotName,
       callsign: unit.name,
-      portraitUrl: unit.portraitUrl,
+      portraitUrl: intense && unit.actionPortraitUrl ? unit.actionPortraitUrl : unit.portraitUrl,
       accentHex: unit.accentHex,
       text,
       duration: 4.6,

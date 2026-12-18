@@ -1,0 +1,30 @@
+{
+	"id":40,
+	"title":"Painful Memories",
+	"background":"bg_apartment",
+	"music":"decisions",
+	"requirementitem":[],
+	"event":[
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal","xpos":300,"xscale":1},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-300,"xscale":1},
+		
+		{"type":"dialogue","text":"As I sort through her bookshelf, I stumble across an old photo.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Kurumi","text":"Is this...a picture of you when you were a kid? You look so cute!"},
+		{"type":"dialogue","text":"She was just about the cutest four or five year old you've ever seen.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"I pass the photo over to Mana-chan.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_aloof"},
+		{"type":"dialogue","character":"Mana","text":"This is...I haven't seen this in a long time.","xpos":0,"ypos":77},
+		{"type":"dialogue","text":"I take another look. Behind her in the photo is a man and a woman. Parents, I assume.","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal_sad"},
+		{"type":"dialogue","character":"Mana","text":"They died not long after this was taken.","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_sad"},
+		{"type":"dialogue","character":"Kurumi","text":"I-I'm...sorry..."},
+
+		{"type":"dialogue","character":"Mana","text":"...don't be. I think I turned out all right, didn't I?","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Kurumi","text":"..."},
+		{"type":"addaffinity"}
+	],
+	"links":[
+		38
+	]
+}

@@ -77,11 +77,11 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
   let flankZone: THREE.Mesh | null = null;
 
   if (unit.role === 'striker') {
-    // === KESTREL-01 (RENJI) ===
-    const primary = makeMat(0x3474eb, armorTex, 0x0b1d42, 0.25);
-    const white = makeMat(0xf2f7ff, armorTex, 0x162033, 0.18);
-    const crimson = makeMat(0xf04141, armorTex, 0x420a0a, 0.28);
-    const visor = makeMat(0x52f2ff, undefined, 0x52f2ff, 1.6, 0.2, 0.1);
+    // === KESTREL-01 (HARU — Cobalt / White / Crimson Agile Striker) ===
+    const primary = makeMat(0x2864d8, armorTex, 0x0a1c42, 0.12, 0.58, 0.22);
+    const white = makeMat(0xf4f7fc, armorTex, 0x162236, 0.08, 0.55, 0.16);
+    const crimson = makeMat(0xe5393d, armorTex, 0x3b080a, 0.15, 0.55, 0.2);
+    const visor = makeMat(0x52f7ff, undefined, 0x45f2ff, 1.5, 0.2, 0.1);
 
     leftLeg.position.set(-0.34, 0.88, 0);
     rightLeg.position.set(0.34, 0.88, 0);
@@ -100,9 +100,9 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     addBox(body, 0.44, 0.44, 0.58, 0.68, 0.72, 0, crimson, hitMeshes);
     addBox(body, 0.42, 0.36, 0.44, 0, 1.02, 0.04, white, hitMeshes);
     addBox(body, 0.36, 0.12, 0.08, 0, 1.02, 0.25, visor, hitMeshes);
-    const finL = addBox(body, 0.36, 0.08, 0.06, -0.18, 1.24, 0.16, makeMat(0xffc947, undefined, 0xffa020, 0.6));
+    const finL = addBox(body, 0.36, 0.08, 0.06, -0.18, 1.24, 0.16, makeMat(0xffc947, undefined, 0xffa020, 0.4));
     finL.rotation.z = 0.42;
-    const finR = addBox(body, 0.36, 0.08, 0.06, 0.18, 1.24, 0.16, makeMat(0xffc947, undefined, 0xffa020, 0.6));
+    const finR = addBox(body, 0.36, 0.08, 0.06, 0.18, 1.24, 0.16, makeMat(0xffc947, undefined, 0xffa020, 0.4));
     finR.rotation.z = -0.42;
     addBox(body, 0.66, 0.52, 0.36, 0, 0.54, -0.48, darkJointMat, hitMeshes);
 
@@ -117,16 +117,16 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     weaponPivot.position.set(0.68, 0.44, 0.25);
     addBox(weaponPivot, 0.24, 0.24, 0.52, 0, -0.12, 0.1, white, hitMeshes);
     addBox(weaponPivot, 0.22, 0.26, 0.98, 0, -0.05, 0.68, darkJointMat, hitMeshes);
-    addBox(weaponPivot, 0.14, 0.14, 0.45, 0, -0.05, 1.24, makeMat(0xffae47, undefined, 0xff7b29, 0.7));
+    addBox(weaponPivot, 0.14, 0.14, 0.45, 0, -0.05, 1.24, makeMat(0xffae47, undefined, 0xff7b29, 0.5));
     body.add(weaponPivot);
     addBox(body, 0.24, 0.56, 0.28, -0.68, 0.28, 0.14, white, hitMeshes);
     root.add(body);
   } else if (unit.role === 'guardian') {
-    // === BASTION-04 (SORA) ===
-    const ivory = makeMat(0xf0f4fa, armorTex, 0x162233, 0.2);
-    const teal = makeMat(0x3289a3, armorTex, 0x0a2e3b, 0.28);
-    const amber = makeMat(0xf5b142, armorTex, 0x422505, 0.28);
-    const visor = makeMat(0x4fe6ff, undefined, 0x4fe6ff, 1.7, 0.2, 0.1);
+    // === BASTION-04 (KURUMI — Ivory / MBMF Teal / Warm Honey-Gold Aegis) ===
+    const ivory = makeMat(0xf4f6f9, armorTex, 0x162230, 0.08, 0.56, 0.16);
+    const teal = makeMat(0x217a82, armorTex, 0x07262b, 0.12, 0.58, 0.22);
+    const amber = makeMat(0xf5bc42, armorTex, 0x3b2305, 0.14, 0.52, 0.24);
+    const visor = makeMat(0x38f2dc, undefined, 0x38f2dc, 1.5, 0.2, 0.1);
 
     leftLeg.position.set(-0.46, 0.9, 0);
     rightLeg.position.set(0.46, 0.9, 0);
@@ -160,9 +160,9 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     aegisTeamWall = new THREE.Mesh(
       new THREE.BoxGeometry(4.2, 2.25, 0.16),
       new THREE.MeshBasicMaterial({
-        color: 0x4fe6ff,
+        color: 0x38e6d0,
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.48,
         side: THREE.DoubleSide,
       })
     );
@@ -170,31 +170,33 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     aegisTeamWall.visible = false;
     root.add(aegisTeamWall);
   } else if (unit.role === 'support') {
-    // === VALKYRIE-07 (MIKA) ===
-    const gold = makeMat(0xffcc47, armorTex, 0x5c3808, 0.38);
-    const charcoal = makeMat(0x4a5773, armorTex, 0x162038, 0.25);
-    const visor = makeMat(0x44f2a8, undefined, 0x44f2a8, 1.6, 0.2, 0.1);
+    // === VALKYRIE-07 (SAYA — Charcoal / Rose-Magenta / Warm Gold Artillery) ===
+    const rose = makeMat(0xe2508e, armorTex, 0x420b25, 0.16, 0.54, 0.22);
+    const gold = makeMat(0xf4be44, armorTex, 0x452806, 0.16, 0.52, 0.24);
+    const charcoal = makeMat(0x363e54, armorTex, 0x101424, 0.12, 0.62, 0.28);
+    const visor = makeMat(0xff77c8, undefined, 0xff52b8, 1.5, 0.2, 0.1);
 
     leftLeg.position.set(-0.32, 0.9, 0);
     rightLeg.position.set(0.32, 0.9, 0);
     for (const leg of [leftLeg, rightLeg]) {
       const thigh = addBox(leg, 0.22, 0.5, 0.26, 0, -0.2, -0.06, charcoal, hitMeshes);
       thigh.rotation.x = 0.32;
-      const shin = addBox(leg, 0.2, 0.56, 0.24, 0, -0.62, 0.08, gold, hitMeshes);
+      const shin = addBox(leg, 0.2, 0.56, 0.24, 0, -0.62, 0.08, rose, hitMeshes);
       shin.rotation.x = -0.25;
       addBox(leg, 0.28, 0.14, 0.48, 0, -0.84, 0.12, darkJointMat, hitMeshes);
       root.add(leg);
     }
 
     body.position.set(0, 1.05, 0);
-    addBox(body, 0.82, 0.62, 0.66, 0, 0.44, 0, gold, hitMeshes);
+    addBox(body, 0.82, 0.62, 0.66, 0, 0.44, 0, charcoal, hitMeshes);
+    addBox(body, 0.56, 0.42, 0.72, 0, 0.46, 0.04, rose, hitMeshes);
     addBox(body, 0.5, 0.34, 0.48, 0, 0.92, 0.06, charcoal, hitMeshes);
     addBox(body, 0.42, 0.16, 0.1, 0, 0.94, 0.3, visor, hitMeshes);
     weaponPivot.position.set(0, 0.98, -0.22);
     addBox(weaponPivot, 0.44, 0.5, 0.58, -0.58, 0.18, 0, charcoal, hitMeshes);
     addBox(weaponPivot, 0.44, 0.5, 0.58, 0.58, 0.18, 0, charcoal, hitMeshes);
-    addBox(weaponPivot, 0.34, 0.36, 0.08, -0.58, 0.18, 0.3, makeMat(0xff6b57, undefined, 0xff5a36, 1.0));
-    addBox(weaponPivot, 0.34, 0.36, 0.08, 0.58, 0.18, 0.3, makeMat(0xff6b57, undefined, 0xff5a36, 1.0));
+    addBox(weaponPivot, 0.34, 0.36, 0.08, -0.58, 0.18, 0.3, makeMat(0xffc947, undefined, 0xffa020, 0.8));
+    addBox(weaponPivot, 0.34, 0.36, 0.08, 0.58, 0.18, 0.3, makeMat(0xffc947, undefined, 0xffa020, 0.8));
     body.add(weaponPivot);
     addBox(body, 0.22, 0.48, 0.24, -0.56, 0.28, 0.16, gold, hitMeshes);
     addBox(body, 0.22, 0.48, 0.24, 0.56, 0.28, 0.16, gold, hitMeshes);

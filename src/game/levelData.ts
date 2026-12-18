@@ -4,88 +4,90 @@ export const ARENA_HALF_W = 17.5;
 export const ARENA_HALF_D = 13.5;
 
 /**
- * Asymmetric Minato Overpass layout — 3 memorable spatial landmarks instead of a symmetric box grid:
- * 1. Jackknifed Transit Bus (West-Center): carves a tight flanking alley on the left and breaks Sniper LOS!
- * 2. Elevated Toll Pylon (East-Mid): high cover anchor on the right flank for Weaver ambush & cover rotation!
- * 3. Two Destructible Armored Barricades: strong directional cover until Goliath's Siege Beam shatters them!
+ * Asymmetric Daytime Tokyo Sector 07 (Minato Avenue & Scramble District):
+ * Giant-mech scale (~18m tall mechs fighting alongside 2-to-6 story Japanese city blocks!):
+ * 1. Shinjuku 4F Commercial Row (West-Center): 4-story building carving a tight west flanking street & breaking Sniper LOS.
+ * 2. Minato 6F Corner Office Tower (East-Mid): 6-story glass-and-tile building for east flank cover & Weaver ambushes.
+ * 3. Destructible 2-Story Tokyo Shopfront Blocks (Shopping Arcade, Corner Konbini, West Shopfront):
+ *    Waist-high giant-mech cover that shatters into rubble if Goliath's Siege Beam cuts through them!
  */
 export function createInitialObstacles(): CoverObstacle[] {
   return [
-    // Landmark 1: Wrecked Transit Bus (High indestructible cover splitting the west flank lane!)
+    // Landmark 1: 4-Story Shinjuku Commercial Row (High indestructible cover splitting the west flank street!)
     {
-      id: 'obs_bus',
-      label: 'TRANSIT BUS',
+      id: 'obs_midrise',
+      label: '4F COMMERCIAL BLOCK',
       x: -7.8,
       z: -0.6,
       width: 2.9,
       depth: 7.2,
       height: 2.75,
       coverType: 'high',
-      kind: 'bus',
+      kind: 'midrise',
       destructible: false,
       hp: 999,
       maxHp: 999,
       destroyed: false,
     },
-    // Landmark 2: Heavy Highway Pylon (High indestructible cover on east side)
+    // Landmark 2: 6-Story Minato Corner Office Tower (High indestructible cover on east side)
     {
-      id: 'obs_pylon',
-      label: 'OVERPASS PYLON',
+      id: 'obs_tower',
+      label: '6F OFFICE TOWER',
       x: 8.6,
       z: -1.8,
       width: 3.1,
       depth: 3.1,
       height: 3.5,
       coverType: 'high',
-      kind: 'pylon',
+      kind: 'tower',
       destructible: false,
       hp: 999,
       maxHp: 999,
       destroyed: false,
     },
-    // South-Center Armored Barricade (Sora's opening anchor — destructible by Goliath Siege Beam!)
+    // South-Center 2-Story Shopping Arcade (Kurumi's opening anchor — destructible by Goliath Siege Beam!)
     {
       id: 'obs_barricade_c',
-      label: 'BARRICADE C1',
+      label: '2F SHOPPING ARCADE',
       x: 0.8,
       z: 4.4,
       width: 5.0,
       depth: 1.15,
       height: 1.35,
       coverType: 'low',
-      kind: 'barrier',
+      kind: 'arcade',
       destructible: true,
       hp: 100,
       maxHp: 100,
       destroyed: false,
     },
-    // South-East Support Cover (Mika's starting cover pocket)
+    // South-East 2-Story Corner Konbini (Saya's starting cover pocket)
     {
       id: 'obs_barricade_e',
-      label: 'BARRICADE E1',
+      label: 'CORNER KONBINI',
       x: 8.8,
       z: 5.2,
       width: 4.0,
       depth: 1.15,
       height: 1.35,
       coverType: 'low',
-      kind: 'barrier',
+      kind: 'konbini',
       destructible: true,
       hp: 100,
       maxHp: 100,
       destroyed: false,
     },
-    // North-West Ambush Curb (Prime cover pocket after flanking past the Bus!)
+    // North-West 2-Story Side-Street Shop Block (Prime cover pocket after flanking past the 4F Commercial Row!)
     {
       id: 'obs_flank_nw',
-      label: 'FLANK CURB',
+      label: 'WEST SHOPFRONT',
       x: -5.4,
       z: -6.8,
       width: 3.6,
       depth: 1.1,
       height: 1.35,
       coverType: 'low',
-      kind: 'checkpoint',
+      kind: 'shopblock',
       destructible: true,
       hp: 100,
       maxHp: 100,
@@ -147,13 +149,14 @@ export function buildCoverSpots(obstacles: CoverObstacle[]): CoverSpot[] {
 
 export function createInitialUnits(): UnitState[] {
   return [
-    // === 1. RENJI — KESTREL-01 (Jet-Blade Flanker & Core Breaker) ===
+    // === 1. HARU — KESTREL-01 (Jet-Blade Flanker & Core Breaker) ===
     {
-      id: 'ally_renji',
+      id: 'ally_haru',
       name: 'KESTREL-01',
       callsign: 'FLANKER',
-      pilotName: 'RENJI',
-      portraitUrl: './assets/pilot_renji.png',
+      pilotName: 'HARU',
+      portraitUrl: './assets/pilots/haru.png',
+      actionPortraitUrl: './assets/pilots/haru_action.png',
       faction: 'ally',
       role: 'striker',
       accentHex: '#ff644a',
@@ -215,16 +218,17 @@ export function createInitialUnits(): UnitState[] {
       telegraph: null,
     },
 
-    // === 2. SORA — BASTION-04 (Aegis Shield Wall & Interrupt Railgun) ===
+    // === 2. KURUMI — BASTION-04 (Aegis Shield Wall & Interrupt Railgun) ===
     {
-      id: 'ally_sora',
+      id: 'ally_kurumi',
       name: 'BASTION-04',
       callsign: 'AEGIS',
-      pilotName: 'SORA',
-      portraitUrl: './assets/pilot_sora.png',
+      pilotName: 'KURUMI',
+      portraitUrl: './assets/pilots/kurumi.png',
+      actionPortraitUrl: './assets/pilots/kurumi_action.png',
       faction: 'ally',
       role: 'guardian',
-      accentHex: '#4fe6ff',
+      accentHex: '#38e6d0',
       x: 0.8,
       z: 6.3,
       vx: 0,
@@ -245,7 +249,7 @@ export function createInitialUnits(): UnitState[] {
         projectileSpeed: 64,
         arcHeight: 0,
         splashRadius: 0,
-        color: 0x54f0ff,
+        color: 0x38e6d0,
       },
       fireCooldown: 1.1,
       burstRemaining: 0,
@@ -283,16 +287,17 @@ export function createInitialUnits(): UnitState[] {
       telegraph: null,
     },
 
-    // === 3. MIKA — VALKYRIE-07 (Arcing Mortar & EMP Shield-Breaker) ===
+    // === 3. SAYA — VALKYRIE-07 (Arcing Mortar & EMP Shield-Breaker) ===
     {
-      id: 'ally_mika',
+      id: 'ally_saya',
       name: 'VALKYRIE-07',
       callsign: 'ARTILLERY',
-      pilotName: 'MIKA',
-      portraitUrl: './assets/pilot_mika.png',
+      pilotName: 'SAYA',
+      portraitUrl: './assets/pilots/saya.png',
+      actionPortraitUrl: './assets/pilots/saya_action.png',
       faction: 'ally',
       role: 'support',
-      accentHex: '#ffc23d',
+      accentHex: '#ff6ca8',
       x: 8.8,
       z: 7.1,
       vx: 0,
@@ -311,7 +316,7 @@ export function createInitialUnits(): UnitState[] {
         burstCount: 1,
         burstGap: 0,
         projectileSpeed: 16.5,
-        arcHeight: 6.2, // Arcs over cover and bypasses Goliath shield!
+        arcHeight: 6.2, // Arcs over buildings and bypasses Goliath shield!
         splashRadius: 2.5,
         color: 0xffd24c,
       },
@@ -351,7 +356,7 @@ export function createInitialUnits(): UnitState[] {
       telegraph: null,
     },
 
-    // === ENEMIES (4 DISTINCT, HIGH-READABILITY TACTICAL THREATS) ===
+    // === ENEMIES (4 DISTINCT, GIANT-SCALE ALIEN THREATS) ===
 
     // 1. DREADNOUGHT GOLIATH: Impervious frontal shield, telegraphed Siege Beam locks facing -> backstab window!
     {
@@ -360,6 +365,7 @@ export function createInitialUnits(): UnitState[] {
       callsign: 'SHIELD SIEGE',
       pilotName: 'XENO-CORE',
       portraitUrl: '',
+      actionPortraitUrl: '',
       faction: 'enemy',
       role: 'goliath',
       accentHex: '#ff3f9b',
@@ -409,17 +415,18 @@ export function createInitialUnits(): UnitState[] {
       order: { moveTarget: null, waypoints: [], focusTargetId: null, coverSpotId: null, queuedAbility: null },
       currentTargetId: null,
       aiTimer: 0,
-      specialCooldown: 3.4, // Fires first dramatic Siege Beam early so player reads & exploits it!
+      specialCooldown: 3.4,
       telegraph: null,
     },
 
-    // 2. RAZOR-MANTIS: Stalks the west alley and telegraphs lethal Pounce circles onto backline!
+    // 2. RAZOR-MANTIS: Stalks the west side-street and telegraphs lethal Pounce circles onto backline!
     {
       id: 'enemy_mantis',
       name: 'RAZOR-MANTIS',
       callsign: 'HUNTER',
       pilotName: 'XENO-ASSASSIN',
       portraitUrl: '',
+      actionPortraitUrl: '',
       faction: 'enemy',
       role: 'mantis',
       accentHex: '#ff4275',
@@ -473,13 +480,14 @@ export function createInitialUnits(): UnitState[] {
       telegraph: null,
     },
 
-    // 3. WEAVER-01 (Sniper Prism): Locks deadly red sniper beams -> break LOS behind Bus/Pylon, block with Sora's Aegis Wall, or Interrupt!
+    // 3. WEAVER-01 (Sniper Prism): Locks deadly red sniper beams -> break LOS behind 4F/6F buildings, block with Kurumi's Aegis Wall, or Interrupt!
     {
       id: 'enemy_weaver_sniper',
       name: 'LANCE-01',
       callsign: 'SNIPER PRISM',
       pilotName: 'XENO-DRONE',
       portraitUrl: '',
+      actionPortraitUrl: '',
       faction: 'enemy',
       role: 'weaver',
       accentHex: '#c864ff',
@@ -533,13 +541,14 @@ export function createInitialUnits(): UnitState[] {
       telegraph: null,
     },
 
-    // 4. WEAVER-02 (Mortar Prism): Drops glowing cover-flushing Mortar Rings so you cannot camp one barrier forever!
+    // 4. WEAVER-02 (Mortar Prism): Drops glowing cover-flushing Mortar Rings so you cannot camp one storefront forever!
     {
       id: 'enemy_weaver_mortar',
       name: 'MORTAR-02',
       callsign: 'SIEGE PRISM',
       pilotName: 'XENO-DRONE',
       portraitUrl: '',
+      actionPortraitUrl: '',
       faction: 'enemy',
       role: 'weaver',
       accentHex: '#ff7a45',

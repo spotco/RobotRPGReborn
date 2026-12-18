@@ -1,0 +1,96 @@
+{
+	"id":1,
+	"title":"A New Beginning",
+	"background":"bg_school_classroom",
+	"music":"happy_day",
+	"requirementitem":[],
+	"event":[
+		{"type":"changebackground","background":"bg_black"},
+
+		{"type":"dialogue","text":"It's been a crazy, hectic experience.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"A new city with a new home and new life. I haven't even had time to write back to my old friends!","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"Tokyo, the big city! This is what I've always dreamed about.","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_road"},
+
+		{"type":"dialogue","text":"It was my first day at this new school.","xpos":0,"ypos":0},
+		{"type":"dialogue","text":"As someone who had never even left my countryside town, I was a little nervous to say the least.","xpos":0,"ypos":0},
+
+		{"type":"changebackground","background":"bg_school_classroom"},
+
+		{"type":"dialogue","character":"Teacher","text":"Alright, Motoyama-San, can you say your name and a little about yourself?","xpos":250,"ypos":100},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-100,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"Ummm.....","xpos":250,"ypos":-100},
+		{"type":"dialogue","character":"Kurumi","text":"Hello everyone! My name is Kurumi Motoyama...","xpos":250,"ypos":-100},
+
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_happy"},
+		{"type":"dialogue","character":"Kurumi","text":"...and I'm so excited to experience a super cool city life!","xpos":250,"ypos":-100},
+
+		{"type":"dialogue","text":"...","xpos":-291,"ypos":-155},
+		{"type":"dialogue","text":"Did I overdo it a little?","xpos":-291,"ypos":-155},
+
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+		{"type":"dialogue","character":"Teacher","text":"Thank you, Motoyama-san. Please take a seat over there.","xpos":250,"ypos":100},
+		{"type":"dialogue","text":"He points to a seat in the back by the window.","xpos":255,"ypos":131},
+		{"type":"movecharacter","character":"Kurumi","xto":-375},
+
+		{"type":"dialogue","text":"As I take my seat I can't help but notice the girl sitting in front of me.","xpos":-31,"ypos":25},
+		
+		{"type":"showcharacter","character":"Pink Hair","image":"char_mana_normal_aloof","xpos":300,"xscale":-1},
+		{"type":"dialogue","character":"Pink Hair","text":"...","xpos":126,"ypos":-142},
+
+		{"type":"dialogue","text":"She's tall, skinny and beautiful. And I can't not look at her dyed pink hair.","xpos":-36,"ypos":-25},
+		{"type":"dialogue","text":"Is this what they do in the city?","xpos":-36,"ypos":-25},
+		{"type":"dialogue","character":"Teacher","text":"Alright class. So if you remember last week where I said there would be a quiz...","xpos":-31,"ypos":94},
+		{"type":"dialogue","text":"I also notice she's not paying attention in the slightest.","xpos":-36,"ypos":-25},
+		{"type":"dialogue","text":"She's just looking at her phone! Obviously a bad student.","xpos":-36,"ypos":-25},
+
+		{"type":"dialogue","character":"Teacher","text":"...But since Ms. Motoyama transfered today, I think we'll put that on hold...","xpos":-31,"ypos":94},
+
+		{"type":"dialogue","text":"Her phone starts buzzing, and her eyes light up.","xpos":-36,"ypos":-25},
+		{"type":"transitioncharacter","character":"Pink Hair","image":"char_mana_normal","xscale":-1},
+		{"type":"dialogue","character":"Pink Hair","text":"An...alert?","xpos":126,"ypos":-142},
+
+		{"type":"dialogue","text":"She gets up, pushes in her chair and grabs her bag.","xpos":-36,"ypos":-25},
+		{"type":"movecharacter","character":"Pink Hair","xto":0},
+		{"type":"dialogue","character":"Pink Hair","text":"'Excuse me, teacher. I've gotta go to the bathroom.","xpos":126,"ypos":-142},
+		{"type":"dialogue","text":"Without even waiting for a response she runs out of the room.","xpos":-36,"ypos":-25},
+		{"type":"movecharacter","character":"Pink Hair","xto":1000},
+
+		{"type":"dialogue","text":"...","xpos":0,"ypos":0},
+
+		{"type":"dialogue","character":"Teacher","text":"...Anyway, where was I? Oh yes, so open your textbooks to chapter 2...","xpos":-31,"ypos":94},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue","text":"An hour passes and she hasn't come back.","xpos":0,"ypos":0},
+		{"type":"changebackground","background":"bg_school_classroom"},
+
+		{"type":"dialogue","character":"Teacher","text":"...The Takeda army was about to deliver the final blow against the Oda.","xpos":-31,"ypos":94},
+		{"type":"dialogue","character":"Teacher","text":"Ms. Motoyama, can you please read from here?","xpos":-31,"ypos":94},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-370,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"...","xpos":-17,"ypos":-100},
+		{"type":"dialogue","character":"Teacher","text":"Ms. Motoyama.","xpos":-31,"ypos":94},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_shock"},
+		{"type":"dialogue","character":"Kurumi","text":"Oh, I'm sorry! I...","xpos":-17,"ypos":-100},
+		{"type":"dialogue","character":"Teacher","text":"If you're wondering about your neighbor, Ms. Kashiwagi, this isn't the first time.","xpos":-31,"ypos":94},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled"},
+		{"type":"dialogue","character":"Kurumi","text":"How did you...","xpos":-17,"ypos":-100},
+		{"type":"dialogue","text":"I WAS wondering where she was.","xpos":0,"ypos":0},
+		{"type":"dialogue","character":"Teacher","text":"This is probably the third time this week. Listen, I hope you don't go following her example.","xpos":-31,"ypos":94},
+		{"type":"dialogue","character":"Teacher","text":"Now if you would please.","xpos":-31,"ypos":94},
+
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"dialogue","text":"The rest of the class went by uneventfully. The girl with the pink hair never did come back.","xpos":-36,"ypos":-25},
+		{"type":"changebackground","background":"bg_school_classroom"},
+		{"type":"playSFX", "sfx":"school_bell"},
+		{"type":"dialogue","text":"*Ding Dong!*","xpos":-36,"ypos":-25},
+		{"type":"dialogue","text":"The bell's chimes meant class was over.","xpos":-36,"ypos":-25},
+		{"type":"dialogue","text":"Lunchtime, or so it seemed. Students started filing out.","xpos":-36,"ypos":-25},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal","xpos":-370,"xscale":1},
+		{"type":"dialogue","character":"Kurumi","text":"So, what to do next?","xpos":-17,"ypos":-100}
+	],
+	"links":[
+		2,3,9
+	]
+}

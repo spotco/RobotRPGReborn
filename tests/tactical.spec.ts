@@ -1,15 +1,36 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('AEGIS LINE Sector 07 — Deliberate Tactical Combat', () => {
-  test('deploys, pauses time, queues coordinated move + signature abilities, and executes simultaneously', async ({ page }) => {
+test.describe('AEGIS LINE Sector 07 — Daytime Tokyo Tactical Combat', () => {
+  test('deploys with transparent returning pilot portraits, pauses time, queues coordinated orders, and executes with anime cut-in', async ({
+    page,
+  }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(err.message));
 
     await page.goto('/');
     await expect(page.getByTestId('briefing-modal')).toBeVisible();
 
+    // Verify all 3 returning pilot transparent portraits load cleanly on the briefing modal
+    const briefingPortraitWidths = await page.evaluate(() =>
+      Array.from(document.querySelectorAll('#briefing-modal img')).map((im) => ({
+        alt: (im as HTMLImageElement).alt,
+        w: (im as HTMLImageElement).naturalWidth,
+        h: (im as HTMLImageElement).naturalHeight,
+      }))
+    );
+    expect(briefingPortraitWidths.length).toBe(3);
+    for (const p of briefingPortraitWidths) {
+      expect(p.w).toBeGreaterThan(100);
+      expect(p.h).toBeGreaterThan(100);
+    }
+
     await page.getByTestId('deploy-btn').click();
     await expect(page.getByTestId('briefing-modal')).toBeHidden();
+
+    // Verify HUD deck shows HARU, KURUMI, and SAYA
+    await expect(page.getByTestId('squad-card-ally_haru')).toContainText('HARU');
+    await expect(page.getByTestId('squad-card-ally_kurumi')).toContainText('KURUMI');
+    await expect(page.getByTestId('squad-card-ally_saya')).toContainText('SAYA');
 
     // Live combat runs cleanly
     await page.waitForTimeout(550);
@@ -27,12 +48,12 @@ test.describe('AEGIS LINE Sector 07 — Deliberate Tactical Combat', () => {
     const p2 = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
     expect(p2.metrics.elapsedSec).toBeCloseTo(p1.metrics.elapsedSec, 3);
 
-    // Select Renji (1), click ground to queue move, select Mika (3) and queue Starfall EMP on Goliath via [Q] + canvas click
+    // Select Haru (1), click ground to queue move, select Saya (3) and queue Starfall EMP on Goliath via [Q] + canvas click
     await page.keyboard.press('1');
     const flankPt = await page.evaluate(() => window.__ROBOT_RPG__!.screenPosForWorld(-9.5, 0, -4.5));
     await page.mouse.click(flankPt.x, flankPt.y);
 
-    await page.getByTestId('ab-btn-ally_mika').click();
+    await page.getByTestId('ab-btn-ally_saya').click();
     const goliathPt = await page.evaluate(() => {
       const g = window.__ROBOT_RPG__!.getSnapshot().units.find((u) => u.id === 'enemy_goliath')!;
       return window.__ROBOT_RPG__!.screenPosForWorld(g.x, 0.5, g.z);
@@ -40,13 +61,15 @@ test.describe('AEGIS LINE Sector 07 — Deliberate Tactical Combat', () => {
     await page.mouse.click(goliathPt.x, goliathPt.y);
 
     const queued = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(queued.units.find((u) => u.id === 'ally_renji')!.moveTarget).not.toBeNull();
-    expect(queued.units.find((u) => u.id === 'ally_mika')!.hasQueuedAbility).toBe(true);
+    expect(queued.units.find((u) => u.id === 'ally_haru')!.moveTarget).not.toBeNull();
+    expect(queued.units.find((u) => u.id === 'ally_saya')!.hasQueuedAbility).toBe(true);
 
-    // Resume live execution — Renji moves and Mika fires Starfall EMP shattering Goliath's shield!
-    const startX = queued.units.find((u) => u.id === 'ally_renji')!.x;
-    const startZ = queued.units.find((u) => u.id === 'ally_renji')!.z;
+    // Resume live execution — Haru moves and Saya fires Starfall EMP (triggering cut-in & shattering Goliath's shield!)
+    const startX = queued.units.find((u) => u.id === 'ally_haru')!.x;
+    const startZ = queued.units.find((u) => u.id === 'ally_haru')!.z;
     await page.getByTestId('pause-toggle').click();
+
+    await expect(page.getByTestId('pilot-cutin')).toBeVisible({ timeout: 2500 });
 
     await page.waitForFunction(
       () => window.__ROBOT_RPG__!.getSnapshot().metrics.coreShatters >= 1,
@@ -55,14 +78,16 @@ test.describe('AEGIS LINE Sector 07 — Deliberate Tactical Combat', () => {
 
     const after = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
     expect(after.phase).toBe('live');
-    const renjiAfter = after.units.find((u) => u.id === 'ally_renji')!;
-    expect(Math.hypot(renjiAfter.x - startX, renjiAfter.z - startZ)).toBeGreaterThan(1.4);
+    const haruAfter = after.units.find((u) => u.id === 'ally_haru')!;
+    expect(Math.hypot(haruAfter.x - startX, haruAfter.z - startZ)).toBeGreaterThan(1.4);
     expect(after.metrics.abilitiesUsed).toBeGreaterThanOrEqual(1);
     expect(after.metrics.coreShatters).toBeGreaterThanOrEqual(1);
     expect(errors).toEqual([]);
   });
 
-  test('tactical counterplay: Goliath telegraphs Siege Beam and Renji Booster Dash shatters its core', async ({ page }) => {
+  test('tactical counterplay: Goliath telegraphs Siege Beam and Haru Booster Dash shatters its core', async ({
+    page,
+  }) => {
     await page.goto('/');
     await page.getByTestId('deploy-btn').click();
 
@@ -72,12 +97,12 @@ test.describe('AEGIS LINE Sector 07 — Deliberate Tactical Combat', () => {
       { timeout: 8000 }
     );
 
-    // Pause, queue Renji Booster Dash directly behind Goliath's back core, and execute!
+    // Pause, queue Haru Booster Dash directly behind Goliath's back core, and execute!
     await page.keyboard.press('Space');
     await page.evaluate(() => {
       const api = window.__ROBOT_RPG__!;
       const g = api.getSnapshot().units.find((u) => u.id === 'enemy_goliath')!;
-      api.castAbility('ally_renji', g.x - 1.5, g.z - 2.6, null);
+      api.castAbility('ally_haru', g.x - 1.5, g.z - 2.6, null);
     });
     await page.keyboard.press('Space');
     await page.waitForTimeout(900);

@@ -1,0 +1,53 @@
+﻿{
+	"id":34,
+	"title":"Power Up!",
+	"background":"bg_city_late",
+	"music":"epic",
+	"requirementitem":["sceptre"],
+	"event":[
+		{"type":"dialogue", "text":"Off in the distance, dozens more monsters approach.","xpos":0,"ypos":0},
+
+		{"type":"showcharacter","character":"Simone","image":"char_simone_hero","xpos":-134,"xscale":1},
+		{"type":"changebackground","background":"bg_city_monster"},
+		{"type":"dialogue","character":"Simone","text":"Dohohoho~! More monsters? Not a problem for Simone-sama!"},
+		{"type":"hidecharacter","character":"Simone"},
+		{"type":"dialogue", "text":"Like a bolt of lightning, she flies towards them.","xpos":0,"ypos":0},
+
+		{"type":"showcharacter","character":"Mana","image":"char_mana_normal_angry","xpos":300,"xscale":1},
+		{"type":"showcharacter","character":"Kurumi","image":"char_kurumi_normal_puzzled","xpos":-300,"xscale":1},
+		
+		{"type":"dialogue","character":"Mana","text":"...","xpos":0,"ypos":77},
+		{"type":"dialogue", "text":"Suddenly, a rather petty thought pops into my head. I can't resist. 	(°ㅂ°╬)","xpos":0,"ypos":0},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal_happy"},
+		{"type":"dialogue","character":"Kurumi","text":"Mana-chan, you just want to show off that you're the best, right?"},
+		{"type":"dialogue","character":"Mana","text":"I'd be lying if I said I didn't want to punch 'Simone-Sama' right in the face.","xpos":0,"ypos":77},
+		{"type":"transitioncharacter","character":"Kurumi","image":"char_kurumi_normal"},
+		{"type":"dialogue","character":"Kurumi","text":"Well, check out what I've got."},
+		{"type":"removeitem","item":"sceptre"},
+		{"type":"transitioncharacter","character":"Mana","image":"char_mana_normal"},
+		{"type":"dialogue","character":"Mana","text":"This is...a Sceptre of Transformation? Alright, I'll see what I can do!","xpos":0,"ypos":77},
+
+		{"type":"hidecharacter","character":"Kurumi"},
+		{"type":"hidecharacter","character":"Mana"},
+
+		{"type":"dialogue","character":"Mana","text":"Super Pretty Magical Mana Magi Knight Manaka...Transform!!!","xpos":0,"ypos":77},
+
+		{"type":"showcharacter","character":"Mana","image":"char_mana_hero","xpos":174,"xscale":1},
+		{"type":"dialogue","character":"Mana","text":"Let's go!","xpos":0,"ypos":77},
+		{"type":"dialogue","character":"Fans","text":"Uwaaaaaa!!! Sugoi!!! Follow her!","xpos":0,"ypos":0},
+		{"type":"hidecharacter","character":"Mana"},
+
+		{"type":"dialogue", "text":"As Mana-chan flies off in the other direction, the entranced fanbase follows her.","xpos":0,"ypos":0},
+
+		{"type":"showcharacter","character":"Simone","image":"char_simone_hero","xpos":-134,"xscale":1},
+		{"type":"dialogue","character":"Simone","text":"Wait, where are you going!? Ignoring Simone-sama!? Unbelievable!"},
+		{"type":"hidecharacter","character":"Simone"},
+
+		{"type":"changebackground","background":"bg_black"},
+		{"type":"dialogue", "text":"A few days later I find videos of Mana-chan all over the internet. She's become a real viral hit!","xpos":0,"ypos":0},
+		{"type":"additem","item":"fan video"}
+	],
+	"links":[
+		30
+	]
+}
