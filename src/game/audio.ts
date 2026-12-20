@@ -1,21 +1,71 @@
 /**
- * Procedural Web Audio synthesizer with tactical pause lowpass muffling
- * and distinct tactical feedback cues (telegraph alarm, ricochet clang,
- * interrupt chime, core shatter boom, booster dash).
+ * Web Audio engine: tactical SFX cues plus decoded MP3 background music
+ * (briefing / battle / victory) routed through a lowpass BGM filter ->
+ * BGM gain -> master gain. Tactical Pause muffles the BGM with a smooth
+ * low-pass dip.
+ *
+ * SFX: two cues use compact Lyria-derived MP3 slices (pause_enter,
+ * explosion) preloaded from assets/audio/sfx/ and routed directly to
+ * masterGain (NOT through bgmFilter, so they stay sharp during Pause).
+ * Every other cue — and any sampled cue whose buffer has not decoded —
+ * falls back to the procedural Web Audio synth below. See
+ * docs/audio/sfx_lyria_eval.md for why only two cues were sampled.
  */
+export type MusicState = 'briefing' | 'battle' | 'victory' | 'none';
+
+const TRACKS: Record<Exclude<MusicState, 'none'>, { file: string; loop: boolean }> = {
+  briefing: { file: 'briefing.mp3', loop: true },
+  battle: { file: 'battle.mp3', loop: true },
+  victory: { file: 'victory.mp3', loop: false },
+};
+
+const CROSSFADE_SEC = 0.35;
+
+/** Lyria-derived SFX slices in public/assets/audio/sfx/ (see docs/audio/sfx_prompts.json). */
+const SFX_FILES = {
+  pause_enter: 'pause_enter.mp3',
+  explosion: 'explosion.mp3',
+} as const;
+type SfxCue = keyof typeof SFX_FILES;
+
+/** Minimum gap between repeated plays of the same sampled cue (ms). */
+const SFX_MIN_INTERVAL_MS: Record<SfxCue, number> = {
+  pause_enter: 150,
+  explosion: 120,
+};
+const BGM_BASE_GAIN = 0.22;
+const BGM_PAUSED_GAIN = 0.15;
+const BGM_OPEN_HZ = 19000;
+const BGM_PAUSED_HZ = 700;
+const BGM_FILTER_Q = 1.1;
+
 export class TacticalAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private bgmFilter: BiquadFilterNode | null = null;
   private bgmGain: GainNode | null = null;
   private enabled = true;
+  private bgmEnabled = true;
   private pausedMode = false;
-  private pulseTimer: number | null = null;
-  private stepIdx = 0;
+  private disposed = false;
+
+  private desiredState: MusicState = 'none';
+  private currentState: MusicState = 'none';
+  private bufferCache = new Map<Exclude<MusicState, 'none'>, AudioBuffer>();
+  private loadingPromises = new Map<Exclude<MusicState, 'none'>, Promise<AudioBuffer | null>>();
+  private sfxCache = new Map<SfxCue, AudioBuffer>();
+  private sfxLoading = new Map<SfxCue, Promise<AudioBuffer | null>>();
+  private sfxLastPlayedAt = new Map<SfxCue, number>();
+  private activeSource: AudioBufferSourceNode | null = null;
+  private activeGain: GainNode | null = null;
 
   public unlock(): void {
+    if (this.disposed) return;
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') void this.ctx.resume();
+      if (this.ctx.state === 'suspended') void this.ctx.resume().catch(() => undefined);
+      // A track requested before unlock/decode finishes starts as soon as
+      // the context is running and the buffer is ready.
+      if (this.ctx.state === 'running') void this.tryPlayDesired();
       return;
     }
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -28,15 +78,77 @@ export class TacticalAudio {
 
     this.bgmFilter = this.ctx.createBiquadFilter();
     this.bgmFilter.type = 'lowpass';
-    this.bgmFilter.frequency.value = this.pausedMode ? 310 : 2600;
-    this.bgmFilter.Q.value = 2.0;
+    this.bgmFilter.frequency.value = this.pausedMode ? BGM_PAUSED_HZ : BGM_OPEN_HZ;
+    this.bgmFilter.Q.value = BGM_FILTER_Q;
 
     this.bgmGain = this.ctx.createGain();
-    this.bgmGain.gain.value = 0.2;
+    this.bgmGain.gain.value = this.bgmEnabled ? (this.pausedMode ? BGM_PAUSED_GAIN : BGM_BASE_GAIN) : 0;
     this.bgmFilter.connect(this.bgmGain);
     this.bgmGain.connect(this.masterGain);
 
-    this.startPulseLoop();
+    void this.tryPlayDesired();
+    void this.preloadSfx();
+  }
+
+  /** Preload all sampled SFX buffers (fire-and-forget; failures are silent). */
+  private async preloadSfx(): Promise<void> {
+    for (const cue of Object.keys(SFX_FILES) as SfxCue[]) {
+      await this.loadSfxBuffer(cue);
+    }
+  }
+
+  private loadSfxBuffer(cue: SfxCue): Promise<AudioBuffer | null> {
+    const cached = this.sfxCache.get(cue);
+    if (cached) return Promise.resolve(cached);
+    const inFlight = this.sfxLoading.get(cue);
+    if (inFlight) return inFlight;
+    const promise = (async (): Promise<AudioBuffer | null> => {
+      try {
+        if (!this.ctx) return null;
+        const url = `${import.meta.env.BASE_URL}assets/audio/sfx/${SFX_FILES[cue]}`;
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        const buffer = await this.ctx.decodeAudioData(await response.arrayBuffer());
+        this.sfxCache.set(cue, buffer);
+        return buffer;
+      } catch {
+        // Missing/corrupt SFX: keep the procedural fallback, never throw.
+        return null;
+      } finally {
+        this.sfxLoading.delete(cue);
+      }
+    })();
+    this.sfxLoading.set(cue, promise);
+    return promise;
+  }
+
+  /**
+   * Play a sampled SFX buffer directly to masterGain. Returns true if a
+   * sample played; false (caller falls back to procedural synth) when the
+   * buffer is not decoded yet or the cue is throttled. `jitter` applies a
+   * subtle 0.94–1.06 playbackRate wobble for repeated shot/ricochet-style
+   * cues; `gain` is the per-cue mix level.
+   */
+  private playSfxBuffer(cue: SfxCue, gain: number, jitter = false): boolean {
+    if (!this.ctx || !this.masterGain || !this.enabled) return false;
+    const buffer = this.sfxCache.get(cue);
+    if (!buffer) {
+      void this.loadSfxBuffer(cue); // warm the cache for next time
+      return false;
+    }
+    const nowMs = performance.now();
+    const last = this.sfxLastPlayedAt.get(cue);
+    if (last !== undefined && nowMs - last < SFX_MIN_INTERVAL_MS[cue]) return false;
+    this.sfxLastPlayedAt.set(cue, nowMs);
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    if (jitter) source.playbackRate.value = 0.94 + Math.random() * 0.12;
+    const g = this.ctx.createGain();
+    g.gain.value = gain;
+    source.connect(g);
+    g.connect(this.masterGain);
+    source.start();
+    return true;
   }
 
   public toggle(): boolean {
@@ -47,52 +159,173 @@ export class TacticalAudio {
     return this.enabled;
   }
 
+  /** BGM-only mute (independent of SFX). Returns the new BGM-enabled state. */
+  public toggleBgm(): boolean {
+    this.bgmEnabled = !this.bgmEnabled;
+    if (this.bgmGain && this.ctx) {
+      this.bgmGain.gain.setTargetAtTime(
+        this.bgmEnabled ? (this.pausedMode ? BGM_PAUSED_GAIN : BGM_BASE_GAIN) : 0,
+        this.ctx.currentTime,
+        0.04
+      );
+    }
+    return this.bgmEnabled;
+  }
+
+  public get isBgmEnabled(): boolean {
+    return this.bgmEnabled;
+  }
+
   public setPausedMode(paused: boolean): void {
     this.pausedMode = paused;
     if (!this.ctx || !this.bgmFilter || !this.bgmGain) return;
     const now = this.ctx.currentTime;
-    this.bgmFilter.frequency.setTargetAtTime(paused ? 290 : 2600, now, 0.14);
-    this.bgmGain.gain.setTargetAtTime(paused ? 0.13 : 0.21, now, 0.14);
+    this.bgmFilter.frequency.setTargetAtTime(paused ? BGM_PAUSED_HZ : BGM_OPEN_HZ, now, 0.12);
+    this.bgmFilter.Q.setTargetAtTime(BGM_FILTER_Q, now, 0.12);
+    this.bgmGain.gain.setTargetAtTime(
+      this.bgmEnabled ? (paused ? BGM_PAUSED_GAIN : BGM_BASE_GAIN) : 0,
+      now,
+      0.12
+    );
   }
 
-  private startPulseLoop(): void {
-    if (this.pulseTimer !== null) return;
-    const bassNotes = [73.42, 73.42, 87.31, 73.42, 98.0, 98.0, 110.0, 87.31];
-    const arpNotes = [293.66, 349.23, 440.0, 523.25, 440.0, 349.23, 392.0, 329.63];
-    this.pulseTimer = window.setInterval(() => {
-      if (!this.ctx || !this.bgmFilter || !this.enabled || this.ctx.state !== 'running') return;
-      const now = this.ctx.currentTime;
-      const osc = this.ctx.createOscillator();
-      const g = this.ctx.createGain();
-      osc.type = 'sawtooth';
-      osc.frequency.setValueAtTime(bassNotes[this.stepIdx % bassNotes.length], now);
-      g.gain.setValueAtTime(0.001, now);
-      g.gain.linearRampToValueAtTime(0.18, now + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
-      osc.connect(g);
-      g.connect(this.bgmFilter);
-      osc.start(now);
-      osc.stop(now + 0.25);
+  /**
+   * Request a BGM track. Safe to call before unlock()/decode: the request
+   * is remembered and played automatically once the context is running
+   * and the buffer has decoded. Never throws / rejects unhandled.
+   */
+  public setMusicState(state: MusicState): void {
+    if (this.disposed) return;
+    this.desiredState = state;
+    void this.tryPlayDesired();
+  }
 
-      if (this.stepIdx % 2 === 0) {
-        const arp = this.ctx.createOscillator();
-        const ag = this.ctx.createGain();
-        arp.type = 'triangle';
-        arp.frequency.setValueAtTime(arpNotes[this.stepIdx % arpNotes.length], now);
-        ag.gain.setValueAtTime(0.001, now);
-        ag.gain.linearRampToValueAtTime(0.07, now + 0.02);
-        ag.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
-        arp.connect(ag);
-        ag.connect(this.bgmFilter);
-        arp.start(now);
-        arp.stop(now + 0.37);
+  private async tryPlayDesired(): Promise<void> {
+    if (this.disposed || !this.ctx || !this.bgmFilter || this.ctx.state !== 'running') return;
+    const state = this.desiredState;
+    if (state === 'none') {
+      if (this.currentState !== 'none') this.stopCurrentSource();
+      this.currentState = 'none';
+      return;
+    }
+    if (this.currentState === state && this.activeSource) return;
+    const buffer = await this.loadBuffer(state);
+    if (!buffer) return; // Missing/corrupt track: stay silent, never throw.
+    // A newer request may have superseded this one while decoding.
+    if (this.disposed || this.desiredState !== state || !this.ctx || !this.bgmFilter) return;
+    if (this.currentState === state && this.activeSource) return;
+    this.startTrack(state, buffer);
+  }
+
+  private loadBuffer(state: Exclude<MusicState, 'none'>): Promise<AudioBuffer | null> {
+    const cached = this.bufferCache.get(state);
+    if (cached) return Promise.resolve(cached);
+    const inFlight = this.loadingPromises.get(state);
+    if (inFlight) return inFlight;
+    const promise = (async (): Promise<AudioBuffer | null> => {
+      try {
+        if (!this.ctx) return null;
+        const url = `${import.meta.env.BASE_URL}assets/audio/${TRACKS[state].file}`;
+        const response = await fetch(url);
+        if (!response.ok) return null;
+        const arrayBuffer = await response.arrayBuffer();
+        const buffer = await this.ctx.decodeAudioData(arrayBuffer);
+        this.bufferCache.set(state, buffer);
+        return buffer;
+      } catch {
+        // Missing/corrupt track: stay silent rather than crash the game.
+        return null;
+      } finally {
+        this.loadingPromises.delete(state);
       }
-      this.stepIdx++;
-    }, 255);
+    })();
+    this.loadingPromises.set(state, promise);
+    return promise;
+  }
+
+  private startTrack(state: Exclude<MusicState, 'none'>, buffer: AudioBuffer): void {
+    if (!this.ctx || !this.bgmFilter) return;
+    const now = this.ctx.currentTime;
+    const source = this.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = TRACKS[state].loop;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(1, now + CROSSFADE_SEC);
+    source.connect(gain);
+    gain.connect(this.bgmFilter);
+    // Fade the outgoing track out over the same window, then stop it.
+    const previous = this.activeSource;
+    const previousGain = this.activeGain;
+    this.activeSource = source;
+    this.activeGain = gain;
+    this.currentState = state;
+    if (previous && previousGain) {
+      previousGain.gain.cancelScheduledValues(now);
+      previousGain.gain.setValueAtTime(Math.max(previousGain.gain.value, 0.001), now);
+      previousGain.gain.exponentialRampToValueAtTime(0.001, now + CROSSFADE_SEC);
+      try {
+        previous.stop(now + CROSSFADE_SEC + 0.05);
+      } catch {
+        /* already stopped */
+      }
+      previous.onended = () => {
+        try {
+          previous.disconnect();
+        } catch {
+          /* already disconnected */
+        }
+        previousGain.disconnect();
+      };
+    }
+    source.onended = () => {
+      // Non-looping tracks (victory) end naturally; drop the reference so a
+      // later setMusicState() can replay them. Loopers never fire this.
+      if (this.activeSource === source) {
+        this.activeSource = null;
+        this.activeGain = null;
+        this.currentState = 'none';
+      }
+      try {
+        source.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+      gain.disconnect();
+    };
+    source.start(now);
+  }
+
+  private stopCurrentSource(): void {
+    const source = this.activeSource;
+    const gain = this.activeGain;
+    this.activeSource = null;
+    this.activeGain = null;
+    if (!source || !gain || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    gain.gain.cancelScheduledValues(now);
+    gain.gain.setValueAtTime(Math.max(gain.gain.value, 0.001), now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + CROSSFADE_SEC);
+    try {
+      source.stop(now + CROSSFADE_SEC + 0.05);
+    } catch {
+      /* already stopped */
+    }
+    source.onended = () => {
+      try {
+        source.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+      gain.disconnect();
+    };
   }
 
   public playPause(enteringPause: boolean): void {
     if (!this.ctx || !this.masterGain || !this.enabled) return;
+    // Sampled bass-drop for entering Pause; resume stays procedural
+    // (no crisp Lyria slice for a rising sweep — see sfx_lyria_eval.md).
+    if (enteringPause && this.playSfxBuffer('pause_enter', 0.55)) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -236,6 +469,7 @@ export class TacticalAudio {
 
   public playExplosion(): void {
     if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (this.playSfxBuffer('explosion', 0.8, true)) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -251,12 +485,39 @@ export class TacticalAudio {
   }
 
   public dispose(): void {
-    if (this.pulseTimer !== null) {
-      window.clearInterval(this.pulseTimer);
-      this.pulseTimer = null;
+    this.disposed = true;
+    this.desiredState = 'none';
+    this.currentState = 'none';
+    const source = this.activeSource;
+    const gain = this.activeGain;
+    this.activeSource = null;
+    this.activeGain = null;
+    if (source) {
+      try {
+        source.stop();
+      } catch {
+        /* already stopped */
+      }
+      try {
+        source.disconnect();
+      } catch {
+        /* already disconnected */
+      }
     }
+    if (gain) {
+      try {
+        gain.disconnect();
+      } catch {
+        /* already disconnected */
+      }
+    }
+    this.bufferCache.clear();
+    this.loadingPromises.clear();
+    this.sfxCache.clear();
+    this.sfxLoading.clear();
+    this.sfxLastPlayedAt.clear();
     if (this.ctx) {
-      void this.ctx.close();
+      void this.ctx.close().catch(() => undefined);
       this.ctx = null;
     }
   }

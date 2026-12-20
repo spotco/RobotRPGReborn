@@ -105,6 +105,7 @@ export class GameController {
   private cutinSkillEl: HTMLElement;
   private cutinSubEl: HTMLElement;
   private audioBtnEl: HTMLButtonElement;
+  private bgmBtnEl: HTMLButtonElement | null;
 
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
@@ -192,6 +193,7 @@ export class GameController {
     this.cutinSkillEl = document.getElementById('cutin-skill')!;
     this.cutinSubEl = document.getElementById('cutin-sub')!;
     this.audioBtnEl = document.getElementById('btn-audio') as HTMLButtonElement;
+    this.bgmBtnEl = document.getElementById('btn-bgm') as HTMLButtonElement | null;
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -266,6 +268,9 @@ export class GameController {
     this.bindEvents();
     this.exposeTestApi();
     this.syncPhaseUI();
+    // Initial title/briefing state: request briefing BGM now so it starts
+    // automatically on the first user gesture (unlock), per autoplay rules.
+    this.audio.setMusicState('briefing');
 
     this.lastTime = performance.now();
     this.loop();
@@ -421,7 +426,17 @@ export class GameController {
       this.audioBtnEl.textContent = this.audio.toggle() ? 'SFX' : 'MUTE';
     });
 
+    this.bgmBtnEl?.addEventListener('click', () => {
+      this.audio.unlock();
+      if (this.bgmBtnEl) this.bgmBtnEl.textContent = this.audio.toggleBgm() ? 'BGM' : 'BGM OFF';
+    });
+
+    // First-gesture unlock anywhere (briefing modal, HUD, canvas) so the
+    // requested BGM starts cleanly right after user interaction.
+    window.addEventListener('pointerdown', () => this.audio.unlock());
+
     window.addEventListener('keydown', (e) => {
+      this.audio.unlock();
       const key = e.key.toLowerCase();
       this.keys.add(key);
 
@@ -609,6 +624,7 @@ export class GameController {
     this.briefingModalEl.classList.add('hidden');
     this.outcomeModalEl.classList.add('hidden');
     this.sim.setPhase('live');
+    this.audio.setMusicState('battle');
     this.audio.setPausedMode(false);
     this.syncPhaseUI();
     const kurumi = this.sim.getUnit('ally_kurumi');
@@ -628,6 +644,7 @@ export class GameController {
     this.sim.reset('live');
     this.rebuildVisuals();
     this.buildSquadDeck();
+    this.audio.setMusicState('battle');
     this.audio.setPausedMode(false);
     this.syncPhaseUI();
   }
@@ -812,7 +829,10 @@ export class GameController {
   }
 
   private showOutcomeModal(phase: 'victory' | 'defeat'): void {
-    this.audio.setPausedMode(true);
+    // Victory plays the fanfare (unmuffled); defeat fades BGM out and
+    // keeps the muffled pause filter for the outcome screen.
+    this.audio.setMusicState(phase === 'victory' ? 'victory' : 'none');
+    this.audio.setPausedMode(phase !== 'victory');
     this.outcomeModalEl.classList.remove('hidden');
     const m = this.sim.metrics;
     const rank = phase === 'victory' ? this.sim.computeRank() : 'C';

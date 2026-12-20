@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "game": "AEGIS LINE // SECTOR 07 — Minato Daytime Intercept",
+  "model": "Google Lyria via Gemini Create music",
+  "reference_repo": "https://github.com/spotco/roblox_ads_analysis/tree/main/GoogleLyria",
+  "notes": "Human-approved BGM tracks deployed to public/assets/audio/. Edit prompt_text / vibe here, regenerate with Lyria, then replace the deployed MP3 (same filename) — no code change needed. Unapproved candidates are kept only under docs/audio_candidates/ (see reference_candidates) and are never copied into public/ or dist/.",
+  "tracks": [
+    {
+      "key": "battle",
+      "deployed_path": "public/assets/audio/battle.mp3",
+      "source_candidate": "docs/audio_candidates/battle_02_jazzfusion_mecha.mp3",
+      "category": "battle",
+      "duration_sec": 207.264,
+      "loop": true,
+      "model": "Google Lyria via Gemini Create music",
+      "prompt_text": "Upbeat Tokyo anime mecha combat theme, syncopated slapping bass groove at 134 BPM, bright electric piano stabs, soaring synth lead, funk electric guitar chords, crisp breakbeat drums, exciting daytime urban energy, loop-friendly, instrumental only.",
+      "vibe": "Syncopated jazz-fusion slapping-bass groove with soaring synth lead.",
+      "status": "approved"
+    },
+    {
+      "key": "briefing",
+      "deployed_path": "public/assets/audio/briefing.mp3",
+      "source_candidate": "docs/audio_candidates/briefing_01_tokyo_tactical_ep.mp3",
+      "category": "briefing",
+      "duration_sec": 196.584,
+      "loop": true,
+      "model": "Google Lyria via Gemini Create music",
+      "prompt_text": "Stylish warm daytime Tokyo tactical briefing groove, Rhodes electric piano chords, crisp light breakbeat percussion at 108 BPM, walking synth bassline, upbeat-tense anticipation before battle, bright urban anime game feel, instrumental only.",
+      "vibe": "Warm Rhodes-and-walking-bass Tokyo briefing groove at 108 BPM.",
+      "status": "approved"
+    },
+    {
+      "key": "victory",
+      "deployed_path": "public/assets/audio/victory.mp3",
+      "source_candidate": "docs/audio_candidates/victory_01_heroic_fanfare.mp3",
+      "category": "victory",
+      "duration_sec": 60.024,
+      "loop": false,
+      "model": "Google Lyria via Gemini Create music",
+      "prompt_text": "Heroic triumphant 90s anime mecha mission-clear brass and lead synth fanfare resolving into a bright celebratory pop-rock outro groove, crisp upbeat cymbals and joyful major-key resolution, instrumental only.",
+      "vibe": "Heroic brass/synth fanfare resolving into a pop-rock outro.",
+      "status": "approved"
+    }
+  ],
+  "reference_candidates": {
+    "source": "docs/audio_candidates/manifest.json",
+    "note": "Unapproved / alternate candidates kept for reference only. Do NOT copy these into public/ or dist/ without human approval — promote by copying to the deployed path above and flipping status to approved.",
+    "candidates": [
+      {
+        "filename": "battle_01_synthrock_breakbeat.mp3",
+        "category": "battle",
+        "duration_sec": 138.648,
+        "size_bytes": 3335360,
+        "format": "mp3",
+        "prompt_text": "Synth-rock breakbeat mecha battle theme (pre-existing, Phase 2A)",
+        "vibe": "Driving synth-rock breakbeat for frontline mecha combat.",
+        "status": "candidate"
+      },
+      {
+        "filename": "battle_03_sakura_charge.mp3",
+        "category": "battle",
+        "duration_sec": 153.264,
+        "size_bytes": 3686144,
+        "format": "mp3",
+        "prompt_text": "Bright triumphant daytime anime mecha battle theme, brisk snare/hi-hat breakbeat at 142 BPM, heroic brass fanfare harmony, catchy bright melodic lead synth and clean electric guitar riff, optimistic momentum, loop-friendly, instrumental only.",
+        "vibe": "Bright 142 BPM brass-and-synth charge with optimistic momentum.",
+        "status": "candidate"
+      },
+      {
+        "filename": "briefing_02_command_deck_funk.mp3",
+        "category": "briefing",
+        "duration_sec": 185.688,
+        "size_bytes": 4464320,
+        "format": "mp3",
+        "prompt_text": "Sleek upbeat anime mecha command deck briefing music, muted clean electric guitar plucks, warm bright analog synth pad, tight snare rim-click groove at 112 BPM, bouncy melodic bassline building tactical momentum, instrumental only.",
+        "vibe": "Sleek rim-click funk with plucked guitar and bouncy bassline.",
+        "status": "candidate"
+      },
+      {
+        "filename": "victory_02_tokyo_clear_jingle.mp3",
+        "category": "victory",
+        "duration_sec": 59.184,
+        "size_bytes": 1428224,
+        "format": "mp3",
+        "prompt_text": "Crisp heroic anime victory fanfare and warm celebratory Tokyo fusion-rock outro, soaring electric guitar melody, sparkling synth chimes/bells, bouncy upbeat drums, bright mission accomplished energy, instrumental only.",
+        "vibe": "Sparkling Tokyo fusion-rock victory jingle with soaring guitar.",
+        "status": "candidate"
+      }
+    ]
+  }
+}

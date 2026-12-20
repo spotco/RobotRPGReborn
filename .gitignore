@@ -8,3 +8,6 @@ blob-report/
 tmp/
 __pycache__/
 *.pyc
+
+docs/audio_candidates/
+docs/audio_sfx_raw/

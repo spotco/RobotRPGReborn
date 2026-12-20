@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "game": "AEGIS LINE // SECTOR 07 — Minato Daytime Intercept",
+  "model": "Google Lyria via Gemini Create music",
+  "mode": "Auto (NEVER Gemini Carbon — see sfx_lyria_eval.md)",
+  "length": "Short",
+  "vocals": "Instrumental",
+  "notes": "Raw sheets are kept locally only under docs/audio_sfx_raw/ (gitignored, never committed). Only crisp, isolated transients were sliced into public/assets/audio/sfx/; every other cue keeps its procedural Web Audio synth in src/game/audio.ts. Slices were trimmed of leading silence, given 3 ms fade-in / 40-60 ms fade-out, peak-normalized to 0.89, and encoded mono 48 kHz 112 kbps MP3.",
+  "raw_sheets": [
+    {
+      "file": "docs/audio_sfx_raw/weapons_sheet.mp3",
+      "duration_sec": 60.48,
+      "size_bytes": 1459328,
+      "prompt_text": "Dry studio foley sound effects sheet, NO music, NO rhythm bed, NO melody, isolated crisp hits separated by 2 seconds of silence: mecha autocannon burst, high-energy railgun crack and discharge, mortar tube launch thump, alien plasma beam zap. Instrumental only.",
+      "verdict": "rejected — continuous musical loop, no 2s silence gaps (only 8.90-10.70s and 57.80-60.48s); no isolated weapon hits"
+    },
+    {
+      "file": "docs/audio_sfx_raw/impacts_sheet.mp3",
+      "duration_sec": 55.296,
+      "size_bytes": 1334912,
+      "prompt_text": "Dry studio foley sound effects sheet, NO music, NO rhythm bed, NO melody, isolated crisp hits separated by 2 seconds of silence: metallic armor ricochet ping, crystalline core shatter boom, deep mecha explosion detonation, jet booster dash ignition whoosh. Instrumental only.",
+      "verdict": "partial — 7 discrete events separated by true silence, but most are sustained 60-80 Hz sub-bass tones, not foley hits; only the 40.60s sub-boom was sliced (explosion)"
+    },
+    {
+      "file": "docs/audio_sfx_raw/ui_tactical_sheet.mp3",
+      "duration_sec": 60.216,
+      "size_bytes": 1452992,
+      "prompt_text": "Clean isolated anime mecha UI and tactical sound effects separated by 2 seconds of silence, NO music bed, NO drum loop: crisp two-note tactical confirm chime, urgent two-tone target lock warning beep, time-stop bass drop sweep, time-resume rising sweep, heroic skill interrupt sting. Instrumental only.",
+      "verdict": "partial — 7 discrete events separated by true silence, but most are sustained sub-bass tones / melodic sweeps; only the 8.00s bass-drop was sliced (pause_enter)"
+    },
+    {
+      "file": "docs/audio_sfx_raw/stinger_ui_probe.mp3",
+      "duration_sec": 55.224,
+      "size_bytes": 1333184,
+      "prompt_text": "Bright energetic anime mecha stinger jingle, punchy brass hit and sparkling synth chime, short triumphant fanfare ending in clean decay, instrumental only.",
+      "verdict": "probe only — continuous 55s jingle, no isolated cue; not sliced"
+    },
+    {
+      "file": "docs/audio_sfx_raw/single_explosion_probe.mp3",
+      "duration_sec": null,
+      "size_bytes": null,
+      "prompt_text": "One single isolated crisp mecha explosion impact sound effect only, dry studio foley, one deep metallic boom with a sharp crack, then complete silence for the rest of the track, NO music, NO melody, NO rhythm, NO other sounds. Instrumental only.",
+      "verdict": "never generated — hung in 'Generating your track' for >5 minutes in Auto mode (no Play/Download buttons); abandoned. Lyria will not isolate a single cue."
+    }
+  ],
+  "included_sfx": [
+    {
+      "cue": "pause_enter",
+      "file": "public/assets/audio/sfx/pause_enter.mp3",
+      "source": "docs/audio_sfx_raw/ui_tactical_sheet.mp3",
+      "slice_start_sec": 8.0,
+      "slice_end_sec": 8.4,
+      "duration_sec": 0.353,
+      "size_bytes": 5756,
+      "sample_rate": 48000,
+      "channels": 1,
+      "bitrate_kbps": 112,
+      "fade_in_ms": 3,
+      "fade_out_ms": 40,
+      "peak_target": 0.89,
+      "why": "Only clean transient+decay in the UI sheet: silence -> 40-80 Hz bass-drop, RMS -2.0 dB at 8.10s decaying to -23 dB by 9.45s. Fits playPause(true) (entering Tactical Pause)."
+    },
+    {
+      "cue": "explosion",
+      "file": "public/assets/audio/sfx/explosion.mp3",
+      "source": "docs/audio_sfx_raw/impacts_sheet.mp3",
+      "slice_start_sec": 40.6,
+      "slice_end_sec": 41.3,
+      "duration_sec": 0.7,
+      "size_bytes": 10796,
+      "sample_rate": 48000,
+      "channels": 1,
+      "bitrate_kbps": 112,
+      "fade_in_ms": 3,
+      "fade_out_ms": 60,
+      "peak_target": 0.89,
+      "why": "Sharpest sub-boom in the impacts sheet: 280 Hz build then 40-80 Hz detonation peaking 1.398 at 40.70s. Played with 0.94-1.06 playbackRate jitter."
+    }
+  ],
+  "fallback_cues": [
+    { "cue": "ui_confirm", "status": "procedural", "reason": "UI sheet event 1 (1.30s) is a 3s melodic sweep (2960->80 Hz), not a two-note chime; no crisp confirm transient exists in any sheet." },
+    { "cue": "pause_exit", "status": "procedural", "reason": "No rising-sweep event with a clean transient; UI sheet events are sub-bass drops or melodic sweeps. Procedural 210->660 Hz sweep retained." },
+    { "cue": "telegraph_alert", "status": "procedural", "reason": "No two-tone warning beep isolated; UI sheet events are sustained tones, not beeps." },
+    { "cue": "shot_autocannon", "status": "procedural", "reason": "Weapons sheet is one continuous loop (no silence gaps); no isolated burst transient." },
+    { "cue": "shot_railgun", "status": "procedural", "reason": "Weapons sheet is one continuous loop; no isolated railgun crack." },
+    { "cue": "shot_mortar", "status": "procedural", "reason": "Weapons sheet is one continuous loop; no isolated mortar thump." },
+    { "cue": "shot_alien", "status": "procedural", "reason": "Weapons sheet is one continuous loop; no isolated plasma zap." },
+    { "cue": "ricochet", "status": "procedural", "reason": "Impacts sheet events are sustained 60-80 Hz tones; no metallic ping transient (flatness 0.001-0.01, tonal, not noise-like)." },
+    { "cue": "crit_hit", "status": "procedural", "reason": "No crystalline shatter transient; impacts events are sub-bass tones." },
+    { "cue": "core_shatter", "status": "procedural", "reason": "No crystalline shatter transient; impacts events are sub-bass tones." },
+    { "cue": "dash", "status": "procedural", "reason": "No isolated whoosh; impacts events are sustained sub-bass tones." },
+    { "cue": "interrupt", "status": "procedural", "reason": "UI sheet event 7 (52.00s) is a 3.3s melodic sting (880->240 Hz), too long/musical for a 0.2-0.8s interrupt cue." }
+  ],
+  "totals": {
+    "included_count": 2,
+    "fallback_count": 12,
+    "public_sfx_total_bytes": 16552,
+    "public_sfx_total_kb": 16.2
+  }
+}
