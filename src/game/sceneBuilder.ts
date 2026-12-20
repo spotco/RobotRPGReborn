@@ -137,6 +137,77 @@ function makeParkGrassTexture(): THREE.CanvasTexture {
 }
 
 /**
+ * Crisp retro Japanese tiled concrete sidewalk texture (interlocking paving blocks
+ * with subtle grout lines & sunlit tone variation — replaces stretched bunker barrier tex).
+ */
+function makeSidewalkTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+
+  // Base warm-cool Tokyo concrete grout
+  ctx.fillStyle = '#aeb6c2';
+  ctx.fillRect(0, 0, 64, 64);
+
+  const tones = ['#d2d8e0', '#ccd3dc', '#d7dce3', '#c8d0da'];
+  const rows = 4;
+  const cols = 4;
+  const tw = 64 / cols;
+  const th = 64 / rows;
+  for (let r = 0; r < rows; r++) {
+    const offset = r % 2 === 1 ? tw / 2 : 0;
+    for (let col = -1; col <= cols; col++) {
+      const x = col * tw + offset;
+      const y = r * th;
+      const tone = tones[(r * 3 + col + 4) % tones.length];
+      ctx.fillStyle = tone;
+      ctx.fillRect(x + 1, y + 1, tw - 2, th - 2);
+      // Subtle sunlit upper-left bevel highlight
+      ctx.fillStyle = '#e3e8ee';
+      ctx.fillRect(x + 1, y + 1, tw - 2, 1);
+      ctx.fillRect(x + 1, y + 1, 1, th - 2);
+    }
+  }
+
+  // Faint concrete speckle for PS1/N64 texture warmth
+  for (let i = 0; i < 42; i++) {
+    const px = (i * 19 + 5) % 64;
+    const py = (i * 31 + 11) % 64;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.18)' : 'rgba(110,120,136,0.14)';
+    ctx.fillRect(px, py, 2, 1);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  return configureRetroPixelTexture(tex, 1, 1) as THREE.CanvasTexture;
+}
+
+/**
+ * Crisp Japanese yellow tenji tactile paving strip texture (raised dot rows).
+ */
+function makeTenjiTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 16;
+  c.height = 32;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#e8be3a';
+  ctx.fillRect(0, 0, 16, 32);
+  ctx.fillStyle = '#c49820';
+  ctx.fillRect(0, 0, 16, 1);
+  ctx.fillRect(0, 16, 16, 1);
+  for (let y = 3; y < 32; y += 6) {
+    for (let x = 2; x < 14; x += 4) {
+      ctx.fillStyle = '#f8dc6a';
+      ctx.fillRect(x, y, 2, 2);
+      ctx.fillStyle = '#c2961e';
+      ctx.fillRect(x, y + 2, 2, 1);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  return configureRetroPixelTexture(tex, 1, 1) as THREE.CanvasTexture;
+}
+
+/**
  * Clean, low-noise architectural textures for mid-distant & skyline skyscrapers
  * so distant Tokyo towers read as crisp sunlit anime architecture instead of noisy moire grids.
  */
@@ -1016,37 +1087,86 @@ export function buildBattlefield(
   northAvenue.receiveShadow = true;
   scene.add(northAvenue);
 
-  // East-West cross-street asphalt extending between city blocks (mid-arena + northern park boulevard)
-  const crossStreet = new THREE.Mesh(new THREE.PlaneGeometry(130, 8.8), asphaltMat);
+  // East-West cross-street asphalt extending between city blocks (aspect-correct UV repeat!)
+  const crossStreetMat = new THREE.MeshStandardMaterial({
+    map: textures.asphalt.clone(),
+    color: 0xc5ceda,
+    roughness: 0.9,
+    metalness: 0.04,
+  });
+  configureRetroPixelTexture(crossStreetMat.map!, 130 / 8.8, 1.0);
+  const crossStreet = new THREE.Mesh(new THREE.PlaneGeometry(130, 8.8), crossStreetMat);
   crossStreet.rotation.x = -Math.PI / 2;
   crossStreet.position.set(0, -0.01, -0.8);
   crossStreet.receiveShadow = true;
   scene.add(crossStreet);
 
-  const northCrossAve = new THREE.Mesh(new THREE.PlaneGeometry(148, 6.2), asphaltMat);
+  const northCrossMat = new THREE.MeshStandardMaterial({
+    map: textures.asphalt.clone(),
+    color: 0xc5ceda,
+    roughness: 0.9,
+    metalness: 0.04,
+  });
+  configureRetroPixelTexture(northCrossMat.map!, 148 / 8.8, 6.2 / 8.8);
+  const northCrossAve = new THREE.Mesh(new THREE.PlaneGeometry(148, 6.2), northCrossMat);
   northCrossAve.rotation.x = -Math.PI / 2;
   northCrossAve.position.set(0, -0.008, -18.6);
   northCrossAve.receiveShadow = true;
   scene.add(northCrossAve);
 
-  // Raised concrete Tokyo sidewalks flanking East & West edges + yellow Japanese tenji tactile strips
-  const sidewalkMat = new THREE.MeshStandardMaterial({
-    map: textures.concreteCover,
-    color: 0xdbe0e8,
+  // Raised concrete Tokyo sidewalks flanking East & West edges + clean curbstone + tenji tactile strips
+  const baseSidewalkTex = makeSidewalkTexture();
+  const sidewalkTexRun = baseSidewalkTex.clone();
+  const sidewalkW = 3.8;
+  const sidewalkLen = ARENA_HALF_D * 2 + 12;
+  configureRetroPixelTexture(sidewalkTexRun, sidewalkW / 2.2, sidewalkLen / 2.2);
+  const sidewalkRunMat = new THREE.MeshStandardMaterial({
+    map: sidewalkTexRun,
+    color: 0xe6ebf0,
     roughness: 0.88,
     flatShading: true,
   });
-  const tactileMat = new THREE.MeshBasicMaterial({ color: 0xf2c94c });
+
+  // Clean general concrete mat for park curbs & building aprons (no bunker stripes!)
+  const sidewalkMat = new THREE.MeshStandardMaterial({
+    map: configureRetroPixelTexture(baseSidewalkTex.clone(), 2, 2),
+    color: 0xdfe5ec,
+    roughness: 0.88,
+    flatShading: true,
+  });
+
+  const curbStoneMat = new THREE.MeshStandardMaterial({
+    color: 0xbac3cf,
+    roughness: 0.9,
+    flatShading: true,
+  });
+
+  const tenjiTex = makeTenjiTexture();
+  const tenjiLen = ARENA_HALF_D * 2 + 6;
+  configureRetroPixelTexture(tenjiTex, 1, tenjiLen / 0.9);
+  const tactileMat = new THREE.MeshStandardMaterial({
+    map: tenjiTex,
+    roughness: 0.78,
+    flatShading: true,
+  });
+
   for (const side of [-1, 1]) {
-    // South & North sidewalk segments cleanly framing the arena and connecting into the park promenade
-    const sw = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.14, ARENA_HALF_D * 2 + 12), sidewalkMat);
+    // Clean tiled Tokyo sidewalk promenade
+    const sw = new THREE.Mesh(new THREE.BoxGeometry(sidewalkW, 0.14, sidewalkLen), sidewalkRunMat);
     sw.position.set(side * (ARENA_HALF_W + 2.5), 0.05, 1.5);
     sw.receiveShadow = true;
     scene.add(sw);
 
-    const tactile = new THREE.Mesh(new THREE.PlaneGeometry(0.18, ARENA_HALF_D * 2 + 6), tactileMat);
+    // Crisp curbstone border separating road asphalt from raised sidewalk
+    const curbEdge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.155, sidewalkLen), curbStoneMat);
+    curbEdge.position.set(side * (ARENA_HALF_W + 0.62), 0.052, 1.5);
+    curbEdge.receiveShadow = true;
+    scene.add(curbEdge);
+
+    // Authentic yellow Japanese tenji tactile paving strip
+    const tactile = new THREE.Mesh(new THREE.PlaneGeometry(0.22, tenjiLen), tactileMat);
     tactile.rotation.x = -Math.PI / 2;
-    tactile.position.set(side * (ARENA_HALF_W + 0.92), 0.125, 0);
+    tactile.position.set(side * (ARENA_HALF_W + 0.96), 0.126, 0);
     scene.add(tactile);
   }
 
