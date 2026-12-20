@@ -10,7 +10,7 @@ test.describe('AEGIS LINE Sector 07 — Daytime Tokyo Tactical Combat', () => {
     await page.goto('/');
     await expect(page.getByTestId('briefing-modal')).toBeVisible();
 
-    // Verify all 3 returning pilot transparent portraits load cleanly on the briefing modal
+    // Verify all 4 pilot transparent portraits load cleanly on the briefing modal
     const briefingPortraitWidths = await page.evaluate(() =>
       Array.from(document.querySelectorAll('#briefing-modal img')).map((im) => ({
         alt: (im as HTMLImageElement).alt,
@@ -18,7 +18,8 @@ test.describe('AEGIS LINE Sector 07 — Daytime Tokyo Tactical Combat', () => {
         h: (im as HTMLImageElement).naturalHeight,
       }))
     );
-    expect(briefingPortraitWidths.length).toBe(3);
+    expect(briefingPortraitWidths.length).toBe(4);
+    expect(briefingPortraitWidths.map((p) => p.alt)).toContain('Simone');
     for (const p of briefingPortraitWidths) {
       expect(p.w).toBeGreaterThan(100);
       expect(p.h).toBeGreaterThan(100);
@@ -27,16 +28,21 @@ test.describe('AEGIS LINE Sector 07 — Daytime Tokyo Tactical Combat', () => {
     await page.getByTestId('deploy-btn').click();
     await expect(page.getByTestId('briefing-modal')).toBeHidden();
 
-    // Verify HUD deck shows HARU, KURUMI, and SAYA
+    // Verify HUD deck shows HARU, KURUMI, SAYA, and SIMONE (with role badges)
     await expect(page.getByTestId('squad-card-ally_haru')).toContainText('HARU');
     await expect(page.getByTestId('squad-card-ally_kurumi')).toContainText('KURUMI');
     await expect(page.getByTestId('squad-card-ally_saya')).toContainText('SAYA');
+    await expect(page.getByTestId('squad-card-ally_simone')).toContainText('SIMONE');
+    await expect(page.getByTestId('squad-card-ally_haru')).toContainText('ATK');
+    await expect(page.getByTestId('squad-card-ally_kurumi')).toContainText('DEF');
+    await expect(page.getByTestId('squad-card-ally_saya')).toContainText('RNG');
+    await expect(page.getByTestId('squad-card-ally_simone')).toContainText('SUP');
 
     // Live combat runs cleanly
     await page.waitForTimeout(550);
     const liveSnap = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
     expect(liveSnap.phase).toBe('live');
-    expect(liveSnap.aliveAllies).toBe(3);
+    expect(liveSnap.aliveAllies).toBe(4);
     expect(liveSnap.aliveEnemies).toBe(4);
     expect(liveSnap.metrics.elapsedSec).toBeGreaterThan(0.2);
 
@@ -98,6 +104,25 @@ test.describe('AEGIS LINE Sector 07 — Daytime Tokyo Tactical Combat', () => {
     );
 
     // Pause, queue Haru Booster Dash directly behind Goliath's back core, and execute!
+    // First move Haru closer to Goliath so the 13.5-unit dash range actually reaches the back core.
+    await page.keyboard.press('Space');
+    await page.evaluate(() => {
+      const api = window.__ROBOT_RPG__!;
+      const g = api.getSnapshot().units.find((u) => u.id === 'enemy_goliath')!;
+      const h = api.getSnapshot().units.find((u) => u.id === 'ally_haru')!;
+      // Stage Haru ~12 units south of Goliath (inside dash range), then dash behind its core.
+      api.orderMove('ally_haru', g.x, g.z + 12);
+    });
+    await page.keyboard.press('Space');
+    await page.waitForFunction(
+      () => {
+        const s = window.__ROBOT_RPG__!.getSnapshot();
+        const g = s.units.find((u) => u.id === 'enemy_goliath')!;
+        const h = s.units.find((u) => u.id === 'ally_haru')!;
+        return Math.hypot(h.x - g.x, h.z - g.z) <= 13.5;
+      },
+      { timeout: 8000 }
+    );
     await page.keyboard.press('Space');
     await page.evaluate(() => {
       const api = window.__ROBOT_RPG__!;
@@ -105,7 +130,10 @@ test.describe('AEGIS LINE Sector 07 — Daytime Tokyo Tactical Combat', () => {
       api.castAbility('ally_haru', g.x - 1.5, g.z - 2.6, null);
     });
     await page.keyboard.press('Space');
-    await page.waitForTimeout(900);
+    await page.waitForFunction(
+      () => window.__ROBOT_RPG__!.getSnapshot().metrics.coreShatters >= 1,
+      { timeout: 6000 }
+    );
 
     const afterShatter = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
     const goliath = afterShatter.units.find((u) => u.id === 'enemy_goliath')!;
@@ -115,7 +143,35 @@ test.describe('AEGIS LINE Sector 07 — Daytime Tokyo Tactical Combat', () => {
     // Clean restart works
     await page.getByTestId('restart-btn').click();
     const resetSnap = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(resetSnap.aliveAllies).toBe(3);
+    expect(resetSnap.aliveAllies).toBe(4);
     expect(resetSnap.aliveEnemies).toBe(4);
+  });
+
+  test('Simone Grace Bloom can be cast and creates a repair field', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('deploy-btn').click();
+
+    // Pause, select Simone (4), and queue Grace Bloom on her own position.
+    await page.keyboard.press('Space');
+    await page.keyboard.press('4');
+    const castOk = await page.evaluate(() => {
+      const api = window.__ROBOT_RPG__!;
+      const s = api.getSnapshot().units.find((u) => u.id === 'ally_simone')!;
+      return api.castAbility('ally_simone', s.x, s.z, null);
+    });
+    expect(castOk).toBe(true);
+    const queued = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
+    expect(queued.units.find((u) => u.id === 'ally_simone')!.hasQueuedAbility).toBe(true);
+
+    // Resume live execution — the field should appear and Simone's ability should be on cooldown.
+    await page.keyboard.press('Space');
+    await page.waitForFunction(
+      () => window.__ROBOT_RPG__!.getSnapshot().repairFields.length >= 1,
+      { timeout: 4000 }
+    );
+    const after = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
+    expect(after.repairFields[0].radius).toBe(4.5);
+    expect(after.units.find((u) => u.id === 'ally_simone')!.abilityReady).toBe(false);
+    expect(after.metrics.abilitiesUsed).toBeGreaterThanOrEqual(1);
   });
 });

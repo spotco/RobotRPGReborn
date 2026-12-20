@@ -4,3 +4,7 @@ test-results/
 playwright-report/
 blob-report/
 .vite/
+
+tmp/
+__pycache__/
+*.pyc

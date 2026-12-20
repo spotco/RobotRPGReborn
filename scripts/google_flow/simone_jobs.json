@@ -1,0 +1,16 @@
+{
+  "jobs": [
+    {
+      "id": "simone_neutral",
+      "reference": "../../tmp/flow_simone/simone_ref_sheet.png",
+      "match": "Simone neutral pilot",
+      "prompt": "Using the attached reference sheet: take character identity strictly from the top row (MBMF Simone: warm medium-deep golden-brown skin visibly darker than Kurumi/Saya, bright sapphire blue eyes, champagne-blonde hair arranged into two large sculpted spiral drill-curl twin tails, distinctive curled ahoge on top, rose-pink ribbon hair bow), and match the exact art style, fine dark warm linework, polished anime cel shading, lighting, head scale, shoulder placement, and upper-torso framing of the bottom row (Kurumi and Saya). Create a single centered Simone neutral pilot bust portrait of a confident young adult woman with a playful aristocratic ojou-sama smile and slightly raised chin, both eyes open looking at the viewer. Wear a fitted futuristic lavender (#A38AD8) and ivory (#F3ECF4) armored mecha pilot flight suit with high mechanical collar, dark charcoal shoulder harnesses, gold metal buckles, rose-pink piping, and a small gold crescent-shaped brooch. Keep 8% clear headroom above the curled ahoge and crop cleanly at lower torso along the bottom edge. Solid pure flat white (#FFFFFF) background with no text, no labels, no panels, no border, no weapon, no scenery, no glow, no shadows on the background. Square 1:1 composition."
+    },
+    {
+      "id": "simone_action",
+      "reference": "../../tmp/flow_simone/simone_ref_sheet.png",
+      "match": "Simone action cut-in",
+      "prompt": "Using the attached reference sheet: take character identity strictly from the top row (MBMF Simone: warm medium-deep golden-brown skin visibly darker than Kurumi/Saya, bright sapphire blue eyes, champagne-blonde hair arranged into two large sculpted spiral drill-curl twin tails, distinctive curled ahoge on top, rose-pink ribbon hair bow), and match the exact art style, fine dark warm linework, polished anime cel shading, lighting, head scale, and upper-torso framing of the bottom row (Kurumi and Saya). Create a single centered Simone action cut-in bust portrait for a mecha RPG ability callout: Simone leans forward confidently in a dynamic three-quarter pose, one blue eye winking, the other bright and focused, mouth open in a delighted commanding smile. Raise one lavender-gloved hand beside her cheek in an elegant aristocratic command gesture while her pink ribbon tails and blonde drill curls sweep outward. Same fitted futuristic lavender (#A38AD8) and ivory (#F3ECF4) armored mecha pilot flight suit, high collar, dark charcoal shoulder harnesses, gold buckles, rose-pink piping, and small gold crescent brooch. Complete ahoge with 8% headroom, crisp clean hand anatomy, cropped at lower torso. Solid pure flat white (#FFFFFF) background with no text, no labels, no speed lines, no particles, no aura, no border. Square 1:1 composition."
+    }
+  ]
+}

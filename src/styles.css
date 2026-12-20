@@ -452,14 +452,14 @@ body,
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
-  width: min(860px, calc(100vw - 24px));
+  width: min(984px, calc(100vw - 24px));
   pointer-events: none;
 }
 
 .squad-deck {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
   pointer-events: auto;
 }
 
@@ -467,10 +467,13 @@ body,
   position: relative;
   display: flex;
   gap: 8px;
+  box-sizing: border-box;
+  height: 88px;
+  min-width: 0;
   background: rgba(11, 18, 34, 0.88);
   border: 1px solid rgba(130, 185, 245, 0.36);
   border-bottom: 3px solid var(--card-accent, var(--cyan));
-  padding: 7px 10px 7px 6px;
+  padding: 6px 8px 6px 4px;
   cursor: pointer;
   backdrop-filter: blur(10px);
   transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
@@ -511,8 +514,8 @@ body,
 
 .card-portrait-frame {
   position: relative;
-  width: 82px;
-  height: 78px;
+  width: 76px;
+  height: 84px;
   flex-shrink: 0;
   overflow: visible;
   border: none;
@@ -523,8 +526,8 @@ body,
   position: absolute;
   left: -4px;
   bottom: -7px;
-  width: 92px;
-  height: 92px;
+  width: 84px;
+  height: 84px;
   object-fit: contain;
   object-position: bottom center;
   display: block;
@@ -584,6 +587,19 @@ body,
   font-weight: 700;
   color: var(--emerald);
   text-transform: uppercase;
+}
+
+.card-role-badge {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--card-accent, var(--cyan));
+  border: 1px solid var(--card-accent, var(--cyan));
+  padding: 0 4px;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
 .bar-row {
@@ -674,7 +690,7 @@ body,
 }
 
 .briefing-card {
-  width: min(790px, 100%);
+  width: min(1020px, 100%);
   background: rgba(11, 18, 36, 0.94);
   border: 1px solid rgba(110, 200, 255, 0.45);
   border-top: 4px solid var(--amber);
@@ -712,8 +728,8 @@ body,
 
 .briefing-tactics {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
   margin-bottom: 18px;
 }
 
@@ -727,7 +743,7 @@ body,
 }
 
 .tactic-portrait-stage {
-  height: 118px;
+  height: 96px;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -737,7 +753,7 @@ body,
 }
 
 .tactic-portrait-stage img {
-  height: 124px;
+  height: 102px;
   width: auto;
   object-fit: contain;
   display: block;
@@ -753,7 +769,7 @@ body,
 }
 
 .tactic-v {
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.35;
   color: #dbe8ff;
 }
