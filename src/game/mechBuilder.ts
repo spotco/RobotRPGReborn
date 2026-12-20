@@ -296,7 +296,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
   let flankZone: THREE.Mesh | null = null;
 
   if (unit.role === 'striker') {
-    // === KESTREL-01 (HARU — Cobalt / White / Crimson Agile Striker) ===
+    // === KESTREL-01 (REN — Cobalt / White / Crimson Agile Striker) ===
     const primary = makeMat(0x2864d8, armorTex, 0x0a1c42, 0.12, 0.58, 0.22);
     const white = makeMat(0xf4f7fc, armorTex, 0x162236, 0.08, 0.55, 0.16);
     const crimson = makeMat(0xe5393d, armorTex, 0x3b080a, 0.15, 0.55, 0.2);
@@ -389,7 +389,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     aegisTeamWall.visible = false;
     root.add(aegisTeamWall);
   } else if (unit.role === 'ranged') {
-    // === VALKYRIE-07 (SAYA — Charcoal / Rose-Magenta / Warm Gold Artillery) ===
+    // === VALKYRIE-07 (MANAMI — Charcoal / Rose-Magenta / Warm Gold Artillery) ===
     const rose = makeMat(0xe2508e, armorTex, 0x420b25, 0.16, 0.54, 0.22);
     const gold = makeMat(0xf4be44, armorTex, 0x452806, 0.16, 0.52, 0.24);
     const charcoal = makeMat(0x363e54, armorTex, 0x101424, 0.12, 0.62, 0.28);

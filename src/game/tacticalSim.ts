@@ -139,7 +139,7 @@ export class TacticalSim {
   public beams: BeamFlash[] = [];
   public shockwaves: ShockwaveRing[] = [];
   public popups: FloatingPopup[] = [];
-  public selectedUnitId: string | null = 'ally_haru';
+  public selectedUnitId: string | null = 'ally_ren';
   public targetingAbilityForUnitId: string | null = null;
   public metrics: CombatMetrics = this.emptyMetrics();
 
@@ -179,7 +179,7 @@ export class TacticalSim {
     this.beams = [];
     this.shockwaves = [];
     this.popups = [];
-    this.selectedUnitId = 'ally_haru';
+    this.selectedUnitId = 'ally_ren';
     this.targetingAbilityForUnitId = null;
     this.metrics = this.emptyMetrics();
     this.radioCooldown = 0;
@@ -858,7 +858,7 @@ export class TacticalSim {
         if (kurumiUnit && kurumiUnit.alive) {
           this.emitRadio(
             kurumiUnit,
-            'Goliath locked its beam right down the avenue! Hit SPACE — Haru, dash behind its core to shatter it!',
+            'Goliath locked its beam right down the avenue! Hit SPACE — Ren, dash behind its core to shatter it!',
             true,
             true
           );
@@ -868,14 +868,14 @@ export class TacticalSim {
     }
 
     if (unit.role === 'mantis') {
-      // Pressure the support (Simone) first, then Saya, else nearest ally within 15m for telegraphed Pounce!
+      // Pressure the support (Simone) first, then Manami, else nearest ally within 15m for telegraphed Pounce!
       const simone = this.getUnit('ally_simone');
-      const saya = this.getUnit('ally_saya');
+      const manami = this.getUnit('ally_manami');
       const tgt =
         simone && simone.alive && dist2D(unit.x, unit.z, simone.x, simone.z) <= 15
           ? simone
-          : saya && saya.alive && dist2D(unit.x, unit.z, saya.x, saya.z) <= 15
-            ? saya
+          : manami && manami.alive && dist2D(unit.x, unit.z, manami.x, manami.z) <= 15
+            ? manami
             : primaryTarget;
       if (dist2D(unit.x, unit.z, tgt.x, tgt.z) > 15) return false;
       const tg: TelegraphState = {
@@ -1282,11 +1282,11 @@ export class TacticalSim {
       this.spawnPopup(victim.x, 2.4, victim.z, 'RICOCHET!', 'ricochet');
       if (!this.announcedRicochet && attacker.faction === 'ally') {
         this.announcedRicochet = true;
-        const saya = this.getUnit('ally_saya');
-        if (saya && saya.alive) {
+        const manami = this.getUnit('ally_manami');
+        if (manami && manami.alive) {
           this.emitRadio(
-            saya,
-            'That front shield is solid — flank its back core with Haru or let me crack it with Starfall EMP.',
+            manami,
+            'That front shield is solid — flank its back core with Ren or let me crack it with Starfall EMP.',
             true
           );
         }
@@ -1298,7 +1298,7 @@ export class TacticalSim {
     const dmg = Math.max(4, Math.round(baseDamage * mult));
     this.damageUnitDirect(victim, dmg);
 
-    // Core Shatter mechanic: hitting Goliath's rear core while it charges Siege Beam OR with Haru's Core Breaker!
+    // Core Shatter mechanic: hitting Goliath's rear core while it charges Siege Beam OR with Ren's Core Breaker!
     if (
       victim.role === 'goliath' &&
       rel.isBackstab &&

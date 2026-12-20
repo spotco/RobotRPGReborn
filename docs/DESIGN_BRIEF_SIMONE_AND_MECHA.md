@@ -9,17 +9,17 @@
 
 ## A. Four-Pilot Squad & Combat Roles
 
-**Saya takes Ranged. Simone takes Support.**
+**Manami takes Ranged. Simone takes Support.**
 
-Saya's existing indirect-fire artillery and EMP naturally suit the ranged specialist role. Simone becomes a theatrical battlefield medic who delivers repairs through an energy scythe and ribbon-like nanite streams.
+Manami's existing indirect-fire artillery and EMP naturally suit the ranged specialist role. Simone becomes a theatrical battlefield medic who delivers repairs through an energy scythe and ribbon-like nanite streams.
 
 ### Squad roster
 
 | Key | Pilot | Mech | Callsign | Role |
 |---|---|---|---|---|
-| 1 | Haru | KESTREL-01 | FLANKER | Attack |
+| 1 | Ren | KESTREL-01 | FLANKER | Attack |
 | 2 | Kurumi | BASTION-04 | AEGIS | Defense |
-| 3 | Saya | VALKYRIE-07 | ARTILLERY | Ranged |
+| 3 | Manami | VALKYRIE-07 | ARTILLERY | Ranged |
 | 4 | Simone | SERAPH-09 | GRACE | Support |
 
 ### Combat statistics
@@ -28,9 +28,9 @@ Preserve the existing three pilots' base statistics. Introduce Simone with the f
 
 | Pilot | HP | Speed | Range | Damage | Fire interval | Q cooldown | Spawn `(x,z)` |
 |---|---:|---:|---:|---:|---:|---:|---|
-| Haru | 240 | 7.2 | 13.5 | 24 × 2 | 1.55s | 6.5s | `(-9.4, 6.4)` |
+| Ren | 240 | 7.2 | 13.5 | 24 × 2 | 1.55s | 6.5s | `(-9.4, 6.4)` |
 | Kurumi | 380 | 4.7 | 20.5 | 58 | 2.35s | 8.0s | `(0.8, 6.3)` |
-| Saya | 250 | 5.8 | 22.0 | 42 | 2.65s | 9.0s | `(8.8, 7.1)` |
+| Manami | 250 | 5.8 | 22.0 | 42 | 2.65s | 9.0s | `(8.8, 7.1)` |
 | Simone | 220 | 6.2 | 15.0 | 18 | 1.40s | 10.0s | `(-4.3, 5.4)` |
 
 Speed in world units/second. Range in world units. Damage per projectile before mitigation. All units initially face `Math.PI` toward the enemy.
@@ -39,19 +39,19 @@ Speed in world units/second. Range in world units. Damage per projectile before 
 
 | Pilot | Primary weapon | [Q] Signature |
 |---|---|---|
-| Haru | Twin Pulse Carbines | **BOOSTER DASH** — Dash up to 13.5 units in 0.28s and trigger the existing Core Breaker attack. |
+| Ren | Twin Pulse Carbines | **BOOSTER DASH** — Dash up to 13.5 units in 0.28s and trigger the existing Core Breaker attack. |
 | Kurumi | Magnetic Coil Railgun | **INTERCEPT RAIL** — Interrupt a charging enemy within 22 units and deploy a 5.2s Aegis Wall. |
-| Saya | Arcing Micro-Mortar | **STARFALL EMP** — Three 22-damage shells, 24 range, 4.4 radius. Break shields and stun clustered enemies. |
+| Manami | Arcing Micro-Mortar | **STARFALL EMP** — Three 22-damage shells, 24 range, 4.4 radius. Break shields and stun clustered enemies. |
 | Simone | Crescent Pulse Scythe | **GRACE BLOOM** — Ground-targeted repair field, 18 range, 4.5 radius. Restore 45 HP immediately and 15 HP/s for 3s. |
 
 ### Tactical identity
 
-- **Haru** — High-mobility execution specialist. Take the western street and attack exposed rear cores.
+- **Ren** — High-mobility execution specialist. Take the western street and attack exposed rear cores.
 - **Kurumi** — Hold the shopping arcade, absorb frontal pressure and interrupt Goliath's Siege Corridor.
-- **Saya** — Fire over the eastern konbini, eliminate distant threats and open shield-break windows.
-- **Simone** — Operate between Haru and Kurumi. Fire lavender crescent projectiles and repair allies during committed pushes.
+- **Manami** — Fire over the eastern konbini, eliminate distant threats and open shield-break windows.
+- **Simone** — Operate between Ren and Kurumi. Fire lavender crescent projectiles and repair allies during committed pushes.
 - Grace Bloom affects living allies, including Simone. Cap healing at maximum HP. No revival or overlapping healing stacks.
-- Transfer Starfall EMP's existing healing component to Simone's kit. Retain Saya's offensive EMP effects and update her radio dialogue.
+- Transfer Starfall EMP's existing healing component to Simone's kit. Retain Manami's offensive EMP effects and update her radio dialogue.
 
 ### Opening formation
 
@@ -63,14 +63,14 @@ Speed in world units/second. Range in world units. Damage per projectile before 
 
                     Shopping Arcade      Konbini
                SIMONE
-       HARU             KURUMI             SAYA
+       REN             KURUMI             MANAMI
 
                    SOUTH / CAMERA (+Z)
 ```
 
 Arena bounds remain `x ∈ [-17.5,17.5]`, `z ∈ [-13.5,13.5]`.
 
-**Opening combo** — Kurumi interrupts → Saya breaks shields → Haru flanks → Simone sustains the advance.
+**Opening combo** — Kurumi interrupts → Manami breaks shields → Ren flanks → Simone sustains the advance.
 
 ---
 
@@ -112,7 +112,7 @@ slightly raised chin and elegant ojou-sama personality.
 Wear a fitted futuristic lavender and ivory armored pilot flight suit,
 high mechanical collar, dark charcoal shoulder harnesses, gold metal
 buckles, rose-pink piping and a small gold crescent-shaped brooch.
-Match the supplied Kurumi, Haru and Saya portraits precisely in art
+Match the supplied Kurumi, Ren and Manami portraits precisely in art
 direction, facial proportions, fine dark warm linework, polished anime
 cel shading, softly painted hair highlights and material rendering.
 
@@ -247,7 +247,7 @@ Retain a single centered bottom row. Preserve the existing top-left radio panel,
 │                                                                  │
 │                     UNOBSTRUCTED STREET                          │
 │                                                                  │
-│      [1 HARU]     [2 KURUMI]     [3 SAYA]     [4 SIMONE]         │
+│      [1 REN]     [2 KURUMI]     [3 MANAMI]     [4 SIMONE]         │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -288,7 +288,7 @@ Update the parent deck container to `width: min(984px, calc(100vw - 24px))`.
 | File | Required change |
 |---|---|
 | `types.ts` | Add `ranged` role and `grace_bloom` ability |
-| `levelData.ts` | Reclassify Saya, add `ally_simone`, apply roster values |
+| `levelData.ts` | Reclassify Manami, add `ally_simone`, apply roster values |
 | `tacticalSim.ts` | Move mortar logic to `ranged`, remove EMP healing, implement Grace Bloom |
 | `mechBuilder.ts` | Load GLBs and bind named nodes to `UnitVisual` |
 | `gameController.ts` | Enable fourth hotkey, update role-dependent recoil and cut-ins |

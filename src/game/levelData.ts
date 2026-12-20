@@ -61,7 +61,7 @@ export function createInitialObstacles(): CoverObstacle[] {
       maxHp: 100,
       destroyed: false,
     },
-    // South-East 2-Story Corner Konbini (Saya's starting cover pocket)
+    // South-East 2-Story Corner Konbini (Manami's starting cover pocket)
     {
       id: 'obs_barricade_e',
       label: 'CORNER KONBINI',
@@ -149,14 +149,14 @@ export function buildCoverSpots(obstacles: CoverObstacle[]): CoverSpot[] {
 
 export function createInitialUnits(): UnitState[] {
   return [
-    // === 1. HARU — KESTREL-01 (Jet-Blade Flanker & Core Breaker) ===
+    // === 1. REN — KESTREL-01 (Jet-Blade Flanker & Core Breaker) ===
     {
-      id: 'ally_haru',
+      id: 'ally_ren',
       name: 'KESTREL-01',
       callsign: 'FLANKER',
-      pilotName: 'HARU',
-      portraitUrl: './assets/pilots/haru.png',
-      actionPortraitUrl: './assets/pilots/haru_action.png',
+      pilotName: 'REN',
+      portraitUrl: './assets/pilots/ren.png',
+      actionPortraitUrl: './assets/pilots/ren_action.png',
       faction: 'ally',
       role: 'striker',
       accentHex: '#ff644a',
@@ -287,14 +287,14 @@ export function createInitialUnits(): UnitState[] {
       telegraph: null,
     },
 
-    // === 3. SAYA — VALKYRIE-07 (Arcing Mortar & EMP Shield-Breaker) ===
+    // === 3. MANAMI — VALKYRIE-07 (Arcing Mortar & EMP Shield-Breaker) ===
     {
-      id: 'ally_saya',
+      id: 'ally_manami',
       name: 'VALKYRIE-07',
       callsign: 'ARTILLERY',
-      pilotName: 'SAYA',
-      portraitUrl: './assets/pilots/saya.png',
-      actionPortraitUrl: './assets/pilots/saya_action.png',
+      pilotName: 'MANAMI',
+      portraitUrl: './assets/pilots/manami.png',
+      actionPortraitUrl: './assets/pilots/manami_action.png',
       faction: 'ally',
       role: 'ranged',
       accentHex: '#ff6ca8',

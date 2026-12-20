@@ -400,7 +400,7 @@ def build_gundam_head(head_node, m_main, m_sec, m_crest, m_visor, style, head_sc
 # ---------------------------------------------------------------------------
 
 def build_kestrel():
-    """KESTREL-01 (Haru / Attack) — Lean agile ace with 2x MASSIVE swept-up Wing Zero V-wings!"""
+    """KESTREL-01 (Ren / Attack) — Lean agile ace with 2x MASSIVE swept-up Wing Zero V-wings!"""
     clear_scene()
     rig = make_hero_rig(hip_z=1.18, hip_x=0.31, waist_h=0.22, chest_z=0.44, sh_x=0.50, sh_z=0.54, head_z=0.86, a_stance=0.095)
     m_main = make_mat("kestrel_main", "#294B83")
@@ -502,7 +502,7 @@ def build_bastion():
 
 
 def build_valkyrie():
-    """VALKYRIE-07 (Saya / Ranged) — TALL & LEAN w/ higher pods, ASYMMETRIC radar fin & LONG railgun!"""
+    """VALKYRIE-07 (Manami / Ranged) — TALL & LEAN w/ higher pods, ASYMMETRIC radar fin & LONG railgun!"""
     clear_scene()
     rig = make_hero_rig(hip_z=1.34, hip_x=0.30, waist_h=0.26, chest_z=0.46, sh_x=0.48, sh_z=0.56, head_z=0.90, a_stance=0.085)
     m_main = make_mat("valkyrie_main", "#303042", roughness=0.48, metallic=0.28)

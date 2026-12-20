@@ -12,7 +12,16 @@ import {
 } from './sceneBuilder';
 import { TacticalSim } from './tacticalSim';
 import { loadGameTextures } from './textures';
-import { CutInEvent, PreviewAssessment, RadioMessage, SimSnapshot, UnitState, Vec2 } from './types';
+import {
+  AbilitySpec,
+  AllyRole,
+  CutInEvent,
+  PreviewAssessment,
+  RadioMessage,
+  SimSnapshot,
+  UnitState,
+  Vec2,
+} from './types';
 
 interface FxBurst {
   mesh: THREE.Mesh;
@@ -41,6 +50,30 @@ declare global {
   interface Window {
     __ROBOT_RPG__?: GlobalTestApi;
   }
+}
+
+/** Nano Banana role emblems under public/assets/icons/ (served at ./assets/icons/). */
+const ROLE_ICON_URLS: Record<AllyRole, string> = {
+  striker: './assets/icons/role_attack.png',
+  guardian: './assets/icons/role_defense.png',
+  ranged: './assets/icons/role_ranged.png',
+  support: './assets/icons/role_support.png',
+};
+
+/** Nano Banana skill icons under public/assets/icons/ (served at ./assets/icons/). */
+const SKILL_ICON_URLS: Record<AbilitySpec['id'], string> = {
+  booster_dash: './assets/icons/skill_booster_dash.png',
+  aegis_intercept: './assets/icons/skill_intercept_rail.png',
+  starfall_emp: './assets/icons/skill_starfall_emp.png',
+  grace_bloom: './assets/icons/skill_grace_bloom.png',
+};
+
+export function roleIconUrl(role: AllyRole): string {
+  return ROLE_ICON_URLS[role];
+}
+
+export function skillIconUrl(abilityId: AbilitySpec['id']): string {
+  return SKILL_ICON_URLS[abilityId];
 }
 
 export class GameController {
@@ -313,6 +346,8 @@ export class GameController {
 
       const roleBadge =
         ally.role === 'striker' ? 'ATK' : ally.role === 'guardian' ? 'DEF' : ally.role === 'ranged' ? 'RNG' : 'SUP';
+      const roleIcon = roleIconUrl(ally.role as AllyRole);
+      const skillIcon = ally.ability ? skillIconUrl(ally.ability.id) : '';
       card.innerHTML = `
         <div class="card-portrait-frame">
           <img data-role="portrait" src="${ally.portraitUrl}" alt="${ally.pilotName}" />
@@ -321,7 +356,10 @@ export class GameController {
         <div class="card-info">
           <div class="card-top">
             <span class="card-pilot">${ally.pilotName}</span>
-            <span class="card-role-badge" data-role="role-badge" title="${ally.role.toUpperCase()} · ${ally.name}">${roleBadge}</span>
+            <span class="card-role-badge" data-role="role-badge" title="${ally.role.toUpperCase()} · ${ally.name}">
+              <img class="role-badge-icon" data-role="role-icon" src="${roleIcon}" alt="" aria-hidden="true" />
+              ${roleBadge}
+            </span>
             <span class="card-status" data-role="status"></span>
           </div>
           <div class="bar-row">
@@ -329,7 +367,8 @@ export class GameController {
             <span class="bar-num" data-role="hp-num">${ally.hp}/${ally.maxHp}</span>
           </div>
           <button type="button" class="ability-btn ready" data-role="ab-btn" data-testid="ab-btn-${ally.id}">
-            [Q] ${ally.ability?.name ?? ''}
+            ${skillIcon ? `<img class="ab-skill-icon" data-role="ab-skill-icon" src="${skillIcon}" alt="" aria-hidden="true" />` : ''}
+            <span class="ab-label" data-role="ab-label">[Q] ${ally.ability?.name ?? ''}</span>
           </button>
         </div>
       `;
@@ -789,7 +828,7 @@ export class GameController {
       this.outcomeEyebrowEl.textContent = 'SECTOR 07 // SQUAD DISABLED';
       this.outcomeTitleEl.innerHTML = 'LINE <span>BREACHED</span>';
       this.outcomeSummaryEl.textContent =
-        'Pause whenever red telegraphs appear — shatter Goliath from behind with Haru, interrupt Mantis, or block Sniper beams with Kurumi!';
+        'Pause whenever red telegraphs appear — shatter Goliath from behind with Ren, interrupt Mantis, or block Sniper beams with Kurumi!';
     }
     this.outcomePilotsEl.innerHTML = this.sim
       .getAllies()
@@ -849,15 +888,21 @@ export class GameController {
         abBtn.className = 'ability-btn';
         if (isAiming) {
           abBtn.classList.add('aiming');
-          abBtn.textContent = `AIMING ${ally.ability.name}...`;
         } else if (isQueued) {
           abBtn.classList.add('queued');
-          abBtn.textContent = `QUEUED · ${ally.ability.name}`;
         } else if (ready) {
           abBtn.classList.add('ready');
-          abBtn.textContent = `[Q] ${ally.ability.name}`;
-        } else {
-          abBtn.textContent = `${ally.ability.name} (${ally.abilityCooldown.toFixed(1)}s)`;
+        }
+        // Update only the label span so the skill <img> is never wiped per frame.
+        const abLabel = card.querySelector('[data-role="ab-label"]') as HTMLElement | null;
+        if (abLabel) {
+          abLabel.textContent = isAiming
+            ? `AIMING ${ally.ability.name}...`
+            : isQueued
+              ? `QUEUED · ${ally.ability.name}`
+              : ready
+                ? `[Q] ${ally.ability.name}`
+                : `${ally.ability.name} (${ally.abilityCooldown.toFixed(1)}s)`;
         }
       }
     }

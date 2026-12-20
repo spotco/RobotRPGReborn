@@ -1,0 +1,44 @@
+{
+  "jobs": [
+    {
+      "id": "role_attack",
+      "match": "role_attack icon",
+      "prompt": "Create a single bold minimalist Japanese mecha tactical RPG UI emblem icon (role_attack icon): crossed twin sleek sci-fi energy blades with a forward chevron speed streak, sharp geometric vector-like cel-shaded anime game HUD iconography. Color palette: coral-red (#FF644A) and warm amber (#FFB347) with crisp dark navy (#182338) outer border, metallic white highlight bevels. Centered inside a clean square badge silhouette with generous dark padding around the emblem. Solid uniform flat pure black (#000000) background for clean alpha cutout. Zero text, zero letters, zero numbers, zero frame border touching edges. Square 1:1 composition."
+    },
+    {
+      "id": "role_defense",
+      "match": "role_defense icon",
+      "prompt": "Create a single bold minimalist Japanese mecha tactical RPG UI emblem icon (role_defense icon): sturdy futuristic geometric angular tower shield crest with a glowing vertical energy slit down the center, sharp vector-like cel-shaded anime game HUD iconography. Color palette: bright teal-cyan (#38E6D0) and honey-gold (#D7A83E) with crisp dark navy (#182338) inner bevels and ivory highlights. Centered with generous padding. Solid uniform flat pure black (#000000) background for clean alpha cutout. Zero text, zero letters, zero numbers, zero frame border touching edges. Square 1:1 composition."
+    },
+    {
+      "id": "role_ranged",
+      "match": "role_ranged icon",
+      "prompt": "Create a single bold minimalist Japanese mecha tactical RPG UI emblem icon (role_ranged icon): sleek sci-fi precision targeting reticle crosshair framing a rising parabolic artillery arc arrow, sharp vector-like cel-shaded anime game HUD iconography. Color palette: vibrant rose-magenta (#FF6CA8) and warm gold (#C9A363) with crisp white-hot center highlight and dark navy (#182338) backing bevels. Centered with generous padding. Solid uniform flat pure black (#000000) background for clean alpha cutout. Zero text, zero letters, zero numbers, zero frame border touching edges. Square 1:1 composition."
+    },
+    {
+      "id": "role_support",
+      "match": "role_support icon",
+      "prompt": "Create a single bold minimalist Japanese mecha tactical RPG UI emblem icon (role_support icon): elegant futuristic medical cross combined with a delicate stylized crescent moon and tiny ribbon wing accents, sharp vector-like cel-shaded anime game HUD iconography. Color palette: luminous soft lavender (#CDB4FF) and rose-pink (#EA85B4) with warm gold (#D7AE54) trim and crisp white highlights. Centered with generous padding. Solid uniform flat pure black (#000000) background for clean alpha cutout. Zero text, zero letters, zero numbers, zero frame border touching edges. Square 1:1 composition."
+    },
+    {
+      "id": "skill_booster_dash",
+      "match": "skill_booster_dash icon",
+      "prompt": "Create a single dynamic Japanese anime mecha RPG square skill icon (skill_booster_dash icon): stylized jet thruster pack blasting glowing cyan-amber afterburner streaks diagonally upward to the right behind a sharp cobalt-and-crimson winged mecha silhouette trail. Dramatic cel-shaded game ability icon style with crisp angled speedlines, dark navy (#11192D) subtle framed background, coral (#FF644A) and electric amber (#FFB347) energy accents, high contrast readable at 32px. Zero text, zero letters, zero numbers, zero UI overlay buttons. Square 1:1 composition."
+    },
+    {
+      "id": "skill_intercept_rail",
+      "match": "skill_intercept_rail icon",
+      "prompt": "Create a single dynamic Japanese anime mecha RPG square skill icon (skill_intercept_rail icon): a powerful horizontal teal-cyan electromagnetic railgun beam shattering a red warning triangle while projecting a curved hexagonal translucent aegis barrier shield in front. Dramatic cel-shaded game ability icon style, dark navy (#11192D) subtle framed background, bright teal (#38E6D0) and honey-gold (#D7A83E) metallic accents, high contrast readable at 32px. Zero text, zero letters, zero numbers, zero UI overlay buttons. Square 1:1 composition."
+    },
+    {
+      "id": "skill_starfall_emp",
+      "match": "skill_starfall_emp icon",
+      "prompt": "Create a single dynamic Japanese anime mecha RPG square skill icon (skill_starfall_emp icon): three glowing rose-magenta and gold arcing EMP artillery shells descending from the sky onto a fractured purple energy shield with electric lightning crack arcs. Dramatic cel-shaded game ability icon style, dark navy (#11192D) subtle framed background, rose-pink (#FF6CA8) and gold (#FFD24C) highlights, high contrast readable at 32px. Zero text, zero letters, zero numbers, zero UI overlay buttons. Square 1:1 composition."
+    },
+    {
+      "id": "skill_grace_bloom",
+      "match": "skill_grace_bloom icon",
+      "prompt": "Create a single dynamic Japanese anime mecha RPG square skill icon (skill_grace_bloom icon): a graceful glowing lavender crescent energy scythe sweeping across a blooming luminous flower-like healing aura ring with rising emerald-lavender nanite sparkle petals. Dramatic cel-shaded game ability icon style, dark navy (#11192D) subtle framed background, soft lavender (#CDB4FF), rose-pink (#EA85B4) and warm gold (#D7AE54) accents, high contrast readable at 32px. Zero text, zero letters, zero numbers, zero UI overlay buttons. Square 1:1 composition."
+    }
+  ]
+}
