@@ -16,6 +16,7 @@ import {
   PreviewAssessment,
   ProjectileState,
   RadioMessage,
+  RepairFieldState,
   ShockwaveRing,
   SimSnapshot,
   TelegraphState,
@@ -133,10 +134,12 @@ export class TacticalSim {
   public obstacles: CoverObstacle[] = [];
   public coverSpots: CoverSpot[] = [];
   public projectiles: ProjectileState[] = [];
+  /** Active Grace Bloom repair fields (Simone's support ability). */
+  public repairFields: RepairFieldState[] = [];
   public beams: BeamFlash[] = [];
   public shockwaves: ShockwaveRing[] = [];
   public popups: FloatingPopup[] = [];
-  public selectedUnitId: string | null = 'ally_haru';
+  public selectedUnitId: string | null = 'ally_ren';
   public targetingAbilityForUnitId: string | null = null;
   public metrics: CombatMetrics = this.emptyMetrics();
 
@@ -172,10 +175,11 @@ export class TacticalSim {
     this.coverSpots = buildCoverSpots(this.obstacles);
     this.units = createInitialUnits();
     this.projectiles = [];
+    this.repairFields = [];
     this.beams = [];
     this.shockwaves = [];
     this.popups = [];
-    this.selectedUnitId = 'ally_haru';
+    this.selectedUnitId = 'ally_ren';
     this.targetingAbilityForUnitId = null;
     this.metrics = this.emptyMetrics();
     this.radioCooldown = 0;
@@ -501,6 +505,7 @@ export class TacticalSim {
       }
     }
 
+    this.updateRepairFields(stepDt);
     this.updateProjectiles(stepDt);
 
     for (let i = this.beams.length - 1; i >= 0; i--) {
@@ -606,7 +611,58 @@ export class TacticalSim {
       this.callbacks.onShot?.('mortar', unit.x, 2.1, unit.z, 0xff6ca8);
       this.spawnPopup(unit.x, 2.5, unit.z, 'STARFALL EMP!', 'interrupt');
       this.emitCutIn(unit, 'STARFALL EMP', 'SHIELD BREAKER SALVO');
-      this.emitRadio(unit, 'Dropping Starfall EMP over the rooftops — shields down and nanites out.', false, true);
+      this.emitRadio(unit, 'Dropping Starfall EMP over the rooftops — shields down, hostiles stunned!', false, true);
+    } else if (q.specId === 'grace_bloom') {
+      // Simone's Grace Bloom: ground-targeted repair field (burst + HoT, no stacking).
+      unit.facing = Math.atan2(q.targetX - unit.x, q.targetZ - unit.z);
+      unit.recoil = 1.0;
+      const radius = unit.ability.radius;
+      const field: RepairFieldState = {
+        id: `rf_${this.seq++}`,
+        ownerId: unit.id,
+        x: q.targetX,
+        z: q.targetZ,
+        radius,
+        remaining: 3.0,
+        duration: 3.0,
+        healPerSec: 15,
+      };
+      this.repairFields.push(field);
+      this.spawnShockwave(q.targetX, 0.25, q.targetZ, radius, 0xcdb4ff, 0.6);
+      this.spawnPopup(q.targetX, 2.4, q.targetZ, 'GRACE BLOOM!', 'heal');
+      // Immediate burst: +45 HP to every living ally inside (including Simone), capped at maxHp.
+      for (const ally of this.getAllies()) {
+        if (!ally.alive) continue;
+        if (dist2D(q.targetX, q.targetZ, ally.x, ally.z) <= radius + ally.radius * 0.5) {
+          const heal = Math.min(ally.maxHp - ally.hp, 45);
+          if (heal > 0) {
+            ally.hp += heal;
+            this.spawnPopup(ally.x, 2.3, ally.z, `+${Math.round(heal)} HP`, 'heal');
+          }
+        }
+      }
+      this.emitCutIn(unit, 'GRACE BLOOM', 'NANITE FIELD ACTIVE');
+      this.emitRadio(unit, "Leave it to Simone-sama! You're all under my protection!", false, true);
+    }
+  }
+
+  private updateRepairFields(dt: number): void {
+    // One heal per ally per tick across ALL fields: overlapping fields never stack.
+    const healedThisTick = new Set<string>();
+    for (let i = this.repairFields.length - 1; i >= 0; i--) {
+      const field = this.repairFields[i];
+      field.remaining = Math.max(0, field.remaining - dt);
+      if (field.remaining <= 0) {
+        this.repairFields.splice(i, 1);
+        continue;
+      }
+      for (const ally of this.getAllies()) {
+        if (!ally.alive || healedThisTick.has(ally.id)) continue;
+        if (dist2D(field.x, field.z, ally.x, ally.z) > field.radius + ally.radius * 0.5) continue;
+        healedThisTick.add(ally.id);
+        const heal = Math.min(ally.maxHp - ally.hp, field.healPerSec * dt);
+        if (heal > 0) ally.hp += heal;
+      }
     }
   }
 
@@ -802,7 +858,7 @@ export class TacticalSim {
         if (kurumiUnit && kurumiUnit.alive) {
           this.emitRadio(
             kurumiUnit,
-            'Goliath locked its beam right down the avenue! Hit SPACE — Haru, dash behind its core to shatter it!',
+            'Goliath locked its beam right down the avenue! Hit SPACE — Ren, dash behind its core to shatter it!',
             true,
             true
           );
@@ -812,12 +868,15 @@ export class TacticalSim {
     }
 
     if (unit.role === 'mantis') {
-      // Pick Saya or nearest ally within 15m for telegraphed Pounce!
-      const saya = this.getUnit('ally_saya');
+      // Pressure the support (Simone) first, then Manami, else nearest ally within 15m for telegraphed Pounce!
+      const simone = this.getUnit('ally_simone');
+      const manami = this.getUnit('ally_manami');
       const tgt =
-        saya && saya.alive && dist2D(unit.x, unit.z, saya.x, saya.z) <= 15
-          ? saya
-          : primaryTarget;
+        simone && simone.alive && dist2D(unit.x, unit.z, simone.x, simone.z) <= 15
+          ? simone
+          : manami && manami.alive && dist2D(unit.x, unit.z, manami.x, manami.z) <= 15
+            ? manami
+            : primaryTarget;
       if (dist2D(unit.x, unit.z, tgt.x, tgt.z) > 15) return false;
       const tg: TelegraphState = {
         id: `tg_${this.seq++}`,
@@ -1080,9 +1139,11 @@ export class TacticalSim {
         ? 'plasma'
         : owner.role === 'guardian'
           ? 'rail'
-          : owner.role === 'support'
+          : owner.role === 'ranged'
             ? 'mortar'
-            : 'bullet';
+            : owner.role === 'support'
+              ? 'crescent'
+              : 'bullet';
 
     if (kind === 'rail') {
       // Instant lingering cyan rail trail for Sora's punchy magnetic railgun!
@@ -1117,7 +1178,7 @@ export class TacticalSim {
         ? 'alien'
         : owner.role === 'guardian'
           ? 'railgun'
-          : owner.role === 'support'
+          : owner.role === 'ranged'
             ? 'mortar'
             : 'autocannon';
     this.callbacks.onShot?.(soundKind, owner.x, startY, owner.z, owner.weapon.color);
@@ -1128,7 +1189,7 @@ export class TacticalSim {
       const p = this.projectiles[i];
       p.progress += dt / p.duration;
 
-      if ((p.kind === 'bullet' || p.kind === 'rail' || p.kind === 'plasma') && p.targetUnitId) {
+      if ((p.kind === 'bullet' || p.kind === 'rail' || p.kind === 'plasma' || p.kind === 'crescent') && p.targetUnitId) {
         const tgt = this.getUnit(p.targetUnitId);
         if (tgt && tgt.alive) {
           p.targetX = tgt.x;
@@ -1175,17 +1236,7 @@ export class TacticalSim {
           this.damageUnitDirect(e, Math.round(p.damage));
         }
       }
-      // Heal allies in or near the nanite EMP zone!
-      for (const ally of this.getAllies()) {
-        if (!ally.alive) continue;
-        if (dist2D(p.targetX, p.targetZ, ally.x, ally.z) <= p.splashRadius + 4.5) {
-          const heal = Math.min(ally.maxHp - ally.hp, 38);
-          if (heal > 0) {
-            ally.hp += heal;
-            this.spawnPopup(ally.x, 2.3, ally.z, `+${Math.round(heal)} HP`, 'heal');
-          }
-        }
-      }
+      // Healing was transferred to Simone's Grace Bloom — Starfall EMP is purely offensive.
       return;
     }
 
@@ -1231,11 +1282,11 @@ export class TacticalSim {
       this.spawnPopup(victim.x, 2.4, victim.z, 'RICOCHET!', 'ricochet');
       if (!this.announcedRicochet && attacker.faction === 'ally') {
         this.announcedRicochet = true;
-        const saya = this.getUnit('ally_saya');
-        if (saya && saya.alive) {
+        const manami = this.getUnit('ally_manami');
+        if (manami && manami.alive) {
           this.emitRadio(
-            saya,
-            'That front shield is solid — flank its back core with Haru or let me crack it with Starfall EMP.',
+            manami,
+            'That front shield is solid — flank its back core with Ren or let me crack it with Starfall EMP.',
             true
           );
         }
@@ -1247,7 +1298,7 @@ export class TacticalSim {
     const dmg = Math.max(4, Math.round(baseDamage * mult));
     this.damageUnitDirect(victim, dmg);
 
-    // Core Shatter mechanic: hitting Goliath's rear core while it charges Siege Beam OR with Haru's Core Breaker!
+    // Core Shatter mechanic: hitting Goliath's rear core while it charges Siege Beam OR with Ren's Core Breaker!
     if (
       victim.role === 'goliath' &&
       rel.isBackstab &&
@@ -1487,7 +1538,7 @@ export class TacticalSim {
     const aliveAllies = this.getAllies().filter((u) => u.alive).length;
     const stylePoints =
       this.metrics.coreShatters * 2 + this.metrics.interrupts * 2 + this.metrics.telegraphsDodged;
-    if (aliveAllies === 3 && stylePoints >= 3) return 'S';
+    if (aliveAllies === 4 && stylePoints >= 3) return 'S';
     if (aliveAllies >= 2 && stylePoints >= 1) return 'A';
     if (aliveAllies >= 1) return 'B';
     return 'C';
@@ -1510,6 +1561,13 @@ export class TacticalSim {
       })),
       metrics: { ...this.metrics },
       rank: this.computeRank(),
+      repairFields: this.repairFields.map((f) => ({
+        id: f.id,
+        x: Number(f.x.toFixed(2)),
+        z: Number(f.z.toFixed(2)),
+        radius: f.radius,
+        remaining: Number(f.remaining.toFixed(2)),
+      })),
       units: this.units.map((u) => ({
         id: u.id,
         name: u.name,

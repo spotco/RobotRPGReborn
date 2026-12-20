@@ -1,0 +1,17 @@
+{
+  "notes": "Example Google Flow Nano Banana 3 batch manifest. Edit paths and prompts before running with run_batch.py.",
+  "jobs": [
+    {
+      "id": "C01_closeup_example",
+      "reference": "../images/18bd342461906dcd.png",
+      "match": "25 percent tighter",
+      "prompt": "Using the reference image as the stylistic base for a 16:9 Roblox rhythm game thumbnail, reframe the shot 25 percent tighter from a heroic mid-thigh close-up perspective to maximize readability at 192x108 thumbnail size: position the crying classic blocky Roblox Bacon Hair guitarist with 4 evenly spaced green, red, yellow, blue fret buttons on the left half and the prominent 3D receding four-lane rhythm note highway (all 4 bottom hit receptors glowing brightly) on the right half against an uncluttered deep navy stage with crisp electric-cyan rim lighting. Zero text, zero logos."
+    },
+    {
+      "id": "M01_noob_guitar_example",
+      "reference": "../images/18bd342461906dcd.png",
+      "match": "Roblox Noob avatar",
+      "prompt": "Using the reference image as the exact 3D Roblox art style, dark concert lighting, and composition template for a 16:9 rhythm game thumbnail: replace the Bacon Hair avatar on the left with the iconic classic blocky Roblox Noob avatar (bright yellow head and arms, bright blue torso wearing an open black leather rock vest, green legs, studio headphones around neck) with the same crying expression holding the blue-and-white star electric guitar with strictly 4 glowing green, red, yellow, blue fret buttons. Keep the uncluttered dark deep-navy stage and prominent 3D receding four-lane highway on the right with all 4 bottom hit receptors glowing brightly. Zero text, zero logos."
+    }
+  ]
+}

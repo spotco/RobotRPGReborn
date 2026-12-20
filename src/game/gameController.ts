@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TacticalAudio } from './audio';
 import { ARENA_HALF_D, ARENA_HALF_W } from './levelData';
-import { UnitVisual, buildUnitVisual } from './mechBuilder';
+import { UnitVisual, buildUnitVisual, waitForUnitModels } from './mechBuilder';
 import {
   BattlefieldScene,
   TacticalPathVisual,
@@ -12,7 +12,16 @@ import {
 } from './sceneBuilder';
 import { TacticalSim } from './tacticalSim';
 import { loadGameTextures } from './textures';
-import { CutInEvent, PreviewAssessment, RadioMessage, SimSnapshot, UnitState, Vec2 } from './types';
+import {
+  AbilitySpec,
+  AllyRole,
+  CutInEvent,
+  PreviewAssessment,
+  RadioMessage,
+  SimSnapshot,
+  UnitState,
+  Vec2,
+} from './types';
 
 interface FxBurst {
   mesh: THREE.Mesh;
@@ -34,12 +43,37 @@ interface GlobalTestApi {
   beginAbility: (id: string) => boolean;
   castAbility: (id: string, x: number, z: number, enemyId?: string | null) => boolean;
   screenPosForWorld: (x: number, y: number, z: number) => { x: number; y: number };
+  waitForModels: () => Promise<void>;
 }
 
 declare global {
   interface Window {
     __ROBOT_RPG__?: GlobalTestApi;
   }
+}
+
+/** Nano Banana role emblems under public/assets/icons/ (served at ./assets/icons/). */
+const ROLE_ICON_URLS: Record<AllyRole, string> = {
+  striker: './assets/icons/role_attack.png',
+  guardian: './assets/icons/role_defense.png',
+  ranged: './assets/icons/role_ranged.png',
+  support: './assets/icons/role_support.png',
+};
+
+/** Nano Banana skill icons under public/assets/icons/ (served at ./assets/icons/). */
+const SKILL_ICON_URLS: Record<AbilitySpec['id'], string> = {
+  booster_dash: './assets/icons/skill_booster_dash.png',
+  aegis_intercept: './assets/icons/skill_intercept_rail.png',
+  starfall_emp: './assets/icons/skill_starfall_emp.png',
+  grace_bloom: './assets/icons/skill_grace_bloom.png',
+};
+
+export function roleIconUrl(role: AllyRole): string {
+  return ROLE_ICON_URLS[role];
+}
+
+export function skillIconUrl(abilityId: AbilitySpec['id']): string {
+  return SKILL_ICON_URLS[abilityId];
 }
 
 export class GameController {
@@ -85,6 +119,7 @@ export class GameController {
   private previewPath: TacticalPathVisual | undefined;
   private previewLinesGroup = new THREE.Group();
   private queuedAbilityGroup = new THREE.Group();
+  private repairFieldGroup = new THREE.Group();
   private abilityAimGroup = new THREE.Group();
   private telegraphGroup = new THREE.Group();
   private beamGroup = new THREE.Group();
@@ -99,12 +134,12 @@ export class GameController {
   // Camera & Juice state (framed to showcase giant mechs, Shiba Park greenery, daytime Tokyo skyline & Tokyo Tower!)
   private camFocus = new THREE.Vector3(0, 0, 0.8);
   private camTargetFocus = new THREE.Vector3(0, 0, 0.8);
-  private camZoom = 22.5;
-  private camTargetZoom = 22.5;
+  private camZoom = 24.0;
+  private camTargetZoom = 24.0;
   private camPitch = 0.445;
   private camDist = 0.97;
   private camLookY = 2.25;
-  private camLookZ = -4.2;
+  private camLookZ = -3.4;
   private camShake = 0;
   private hitstopTimer = 0;
   private cutinTimeoutId: number | null = null;
@@ -220,6 +255,7 @@ export class GameController {
     this.battlefield = buildBattlefield(this.scene, this.textures, this.sim.obstacles, this.sim.coverSpots);
     this.scene.add(this.previewLinesGroup);
     this.scene.add(this.queuedAbilityGroup);
+    this.scene.add(this.repairFieldGroup);
     this.scene.add(this.abilityAimGroup);
     this.scene.add(this.telegraphGroup);
     this.scene.add(this.beamGroup);
@@ -267,6 +303,7 @@ export class GameController {
     this.clearPreviewPath();
     this.clearGroup(this.previewLinesGroup);
     this.clearGroup(this.queuedAbilityGroup);
+    this.clearGroup(this.repairFieldGroup);
     this.clearGroup(this.abilityAimGroup);
     this.clearGroup(this.telegraphGroup);
     this.clearGroup(this.beamGroup);
@@ -307,6 +344,10 @@ export class GameController {
       card.dataset.testid = `squad-card-${ally.id}`;
       card.style.setProperty('--card-accent', ally.accentHex);
 
+      const roleBadge =
+        ally.role === 'striker' ? 'ATK' : ally.role === 'guardian' ? 'DEF' : ally.role === 'ranged' ? 'RNG' : 'SUP';
+      const roleIcon = roleIconUrl(ally.role as AllyRole);
+      const skillIcon = ally.ability ? skillIconUrl(ally.ability.id) : '';
       card.innerHTML = `
         <div class="card-portrait-frame">
           <img data-role="portrait" src="${ally.portraitUrl}" alt="${ally.pilotName}" />
@@ -315,6 +356,10 @@ export class GameController {
         <div class="card-info">
           <div class="card-top">
             <span class="card-pilot">${ally.pilotName}</span>
+            <span class="card-role-badge" data-role="role-badge" title="${ally.role.toUpperCase()} · ${ally.name}">
+              <img class="role-badge-icon" data-role="role-icon" src="${roleIcon}" alt="" aria-hidden="true" />
+              ${roleBadge}
+            </span>
             <span class="card-status" data-role="status"></span>
           </div>
           <div class="bar-row">
@@ -322,7 +367,8 @@ export class GameController {
             <span class="bar-num" data-role="hp-num">${ally.hp}/${ally.maxHp}</span>
           </div>
           <button type="button" class="ability-btn ready" data-role="ab-btn" data-testid="ab-btn-${ally.id}">
-            [Q] ${ally.ability?.name ?? ''}
+            ${skillIcon ? `<img class="ab-skill-icon" data-role="ab-skill-icon" src="${skillIcon}" alt="" aria-hidden="true" />` : ''}
+            <span class="ab-label" data-role="ab-label">[Q] ${ally.ability?.name ?? ''}</span>
           </button>
         </div>
       `;
@@ -390,7 +436,7 @@ export class GameController {
           this.sim.cancelAbilityTargeting();
           this.syncPhaseUI();
         }
-      } else if (key === '1' || key === '2' || key === '3') {
+      } else if (key === '1' || key === '2' || key === '3' || key === '4') {
         const chosen = this.sim.getAllies()[Number(key) - 1];
         if (chosen && chosen.alive) {
           this.audio.unlock();
@@ -782,7 +828,7 @@ export class GameController {
       this.outcomeEyebrowEl.textContent = 'SECTOR 07 // SQUAD DISABLED';
       this.outcomeTitleEl.innerHTML = 'LINE <span>BREACHED</span>';
       this.outcomeSummaryEl.textContent =
-        'Pause whenever red telegraphs appear — shatter Goliath from behind with Haru, interrupt Mantis, or block Sniper beams with Kurumi!';
+        'Pause whenever red telegraphs appear — shatter Goliath from behind with Ren, interrupt Mantis, or block Sniper beams with Kurumi!';
     }
     this.outcomePilotsEl.innerHTML = this.sim
       .getAllies()
@@ -842,15 +888,21 @@ export class GameController {
         abBtn.className = 'ability-btn';
         if (isAiming) {
           abBtn.classList.add('aiming');
-          abBtn.textContent = `AIMING ${ally.ability.name}...`;
         } else if (isQueued) {
           abBtn.classList.add('queued');
-          abBtn.textContent = `QUEUED · ${ally.ability.name}`;
         } else if (ready) {
           abBtn.classList.add('ready');
-          abBtn.textContent = `[Q] ${ally.ability.name}`;
-        } else {
-          abBtn.textContent = `${ally.ability.name} (${ally.abilityCooldown.toFixed(1)}s)`;
+        }
+        // Update only the label span so the skill <img> is never wiped per frame.
+        const abLabel = card.querySelector('[data-role="ab-label"]') as HTMLElement | null;
+        if (abLabel) {
+          abLabel.textContent = isAiming
+            ? `AIMING ${ally.ability.name}...`
+            : isQueued
+              ? `QUEUED · ${ally.ability.name}`
+              : ready
+                ? `[Q] ${ally.ability.name}`
+                : `${ally.ability.name} (${ally.abilityCooldown.toFixed(1)}s)`;
         }
       }
     }
@@ -914,7 +966,7 @@ export class GameController {
     this.camPitch += ((isPaused ? 0.84 : 0.445) - this.camPitch) * tCam;
     this.camDist += ((isPaused ? 0.72 : 0.97) - this.camDist) * tCam;
     this.camLookY += ((isPaused ? 0.4 : 2.25) - this.camLookY) * tCam;
-    this.camLookZ += ((isPaused ? -1.2 : -4.2) - this.camLookZ) * tCam;
+    this.camLookZ += ((isPaused ? -1.2 : -3.4) - this.camLookZ) * tCam;
 
     this.camShake = Math.max(0, this.camShake - dt * 2.5);
     const sx = (Math.random() - 0.5) * this.camShake;
@@ -957,18 +1009,19 @@ export class GameController {
       vis.root.rotation.y = unit.facing;
 
       if (unit.role === 'weaver') {
-        vis.body.position.y = 2.1 + Math.sin(elapsed * 3.5 + unit.walkPhase) * 0.22;
+        vis.body.position.y = vis.restBodyY + Math.sin(elapsed * 3.5 + unit.walkPhase) * 0.22;
         vis.body.rotation.y = elapsed * 1.4;
       } else {
         const speed = Math.hypot(unit.vx, unit.vz);
         const legSwing = speed > 0.35 ? Math.sin(unit.walkPhase) * 0.48 : 0;
         vis.leftLeg.rotation.x = legSwing;
         vis.rightLeg.rotation.x = -legSwing;
-        vis.body.position.y = (unit.role === 'goliath' ? 1.25 : 1.05) + (unit.stunTimer > 0 ? -0.14 : 0);
+        vis.body.position.y = vis.restBodyY + (unit.stunTimer > 0 ? -0.14 : 0);
         vis.body.rotation.x = unit.dashTimer > 0 ? 0.32 : unit.stunTimer > 0 ? 0.18 : speed > 0.5 ? 0.08 : 0;
       }
 
-      vis.weaponPivot.position.z = (unit.role === 'support' ? -0.22 : 0.24) - unit.recoil * 0.22;
+      // Recoil only: never overwrite the authored rest Z (GLB or fallback).
+      vis.weaponPivot.position.z = vis.restWeaponZ - unit.recoil * 0.22;
 
       if (vis.thrusterFlame) {
         const boost = unit.dashTimer > 0 ? 2.4 : Math.hypot(unit.vx, unit.vz) > 0.5 ? 1.1 : 0.25;
@@ -1018,7 +1071,9 @@ export class GameController {
             mat.emissiveIntensity = unit.hitFlash * 0.36;
           } else {
             mat.emissive.copy(vis.originalEmissives[i]);
-            mat.emissiveIntensity = unit.exposedTimer > 0 ? 0.42 : 0.3;
+            // Restore the authored glow exactly; exposed pulse only boosts it.
+            const restIntensity = vis.originalEmissiveIntensities[i] ?? 0;
+            mat.emissiveIntensity = unit.exposedTimer > 0 ? Math.max(restIntensity, 0.42) : restIntensity;
           }
         }
       }
@@ -1049,7 +1104,8 @@ export class GameController {
     for (const ally of this.sim.getAllies()) {
       const q = ally.order.queuedAbility;
       if (!ally.alive || !q || !ally.ability) continue;
-      const col = q.specId === 'booster_dash' ? 0xffb347 : 0x4fe6ff;
+      const col =
+        q.specId === 'booster_dash' ? 0xffb347 : q.specId === 'grace_bloom' ? 0xcdb4ff : 0x4fe6ff;
       // Line from ally to queued ability target
       const lineGeo = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(ally.x, 0.28, ally.z),
@@ -1058,7 +1114,8 @@ export class GameController {
       this.queuedAbilityGroup.add(
         new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 0.92 }))
       );
-      const r = q.specId === 'starfall_emp' ? ally.ability.radius : 1.1;
+      const r =
+        q.specId === 'starfall_emp' || q.specId === 'grace_bloom' ? ally.ability.radius : 1.1;
       const ring = new THREE.Mesh(
         new THREE.RingGeometry(r - 0.16, r, 24),
         new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
@@ -1066,6 +1123,27 @@ export class GameController {
       ring.rotation.x = -Math.PI / 2;
       ring.position.set(q.targetX, 0.13, q.targetZ);
       this.queuedAbilityGroup.add(ring);
+    }
+
+    // 2b. Active Grace Bloom repair fields (lavender ground rings, fading with remaining time)
+    this.clearGroup(this.repairFieldGroup);
+    for (const field of this.sim.repairFields) {
+      const fade = Math.max(0.25, field.remaining / field.duration);
+      // Crisp outer ring + soft lavender fill disc so the heal zone reads on daytime asphalt.
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(field.radius - 0.18, field.radius, 32),
+        new THREE.MeshBasicMaterial({ color: 0xcdb4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.78 * fade })
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(field.x, 0.14, field.z);
+      this.repairFieldGroup.add(ring);
+      const fill = new THREE.Mesh(
+        new THREE.CircleGeometry(field.radius, 28),
+        new THREE.MeshBasicMaterial({ color: 0xcdb4ff, side: THREE.DoubleSide, transparent: true, opacity: 0.14 * fade })
+      );
+      fill.rotation.x = -Math.PI / 2;
+      fill.position.set(field.x, 0.12, field.z);
+      this.repairFieldGroup.add(fill);
     }
 
     // 3. Ability Aiming Reticle OR Live Tactical Firing Preview Lines while Paused!
@@ -1082,10 +1160,11 @@ export class GameController {
       const tx = d > spec.range ? aimUnit.x + (dx / d) * spec.range : this.hoverWorldPt.x;
       const tz = d > spec.range ? aimUnit.z + (dz / d) * spec.range : this.hoverWorldPt.z;
 
-      const rad = spec.id === 'starfall_emp' ? spec.radius : 1.2;
+      const rad = spec.id === 'starfall_emp' || spec.id === 'grace_bloom' ? spec.radius : 1.2;
+      const aimColor = spec.id === 'grace_bloom' ? 0xcdb4ff : 0xffc64b;
       const aimRing = new THREE.Mesh(
         new THREE.RingGeometry(rad - 0.18, rad, 28),
-        new THREE.MeshBasicMaterial({ color: 0xffc64b, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+        new THREE.MeshBasicMaterial({ color: aimColor, side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
       );
       aimRing.rotation.x = -Math.PI / 2;
       aimRing.position.set(tx, 0.15, tz);
@@ -1093,7 +1172,7 @@ export class GameController {
 
       const aimFill = new THREE.Mesh(
         new THREE.CircleGeometry(rad, 24),
-        new THREE.MeshBasicMaterial({ color: 0xffc64b, side: THREE.DoubleSide, transparent: true, opacity: 0.18 })
+        new THREE.MeshBasicMaterial({ color: aimColor, side: THREE.DoubleSide, transparent: true, opacity: 0.18 })
       );
       aimFill.rotation.x = -Math.PI / 2;
       aimFill.position.set(tx, 0.13, tz);
@@ -1104,7 +1183,7 @@ export class GameController {
           new THREE.Vector3(aimUnit.x, 0.35, aimUnit.z),
           new THREE.Vector3(tx, 0.35, tz),
         ]),
-        new THREE.LineBasicMaterial({ color: 0xffc64b, transparent: true, opacity: 0.85 })
+        new THREE.LineBasicMaterial({ color: aimColor, transparent: true, opacity: 0.85 })
       );
       this.abilityAimGroup.add(aimLine);
     } else if (isPaused && selectedAlly && selectedAlly.alive) {
@@ -1184,9 +1263,12 @@ export class GameController {
       let mesh = this.projectileMeshes.get(p.id);
       if (!mesh) {
         const isArc = p.kind === 'mortar' || p.kind === 'emp_starfall';
-        const geo = isArc
-          ? new THREE.OctahedronGeometry(0.28, 0)
-          : new THREE.BoxGeometry(0.18, 0.18, 0.95);
+        const geo =
+          p.kind === 'crescent'
+            ? new THREE.TorusGeometry(0.3, 0.09, 6, 12, Math.PI * 1.4)
+            : isArc
+              ? new THREE.OctahedronGeometry(0.28, 0)
+              : new THREE.BoxGeometry(0.18, 0.18, 0.95);
         mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: p.color }));
         this.scene.add(mesh);
         this.projectileMeshes.set(p.id, mesh);
@@ -1361,6 +1443,7 @@ export class GameController {
         const p = this.worldToScreen(x, y, z);
         return { x: p.x, y: p.y };
       },
+      waitForModels: () => waitForUnitModels(),
     };
   }
 

@@ -1,6 +1,6 @@
 export type Faction = 'ally' | 'enemy';
 
-export type AllyRole = 'striker' | 'guardian' | 'support';
+export type AllyRole = 'striker' | 'guardian' | 'ranged' | 'support';
 export type EnemyRole = 'goliath' | 'mantis' | 'weaver';
 
 export type AbilityTargetMode = 'none' | 'point' | 'enemy' | 'self';
@@ -50,7 +50,7 @@ export interface WeaponSpec {
 }
 
 export interface AbilitySpec {
-  id: 'booster_dash' | 'aegis_intercept' | 'starfall_emp';
+  id: 'booster_dash' | 'aegis_intercept' | 'starfall_emp' | 'grace_bloom';
   name: string;
   shortDesc: string;
   cooldown: number;
@@ -168,7 +168,7 @@ export interface ProjectileState {
   damage: number;
   splashRadius: number;
   color: number;
-  kind: 'bullet' | 'rail' | 'mortar' | 'emp_starfall' | 'sniper' | 'plasma';
+  kind: 'bullet' | 'rail' | 'mortar' | 'emp_starfall' | 'sniper' | 'plasma' | 'crescent';
   isInterrupt?: boolean;
   isCoreBreaker?: boolean;
 }
@@ -196,6 +196,20 @@ export interface ShockwaveRing {
   color: number;
   age: number;
   maxAge: number;
+}
+
+/** Simone's Grace Bloom: ground-targeted repair field (burst + HoT, no stacking). */
+export interface RepairFieldState {
+  id: string;
+  ownerId: string;
+  x: number;
+  z: number;
+  radius: number;
+  /** Seconds of HoT remaining (burst heal is applied on creation). */
+  remaining: number;
+  duration: number;
+  /** HP/s applied to each living ally inside; capped at 15 HP/s per ally across fields. */
+  healPerSec: number;
 }
 
 export interface FloatingPopup {
@@ -266,6 +280,8 @@ export interface SimSnapshot {
   }>;
   metrics: CombatMetrics;
   rank: 'S' | 'A' | 'B' | 'C';
+  /** Active Grace Bloom repair fields (empty when none). */
+  repairFields: Array<{ id: string; x: number; z: number; radius: number; remaining: number }>;
   units: Array<{
     id: string;
     name: string;

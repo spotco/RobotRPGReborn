@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GameTextures } from './textures';
 import { UnitState } from './types';
 
@@ -12,12 +13,136 @@ export interface UnitVisual {
   coverAura: THREE.Mesh;
   shieldWall: THREE.Mesh | null;
   aegisTeamWall: THREE.Mesh | null;
-  rearCore: THREE.Mesh | null;
+  /** Goliath rear reactor only; a plain Object3D (GLB node may be a Group, not a Mesh). */
+  rearCore: THREE.Object3D | null;
   flankZone: THREE.Mesh | null;
   thrusterFlame: THREE.Mesh | null;
   stunHalo: THREE.Mesh;
   hitMeshes: THREE.Mesh[];
   originalEmissives: THREE.Color[];
+  /** Authored emissiveIntensity per hitMesh, restored exactly after hitFlash. */
+  originalEmissiveIntensities: number[];
+  /** Authored rest transforms, captured from the fallback build and re-captured from the GLB. */
+  restBodyY: number;
+  restWeaponZ: number;
+  /** Loaded GLB scene (once swapped in); undefined while the procedural fallback shows. */
+  modelGroup?: THREE.Group;
+}
+
+/** Role -> GLB file stem. Weaver is disambiguated by unit id (sniper vs mortar). */
+const MODEL_BY_ROLE = {
+  striker: 'kestrel_01',
+  guardian: 'bastion_04',
+  ranged: 'valkyrie_07',
+  support: 'seraph_09',
+  goliath: 'goliath',
+  mantis: 'razor_mantis',
+} as const satisfies Record<Exclude<UnitState['role'], 'weaver'>, string>;
+
+export function modelUrlForUnit(unit: UnitState): string {
+  if (unit.role === 'weaver') {
+    return unit.id === 'enemy_weaver_mortar'
+      ? './assets/models/weaver_mortar.glb'
+      : './assets/models/weaver_sniper.glb';
+  }
+  return `./assets/models/${MODEL_BY_ROLE[unit.role]}.glb`;
+}
+
+const gltfLoader = new GLTFLoader();
+/** Parsed GLB scenes cached by URL; each unit clones its own copy from the cached scene. */
+const gltfCache = new Map<string, Promise<THREE.Group>>();
+/** In-flight per-unit swap promises; waitForUnitModels() drains this set. */
+const pendingLoads = new Set<Promise<void>>();
+
+function loadGltfScene(url: string): Promise<THREE.Group> {
+  let cached = gltfCache.get(url);
+  if (!cached) {
+    cached = gltfLoader.loadAsync(url).then((gltf) => gltf.scene);
+    gltfCache.set(url, cached);
+  }
+  return cached;
+}
+
+/** Resolves once every GLB swap started so far has finished (success or failure). */
+export function waitForUnitModels(): Promise<void> {
+  return Promise.allSettled([...pendingLoads]).then(() => undefined);
+}
+
+function findNamed<T extends THREE.Object3D>(root: THREE.Object3D, name: string): T | null {
+  let found: T | null = null;
+  root.traverse((obj) => {
+    if (!found && obj.name === name) found = obj as T;
+  });
+  return found;
+}
+
+const OUTLINE_MAT = new THREE.MeshBasicMaterial({
+  color: 0x182338,
+  side: THREE.BackSide,
+});
+
+/**
+ * Compute smooth position-averaged normals on a cloned geometry and extrude
+ * along them for a gap-free PS1/N64 anime inverted-hull outline (no split edges
+ * even on flat-shaded hard-normal low-poly armor!).
+ */
+function buildOutlineMesh(source: THREE.Mesh, thickness: number): THREE.Mesh {
+  const geo = source.geometry.clone();
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  // Ensure vertex normals exist so we can average them by shared position key.
+  geo.computeVertexNormals();
+  const norm = geo.attributes.normal as THREE.BufferAttribute;
+
+  const avg = new Map<string, THREE.Vector3>();
+  const keyFor = (i: number) =>
+    `${Math.round(pos.getX(i) * 2000)}_${Math.round(pos.getY(i) * 2000)}_${Math.round(pos.getZ(i) * 2000)}`;
+
+  for (let i = 0; i < pos.count; i++) {
+    const k = keyFor(i);
+    let acc = avg.get(k);
+    if (!acc) {
+      acc = new THREE.Vector3();
+      avg.set(k, acc);
+    }
+    acc.x += norm.getX(i);
+    acc.y += norm.getY(i);
+    acc.z += norm.getZ(i);
+  }
+  for (const v of avg.values()) {
+    if (v.lengthSq() > 1e-8) v.normalize();
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const v = avg.get(keyFor(i))!;
+    pos.setXYZ(
+      i,
+      pos.getX(i) + v.x * thickness,
+      pos.getY(i) + v.y * thickness,
+      pos.getZ(i) + v.z * thickness
+    );
+  }
+  pos.needsUpdate = true;
+
+  const outline = new THREE.Mesh(geo, OUTLINE_MAT);
+  outline.name = `${source.name}_outline`;
+  outline.castShadow = false;
+  outline.receiveShadow = false;
+  return outline;
+}
+
+function cloneStandardMaterial(mat: THREE.Material): THREE.MeshStandardMaterial {
+  if (mat instanceof THREE.MeshStandardMaterial) {
+    const cloned = mat.clone();
+    cloned.flatShading = true;
+    cloned.needsUpdate = true;
+    return cloned;
+  }
+  // Non-standard GLB materials (e.g. MeshBasicMaterial) become standard so hitFlash can tint them.
+  const std = new THREE.MeshStandardMaterial({
+    color: (mat as THREE.MeshBasicMaterial).color?.clone() ?? new THREE.Color(0xffffff),
+    flatShading: true,
+  });
+  std.needsUpdate = true;
+  return std;
 }
 
 function makeMat(
@@ -59,8 +184,102 @@ function addBox(
   return m;
 }
 
+/** Swaps the procedural placeholder for the unit's GLB once it loads. */
+function loadUnitModel(unit: UnitState, vis: UnitVisual, placeholderGroup: THREE.Group): void {
+  const task = loadGltfScene(modelUrlForUnit(unit))
+    .then((cachedScene) => {
+      // Visual was rebuilt/removed while loading: leave the detached root alone.
+      if (placeholderGroup.parent !== vis.root || vis.root.parent === null) return;
+      const modelGroup = cachedScene.clone(true) as THREE.Group;
+      modelGroup.name = 'modelGroup';
+
+      const hitMeshes: THREE.Mesh[] = [];
+      const outlineTargets: THREE.Mesh[] = [];
+      modelGroup.traverse((obj) => {
+        obj.userData.unitId = unit.id;
+        if (obj instanceof THREE.Mesh) {
+          obj.castShadow = true;
+          obj.receiveShadow = true;
+          // Clone per mesh so hitFlash on one unit never bleeds into another.
+          const source = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+          const std = source ? cloneStandardMaterial(source) : new THREE.MeshStandardMaterial();
+          obj.material = std;
+          hitMeshes.push(obj);
+          // Outline non-emissive exterior armor (skip bright glowing visors/cores/blades).
+          if (std.emissiveIntensity < 0.8) {
+            outlineTargets.push(obj);
+          }
+        }
+      });
+      const outlineThickness = unit.role === 'goliath' ? 0.030 : 0.022;
+      for (const armorMesh of outlineTargets) {
+        const outline = buildOutlineMesh(armorMesh, outlineThickness);
+        outline.userData.unitId = unit.id;
+        armorMesh.add(outline);
+      }
+
+      vis.root.add(modelGroup);
+      vis.root.remove(placeholderGroup);
+      placeholderGroup.traverse((obj) => {
+        if (obj instanceof THREE.Mesh) {
+          obj.geometry.dispose();
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach((m) => m.dispose());
+        }
+      });
+      vis.modelGroup = modelGroup;
+
+      const glbBody = findNamed<THREE.Group>(modelGroup, 'body');
+      if (glbBody) {
+        vis.body = glbBody;
+        vis.restBodyY = glbBody.position.y;
+      }
+      const glbLeftLeg = findNamed<THREE.Group>(modelGroup, 'leftLeg');
+      if (glbLeftLeg) vis.leftLeg = glbLeftLeg;
+      const glbRightLeg = findNamed<THREE.Group>(modelGroup, 'rightLeg');
+      if (glbRightLeg) vis.rightLeg = glbRightLeg;
+      const glbWeaponPivot = findNamed<THREE.Group>(modelGroup, 'weaponPivot');
+      if (glbWeaponPivot) {
+        vis.weaponPivot = glbWeaponPivot;
+        vis.restWeaponZ = glbWeaponPivot.position.z;
+      }
+
+      // Mantis legs pivot at the root origin with absolute-Y children; re-pivot
+      // at hip height so syncVisuals' leg-swing rotates around the hip.
+      if (unit.role === 'mantis') {
+        for (const leg of [vis.leftLeg, vis.rightLeg]) {
+          leg.position.set(0, 1.0, 0);
+          for (const child of leg.children) child.position.y -= 1.0;
+        }
+      }
+
+      // Only the Goliath has a rear weakspot; other GLBs ship an empty rearCore node.
+      vis.rearCore =
+        unit.role === 'goliath' ? findNamed<THREE.Object3D>(modelGroup, 'rearCore') : null;
+
+      vis.hitMeshes = hitMeshes;
+      vis.originalEmissives = hitMeshes.map((m) => {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        return mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000);
+      });
+      vis.originalEmissiveIntensities = hitMeshes.map((m) => {
+        const mat = m.material as THREE.MeshStandardMaterial;
+        return mat.emissive ? mat.emissiveIntensity : 0;
+      });
+    })
+    .catch((err: unknown) => {
+      console.warn(`[mechBuilder] GLB load failed for ${unit.id}; keeping procedural fallback.`, err);
+    });
+  pendingLoads.add(task);
+  void task.finally(() => pendingLoads.delete(task));
+}
+
 export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVisual {
   const root = new THREE.Group();
+  // Procedural fallback lives here so the GLB swap can drop it in one remove().
+  // Selection/cover/shield/flank/stun/hitbox stay directly on root (see below).
+  const placeholderGroup = new THREE.Group();
+  root.add(placeholderGroup);
   const body = new THREE.Group();
   const leftLeg = new THREE.Group();
   const rightLeg = new THREE.Group();
@@ -73,11 +292,11 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
   let thrusterFlame: THREE.Mesh | null = null;
   let shieldWall: THREE.Mesh | null = null;
   let aegisTeamWall: THREE.Mesh | null = null;
-  let rearCore: THREE.Mesh | null = null;
+  let rearCore: THREE.Object3D | null = null;
   let flankZone: THREE.Mesh | null = null;
 
   if (unit.role === 'striker') {
-    // === KESTREL-01 (HARU — Cobalt / White / Crimson Agile Striker) ===
+    // === KESTREL-01 (REN — Cobalt / White / Crimson Agile Striker) ===
     const primary = makeMat(0x2864d8, armorTex, 0x0a1c42, 0.12, 0.58, 0.22);
     const white = makeMat(0xf4f7fc, armorTex, 0x162236, 0.08, 0.55, 0.16);
     const crimson = makeMat(0xe5393d, armorTex, 0x3b080a, 0.15, 0.55, 0.2);
@@ -89,7 +308,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
       addBox(leg, 0.28, 0.52, 0.32, 0, -0.22, 0, white, hitMeshes);
       addBox(leg, 0.32, 0.45, 0.44, 0, -0.62, 0.06, primary, hitMeshes);
       addBox(leg, 0.34, 0.16, 0.56, 0, -0.82, 0.12, darkJointMat, hitMeshes);
-      root.add(leg);
+      placeholderGroup.add(leg);
     }
 
     body.position.set(0, 1.05, 0);
@@ -120,7 +339,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     addBox(weaponPivot, 0.14, 0.14, 0.45, 0, -0.05, 1.24, makeMat(0xffae47, undefined, 0xff7b29, 0.5));
     body.add(weaponPivot);
     addBox(body, 0.24, 0.56, 0.28, -0.68, 0.28, 0.14, white, hitMeshes);
-    root.add(body);
+    placeholderGroup.add(body);
   } else if (unit.role === 'guardian') {
     // === BASTION-04 (KURUMI — Ivory / MBMF Teal / Warm Honey-Gold Aegis) ===
     const ivory = makeMat(0xf4f6f9, armorTex, 0x162230, 0.08, 0.56, 0.16);
@@ -134,7 +353,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
       addBox(leg, 0.42, 0.54, 0.48, 0, -0.22, 0, teal, hitMeshes);
       addBox(leg, 0.48, 0.46, 0.62, 0, -0.64, 0.05, ivory, hitMeshes);
       addBox(leg, 0.52, 0.18, 0.72, 0, -0.84, 0.1, darkJointMat, hitMeshes);
-      root.add(leg);
+      placeholderGroup.add(leg);
     }
 
     body.position.set(0, 1.08, 0);
@@ -154,7 +373,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     addBox(weaponPivot, 0.3, 0.32, 1.72, 0, 0, 0.78, darkJointMat, hitMeshes);
     addBox(weaponPivot, 0.16, 0.16, 1.46, 0, 0.1, 0.92, visor, hitMeshes);
     body.add(weaponPivot);
-    root.add(body);
+    placeholderGroup.add(body);
 
     // Deployable Wide Team Aegis Shield Wall (visible when aegisWallTimer > 0!)
     aegisTeamWall = new THREE.Mesh(
@@ -169,8 +388,8 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     aegisTeamWall.position.set(0, 1.25, 1.55);
     aegisTeamWall.visible = false;
     root.add(aegisTeamWall);
-  } else if (unit.role === 'support') {
-    // === VALKYRIE-07 (SAYA — Charcoal / Rose-Magenta / Warm Gold Artillery) ===
+  } else if (unit.role === 'ranged') {
+    // === VALKYRIE-07 (MANAMI — Charcoal / Rose-Magenta / Warm Gold Artillery) ===
     const rose = makeMat(0xe2508e, armorTex, 0x420b25, 0.16, 0.54, 0.22);
     const gold = makeMat(0xf4be44, armorTex, 0x452806, 0.16, 0.52, 0.24);
     const charcoal = makeMat(0x363e54, armorTex, 0x101424, 0.12, 0.62, 0.28);
@@ -184,7 +403,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
       const shin = addBox(leg, 0.2, 0.56, 0.24, 0, -0.62, 0.08, rose, hitMeshes);
       shin.rotation.x = -0.25;
       addBox(leg, 0.28, 0.14, 0.48, 0, -0.84, 0.12, darkJointMat, hitMeshes);
-      root.add(leg);
+      placeholderGroup.add(leg);
     }
 
     body.position.set(0, 1.05, 0);
@@ -200,7 +419,57 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     body.add(weaponPivot);
     addBox(body, 0.22, 0.48, 0.24, -0.56, 0.28, 0.16, gold, hitMeshes);
     addBox(body, 0.22, 0.48, 0.24, 0.56, 0.28, 0.16, gold, hitMeshes);
-    root.add(body);
+    placeholderGroup.add(body);
+  } else if (unit.role === 'support') {
+    // === SERAPH-09 (SIMONE — Lavender / Ivory / Rose-Pink Ribbon & Gold Trim) ===
+    // Placeholder low-poly build; upgraded to a Blender GLB in the next pass.
+    const lavender = makeMat(0xa38ad8, armorTex, 0x2a1a52, 0.14, 0.58, 0.22);
+    const ivory = makeMat(0xf3ecf4, armorTex, 0x2a2030, 0.1, 0.55, 0.16);
+    const rose = makeMat(0xea85b4, armorTex, 0x4a1030, 0.16, 0.54, 0.2);
+    const gold = makeMat(0xd7ae54, armorTex, 0x452806, 0.16, 0.52, 0.24);
+    const visor = makeMat(0xcdb4ff, undefined, 0xcdb4ff, 1.6, 0.2, 0.1);
+
+    leftLeg.position.set(-0.34, 0.9, 0);
+    rightLeg.position.set(0.34, 0.9, 0);
+    for (const leg of [leftLeg, rightLeg]) {
+      addBox(leg, 0.26, 0.52, 0.3, 0, -0.22, 0, ivory, hitMeshes);
+      addBox(leg, 0.3, 0.46, 0.42, 0, -0.62, 0.06, lavender, hitMeshes);
+      addBox(leg, 0.32, 0.16, 0.54, 0, -0.82, 0.12, darkJointMat, hitMeshes);
+      placeholderGroup.add(leg);
+    }
+
+    body.position.set(0, 1.05, 0);
+    addBox(body, 0.78, 0.62, 0.62, 0, 0.44, 0, lavender, hitMeshes);
+    addBox(body, 0.56, 0.42, 0.7, 0, 0.46, 0.04, ivory, hitMeshes);
+    addBox(body, 0.5, 0.34, 0.48, 0, 0.92, 0.06, lavender, hitMeshes);
+    addBox(body, 0.42, 0.16, 0.1, 0, 0.94, 0.3, visor, hitMeshes);
+    // Crescent crest above the helmet
+    const crest = addBox(body, 0.1, 0.34, 0.08, 0, 1.22, 0.1, gold, hitMeshes);
+    crest.rotation.z = 0.35;
+    // Curved shoulder shells with rose-pink ribbon fins
+    addBox(body, 0.5, 0.42, 0.56, -0.66, 0.72, 0, lavender, hitMeshes);
+    addBox(body, 0.5, 0.42, 0.56, 0.66, 0.72, 0, lavender, hitMeshes);
+    const ribbonL = addBox(body, 0.08, 0.62, 0.3, -0.94, 0.62, -0.1, rose, hitMeshes);
+    ribbonL.rotation.z = 0.28;
+    const ribbonR = addBox(body, 0.08, 0.62, 0.3, 0.94, 0.62, -0.1, rose, hitMeshes);
+    ribbonR.rotation.z = -0.28;
+    // Twin spiral-like thruster pods on the backpack
+    for (const sx of [-1, 1]) {
+      const pod = addBox(body, 0.3, 0.62, 0.42, sx * 0.42, 0.52, -0.52, darkJointMat, hitMeshes);
+      pod.rotation.x = sx * 0.18;
+      addBox(body, 0.2, 0.2, 0.1, sx * 0.42, 0.28, -0.74, visor, hitMeshes);
+    }
+    addBox(body, 0.22, 0.48, 0.24, -0.56, 0.28, 0.16, gold, hitMeshes);
+    addBox(body, 0.22, 0.48, 0.24, 0.56, 0.28, 0.16, gold, hitMeshes);
+
+    // Long shoulder-mounted Crescent Pulse Scythe (blade projects above the shoulder)
+    weaponPivot.position.set(0.66, 0.78, 0.1);
+    addBox(weaponPivot, 0.16, 0.16, 0.16, 0, 0, 0, darkJointMat, hitMeshes);
+    const scytheBlade = addBox(weaponPivot, 0.08, 1.5, 0.34, 0, 0.85, 0, visor, hitMeshes);
+    scytheBlade.rotation.z = 0.22;
+    addBox(weaponPivot, 0.1, 0.5, 0.1, 0, 0.1, 0, gold, hitMeshes);
+    body.add(weaponPivot);
+    placeholderGroup.add(body);
   } else if (unit.role === 'goliath') {
     // === DREADNOUGHT GOLIATH ===
     const obsidian = makeMat(0x4b2f6e, armorTex, 0x3b0d57, 0.5);
@@ -213,7 +482,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     for (const leg of [leftLeg, rightLeg]) {
       addBox(leg, 0.54, 0.72, 0.66, 0, -0.28, 0, obsidian, hitMeshes);
       addBox(leg, 0.64, 0.58, 0.86, 0, -0.78, 0.08, trimMat, hitMeshes);
-      root.add(leg);
+      placeholderGroup.add(leg);
     }
 
     body.position.set(0, 1.25, 0);
@@ -222,16 +491,17 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     addBox(body, 1.75, 0.26, 0.14, 0, 1.08, 1.15, eyeMat, hitMeshes);
 
     // UNMISTAKABLE GLOWING GOLDEN REAR REACTOR CORE!
-    rearCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.66, 0), coreMat);
-    rearCore.position.set(0, 0.82, -1.08);
-    body.add(rearCore);
-    hitMeshes.push(rearCore);
+    const rearCoreMesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.66, 0), coreMat);
+    rearCoreMesh.position.set(0, 0.82, -1.08);
+    body.add(rearCoreMesh);
+    rearCore = rearCoreMesh;
+    hitMeshes.push(rearCoreMesh);
 
     weaponPivot.position.set(0, 1.4, 0.18);
     addBox(weaponPivot, 0.48, 0.44, 1.38, -0.78, 0.14, 0.45, obsidian, hitMeshes);
     addBox(weaponPivot, 0.48, 0.44, 1.38, 0.78, 0.14, 0.45, obsidian, hitMeshes);
     body.add(weaponPivot);
-    root.add(body);
+    placeholderGroup.add(body);
 
     // Impervious Frontal Shield Wall (vanishes completely when shattered!)
     const wallGeo = new THREE.CylinderGeometry(2.05, 2.05, 2.0, 16, 1, true, -Math.PI * 0.41, Math.PI * 0.82);
@@ -272,7 +542,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     for (const leg of [leftLeg, rightLeg]) {
       const s = addBox(leg, 0.2, 0.92, 0.26, 0, -0.44, 0, chitin, hitMeshes);
       s.rotation.x = 0.2;
-      root.add(leg);
+      placeholderGroup.add(leg);
     }
 
     body.position.set(0, 1.02, 0);
@@ -283,7 +553,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     addBox(weaponPivot, 0.14, 0.22, 1.32, -0.56, 0, 0.5, blade, hitMeshes);
     addBox(weaponPivot, 0.14, 0.22, 1.32, 0.56, 0, 0.5, blade, hitMeshes);
     body.add(weaponPivot);
-    root.add(body);
+    placeholderGroup.add(body);
   } else {
     // === WEAVER PRISM ===
     const isMortar = unit.id === 'enemy_weaver_mortar';
@@ -304,7 +574,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     weaponPivot.position.set(0, -0.1, 0.45);
     addBox(weaponPivot, 0.18, 0.18, 0.98, 0, 0, 0.44, core, hitMeshes);
     body.add(weaponPivot);
-    root.add(body);
+    placeholderGroup.add(body);
   }
 
   // Ground selection / faction ring
@@ -360,12 +630,16 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     const mat = m.material as THREE.MeshStandardMaterial;
     return mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000);
   });
+  const originalEmissiveIntensities = hitMeshes.map((m) => {
+    const mat = m.material as THREE.MeshStandardMaterial;
+    return mat.emissive ? mat.emissiveIntensity : 0;
+  });
 
   root.traverse((obj) => {
     obj.userData.unitId = unit.id;
   });
 
-  return {
+  const vis: UnitVisual = {
     root,
     body,
     leftLeg,
@@ -381,5 +655,12 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     stunHalo,
     hitMeshes,
     originalEmissives,
+    originalEmissiveIntensities,
+    // Fallback rest transforms so animation works before (and if) the GLB loads.
+    restBodyY: body.position.y,
+    restWeaponZ: weaponPivot.position.z,
   };
+
+  loadUnitModel(unit, vis, placeholderGroup);
+  return vis;
 }
