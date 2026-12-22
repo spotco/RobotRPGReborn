@@ -1,5 +1,5 @@
 {
-  "commit": "91af03763612d7dc2da5dfe2a5d6ce8609959f29",
+  "commit": "58851859c9e8d53a619a96cb2f72b546d083d379",
   "browser": "160.0.8195.19",
   "method": "Injected monotonic performance.now and RAF. One interval/frame, DSL orders at completed boundaries. Mixed toggles pause for 5000ms and rotates rates every 17 ticks. Canonical UTF8 compare.",
   "runs": [
@@ -78,11 +78,26 @@
   "b": true,
   "owner": true,
   "probes": {
-    "afterDuplicateResume": 0,
+    "afterDuplicateResume": 1,
     "resetAndTrigger": {
       "ok": true,
       "end": 27,
-      "lastEvent": null,
+      "lastEvent": {
+        "tick": 27,
+        "causes": [
+          {
+            "rule": "dsl",
+            "actorId": null,
+            "skillId": null,
+            "actionId": null,
+            "eventId": null,
+            "eventTick": 27,
+            "triggerId": 1,
+            "thresholdPct": null,
+            "cue": "DSL autopause trigger #1"
+          }
+        ]
+      },
       "triggerIds": [
         1
       ]
