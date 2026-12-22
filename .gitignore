@@ -11,3 +11,7 @@ __pycache__/
 
 docs/audio_candidates/
 docs/audio_sfx_raw/
+
+# Regenerable bulk certification outputs (recreated by `node scripts/certify-v31.mjs` & `artifacts/combat-v3/browser-check.md`)
+artifacts/combat-v3/sensitivity/
+artifacts/combat-v3/frames/*.png

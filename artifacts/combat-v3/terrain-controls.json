@@ -1,0 +1,3055 @@
+{
+  "commit": "91af03763612d7dc2da5dfe2a5d6ce8609959f29",
+  "probes": [
+    {
+      "id": "m",
+      "map": "full",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8388,
+        8844
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8450,
+        "trajectory": "covered",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 94
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [
+            "cover_north"
+          ],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 141,
+          "hpAfter": 502,
+          "trajectory": "covered",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          48,
+          70
+        ],
+        [
+          51,
+          35
+        ],
+        [
+          54,
+          0
+        ]
+      ],
+      "mortar54": 28,
+      "triple55": true,
+      "rejections": [],
+      "path": "artifacts/combat-v3/tactical-m.replay.json",
+      "endTick": 255,
+      "result": "defeat",
+      "allyHp": 0
+    },
+    {
+      "id": "angle-full",
+      "map": "full",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        7500
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8813,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 202,
+          "hpAfter": 448,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 7500
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          48,
+          70
+        ],
+        [
+          51,
+          35
+        ],
+        [
+          54,
+          0
+        ]
+      ],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/angle-full.replay.json",
+      "endTick": 179,
+      "result": "victory",
+      "allyHp": 1677
+    },
+    {
+      "id": "wall-full-q",
+      "map": "full",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": false,
+        "code": "BLOCKED",
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 9044,
+        "trajectory": "blocked",
+        "footprint": {
+          "kind": "none"
+        },
+        "affectedIds": [],
+        "positionClass": "front",
+        "energyAfter": null,
+        "readyTick": null,
+        "castEndTick": null,
+        "pulseTicks": [],
+        "recoverEndTick": null,
+        "predictedDamage": {},
+        "predictedBreak": {},
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": "wall_south",
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        }
+      },
+      "hits": [],
+      "cover": [],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [
+        {
+          "tick": 24,
+          "sequence": 7,
+          "order": "manami cast Q mortar",
+          "code": "BLOCKED"
+        }
+      ],
+      "path": "artifacts/combat-v3/sensitivity/wall-full-q.replay.json",
+      "endTick": 40,
+      "result": "running",
+      "allyHp": 1885
+    },
+    {
+      "id": "wall-full-e",
+      "map": "full",
+      "tick": 24,
+      "order": "manami cast E 17.8 8",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_barrage",
+        "targetId": null,
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 11000,
+        "currentGap": 9594,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "circle",
+          "center": {
+            "x": 17800,
+            "z": 8000
+          },
+          "radius": 1800,
+          "originRadius": 0
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": null,
+        "energyAfter": 68,
+        "readyTick": 109,
+        "castEndTick": 32,
+        "pulseTicks": [
+          33,
+          36,
+          39
+        ],
+        "recoverEndTick": 44,
+        "predictedDamage": {
+          "enemy_mortar": 126
+        },
+        "predictedBreak": {
+          "enemy_mortar": 27
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "arc",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [
+            "wall_south"
+          ],
+          "coverDamageBps": 7000,
+          "obstacles": [
+            {
+              "id": "cover_north",
+              "hpBefore": 105,
+              "hpAfter": 0,
+              "destroyedTick": 39
+            }
+          ]
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33,
+              36,
+              39
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 42,
+          "hpAfter": 608,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 36,
+          "damage": 42,
+          "hpAfter": 566,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 39,
+          "damage": 42,
+          "hpAfter": 514,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          33,
+          70
+        ],
+        [
+          36,
+          35
+        ],
+        [
+          39,
+          0
+        ]
+      ],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/wall-full-e.replay.json",
+      "endTick": 40,
+      "result": "running",
+      "allyHp": 1885
+    },
+    {
+      "id": "m-wall_south",
+      "map": "wall_south",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8388,
+        8844
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8450,
+        "trajectory": "covered",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 94
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [
+            "cover_north"
+          ],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 141,
+          "hpAfter": 502,
+          "trajectory": "covered",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          48,
+          70
+        ],
+        [
+          51,
+          35
+        ],
+        [
+          54,
+          0
+        ]
+      ],
+      "mortar54": 28,
+      "triple55": true,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/m-wall_south.replay.json",
+      "endTick": 255,
+      "result": "defeat",
+      "allyHp": 0
+    },
+    {
+      "id": "angle-wall_south",
+      "map": "wall_south",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        7500
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8813,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 202,
+          "hpAfter": 448,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 7500
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          48,
+          70
+        ],
+        [
+          51,
+          35
+        ],
+        [
+          54,
+          0
+        ]
+      ],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/angle-wall_south.replay.json",
+      "endTick": 179,
+      "result": "victory",
+      "allyHp": 1677
+    },
+    {
+      "id": "wall-wall_south-q",
+      "map": "wall_south",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 9044,
+        "trajectory": "covered",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 94
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [
+            "cover_north"
+          ],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 94,
+          "hpAfter": 556,
+          "trajectory": "covered",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/wall-wall_south-q.replay.json",
+      "endTick": 40,
+      "result": "running",
+      "allyHp": 1885
+    },
+    {
+      "id": "wall-wall_south-e",
+      "map": "wall_south",
+      "tick": 24,
+      "order": "manami cast E 17.8 8",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_barrage",
+        "targetId": null,
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 11000,
+        "currentGap": 9594,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "circle",
+          "center": {
+            "x": 17800,
+            "z": 8000
+          },
+          "radius": 1800,
+          "originRadius": 0
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": null,
+        "energyAfter": 68,
+        "readyTick": 109,
+        "castEndTick": 32,
+        "pulseTicks": [
+          33,
+          36,
+          39
+        ],
+        "recoverEndTick": 44,
+        "predictedDamage": {
+          "enemy_mortar": 126
+        },
+        "predictedBreak": {
+          "enemy_mortar": 27
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "arc",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": [
+            {
+              "id": "cover_north",
+              "hpBefore": 105,
+              "hpAfter": 0,
+              "destroyedTick": 39
+            }
+          ]
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33,
+              36,
+              39
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 42,
+          "hpAfter": 608,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 36,
+          "damage": 42,
+          "hpAfter": 566,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 39,
+          "damage": 42,
+          "hpAfter": 514,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          33,
+          70
+        ],
+        [
+          36,
+          35
+        ],
+        [
+          39,
+          0
+        ]
+      ],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/wall-wall_south-e.replay.json",
+      "endTick": 40,
+      "result": "running",
+      "allyHp": 1885
+    },
+    {
+      "id": "m-cover_north",
+      "map": "cover_north",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8388,
+        8844
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8450,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 202,
+          "hpAfter": 437,
+          "trajectory": "clear",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/m-cover_north.replay.json",
+      "endTick": 209,
+      "result": "victory",
+      "allyHp": 1240
+    },
+    {
+      "id": "angle-cover_north",
+      "map": "cover_north",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        7500
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8813,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 202,
+          "hpAfter": 448,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 7500
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/angle-cover_north.replay.json",
+      "endTick": 179,
+      "result": "victory",
+      "allyHp": 1677
+    },
+    {
+      "id": "wall-cover_north-q",
+      "map": "cover_north",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": false,
+        "code": "BLOCKED",
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 9044,
+        "trajectory": "blocked",
+        "footprint": {
+          "kind": "none"
+        },
+        "affectedIds": [],
+        "positionClass": "front",
+        "energyAfter": null,
+        "readyTick": null,
+        "castEndTick": null,
+        "pulseTicks": [],
+        "recoverEndTick": null,
+        "predictedDamage": {},
+        "predictedBreak": {},
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": "wall_south",
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        }
+      },
+      "hits": [],
+      "cover": [],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [
+        {
+          "tick": 24,
+          "sequence": 7,
+          "order": "manami cast Q mortar",
+          "code": "BLOCKED"
+        }
+      ],
+      "path": "artifacts/combat-v3/sensitivity/wall-cover_north-q.replay.json",
+      "endTick": 40,
+      "result": "running",
+      "allyHp": 1885
+    },
+    {
+      "id": "wall-cover_north-e",
+      "map": "cover_north",
+      "tick": 24,
+      "order": "manami cast E 17.8 8",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_barrage",
+        "targetId": null,
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 11000,
+        "currentGap": 9594,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "circle",
+          "center": {
+            "x": 17800,
+            "z": 8000
+          },
+          "radius": 1800,
+          "originRadius": 0
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": null,
+        "energyAfter": 68,
+        "readyTick": 109,
+        "castEndTick": 32,
+        "pulseTicks": [
+          33,
+          36,
+          39
+        ],
+        "recoverEndTick": 44,
+        "predictedDamage": {
+          "enemy_mortar": 126
+        },
+        "predictedBreak": {
+          "enemy_mortar": 27
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "arc",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [
+            "wall_south"
+          ],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33,
+              36,
+              39
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 42,
+          "hpAfter": 608,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 36,
+          "damage": 42,
+          "hpAfter": 566,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 39,
+          "damage": 42,
+          "hpAfter": 514,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/wall-cover_north-e.replay.json",
+      "endTick": 40,
+      "result": "running",
+      "allyHp": 1885
+    },
+    {
+      "id": "m-empty",
+      "map": "empty",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8388,
+        8844
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8450,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 202,
+          "hpAfter": 437,
+          "trajectory": "clear",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/m-empty.replay.json",
+      "endTick": 209,
+      "result": "victory",
+      "allyHp": 1240
+    },
+    {
+      "id": "angle-empty",
+      "map": "empty",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        7500
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8813,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 202,
+          "hpAfter": 448,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 7500
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/angle-empty.replay.json",
+      "endTick": 179,
+      "result": "victory",
+      "allyHp": 1677
+    },
+    {
+      "id": "wall-empty-q",
+      "map": "empty",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 9044,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 135,
+          "hpAfter": 515,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/wall-empty-q.replay.json",
+      "endTick": 40,
+      "result": "running",
+      "allyHp": 1885
+    },
+    {
+      "id": "wall-empty-e",
+      "map": "empty",
+      "tick": 24,
+      "order": "manami cast E 17.8 8",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_barrage",
+        "targetId": null,
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 11000,
+        "currentGap": 9594,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "circle",
+          "center": {
+            "x": 17800,
+            "z": 8000
+          },
+          "radius": 1800,
+          "originRadius": 0
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": null,
+        "energyAfter": 68,
+        "readyTick": 109,
+        "castEndTick": 32,
+        "pulseTicks": [
+          33,
+          36,
+          39
+        ],
+        "recoverEndTick": 44,
+        "predictedDamage": {
+          "enemy_mortar": 126
+        },
+        "predictedBreak": {
+          "enemy_mortar": 27
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "arc",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33,
+              36,
+              39
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 42,
+          "hpAfter": 608,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 36,
+          "damage": 42,
+          "hpAfter": 566,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 39,
+          "damage": 42,
+          "hpAfter": 514,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/wall-empty-e.replay.json",
+      "endTick": 40,
+      "result": "running",
+      "allyHp": 1885
+    },
+    {
+      "id": "b",
+      "map": "full",
+      "tick": 24,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        7500
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8813,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 64,
+        "castEndTick": 31,
+        "pulseTicks": [
+          33
+        ],
+        "recoverEndTick": 38,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 202,
+          "hpAfter": 448,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 7500
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          48,
+          70
+        ],
+        [
+          51,
+          35
+        ],
+        [
+          54,
+          0
+        ]
+      ],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/tactical-b.replay.json",
+      "endTick": 179,
+      "result": "victory",
+      "allyHp": 1677
+    },
+    {
+      "id": "d",
+      "map": "full",
+      "tick": 44,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8388,
+        8844
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8450,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 52,
+        "readyTick": 84,
+        "castEndTick": 51,
+        "pulseTicks": [
+          53
+        ],
+        "recoverEndTick": 58,
+        "predictedDamage": {
+          "enemy_mortar": 202
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              53
+            ],
+            "firstImpactTick": 53,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": [
+              {
+                "id": "vulnerable",
+                "untilTick": 64,
+                "activeAtFirstImpact": true,
+                "activeEffectTicks": [
+                  53
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 53,
+          "damage": 180,
+          "hpAfter": 0,
+          "trajectory": "clear",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          33,
+          70
+        ],
+        [
+          36,
+          35
+        ],
+        [
+          39,
+          0
+        ]
+      ],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/tactical-d.replay.json",
+      "endTick": 262,
+      "result": "victory",
+      "allyHp": 1279
+    },
+    {
+      "id": "d",
+      "map": "full",
+      "tick": 24,
+      "order": "manami cast E 17.8 8",
+      "shooter": [
+        8388,
+        8844
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_barrage",
+        "targetId": null,
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 11000,
+        "currentGap": 9000,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "circle",
+          "center": {
+            "x": 17800,
+            "z": 8000
+          },
+          "radius": 1800,
+          "originRadius": 0
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": null,
+        "energyAfter": 68,
+        "readyTick": 109,
+        "castEndTick": 32,
+        "pulseTicks": [
+          33,
+          36,
+          39
+        ],
+        "recoverEndTick": 44,
+        "predictedDamage": {
+          "enemy_mortar": 126
+        },
+        "predictedBreak": {
+          "enemy_mortar": 27
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "arc",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": [
+            {
+              "id": "cover_north",
+              "hpBefore": 105,
+              "hpAfter": 0,
+              "destroyedTick": 39
+            }
+          ]
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              33,
+              36,
+              39
+            ],
+            "firstImpactTick": 33,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 33,
+          "damage": 63,
+          "hpAfter": 580,
+          "trajectory": "clear",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 36,
+          "damage": 63,
+          "hpAfter": 505,
+          "trajectory": "clear",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 39,
+          "damage": 63,
+          "hpAfter": 427,
+          "trajectory": "clear",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [
+        [
+          33,
+          70
+        ],
+        [
+          36,
+          35
+        ],
+        [
+          39,
+          0
+        ]
+      ],
+      "mortar54": 0,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/tactical-d.replay.json",
+      "endTick": 262,
+      "result": "victory",
+      "allyHp": 1279
+    },
+    {
+      "id": "d-no-barrage",
+      "map": "full",
+      "tick": 44,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8388,
+        8844
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8450,
+        "trajectory": "covered",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 76,
+        "readyTick": 84,
+        "castEndTick": 51,
+        "pulseTicks": [
+          53
+        ],
+        "recoverEndTick": 58,
+        "predictedDamage": {
+          "enemy_mortar": 141
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [
+            "cover_north"
+          ],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              53
+            ],
+            "firstImpactTick": 53,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": [
+              {
+                "id": "vulnerable",
+                "untilTick": 64,
+                "activeAtFirstImpact": true,
+                "activeEffectTicks": [
+                  53
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 53,
+          "damage": 141,
+          "hpAfter": 218,
+          "trajectory": "covered",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/d-no-barrage.replay.json",
+      "endTick": 53,
+      "result": "running",
+      "allyHp": 1592
+    },
+    {
+      "id": "d-no-cover",
+      "map": "cover_north",
+      "tick": 44,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8388,
+        8844
+      ],
+      "target": [
+        17800,
+        8000
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17800,
+          "z": 8000
+        },
+        "range": 10000,
+        "currentGap": 8450,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 52,
+        "readyTick": 84,
+        "castEndTick": 51,
+        "pulseTicks": [
+          53
+        ],
+        "recoverEndTick": 58,
+        "predictedDamage": {
+          "enemy_mortar": 202
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              53
+            ],
+            "firstImpactTick": 53,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": [
+              {
+                "id": "vulnerable",
+                "untilTick": 64,
+                "activeAtFirstImpact": true,
+                "activeEffectTicks": [
+                  53
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 53,
+          "damage": 176,
+          "hpAfter": 0,
+          "trajectory": "clear",
+          "from": {
+            "x": 8388,
+            "y": 900,
+            "z": 8844
+          },
+          "to": {
+            "x": 17800,
+            "y": 1100,
+            "z": 8000
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": null,
+      "triple55": false,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/d-no-cover.replay.json",
+      "endTick": 53,
+      "result": "running",
+      "allyHp": 1592
+    },
+    {
+      "id": "a",
+      "map": "full",
+      "tick": 118,
+      "order": "manami cast E 17.2 8",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17164,
+        7952
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_barrage",
+        "targetId": null,
+        "targetPos": {
+          "x": 17200,
+          "z": 8000
+        },
+        "range": 11000,
+        "currentGap": 9010,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "circle",
+          "center": {
+            "x": 17200,
+            "z": 8000
+          },
+          "radius": 1800,
+          "originRadius": 0
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": null,
+        "energyAfter": 10,
+        "readyTick": 203,
+        "castEndTick": 126,
+        "pulseTicks": [
+          127,
+          130,
+          133
+        ],
+        "recoverEndTick": 138,
+        "predictedDamage": {
+          "enemy_mortar": 126
+        },
+        "predictedBreak": {
+          "enemy_mortar": 27
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "arc",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [
+            "wall_south"
+          ],
+          "coverDamageBps": 7000,
+          "obstacles": [
+            {
+              "id": "cover_north",
+              "hpBefore": 105,
+              "hpAfter": 0,
+              "destroyedTick": 133
+            }
+          ]
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              127,
+              130,
+              133
+            ],
+            "firstImpactTick": 127,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 127,
+          "damage": 42,
+          "hpAfter": 608,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17164,
+            "y": 1100,
+            "z": 7952
+          }
+        },
+        {
+          "tick": 130,
+          "damage": 42,
+          "hpAfter": 556,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17164,
+            "y": 1100,
+            "z": 7952
+          }
+        },
+        {
+          "tick": 133,
+          "damage": 42,
+          "hpAfter": 506,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17164,
+            "y": 1100,
+            "z": 7952
+          }
+        }
+      ],
+      "cover": [
+        [
+          127,
+          70
+        ],
+        [
+          130,
+          35
+        ],
+        [
+          133,
+          0
+        ]
+      ],
+      "mortar54": 650,
+      "triple55": true,
+      "rejections": [],
+      "path": "artifacts/combat-v3/tactical-a.replay.json",
+      "endTick": 166,
+      "result": "victory",
+      "allyHp": 1783
+    },
+    {
+      "id": "a-cooldown",
+      "map": "full",
+      "tick": 118,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17164,
+        7952
+      ],
+      "preview": {
+        "ok": false,
+        "code": "COOLDOWN",
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17164,
+          "z": 7952
+        },
+        "range": 10000,
+        "currentGap": 8436,
+        "trajectory": "blocked",
+        "footprint": {
+          "kind": "none"
+        },
+        "affectedIds": [],
+        "positionClass": "front",
+        "energyAfter": null,
+        "readyTick": null,
+        "castEndTick": null,
+        "pulseTicks": [],
+        "recoverEndTick": null,
+        "predictedDamage": {},
+        "predictedBreak": {},
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": "wall_south",
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        }
+      },
+      "hits": [],
+      "cover": [],
+      "mortar54": 650,
+      "triple55": true,
+      "rejections": [
+        {
+          "tick": 118,
+          "sequence": 21,
+          "order": "manami cast Q mortar",
+          "code": "COOLDOWN"
+        }
+      ],
+      "path": "artifacts/combat-v3/sensitivity/a-cooldown.replay.json",
+      "endTick": 118,
+      "result": "running",
+      "allyHp": 1803
+    },
+    {
+      "id": "a-stay-full",
+      "map": "full",
+      "tick": 157,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17164,
+        7952
+      ],
+      "preview": {
+        "ok": false,
+        "code": "BLOCKED",
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17164,
+          "z": 7952
+        },
+        "range": 10000,
+        "currentGap": 8436,
+        "trajectory": "blocked",
+        "footprint": {
+          "kind": "none"
+        },
+        "affectedIds": [],
+        "positionClass": "front",
+        "energyAfter": null,
+        "readyTick": null,
+        "castEndTick": null,
+        "pulseTicks": [],
+        "recoverEndTick": null,
+        "predictedDamage": {},
+        "predictedBreak": {},
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": "wall_south",
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        }
+      },
+      "hits": [],
+      "cover": [
+        [
+          127,
+          70
+        ],
+        [
+          130,
+          35
+        ],
+        [
+          133,
+          0
+        ]
+      ],
+      "mortar54": 650,
+      "triple55": true,
+      "rejections": [
+        {
+          "tick": 157,
+          "sequence": 24,
+          "order": "manami cast Q mortar",
+          "code": "BLOCKED"
+        }
+      ],
+      "path": "artifacts/combat-v3/sensitivity/a-stay-full.replay.json",
+      "endTick": 166,
+      "result": "running",
+      "allyHp": 1783
+    },
+    {
+      "id": "a-stay-wall_south",
+      "map": "wall_south",
+      "tick": 157,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        10200
+      ],
+      "target": [
+        17164,
+        7952
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17164,
+          "z": 7952
+        },
+        "range": 10000,
+        "currentGap": 8436,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 2,
+        "readyTick": 197,
+        "castEndTick": 164,
+        "pulseTicks": [
+          166
+        ],
+        "recoverEndTick": 171,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              166
+            ],
+            "firstImpactTick": 166,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 166,
+          "damage": 202,
+          "hpAfter": 148,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 10200
+          },
+          "to": {
+            "x": 17164,
+            "y": 1100,
+            "z": 7952
+          }
+        }
+      ],
+      "cover": [
+        [
+          127,
+          70
+        ],
+        [
+          130,
+          35
+        ],
+        [
+          133,
+          0
+        ]
+      ],
+      "mortar54": 650,
+      "triple55": true,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/a-stay-wall_south.replay.json",
+      "endTick": 166,
+      "result": "running",
+      "allyHp": 1783
+    },
+    {
+      "id": "a",
+      "map": "full",
+      "tick": 157,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        7500
+      ],
+      "target": [
+        17164,
+        7952
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17164,
+          "z": 7952
+        },
+        "range": 10000,
+        "currentGap": 8176,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 2,
+        "readyTick": 197,
+        "castEndTick": 164,
+        "pulseTicks": [
+          166
+        ],
+        "recoverEndTick": 171,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              166
+            ],
+            "firstImpactTick": 166,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 166,
+          "damage": 118,
+          "hpAfter": 0,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 7500
+          },
+          "to": {
+            "x": 17164,
+            "y": 1100,
+            "z": 7952
+          }
+        }
+      ],
+      "cover": [
+        [
+          127,
+          70
+        ],
+        [
+          130,
+          35
+        ],
+        [
+          133,
+          0
+        ]
+      ],
+      "mortar54": 650,
+      "triple55": true,
+      "rejections": [],
+      "path": "artifacts/combat-v3/tactical-a.replay.json",
+      "endTick": 166,
+      "result": "victory",
+      "allyHp": 1783
+    },
+    {
+      "id": "a-empty",
+      "map": "empty",
+      "tick": 157,
+      "order": "manami cast Q mortar",
+      "shooter": [
+        8000,
+        7500
+      ],
+      "target": [
+        17164,
+        7952
+      ],
+      "preview": {
+        "ok": true,
+        "code": null,
+        "actorId": "ally_manami",
+        "skillId": "manami_ranged",
+        "targetId": "enemy_mortar",
+        "targetPos": {
+          "x": 17164,
+          "z": 7952
+        },
+        "range": 10000,
+        "currentGap": 8176,
+        "trajectory": "clear",
+        "footprint": {
+          "kind": "unit",
+          "targetId": "enemy_mortar",
+          "range": 10000
+        },
+        "affectedIds": [
+          "enemy_mortar"
+        ],
+        "positionClass": "front",
+        "energyAfter": 2,
+        "readyTick": 197,
+        "castEndTick": 164,
+        "pulseTicks": [
+          166
+        ],
+        "recoverEndTick": 171,
+        "predictedDamage": {
+          "enemy_mortar": 135
+        },
+        "predictedBreak": {
+          "enemy_mortar": 25
+        },
+        "predictedHealing": {},
+        "path": [],
+        "pathLength": null,
+        "arrivalTicks": null,
+        "terrain": {
+          "trajectoryKind": "direct",
+          "blockedBy": null,
+          "coveredBy": [],
+          "arcOverWalls": [],
+          "coverDamageBps": 7000,
+          "obstacles": []
+        },
+        "impacts": [
+          {
+            "targetId": "enemy_mortar",
+            "effectTicks": [
+              166
+            ],
+            "firstImpactTick": 166,
+            "breakTick": null,
+            "lethalTick": null,
+            "windows": []
+          }
+        ]
+      },
+      "hits": [
+        {
+          "tick": 166,
+          "damage": 118,
+          "hpAfter": 0,
+          "trajectory": "clear",
+          "from": {
+            "x": 8000,
+            "y": 900,
+            "z": 7500
+          },
+          "to": {
+            "x": 17164,
+            "y": 1100,
+            "z": 7952
+          }
+        }
+      ],
+      "cover": [],
+      "mortar54": 650,
+      "triple55": true,
+      "rejections": [],
+      "path": "artifacts/combat-v3/sensitivity/a-empty.replay.json",
+      "endTick": 166,
+      "result": "victory",
+      "allyHp": 1783
+    }
+  ]
+}

@@ -1,86 +1,170 @@
-# First Breach v3 · Phase 4 balance certification
+# First Breach v3.1 certification
 
-**Pass — P4-01 through P4-15 and §33.2.** Both routes won with four survivors and verified replays. All four baseline policies lost. Tactical A cleared in 16.6 seconds with 24 commands. Tactical B took 17.9 seconds and eliminated Mortar before its first triple volley.
+**NEEDS_FIXES** · 91af03763612d7dc2da5dfe2a5d6ce8609959f29 · tactical-v3. A is the predesignated quantitative run. A and B independently meet the combat thresholds. P4-16 fails. P4-17 remains pending for Shiny. Keep the existing content through the UI correction pass.
 
-## Advice for players
+## Content and reproducibility
 
-Open with Kurumi's taunt and keep Sentinel facing her. Send Ren around the back while Manami and Simone concentrate on the same target. Save Kurumi's E for the Cleave windup. When Mortar marks the ground, move everyone inside the circle clear before the first pulse. If you rush Mortar, pull the team out of Sentinel's Slam as soon as the artillery falls. Time Ren's rear Q for the overlap between Break and Simone's E.
+Run npm run build, node scripts/build-test.mjs, then node scripts/certify-v31.mjs. The runner verifies the checked-in A/B DSL, reports and replay objects plus four canonical baseline reports. It reruns the Node acceptance bundle. Browser parity uses independent evidence bound to HEAD and canonical hashes. Rerun that measurement after any build change. See [validation and SHA-256](validation.json), [acceptance](acceptance-results.json), [browser parity](parity-report.json) and [the diagnostic suite](sensitivity.md).
 
-## Final tuning
+Relative to bbbce10, wall_south Z 12100–14400 → 9650–11950, cover_north Z 4000–4900 → 8100–9000, south_route X 10900 → 11500, firing_position X 6800 → 8000 (mm). Initial readiness for mortar_bomb 10 → 25 and hound_bite 15 → 40. No other content changes. Complete final scenario and tuning are embedded in [A](tactical-a.replay.json) and every full-map replay. The untouched owner replay verifies at Git blob 1e04596e5c9d4f8d44067120b5b79015c19ede53.
 
-Only two damage values changed in `content/combat/tuning.json`. The scenario, 450-tick clock, objective, unit stats, cast times, radii and cooldowns are unchanged. The engine is unchanged.
+## Canonical controls
 
-| Skill field | Original | Final | Design reason |
-|---|---:|---:|---|
-| `skills.mortar_bomb.damage` | 110 | 160 | Increase the cost of standing together on a marked point. The 18 ticks from cast start to impact still allow a sidestep. |
-| `skills.mortar_triple.damage` | 55 | 80 | Three pulses total 240 instead of 165 before modifiers. Moving once can avoid the entire volley. |
+| Policy | Result T | Team / enemy HP | Orders | Auto / skill HP | Healing | Replay |
+| --- | --- | --- | --- | --- | --- | --- |
+| idle | defeat 171 | 0 / 2342 | 0 | 288 / 0 | 120 | [verified](baseline-idle.replay.json) |
+| rush | defeat 161 | 0 / 2300 | 4 | 330 / 0 | 24 | [verified](baseline-rush.replay.json) |
+| spam | defeat 188 | 0 / 918 | 29 | 248 / 1464 | 427 | [verified](baseline-spam.replay.json) |
+| no-skills | defeat 147 | 0 / 2318 | 11 | 312 / 0 | 36 | [verified](baseline-no-skills.replay.json) |
 
-Original spam won at tick 324 with 1,316 allied HP and no rear hits. It also won at tick 324 with damage pairs of 150/75, 160/55 and 110/85 (single/triple per pulse). At 160/80, spam left Mortar untouched and took 1,428 skill damage from it. Each winning team took just 160 Mortar skill damage. A dodged the later shots and B eliminated their source. Both kept over 80% of the team's starting 2,080 HP.
+## Deliberate runs
 
-## Final baseline results
+| Case | Result T | Survivors | Team / enemy HP | Orders / boundaries | Auto / skill HP | Heal | Class |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| a | victory 166 | ren, kurumi, manami, simone | 1783 / 0 | 25 / 16 | 478 / 2152 | 149 | clean win |
+| b | victory 179 | ren, kurumi, manami, simone | 1677 / 0 | 27 / 19 | 524 / 2106 | 321 | clean win |
+| c | victory 225 | ren, kurumi, manami, simone | 907 / 0 | 24 / 18 | 608 / 2022 | 405 | clean win |
+| d | victory 262 | ren, kurumi, manami, simone | 1279 / 0 | 27 / 18 | 687 / 1943 | 476 | clean win |
+| m | defeat 255 | — | 0 / 173 | 28 / 19 | 513 / 1944 | 440 | clean defeat |
 
-All six CLI reports record `replayVerified = true`. HP columns are team totals at battle end. Damage columns show allied Health damage only.
+| Route | First kill T | Spare to 450 / 420 | Move / skill | Skill share | Taunt starts T | Active t / elapsed | Forced enemy-ticks | Rear Q ticks | Enemy Breaks | Replay |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| a | hound 33 | 284 / 254 | 8 / 17 | 81.8% | 0 | 166 / 166 | 176 | 38, 75, 112, 165 | sentinel 62, mortar 160 | [verified](tactical-a.replay.json) |
+| b | mortar 54 | 271 / 241 | 9 / 18 | 80.1% | 0 | 179 / 179 | 313 | 49, 90, 128, 167 | sentinel 96, hound 136, sentinel 167 | [verified](tactical-b.replay.json) |
+| c | mortar 54 | 225 / 195 | 9 / 15 | 76.9% | 0 | 120 / 225 | 237 | 48, 84, 120 | sentinel 96, hound 207 | [verified](tactical-c.replay.json) |
+| d | mortar 53 | 188 / 158 | 9 / 18 | 73.9% | 0, 156 | 225 / 262 | 388 | 49, 90, 128, 167 | sentinel 94, sentinel 179, hound 215 | [verified](tactical-d.replay.json) |
+| m | hound 166 | — | 9 / 19 | 79.1% | 0, 156 | 140 / 255 | 253 | 49, 90, 128, 167 | sentinel 106, hound 146 | [verified](tactical-m.replay.json) |
 
-| Policy | Result | Tick | Allies alive | Ally HP | Enemy HP | Auto damage | Skill damage |
-|---|---|---:|---:|---:|---:|---:|---:|
-| Idle | Defeat | 171 | 0 | 0 | 2,349 | 281 | 0 |
-| Rush | Defeat | 146 | 0 | 0 | 2,348 | 282 | 0 |
-| Spam | Defeat | 211 | 0 | 0 | 877 | 289 | 1,464 |
-| Spam with skills disabled | Defeat | 163 | 0 | 0 | 2,329 | 301 | 0 |
-| [Tactical A](tactical-a.dsl) | Victory | 166 | 4 | 1,763 | 0 | 518 | 2,112 |
-| [Tactical B](tactical-b.dsl) | Victory | 179 | 4 | 1,687 | 0 | 500 | 2,130 |
+A clears Hound then Sentinel and fires over the wall. B removes Mortar before Triple and avoids Slam. C uses Kurumi E at 93 to push Sentinel into Break at 96, then applies Vulnerability at 109. Manami Q hits for 303 at 117 and Ren rear Q for 371 at 120 before expiry at 121. The Break cancellation earns no interrupt credit. M accepts covered shots. D removes the obstruction first.
 
-## Tactical A · Clear the melee group
+## Pilot contribution
 
-[Report](tactical-a.report.json) · [Verified replay](tactical-a.replay.json) · 7 movement orders and 17 skill commands
+HP totals are capped at actual HP lost or restored. Break and healing are excluded from skill share. Each A/B pilot contributes positive skill damage or healing. Focus and flank orders start autonomous pursuit. Ren completes the flank, Kurumi holds one aura throughout and Simone heals automatically without repeated input.
 
-- **Ticks 0–33.** Taunt Sentinel and Hound. Simone marks Hound for Manami's Q. Kurumi interrupts Cleave at 21. Manami's barrage hits both enemies on all three pulses and kills Hound at 33.
-- **Ticks 34–112.** Heal Kurumi, then stack Break on Sentinel. Break cancels Slam at 62. Simone leaves the triple volley at 63 and moves toward Mortar at 91, dodging the next bomb too. Kurumi stops Cleave at 94. Ren hits from behind at 38, 75 and 112, killing Sentinel on the third strike.
-- **Ticks 118–166.** Kurumi closes from the front while Ren flanks Mortar. Kurumi's E breaks Mortar at 160 and cancels its bomb. Ren's rear hit at 165 and Manami's shot at 166 finish the fight.
+| Route | Pilot | Basic HP | Skill HP | Auto heal | Skill heal | Damage taken | Basic attacks | Distance mm |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| a | ren | 165 | 863 | 0 | 0 | 241 | 14 | 19927 |
+| a | kurumi | 106 | 192 | 0 | 0 | 157 | 10 | 9410 |
+| a | manami | 135 | 1097 | 0 | 0 | 0 | 10 | 7490 |
+| a | simone | 72 | 0 | 48 | 101 | 48 | 8 | 6151 |
+| b | ren | 162 | 824 | 0 | 0 | 81 | 12 | 26541 |
+| b | kurumi | 153 | 165 | 0 | 0 | 467 | 14 | 5240 |
+| b | manami | 137 | 1117 | 0 | 0 | 16 | 12 | 8658 |
+| b | simone | 72 | 0 | 48 | 273 | 160 | 8 | 14099 |
+| c | ren | 193 | 783 | 0 | 0 | 389 | 16 | 27741 |
+| c | kurumi | 163 | 110 | 0 | 0 | 898 | 16 | 5240 |
+| c | manami | 204 | 1129 | 0 | 0 | 131 | 18 | 8658 |
+| c | simone | 48 | 0 | 132 | 273 | 160 | 5 | 14099 |
+| d | ren | 207 | 824 | 0 | 0 | 97 | 15 | 26541 |
+| d | kurumi | 191 | 165 | 0 | 0 | 1020 | 19 | 5240 |
+| d | manami | 261 | 954 | 0 | 0 | 160 | 21 | 8032 |
+| d | simone | 28 | 0 | 192 | 284 | 0 | 3 | 14099 |
+| m | ren | 204 | 948 | 0 | 0 | 496 | 16 | 27100 |
+| m | kurumi | 114 | 165 | 0 | 0 | 1156 | 13 | 5240 |
+| m | manami | 151 | 831 | 0 | 0 | 466 | 12 | 8032 |
+| m | simone | 44 | 0 | 156 | 284 | 402 | 5 | 14099 |
 
-## Tactical B · Rush the artillery
+## Stops and movement
 
-[Report](tactical-b.report.json) · [Verified replay](tactical-b.replay.json) · 9 movement orders and 19 skill commands
+Each interrupt counts once. [Counterfactuals](interrupt-controls.json) omit just that E through the last scheduled impact. Shown HP is the measured damage from that action in the fork, separate from interrupted action count. These local differences cannot be added to predict final HP.
 
-- **Ticks 0–54.** Kurumi holds the center and interrupts Cleave at 21. Ren flanks Mortar while Simone applies vulnerability and Manami fires Q then E. Ren's rear strike lands at 49. The last barrage pulse kills Mortar at 54, one tick before triple bombs become available.
-- **Ticks 55–136.** Complete the retreat from Slam, which hits nobody at 63. Stop Cleave at 87. Sentinel breaks at 105. Simone's E lands at 109, setting up Ren's 371-damage rear strike at 128. Hound breaks Kurumi at 130, ending taunt. Manami's barrage kills Hound at 136.
-- **Ticks 156–179.** Restart taunt after Kurumi recovers. Interrupt Slam at 159, land another rear hit at 167 and finish Sentinel with Manami's Q at 179.
+| Route | Instance | Skill | Interrupt T | Suppressed T | Damage in omission fork |
+| --- | --- | --- | --- | --- | --- |
+| a | 5 | sentinel_cleave | 21 | 30 | kurumi 145 |
+| a | 17 | sentinel_cleave | 94 | 102 | kurumi 145 |
+| b | 3 | sentinel_cleave | 21 | 30 | kurumi 145, manami 145 |
+| b | 14 | sentinel_cleave | 87 | 95 | kurumi 145 |
+| b | 23 | sentinel_slam | 159 | 163 | ren 115, kurumi 115, manami 115 |
+| c | 3 | sentinel_cleave | 21 | 30 | kurumi 145, manami 145 |
+| d | 3 | sentinel_cleave | 21 | 30 | kurumi 145, manami 145 |
+| d | 13 | sentinel_cleave | 87 | 95 | kurumi 145 |
+| d | 23 | sentinel_slam | 159 | 163 | ren 115, kurumi 115, manami 115 |
+| m | 3 | sentinel_cleave | 21 | 30 | kurumi 145, manami 145 |
+| m | 15 | sentinel_cleave | 87 | 95 | kurumi 145 |
+| m | 27 | sentinel_slam | 159 | 163 | ren 115, kurumi 115, manami 70 |
 
-## Gate audit
+For area avoidance, test the ally against the locked footprint and LOS at the pre-movement commitment boundary. Require a subsequent movement intent, survival, absence from the resolved victim list and zero pulse damage. One example per action, excluding interrupted instances. Focus counts as a movement intent. Spam motion earns no deliberate strategy credit.
 
-The first six rows use the specified policy or script. A is the designated run for P4-07 through P4-15. B independently meets the same thresholds. Ticks below refer to resolved effects unless labeled otherwise.
+| Route | Instance | Commit T | Skill | Exposed ally | Move T | Avoided T |
+| --- | --- | --- | --- | --- | --- | --- |
+| a | 13 | 55 | mortar_triple | simone | 63 | 74 |
+| a | 18 | 90 | mortar_bomb | simone | 91 | 108 |
+| b | 12 | 45 | sentinel_slam | simone | 51 | 63 |
+| c | 12 | 45 | sentinel_slam | simone | 51 | 63 |
+| d | 12 | 45 | sentinel_slam | simone | 51 | 63 |
+| m | 12 | 45 | sentinel_slam | simone | 51 | 63 |
+| m | 13 | 55 | mortar_triple | kurumi | 77 | 78 |
 
-| Gate | Requirement | Observed evidence | Verdict |
-|---|---|---|---|
-| P4-01 | Idle loses | Defeat at 171 | Pass |
-| P4-02 | Rush loses | Defeat at 146 | Pass |
-| P4-03 | Spam loses | Defeat at 211 | Pass |
-| P4-04 | Spam with skills disabled loses | Defeat at 163, zero skill damage | Pass |
-| P4-05 | A wins and replay verifies | Victory, CLI verified tick 166 | Pass |
-| P4-06 | B wins and replay verifies | Victory, CLI verified tick 179 | Pass |
-| P4-07 | Finish by tick 420 | A 166, B 179 | Pass |
-| P4-08 | At least 2 allies survive | A 4, B 4 | Pass |
-| P4-09 | At most 36 accepted commands | A 24, B 28 | Pass |
-| P4-10 | At most 2 taunt activations | A 1 at tick 0, B 2 at ticks 0 and 156 | Pass |
-| P4-11 | At least 2 Ren rear Q hits | A 4 at 38/75/112/165, B 4 at 49/90/128/167 | Pass |
-| P4-12 | At least 1 enemy Break | A 2 at 62/160, B 1 at 105 | Pass |
-| P4-13 | Interrupt or dodge at least 2 committed attacks | A 2 interrupts at 21/94, B 3 at 21/87/159 | Pass |
-| P4-14 | At least 60% allied skill damage | A 2,112 / 2,630 = 80.30%, B 2,130 / 2,630 = 80.99% | Pass |
-| P4-15 | At least 3 pilots contribute skill effects | Both 4. See contributions below. | Pass |
-| §33.2 | Different first kill or at least 4 different opening commands | A Hound at 33, B Mortar at 54. Eight of ten command positions differ. | Pass |
+## Matched terrain controls
 
-### Skill contributions
+Map names denote the piece removed. Empty removes all obstacles. The [complete evidence](terrain-controls.json) includes coordinates, predictions, obstacle HP, actual hit geometry, rejections and replay paths. Partial probes stop at a declared checkpoint. Hit triples give T / damage / remaining Mortar HP.
 
-| Pilot | A | B |
-|---|---:|---:|
-| Ren | 839 skill damage | 948 skill damage |
-| Kurumi | 192 skill damage, 2 interrupts | 165 skill damage, 3 interrupts |
-| Manami | 1,081 skill damage | 1,017 skill damage |
-| Simone | 170 skill healing, 2 vulnerabilities | 340 skill healing, 2 vulnerabilities |
+| Fork | Removal | Cast T | Manami mm | Mortar mm | Line or rejection | Estimate | Resolved triples | Result T / team HP |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| [m](tactical-m.replay.json) | none | Q 24 | 8388,8844 | 17800,8000 |  covered | 94 | 33/141/502 | defeat 255 / 0 |
+| [angle-full](sensitivity/angle-full.replay.json) | none | Q 24 | 8000,7500 | 17800,8000 |  clear | 135 | 33/202/448 | victory 179 / 1677 |
+| [wall-full-q](sensitivity/wall-full-q.replay.json) | none | Q 24 | 8000,10200 | 17800,8000 | BLOCKED blocked | — | — | running 40 / 1885 |
+| [wall-full-e](sensitivity/wall-full-e.replay.json) | none | E 24 | 8000,10200 | 17800,8000 |  clear | 126 | 33/42/608, 36/42/566, 39/42/514 | running 40 / 1885 |
+| [m-wall_south](sensitivity/m-wall_south.replay.json) | wall_south | Q 24 | 8388,8844 | 17800,8000 |  covered | 94 | 33/141/502 | defeat 255 / 0 |
+| [angle-wall_south](sensitivity/angle-wall_south.replay.json) | wall_south | Q 24 | 8000,7500 | 17800,8000 |  clear | 135 | 33/202/448 | victory 179 / 1677 |
+| [wall-wall_south-q](sensitivity/wall-wall_south-q.replay.json) | wall_south | Q 24 | 8000,10200 | 17800,8000 |  covered | 94 | 33/94/556 | running 40 / 1885 |
+| [wall-wall_south-e](sensitivity/wall-wall_south-e.replay.json) | wall_south | E 24 | 8000,10200 | 17800,8000 |  clear | 126 | 33/42/608, 36/42/566, 39/42/514 | running 40 / 1885 |
+| [m-cover_north](sensitivity/m-cover_north.replay.json) | cover_north | Q 24 | 8388,8844 | 17800,8000 |  clear | 135 | 33/202/437 | victory 209 / 1240 |
+| [angle-cover_north](sensitivity/angle-cover_north.replay.json) | cover_north | Q 24 | 8000,7500 | 17800,8000 |  clear | 135 | 33/202/448 | victory 179 / 1677 |
+| [wall-cover_north-q](sensitivity/wall-cover_north-q.replay.json) | cover_north | Q 24 | 8000,10200 | 17800,8000 | BLOCKED blocked | — | — | running 40 / 1885 |
+| [wall-cover_north-e](sensitivity/wall-cover_north-e.replay.json) | cover_north | E 24 | 8000,10200 | 17800,8000 |  clear | 126 | 33/42/608, 36/42/566, 39/42/514 | running 40 / 1885 |
+| [m-empty](sensitivity/m-empty.replay.json) | empty | Q 24 | 8388,8844 | 17800,8000 |  clear | 135 | 33/202/437 | victory 209 / 1240 |
+| [angle-empty](sensitivity/angle-empty.replay.json) | empty | Q 24 | 8000,7500 | 17800,8000 |  clear | 135 | 33/202/448 | victory 179 / 1677 |
+| [wall-empty-q](sensitivity/wall-empty-q.replay.json) | empty | Q 24 | 8000,10200 | 17800,8000 |  clear | 135 | 33/135/515 | running 40 / 1885 |
+| [wall-empty-e](sensitivity/wall-empty-e.replay.json) | empty | E 24 | 8000,10200 | 17800,8000 |  clear | 126 | 33/42/608, 36/42/566, 39/42/514 | running 40 / 1885 |
+| [b](tactical-b.replay.json) | none | Q 24 | 8000,7500 | 17800,8000 |  clear | 135 | 33/202/448 | victory 179 / 1677 |
+| [d](tactical-d.replay.json) | none | Q 44 | 8388,8844 | 17800,8000 |  clear | 202 | 53/180/0 | victory 262 / 1279 |
+| [d](tactical-d.replay.json) | none | E 24 | 8388,8844 | 17800,8000 |  clear | 126 | 33/63/580, 36/63/505, 39/63/427 | victory 262 / 1279 |
+| [d-no-barrage](sensitivity/d-no-barrage.replay.json) | none | Q 44 | 8388,8844 | 17800,8000 |  covered | 141 | 53/141/218 | running 53 / 1592 |
+| [d-no-cover](sensitivity/d-no-cover.replay.json) | cover_north | Q 44 | 8388,8844 | 17800,8000 |  clear | 202 | 53/176/0 | running 53 / 1592 |
+| [a](tactical-a.replay.json) | none | E 118 | 8000,10200 | 17164,7952 |  clear | 126 | 127/42/608, 130/42/556, 133/42/506 | victory 166 / 1783 |
+| [a-cooldown](sensitivity/a-cooldown.replay.json) | none | Q 118 | 8000,10200 | 17164,7952 | COOLDOWN blocked | — | — | running 118 / 1803 |
+| [a-stay-full](sensitivity/a-stay-full.replay.json) | none | Q 157 | 8000,10200 | 17164,7952 | BLOCKED blocked | — | — | running 166 / 1783 |
+| [a-stay-wall_south](sensitivity/a-stay-wall_south.replay.json) | wall_south | Q 157 | 8000,10200 | 17164,7952 |  clear | 135 | 166/202/148 | running 166 / 1783 |
+| [a](tactical-a.replay.json) | none | Q 157 | 8000,7500 | 17164,7952 |  clear | 135 | 166/118/0 | victory 166 / 1783 |
+| [a-empty](sensitivity/a-empty.replay.json) | empty | Q 157 | 8000,7500 | 17164,7952 |  clear | 135 | 166/118/0 | victory 166 / 1783 |
 
-### Verification method
+M and one-change B differ only in the opening Manami order. At 24 Q predicts 94 versus 135. Vulnerability at 29 raises the actual hits to 141 versus 202. M leaves 28 at 54 and permits Triple at 55. Both Kurumi and Manami take Bomb at 43. Removing only wall_south changes none of this. Removing cover_north or all terrain restores the kill and wins M at 209 with 1240 HP. Both B versions win at 179 with 1677 HP.
 
-- Validated both content files and ran all six policies against the final values. Both exported replays passed `node combat-cli.mjs verify` and embed the final content.
-- Used report totals for commands, rear hits, enemy Breaks and interrupts. Counted only `skill_start` events for `kurumi_taunt`. P4-13 uses recorded interrupts alone, excluding misses and Break cancellations.
-- Divided allied skill damage by allied skill plus auto damage. Excluded healing, Break damage and enemy attacks. Matched vulnerability applications and enemy deaths to replay events.
-- Compared the first ten accepted replay command objects without sequence numbers or ticks. Positions 1–5, 7, 8 and 10 differ. Six commands per opening are unique even when order is ignored.
+D pulses at 33/36/39 deal 63 each and strip 35 cover HP per pulse to zero. At identical positions, Q at 44 now predicts 202. After Ren takes 247 at 49, Q takes the last 180. Omit Barrage and covered Q takes 141, leaving 218. Removing cover from the start changes earlier autos and Q takes the final 176.
+
+The wall probes use a 9044 mm gap. Q is blocked until the high wall is removed, then covered for 94 or clear for 135. E totals 126 on all maps. In A the 118 Q diagnostic is COOLDOWN plus a blocked line. E destroys cover at 133. Without rotation Q is blocked at 157 (8436 mm) or clear for a predicted 135 with the wall removed. The actual rotation lets Q finish for 118 at 166. The empty map preserves A’s finish and HP.
+
+## Gates and usability
+
+| Gate | Evidence or requirement | A | B |
+| --- | --- | --- | --- |
+| P4-01 | idle loses at 171 | PASS | PASS |
+| P4-02 | rush loses at 161 | PASS | PASS |
+| P4-03 | spam loses at 188 | PASS | PASS |
+| P4-04 | no-skills loses at 147 with zero skill damage | PASS | PASS |
+| P4-05 | Asserted legal DSL victory | PASS | PASS |
+| P4-06 | Node and browser replay verification | PASS | PASS |
+| P4-07 | Finish by 420 | PASS | PASS |
+| P4-08 | Two survivors | PASS | PASS |
+| P4-09 | At most 36 orders | PASS | PASS |
+| P4-10 | At most two aura starts | PASS | PASS |
+| P4-11 | Two rear Q hits | PASS | PASS |
+| P4-12 | Enemy Break | PASS | PASS |
+| P4-13 | Two distinct stops or evasions | PASS | PASS |
+| P4-14 | Skill HP share at least 60% | PASS | PASS |
+| P4-15 | Three meaningful pilots | PASS | PASS |
+| P4-16 | Missing inspector, unclear headings and clipped monitor | FAIL | FAIL |
+| P4-17 | Shiny must identify targets and commitments | PENDING | PENDING |
+| P4-18 | Auto attacks, pursuit, auto heal, sustained taunt | PASS | PASS |
+| §33.2 | A Hound first, B Mortar first, C Break burst | PASS | PASS |
+| Clock | Frame pacing works. Repeated resume discards visible credit | FAIL | FAIL |
+| Parity | All fixed speeds and mixed pause runs | PASS | PASS |
+| Autopause | DSL reset followed by trigger loses history | FAIL | FAIL |
+| Readability | See visual audit and frames/measurements.json | FAIL | FAIL |
+| Preview | Stopped sweep and incomplete decision text | FAIL | FAIL |
+| Terrain | Exact delta and matched controls | PASS | PASS |
+
+The browser clock matched canonical replays at all rates and with pause and rate changes on the audited build. The paused inspector lacks resource and timing detail. Tracers obscure facing, the monitor can scroll deadlines away, and aim can disagree with the click target. Review the [live frames](frames/measurements.json) and the Step 4 audit before sign-off. Owner review has no response or personally assessed frames yet.
+
+Only 7/0 won the spam sweep. A 16-order redesign won at 335 with two survivors and 458 HP. Both runs are materially slower and costlier than A/B. See [case-level evidence](sensitivity.md) for the timing split, clean losses, invalid continuations, sacrifice and terrain corrections.

@@ -1,0 +1,267 @@
+{
+  "commit": "91af03763612d7dc2da5dfe2a5d6ce8609959f29",
+  "ruleset": "tactical-v3",
+  "owner": {
+    "blob": "1e04596e5c9d4f8d44067120b5b79015c19ede53",
+    "verified": true
+  },
+  "unit": {
+    "passed": 83,
+    "failed": 0,
+    "fixtures": [
+      "V3.1-01 — Pure action timeline helper & unified time-unit formatters (§2.2)",
+      "V3.1-02 — Base-content B124 vs B126 Ren Q expiry-equality fixture (§1.3, §4.2)",
+      "V3.1-03 — Kurumi E interrupt fixtures A18/A27/A28/A29 + break/kill/none (§4.2, §4.3)",
+      "V3.1-04 — Preview terrain diagnostics, multi-pulse obstacle destruction, heal cap & purity (§4.2)",
+      "V3.1-05 — PlaybackClock exact pacing, 5-step cap, speed switch & freeze (§2.1)",
+      "V3.1-06 — BrowserAutopauseEvaluator rules, edges, priority, terminal & API validation (§3.1, §3.2)",
+      "V3.1-07 — §5.3 Terrain-removal matched controls (M vs B, Demolition D, Wall/Arc)"
+    ],
+    "tests": [
+      "T01 — Exact decimal coordinates (no grid snapping)",
+      "T02 — Diagonal speed bound",
+      "T03 — Allied pass-through without detour or push",
+      "T04 — Identical allied positions valid and stationary",
+      "T05 — Ally blocks enemy inside corridor with zero displacement to ally",
+      "T06 — Enemy blocks enemy inside corridor",
+      "T07 — Swept dash collision stops and hits enemy once",
+      "T08 — Rounded obstacle corner",
+      "T09 — Visibility graph routing around high obstacle",
+      "T10 — Surface reach boundary (2050 legal, 2051 illegal)",
+      "T11 — Low-cover direct attack deals 94 damage and 25 break",
+      "T12 — High-cover blocking rejects Manami Q with BLOCKED and preserves Energy",
+      "T13 — Arcing trajectory clears high obstacle (2600 < 4000)",
+      "T14 — High arc obstruction (height 4000 touches arcHeight 4000)",
+      "T15 — Melee obstruction by low obstacle",
+      "T16 — Rear (165), Front (60), and Flank (105) classification and damage",
+      "T17 — Directional lock on Sentinel Cleave",
+      "T18 — Exact cast/channel/pulse/recovery timing for Manami Q",
+      "T19 — Pause freezes skill progress",
+      "T20 — Persistent immediate taunt at boundary 0",
+      "T21 — No taunt maintenance cost; 100 + 3*25 = 175 threat over 30 ticks",
+      "T22 — Taunt and Interrupt Melee Attack coexist across aura & foreground lanes",
+      "T23 — Taunt updates enemy aggro immediately without redirecting committed Mortar ground point",
+      "T24 — Cancel/interrupt preserves cost and original cooldown ready tick",
+      "T25 — Exact Break timing (pre-break hit, 25 ticks immobile, reset to 0)",
+      "T26 — Combined damage multipliers: Ren rear Q vs broken + vulnerable = 371",
+      "T27 — Energy regeneration boundaries (0:78, 4:78, 5:80, 10:82)",
+      "T28 — Multi-pulse area (Manami E deals 3*42=126 damage and 3*9=27 break)",
+      "T29 — Destructible cover: 105 -> 70 -> 35 -> 0 and clears trajectories",
+      "T30 — Autonomous visible basic melee attack",
+      "T31 — Ranged autonomous attack produces ranged_tracer with exact firing/receiving positions",
+      "T32 — Automatic support triage heals lowest HP% ally with no offensive attack",
+      "T33 — Autonomous leash restricts guard pursuit while focus permits pursuit beyond leash",
+      "T34 — Manual move cancels active Ren Q, preserves spent Energy, starts recovery, deals no damage",
+      "T35 — Enemy threat ordering: threat > distance > declaration order, overridden by taunt",
+      "T36 — Queue semantics: sequential execution, no duplicate starts",
+      "T37 — Autopause edge triggering (stops once on false->true, does not re-pause on same cast)",
+      "T38 — Preview and observation purity",
+      "T39 — Invalid configuration rejection across all 8 required mutations",
+      "T40 — Replay round trip (>=50 accepted mixed commands) and tamper detection",
+      "T41 (Core Parity Contract) — Independent engine replay yields byte-identical canonical state/events",
+      "T42 — Terminal freeze on final tick victory",
+      "T43 — External tuning effectiveness without changing simulation code",
+      "T44 — Full simultaneous targeting & visual audit from pure Observation",
+      "P3 Stress — 10x baseline determinism, >=10,000 aggregate ticks with invariant checks, <2s performance",
+      "P3-13 — CLI subcommands end-to-end smoke test",
+      "T45 — Standalone ! token terminates immediately with SYNTAX_ERROR",
+      "T46 — Invalid replay end tick after terminal fails with /endTick",
+      "T47 — Replay end tick above scenario timeLimitTicks rejected immediately before simulation",
+      "T48 — Malformed replay command and options fail structurally without exception",
+      "T49 — Dash blocker moves away after contact still receives exactly one hit",
+      "T50 — Victim entering previously traversed dash segment later in same tick gets no retroactive hit",
+      "T51 — Rational nearest-point LOS corner exact boundary touch",
+      "T52 — Dash into arena wall sets dashStopped=true immediately",
+      "T53 — Mortar ground position and facing stay fixed when primary target moves during cast",
+      "T54 — Ren dash heading stays locked throughout cast and channel",
+      "T55 — Damage exactly at vulnerability expiration receives no expired multiplier",
+      "T56 — Damage exactly at Break expiration receives no expired multiplier and allows new Break",
+      "T57 — Reordered obstacles produce identical canonical runtime ordering",
+      "T58 — Already-hit dash victim removed from future threatenedBy",
+      "T59 — Blocked committed unit skill excluded from threatenedBy",
+      "T60 — Fresh canonical taunt preview immediately includes enemy_sentinel",
+      "T61 — Preview respects status expiration across future pulse ticks",
+      "T62 — Area preview destroys cover on pulse 1 and predicts pulses 2 & 3 on newly exposed victim",
+      "T63 & T64 — Preview Focus already in range and Kite already in tolerance return zero movement",
+      "T65 — Invalid kite gap preview returns same error code as issue()",
+      "T66 — Identifier named constructor is safe in validation and preview arithmetic",
+      "T67 — Incompatible skill ownership & trajectories fail validation",
+      "T68 — Lossy fractional JSON number rounded by JS rejected before conversion",
+      "T69 & T70 & T73 & T78 & T80 — CLI session event history, corrupt reset safety, batch persistence, corrupt controller",
+      "T71 & T72 — Final-step target death clears obsolete focus/targeting; same-tick move+death retains velocity",
+      "T74 — ASCII map coordinates preserve full 3-digit millimeter precision",
+      "T75 — Simultaneous obstacle destruction and taunt entry emits exactly one taunt_enter",
+      "T76 — Blocked unit-target pulse emits both skill_pulse and miss",
+      "T77 — Zero effect radius configuration accepted by validator",
+      "T79 — Autonomous guard pursuit path stays within leash disk",
+      "V3.1-01 — Pure action timeline helper & unified time-unit formatters (§2.2)",
+      "V3.1-02 — Base-content B124 vs B126 Ren Q expiry-equality fixture (§1.3, §4.2)",
+      "V3.1-03 — Kurumi E interrupt fixtures A18/A27/A28/A29 + break/kill/none (§4.2, §4.3)",
+      "V3.1-04 — Preview terrain diagnostics, multi-pulse obstacle destruction, heal cap & purity (§4.2)",
+      "V3.1-05 — PlaybackClock exact pacing, 5-step cap, speed switch & freeze (§2.1)",
+      "V3.1-06 — BrowserAutopauseEvaluator rules, edges, priority, terminal & API validation (§3.1, §3.2)",
+      "V3.1-07 — §5.3 Terrain-removal matched controls (M vs B, Demolition D, Wall/Arc)"
+    ]
+  },
+  "designated": "a",
+  "gates": [
+    {
+      "id": "P4-01",
+      "criterion": "idle loses at 171",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-02",
+      "criterion": "rush loses at 161",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-03",
+      "criterion": "spam loses at 188",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-04",
+      "criterion": "no-skills loses at 147 with zero skill damage",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-05",
+      "criterion": "Asserted legal DSL victory",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-06",
+      "criterion": "Node and browser replay verification",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-07",
+      "criterion": "Finish by 420",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-08",
+      "criterion": "Two survivors",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-09",
+      "criterion": "At most 36 orders",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-10",
+      "criterion": "At most two aura starts",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-11",
+      "criterion": "Two rear Q hits",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-12",
+      "criterion": "Enemy Break",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-13",
+      "criterion": "Two distinct stops or evasions",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-14",
+      "criterion": "Skill HP share at least 60%",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-15",
+      "criterion": "Three meaningful pilots",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "P4-16",
+      "criterion": "Missing inspector, unclear headings and clipped monitor",
+      "A": "FAIL",
+      "B": "FAIL"
+    },
+    {
+      "id": "P4-17",
+      "criterion": "Shiny must identify targets and commitments",
+      "A": "PENDING",
+      "B": "PENDING"
+    },
+    {
+      "id": "P4-18",
+      "criterion": "Auto attacks, pursuit, auto heal, sustained taunt",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "§33.2",
+      "criterion": "A Hound first, B Mortar first, C Break burst",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "Clock",
+      "criterion": "Frame pacing works. Repeated resume discards visible credit",
+      "A": "FAIL",
+      "B": "FAIL"
+    },
+    {
+      "id": "Parity",
+      "criterion": "All fixed speeds and mixed pause runs",
+      "A": "PASS",
+      "B": "PASS"
+    },
+    {
+      "id": "Autopause",
+      "criterion": "DSL reset followed by trigger loses history",
+      "A": "FAIL",
+      "B": "FAIL"
+    },
+    {
+      "id": "Readability",
+      "criterion": "See visual audit and frames/measurements.json",
+      "A": "FAIL",
+      "B": "FAIL"
+    },
+    {
+      "id": "Preview",
+      "criterion": "Stopped sweep and incomplete decision text",
+      "A": "FAIL",
+      "B": "FAIL"
+    },
+    {
+      "id": "Terrain",
+      "criterion": "Exact delta and matched controls",
+      "A": "PASS",
+      "B": "PASS"
+    }
+  ],
+  "ownerReview": {
+    "owner": "Shiny",
+    "build": "91af03763612d7dc2da5dfe2a5d6ce8609959f29",
+    "frames": [],
+    "response": null,
+    "verdict": "PENDING"
+  },
+  "diagnostics": 145
+}

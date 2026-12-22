@@ -1,0 +1,256 @@
+[
+  {
+    "id": "a",
+    "tick": 21,
+    "actionId": 5,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      30
+    ],
+    "hits": [
+      {
+        "tick": 30,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "a",
+    "tick": 94,
+    "actionId": 17,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      102
+    ],
+    "hits": [
+      {
+        "tick": 102,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "b",
+    "tick": 21,
+    "actionId": 3,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      30
+    ],
+    "hits": [
+      {
+        "tick": 30,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      },
+      {
+        "tick": 30,
+        "targetId": "ally_manami",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "b",
+    "tick": 87,
+    "actionId": 14,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      95
+    ],
+    "hits": [
+      {
+        "tick": 95,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "b",
+    "tick": 159,
+    "actionId": 23,
+    "skillId": "sentinel_slam",
+    "preventedTicks": [
+      163
+    ],
+    "hits": [
+      {
+        "tick": 163,
+        "targetId": "ally_ren",
+        "damage": 115
+      },
+      {
+        "tick": 163,
+        "targetId": "ally_kurumi",
+        "damage": 115
+      },
+      {
+        "tick": 163,
+        "targetId": "ally_manami",
+        "damage": 115
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "c",
+    "tick": 21,
+    "actionId": 3,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      30
+    ],
+    "hits": [
+      {
+        "tick": 30,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      },
+      {
+        "tick": 30,
+        "targetId": "ally_manami",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "d",
+    "tick": 21,
+    "actionId": 3,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      30
+    ],
+    "hits": [
+      {
+        "tick": 30,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      },
+      {
+        "tick": 30,
+        "targetId": "ally_manami",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "d",
+    "tick": 87,
+    "actionId": 13,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      95
+    ],
+    "hits": [
+      {
+        "tick": 95,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "d",
+    "tick": 159,
+    "actionId": 23,
+    "skillId": "sentinel_slam",
+    "preventedTicks": [
+      163
+    ],
+    "hits": [
+      {
+        "tick": 163,
+        "targetId": "ally_ren",
+        "damage": 115
+      },
+      {
+        "tick": 163,
+        "targetId": "ally_kurumi",
+        "damage": 115
+      },
+      {
+        "tick": 163,
+        "targetId": "ally_manami",
+        "damage": 115
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "m",
+    "tick": 21,
+    "actionId": 3,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      30
+    ],
+    "hits": [
+      {
+        "tick": 30,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      },
+      {
+        "tick": 30,
+        "targetId": "ally_manami",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "m",
+    "tick": 87,
+    "actionId": 15,
+    "skillId": "sentinel_cleave",
+    "preventedTicks": [
+      95
+    ],
+    "hits": [
+      {
+        "tick": 95,
+        "targetId": "ally_kurumi",
+        "damage": 145
+      }
+    ],
+    "rejections": []
+  },
+  {
+    "id": "m",
+    "tick": 159,
+    "actionId": 27,
+    "skillId": "sentinel_slam",
+    "preventedTicks": [
+      163
+    ],
+    "hits": [
+      {
+        "tick": 163,
+        "targetId": "ally_ren",
+        "damage": 115
+      },
+      {
+        "tick": 163,
+        "targetId": "ally_kurumi",
+        "damage": 115
+      },
+      {
+        "tick": 163,
+        "targetId": "ally_manami",
+        "damage": 70
+      }
+    ],
+    "rejections": []
+  }
+]

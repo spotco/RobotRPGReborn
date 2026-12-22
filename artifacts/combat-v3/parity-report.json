@@ -1,0 +1,96 @@
+{
+  "commit": "91af03763612d7dc2da5dfe2a5d6ce8609959f29",
+  "browser": "160.0.8195.19",
+  "method": "Injected monotonic performance.now and RAF. One interval/frame, DSL orders at completed boundaries. Mixed toggles pause for 5000ms and rotates rates every 17 ticks. Canonical UTF8 compare.",
+  "runs": [
+    {
+      "id": "a",
+      "speed": 0.25,
+      "endTick": 166,
+      "equal": true,
+      "sha256": "92aee99efa7c0825fd85245962eb2edd53d6884f709114d8ea8750ef6960b120"
+    },
+    {
+      "id": "a",
+      "speed": 0.5,
+      "endTick": 166,
+      "equal": true,
+      "sha256": "92aee99efa7c0825fd85245962eb2edd53d6884f709114d8ea8750ef6960b120"
+    },
+    {
+      "id": "a",
+      "speed": 1,
+      "endTick": 166,
+      "equal": true,
+      "sha256": "92aee99efa7c0825fd85245962eb2edd53d6884f709114d8ea8750ef6960b120"
+    },
+    {
+      "id": "a",
+      "speed": 2,
+      "endTick": 166,
+      "equal": true,
+      "sha256": "92aee99efa7c0825fd85245962eb2edd53d6884f709114d8ea8750ef6960b120"
+    },
+    {
+      "id": "a",
+      "speed": "mixed",
+      "endTick": 166,
+      "equal": true,
+      "sha256": "92aee99efa7c0825fd85245962eb2edd53d6884f709114d8ea8750ef6960b120"
+    },
+    {
+      "id": "b",
+      "speed": 0.25,
+      "endTick": 179,
+      "equal": true,
+      "sha256": "e077caadfcd8a088c3e96235cb08f77bfaa009cc1cd26b77d24acc9e4fa300c0"
+    },
+    {
+      "id": "b",
+      "speed": 0.5,
+      "endTick": 179,
+      "equal": true,
+      "sha256": "e077caadfcd8a088c3e96235cb08f77bfaa009cc1cd26b77d24acc9e4fa300c0"
+    },
+    {
+      "id": "b",
+      "speed": 1,
+      "endTick": 179,
+      "equal": true,
+      "sha256": "e077caadfcd8a088c3e96235cb08f77bfaa009cc1cd26b77d24acc9e4fa300c0"
+    },
+    {
+      "id": "b",
+      "speed": 2,
+      "endTick": 179,
+      "equal": true,
+      "sha256": "e077caadfcd8a088c3e96235cb08f77bfaa009cc1cd26b77d24acc9e4fa300c0"
+    },
+    {
+      "id": "b",
+      "speed": "mixed",
+      "endTick": 179,
+      "equal": true,
+      "sha256": "e077caadfcd8a088c3e96235cb08f77bfaa009cc1cd26b77d24acc9e4fa300c0"
+    }
+  ],
+  "a": true,
+  "b": true,
+  "owner": true,
+  "probes": {
+    "afterDuplicateResume": 0,
+    "resetAndTrigger": {
+      "ok": true,
+      "end": 27,
+      "lastEvent": null,
+      "triggerIds": [
+        1
+      ]
+    },
+    "hidden": {
+      "frozen": 0,
+      "paused": true,
+      "resumed": 1
+    }
+  }
+}

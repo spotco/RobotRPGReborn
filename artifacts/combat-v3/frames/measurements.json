@@ -1,0 +1,262 @@
+[
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 16,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 53,
+    "recentOverflow": 80,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1512/1550 · BR 13/180\nFrontal Cleave Attack\nCAST 12t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 14t (5.6 real s) · 1 left [T=30]\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nHound\nTAUNTED\nVULN 27t\nTarget: Kurumi · HP 216/430 · BR 27/90\nDash Forward Attack\nCHANNEL 2t\nMarked: Kurumi\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nSingle Target Ranged Attack\nRECOVER 1t\nRecovery until T=17\nRECENT HITS\nT=14 Simone→Hound: -12\nT=14 Hound→Ren: -65 [Dash Forward Attack]\nT=13 Ren→Sentinel: -10\nT=12 Manami→Hound: -202 [Single Target Ranged Attack]\nT=8 Sentinel→Kurumi: -24\nT=8 Kurumi→Sentinel: -9\nT=1 Mortar→Kurumi: -16\nT=1 Simone→Sentinel: -8\nT=1 Manami→Sentinel: -11"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 26,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 153,
+    "recentOverflow": 178,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1457/1550 · BR 61/180\nFrontal Cleave Attack\nRECOVER 1t\nMarked: Kurumi\nRecovery until T=27\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCAST 15t\nMarked: Ren → (11.89, 6.82)\nIn danger: Ren\nHIT 17t (6.8 real s) · 1 left [T=43]\nHound\nTAUNTED\nVULN 17t\nTarget: Kurumi · HP 200/430 · BR 30/90\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nKurumi\nInterrupt Melee Attack\nRECOVER 1t\nRecovery until T=27\nManami\nArcing Area Barrage\nCHANNEL 7t\nHIT 1t (0.4 real s) · 3 left [T=27, T=30, T=33]\nRECENT HITS\nT=24 Hound→Kurumi: -13\nT=21 Sentinel INTERRUPTED!\nT=21 Kurumi→Sentinel: -55 [Interrupt Melee Attack]\nT=19 Mortar→Ren: -16\nT=18 Manami→Hound: -16\nT=14 Simone→Hound: -12\nT=14 Hound→Ren: -65 [Dash Forward Attack]\nT=13 Ren→Sentinel: -10\nT=12 Manami→Hound: -202 [Single Target Ranged Attack]\nT=8 Sentinel→Kurumi: -24\nT=8 Kurumi→Sentinel: -9\nT=1 Mortar→Kurumi: -16\nT=1 Simone→Sentinel: -8\nT=1 Manami→Sentinel: -11"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 56,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 25,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 955/1550 · BR 174/180\nArea Slam Attack\nCAST 6t\nIn danger: Ren, Kurumi\nHIT 7t (2.8 real s) · 1 left [T=63]\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCAST 17t\nMarked: Simone → (3.30, 6.90)\nIn danger: Simone\nHIT 18t (7.2 real s) · 3 left [T=74, T=78, T=82]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel\nManami\nSingle Target Ranged Attack\nRECOVER 2t\nRecovery until T=58\nRECENT HITS\nT=53 Ren→Sentinel: -10\nT=53 Manami→Sentinel: -135 [Single Target Ranged Attack]\nT=52 Kurumi→Sentinel: -9\nT=50 Mortar→Simone: -16\nT=45 Simone→Sentinel: -8\nT=44 Ren→Sentinel: -10\nT=43 Mortar→Ren: -160 [Arcing Area Bomb]\nT=41 Simone→Kurumi: +24 HP\nT=40 Sentinel→Kurumi: -24\nT=40 Kurumi→Sentinel: -9\nT=39 Manami→Sentinel: -11\nT=38 Simone→Kurumi: +77 HP\nT=38 Ren→Sentinel: -165 [Back Melee Attack]\nT=33 Ren→Sentinel: -10"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 74,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 13t\nTarget: Kurumi · HP 882/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCHANNEL 8t\nMarked: Simone → (3.30, 6.90)\nHIT 4t (1.6 real s) · 2 left [T=78, T=82]\nALLY ACTIONS\nRen\nBack Melee Attack\nCHANNEL 2t\nHIT 1t (0.4 real s) · 1 left [T=75]\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel\nRECENT HITS\nT=71 Simone→Ren: +12 HP\nT=71 Ren→Sentinel: -15\nT=69 Manami→Sentinel: -16\nT=64 Kurumi→Sentinel: -13\nT=62 Sentinel BROKEN!\nT=62 Ren→Sentinel: -10\nT=59 Manami→Sentinel: -11\nT=58 Simone→Sentinel: -8\nT=53 Ren→Sentinel: -10\nT=53 Manami→Sentinel: -135 [Single Target Ranged Attack]\nT=52 Kurumi→Sentinel: -9\nT=50 Mortar→Simone: -16\nT=45 Simone→Sentinel: -8\nT=44 Ren→Sentinel: -10"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 78,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 9t\nTarget: Kurumi · HP 622/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCHANNEL 4t\nMarked: Simone → (3.30, 6.90)\nHIT 4t (1.6 real s) · 1 left [T=82]\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 2t\nRecovery until T=80\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel\nRECENT HITS\nT=76 Kurumi→Sentinel: -13\nT=75 Ren→Sentinel: -247 [Back Melee Attack]\nT=71 Simone→Ren: +12 HP\nT=71 Ren→Sentinel: -15\nT=69 Manami→Sentinel: -16\nT=64 Kurumi→Sentinel: -13\nT=62 Sentinel BROKEN!\nT=62 Ren→Sentinel: -10\nT=59 Manami→Sentinel: -11\nT=58 Simone→Sentinel: -8\nT=53 Ren→Sentinel: -10\nT=53 Manami→Sentinel: -135 [Single Target Ranged Attack]\nT=52 Kurumi→Sentinel: -9\nT=50 Mortar→Simone: -16"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 82,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 5t\nTarget: Kurumi · HP 591/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nRECOVER 6t\nMarked: Simone\nRecovery until T=88\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel\nRECENT HITS\nT=81 Ren→Sentinel: -15\nT=79 Manami→Sentinel: -16\nT=76 Kurumi→Sentinel: -13\nT=75 Ren→Sentinel: -247 [Back Melee Attack]\nT=71 Simone→Ren: +12 HP\nT=71 Ren→Sentinel: -15\nT=69 Manami→Sentinel: -16\nT=64 Kurumi→Sentinel: -13\nT=62 Sentinel BROKEN!\nT=62 Ren→Sentinel: -10\nT=59 Manami→Sentinel: -11\nT=58 Simone→Sentinel: -8\nT=53 Ren→Sentinel: -10\nT=53 Manami→Sentinel: -135 [Single Target Ranged Attack]"
+  },
+  {
+    "width": 1280,
+    "id": "b",
+    "tick": 41,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 165,
+    "recentOverflow": 178,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1398/1550 · BR 82/180\nMortar\nVULN 23t\nTarget: Manami · HP 421/650 · BR 30/105\nArcing Area Bomb\nCHANNEL 3t\nMarked: Ren → (12.44, 5.77)\nIn danger: Simone\nHIT 2t (0.8 real s) · 1 left [T=43]\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nMelee Bite Attack\nCAST 5t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 6t (2.4 real s) · 1 left [T=47]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCAST 6t\nHIT 7t (2.8 real s) · 3 left [T=48, T=51, T=54]\nSimone\nHeal Target\nCHANNEL 2t\nHIT 2t (0.8 real s) · 1 left [T=43]\nRECENT HITS\nT=40 Sentinel→Kurumi: -24\nT=40 Kurumi→Sentinel: -9\nT=40 Simone→Kurumi: +85 HP\nT=39 Manami→Sentinel: -11\nT=37 Ren→Mortar: -15\nT=34 Simone→Mortar: -12\nT=33 Hound→Kurumi: -13\nT=33 Manami→Mortar: -202 [Single Target Ranged Attack]\nT=28 Sentinel→Kurumi: -24\nT=28 Kurumi→Sentinel: -9\nT=24 Hound→Kurumi: -13\nT=21 Manami→Sentinel: -11\nT=21 Sentinel INTERRUPTED!\nT=21 Kurumi→Sentinel: -55 [Interrupt Melee Attack]"
+  },
+  {
+    "width": 1280,
+    "id": "b",
+    "tick": 53,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 71,
+    "recentOverflow": 155,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1389/1550 · BR 87/180\nArea Slam Attack\nCAST 9t\nIn danger: Kurumi, Manami, Simone\nHIT 10t (4.0 real s) · 1 left [T=63]\nMortar\nVULN 11t\nTarget: Manami · HP 48/650 · BR 80/105\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 1t\nRecovery until T=54\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 1t\nHIT 1t (0.4 real s) · 1 left [T=54]\nRECENT HITS\nT=53 Hound→Kurumi: -13\nT=52 Kurumi→Sentinel: -9\nT=51 Manami→Mortar: -63 [Arcing Area Barrage]\nT=50 Mortar→Manami: -16\nT=49 Ren→Mortar: -247 [Back Melee Attack]\nT=48 Manami→Mortar: -63 [Arcing Area Barrage]\nT=47 Simone→Simone: +12 HP\nT=47 Hound→Kurumi: -70 [Melee Bite Attack]\nT=43 Mortar→Simone: -160 [Arcing Area Bomb]\nT=43 Simone→Kurumi: +29 HP\nT=40 Sentinel→Kurumi: -24\nT=40 Kurumi→Sentinel: -9\nT=40 Simone→Kurumi: +85 HP\nT=39 Manami→Sentinel: -11"
+  },
+  {
+    "width": 1280,
+    "id": "b",
+    "tick": 124,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nVULN 20t\nTarget: Kurumi · HP 1028/1550 · BR 3/180\nHound\nTAUNTED\nTarget: Kurumi · HP 101/430 · BR 71/90\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nRECENT HITS\nT=123 Manami→Hound: -11\nT=123 Ren→Sentinel: -15\nT=122 Sentinel→Kurumi: -24\nT=121 Hound→Kurumi: -13\nT=118 Kurumi→Sentinel: -20\nT=117 Manami→Hound: -135 [Single Target Ranged Attack]\nT=114 Simone→Hound: -8\nT=114 Ren→Sentinel: -22\nT=112 Hound→Kurumi: -13\nT=106 Kurumi→Sentinel: -13\nT=105 Ren→Sentinel: -15\nT=103 Hound→Kurumi: -13\nT=102 Manami→Sentinel: -16\nT=97 Hound→Kurumi: -70 [Melee Bite Attack]"
+  },
+  {
+    "width": 1280,
+    "id": "base-a",
+    "tick": 18,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 63,
+    "recentOverflow": 97,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1512/1550 · BR 13/180\nFrontal Cleave Attack\nCAST 10t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 12t (4.8 real s) · 1 left [T=30]\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCAST 8t\nMarked: Ren → (8.27, 6.45)\nIn danger: Ren, Kurumi\nHIT 10t (4.0 real s) · 1 left [T=28]\nHound\nTAUNTED\nVULN 25t\nTarget: Kurumi · HP 200/430 · BR 30/90\nDash Forward Attack\nRECOVER 5t\nMarked: Kurumi\nRecovery until T=23\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nRECENT HITS\nT=18 Manami→Hound: -16\nT=14 Simone→Hound: -12\nT=14 Hound→Ren: -65 [Dash Forward Attack]\nT=13 Ren→Sentinel: -10\nT=12 Manami→Hound: -202 [Single Target Ranged Attack]\nT=8 Sentinel→Kurumi: -24\nT=8 Kurumi→Sentinel: -9\nT=1 Mortar→Kurumi: -16\nT=1 Simone→Sentinel: -8\nT=1 Manami→Sentinel: -11"
+  },
+  {
+    "width": 1280,
+    "id": "base-a",
+    "tick": 28,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 53,
+    "recentOverflow": 190,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1406/1550 · BR 75/180\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCHANNEL 1t\nMarked: Ren → (8.27, 6.45)\nHound\nTAUNTED\nVULN 15t\nTarget: Kurumi · HP 125/430 · BR 41/90\nMelee Bite Attack\nCAST 1t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 2t (0.8 real s) · 1 left [T=30]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 5t\nHIT 2t (0.8 real s) · 2 left [T=30, T=33]\nRECENT HITS\nT=28 Sentinel→Kurumi: -24\nT=28 Kurumi→Sentinel: -9\nT=28 Mortar→Kurumi: -160 [Arcing Area Bomb]\nT=27 Simone→Hound: -12\nT=27 Manami→Hound: -63 [Arcing Area Barrage]\nT=27 Manami→Sentinel: -42 [Arcing Area Barrage]\nT=21 Sentinel INTERRUPTED!\nT=21 Kurumi→Sentinel: -55 [Interrupt Melee Attack]\nT=18 Manami→Hound: -16\nT=14 Simone→Hound: -12\nT=14 Hound→Ren: -65 [Dash Forward Attack]\nT=13 Ren→Sentinel: -10\nT=12 Manami→Hound: -202 [Single Target Ranged Attack]\nT=8 Sentinel→Kurumi: -24"
+  },
+  {
+    "width": 1280,
+    "id": "base-b",
+    "tick": 53,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 71,
+    "recentOverflow": 155,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1411/1550 · BR 81/180\nArea Slam Attack\nCAST 9t\nIn danger: Kurumi, Manami, Simone\nHIT 10t (4.0 real s) · 1 left [T=63]\nMortar\nVULN 11t\nTarget: Manami · HP 21/650 · BR 86/105\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 1t\nRecovery until T=54\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 1t\nHIT 1t (0.4 real s) · 1 left [T=54]\nRECENT HITS\nT=53 Mortar→Manami: -16\nT=52 Kurumi→Sentinel: -9\nT=51 Manami→Mortar: -63 [Arcing Area Barrage]\nT=49 Ren→Mortar: -247 [Back Melee Attack]\nT=48 Manami→Mortar: -63 [Arcing Area Barrage]\nT=47 Simone→Mortar: -12\nT=45 Hound→Kurumi: -13\nT=43 Simone→Kurumi: +85 HP\nT=40 Sentinel→Kurumi: -24\nT=40 Kurumi→Sentinel: -9\nT=40 Simone→Kurumi: +85 HP\nT=39 Manami→Mortar: -16\nT=37 Ren→Mortar: -15\nT=36 Hound→Kurumi: -13"
+  },
+  {
+    "width": 1280,
+    "id": "base-b",
+    "tick": 124,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 6t\nVULN 20t\nTarget: Kurumi · HP 1024/1550 · BR 180/180\nHound\nTAUNTED\nTarget: Kurumi · HP 93/430 · BR 73/90\nMelee Bite Attack\nCAST 5t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 6t (2.4 real s) · 1 left [T=130]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nRECENT HITS\nT=123 Manami→Sentinel: -24\nT=123 Ren→Sentinel: -22\nT=122 Hound→Kurumi: -13\nT=118 Kurumi→Sentinel: -20\nT=117 Manami→Hound: -135 [Single Target Ranged Attack]\nT=114 Simone→Hound: -8\nT=114 Ren→Sentinel: -22\nT=113 Hound→Kurumi: -13\nT=106 Kurumi→Sentinel: -13\nT=105 Sentinel BROKEN!\nT=105 Ren→Sentinel: -10\nT=104 Hound→Kurumi: -13\nT=102 Manami→Hound: -11\nT=96 Ren→Sentinel: -10"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 16,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 80,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1512/1550 · BR 13/180\nFrontal Cleave Attack\nCAST 12t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 14t (5.6 real s) · 1 left [T=30]\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nHound\nTAUNTED\nVULN 27t\nTarget: Kurumi · HP 216/430 · BR 27/90\nDash Forward Attack\nCHANNEL 2t\nMarked: Kurumi\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nSingle Target Ranged Attack\nRECOVER 1t\nRecovery until T=17\nRECENT HITS\nT=14 Simone→Hound: -12\nT=14 Hound→Ren: -65 [Dash Forward Attack]\nT=13 Ren→Sentinel: -10\nT=12 Manami→Hound: -202 [Single Target Ranged Attack]\nT=8 Sentinel→Kurumi: -24\nT=8 Kurumi→Sentinel: -9\nT=1 Mortar→Kurumi: -16\nT=1 Simone→Sentinel: -8\nT=1 Manami→Sentinel: -11"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 26,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 178,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1457/1550 · BR 61/180\nFrontal Cleave Attack\nRECOVER 1t\nMarked: Kurumi\nRecovery until T=27\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCAST 15t\nMarked: Ren → (11.89, 6.82)\nIn danger: Ren\nHIT 17t (6.8 real s) · 1 left [T=43]\nHound\nTAUNTED\nVULN 17t\nTarget: Kurumi · HP 200/430 · BR 30/90\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nKurumi\nInterrupt Melee Attack\nRECOVER 1t\nRecovery until T=27\nManami\nArcing Area Barrage\nCHANNEL 7t\nHIT 1t (0.4 real s) · 3 left [T=27, T=30, T=33]\nRECENT HITS\nT=24 Hound→Kurumi: -13\nT=21 Sentinel INTERRUPTED!\nT=21 Kurumi→Sentinel: -55 [Interrupt Melee Attack]\nT=19 Mortar→Ren: -16\nT=18 Manami→Hound: -16\nT=14 Simone→Hound: -12\nT=14 Hound→Ren: -65 [Dash Forward Attack]\nT=13 Ren→Sentinel: -10\nT=12 Manami→Hound: -202 [Single Target Ranged Attack]\nT=8 Sentinel→Kurumi: -24\nT=8 Kurumi→Sentinel: -9\nT=1 Mortar→Kurumi: -16\nT=1 Simone→Sentinel: -8\nT=1 Manami→Sentinel: -11"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 56,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 955/1550 · BR 174/180\nArea Slam Attack\nCAST 6t\nIn danger: Ren, Kurumi\nHIT 7t (2.8 real s) · 1 left [T=63]\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCAST 17t\nMarked: Simone → (3.30, 6.90)\nIn danger: Simone\nHIT 18t (7.2 real s) · 3 left [T=74, T=78, T=82]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel\nManami\nSingle Target Ranged Attack\nRECOVER 2t\nRecovery until T=58\nRECENT HITS\nT=53 Ren→Sentinel: -10\nT=53 Manami→Sentinel: -135 [Single Target Ranged Attack]\nT=52 Kurumi→Sentinel: -9\nT=50 Mortar→Simone: -16\nT=45 Simone→Sentinel: -8\nT=44 Ren→Sentinel: -10\nT=43 Mortar→Ren: -160 [Arcing Area Bomb]\nT=41 Simone→Kurumi: +24 HP\nT=40 Sentinel→Kurumi: -24\nT=40 Kurumi→Sentinel: -9\nT=39 Manami→Sentinel: -11\nT=38 Simone→Kurumi: +77 HP\nT=38 Ren→Sentinel: -165 [Back Melee Attack]\nT=33 Ren→Sentinel: -10"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 74,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 13t\nTarget: Kurumi · HP 882/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCHANNEL 8t\nMarked: Simone → (3.30, 6.90)\nHIT 4t (1.6 real s) · 2 left [T=78, T=82]\nALLY ACTIONS\nRen\nBack Melee Attack\nCHANNEL 2t\nHIT 1t (0.4 real s) · 1 left [T=75]\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel\nRECENT HITS\nT=71 Simone→Ren: +12 HP\nT=71 Ren→Sentinel: -15\nT=69 Manami→Sentinel: -16\nT=64 Kurumi→Sentinel: -13\nT=62 Sentinel BROKEN!\nT=62 Ren→Sentinel: -10\nT=59 Manami→Sentinel: -11\nT=58 Simone→Sentinel: -8\nT=53 Ren→Sentinel: -10\nT=53 Manami→Sentinel: -135 [Single Target Ranged Attack]\nT=52 Kurumi→Sentinel: -9\nT=50 Mortar→Simone: -16\nT=45 Simone→Sentinel: -8\nT=44 Ren→Sentinel: -10"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 78,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 9t\nTarget: Kurumi · HP 622/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCHANNEL 4t\nMarked: Simone → (3.30, 6.90)\nHIT 4t (1.6 real s) · 1 left [T=82]\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 2t\nRecovery until T=80\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel\nRECENT HITS\nT=76 Kurumi→Sentinel: -13\nT=75 Ren→Sentinel: -247 [Back Melee Attack]\nT=71 Simone→Ren: +12 HP\nT=71 Ren→Sentinel: -15\nT=69 Manami→Sentinel: -16\nT=64 Kurumi→Sentinel: -13\nT=62 Sentinel BROKEN!\nT=62 Ren→Sentinel: -10\nT=59 Manami→Sentinel: -11\nT=58 Simone→Sentinel: -8\nT=53 Ren→Sentinel: -10\nT=53 Manami→Sentinel: -135 [Single Target Ranged Attack]\nT=52 Kurumi→Sentinel: -9\nT=50 Mortar→Simone: -16"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 82,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 5t\nTarget: Kurumi · HP 591/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nRECOVER 6t\nMarked: Simone\nRecovery until T=88\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel\nRECENT HITS\nT=81 Ren→Sentinel: -15\nT=79 Manami→Sentinel: -16\nT=76 Kurumi→Sentinel: -13\nT=75 Ren→Sentinel: -247 [Back Melee Attack]\nT=71 Simone→Ren: +12 HP\nT=71 Ren→Sentinel: -15\nT=69 Manami→Sentinel: -16\nT=64 Kurumi→Sentinel: -13\nT=62 Sentinel BROKEN!\nT=62 Ren→Sentinel: -10\nT=59 Manami→Sentinel: -11\nT=58 Simone→Sentinel: -8\nT=53 Ren→Sentinel: -10\nT=53 Manami→Sentinel: -135 [Single Target Ranged Attack]"
+  },
+  {
+    "width": 1440,
+    "id": "b",
+    "tick": 41,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 178,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1398/1550 · BR 82/180\nMortar\nVULN 23t\nTarget: Manami · HP 421/650 · BR 30/105\nArcing Area Bomb\nCHANNEL 3t\nMarked: Ren → (12.44, 5.77)\nIn danger: Simone\nHIT 2t (0.8 real s) · 1 left [T=43]\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nMelee Bite Attack\nCAST 5t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 6t (2.4 real s) · 1 left [T=47]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCAST 6t\nHIT 7t (2.8 real s) · 3 left [T=48, T=51, T=54]\nSimone\nHeal Target\nCHANNEL 2t\nHIT 2t (0.8 real s) · 1 left [T=43]\nRECENT HITS\nT=40 Sentinel→Kurumi: -24\nT=40 Kurumi→Sentinel: -9\nT=40 Simone→Kurumi: +85 HP\nT=39 Manami→Sentinel: -11\nT=37 Ren→Mortar: -15\nT=34 Simone→Mortar: -12\nT=33 Hound→Kurumi: -13\nT=33 Manami→Mortar: -202 [Single Target Ranged Attack]\nT=28 Sentinel→Kurumi: -24\nT=28 Kurumi→Sentinel: -9\nT=24 Hound→Kurumi: -13\nT=21 Manami→Sentinel: -11\nT=21 Sentinel INTERRUPTED!\nT=21 Kurumi→Sentinel: -55 [Interrupt Melee Attack]"
+  },
+  {
+    "width": 1440,
+    "id": "b",
+    "tick": 53,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 155,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1389/1550 · BR 87/180\nArea Slam Attack\nCAST 9t\nIn danger: Kurumi, Manami, Simone\nHIT 10t (4.0 real s) · 1 left [T=63]\nMortar\nVULN 11t\nTarget: Manami · HP 48/650 · BR 80/105\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 1t\nRecovery until T=54\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 1t\nHIT 1t (0.4 real s) · 1 left [T=54]\nRECENT HITS\nT=53 Hound→Kurumi: -13\nT=52 Kurumi→Sentinel: -9\nT=51 Manami→Mortar: -63 [Arcing Area Barrage]\nT=50 Mortar→Manami: -16\nT=49 Ren→Mortar: -247 [Back Melee Attack]\nT=48 Manami→Mortar: -63 [Arcing Area Barrage]\nT=47 Simone→Simone: +12 HP\nT=47 Hound→Kurumi: -70 [Melee Bite Attack]\nT=43 Mortar→Simone: -160 [Arcing Area Bomb]\nT=43 Simone→Kurumi: +29 HP\nT=40 Sentinel→Kurumi: -24\nT=40 Kurumi→Sentinel: -9\nT=40 Simone→Kurumi: +85 HP\nT=39 Manami→Sentinel: -11"
+  },
+  {
+    "width": 1440,
+    "id": "b",
+    "tick": 124,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nVULN 20t\nTarget: Kurumi · HP 1028/1550 · BR 3/180\nHound\nTAUNTED\nTarget: Kurumi · HP 101/430 · BR 71/90\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nRECENT HITS\nT=123 Manami→Hound: -11\nT=123 Ren→Sentinel: -15\nT=122 Sentinel→Kurumi: -24\nT=121 Hound→Kurumi: -13\nT=118 Kurumi→Sentinel: -20\nT=117 Manami→Hound: -135 [Single Target Ranged Attack]\nT=114 Simone→Hound: -8\nT=114 Ren→Sentinel: -22\nT=112 Hound→Kurumi: -13\nT=106 Kurumi→Sentinel: -13\nT=105 Ren→Sentinel: -15\nT=103 Hound→Kurumi: -13\nT=102 Manami→Sentinel: -16\nT=97 Hound→Kurumi: -70 [Melee Bite Attack]"
+  },
+  {
+    "width": 1440,
+    "id": "base-a",
+    "tick": 18,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 97,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1512/1550 · BR 13/180\nFrontal Cleave Attack\nCAST 10t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 12t (4.8 real s) · 1 left [T=30]\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCAST 8t\nMarked: Ren → (8.27, 6.45)\nIn danger: Ren, Kurumi\nHIT 10t (4.0 real s) · 1 left [T=28]\nHound\nTAUNTED\nVULN 25t\nTarget: Kurumi · HP 200/430 · BR 30/90\nDash Forward Attack\nRECOVER 5t\nMarked: Kurumi\nRecovery until T=23\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nRECENT HITS\nT=18 Manami→Hound: -16\nT=14 Simone→Hound: -12\nT=14 Hound→Ren: -65 [Dash Forward Attack]\nT=13 Ren→Sentinel: -10\nT=12 Manami→Hound: -202 [Single Target Ranged Attack]\nT=8 Sentinel→Kurumi: -24\nT=8 Kurumi→Sentinel: -9\nT=1 Mortar→Kurumi: -16\nT=1 Simone→Sentinel: -8\nT=1 Manami→Sentinel: -11"
+  },
+  {
+    "width": 1440,
+    "id": "base-a",
+    "tick": 28,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 178,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1406/1550 · BR 75/180\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCHANNEL 1t\nMarked: Ren → (8.27, 6.45)\nHound\nTAUNTED\nVULN 15t\nTarget: Kurumi · HP 125/430 · BR 41/90\nMelee Bite Attack\nCAST 1t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 2t (0.8 real s) · 1 left [T=30]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 5t\nHIT 2t (0.8 real s) · 2 left [T=30, T=33]\nRECENT HITS\nT=28 Sentinel→Kurumi: -24\nT=28 Kurumi→Sentinel: -9\nT=28 Mortar→Kurumi: -160 [Arcing Area Bomb]\nT=27 Simone→Hound: -12\nT=27 Manami→Hound: -63 [Arcing Area Barrage]\nT=27 Manami→Sentinel: -42 [Arcing Area Barrage]\nT=21 Sentinel INTERRUPTED!\nT=21 Kurumi→Sentinel: -55 [Interrupt Melee Attack]\nT=18 Manami→Hound: -16\nT=14 Simone→Hound: -12\nT=14 Hound→Ren: -65 [Dash Forward Attack]\nT=13 Ren→Sentinel: -10\nT=12 Manami→Hound: -202 [Single Target Ranged Attack]\nT=8 Sentinel→Kurumi: -24"
+  },
+  {
+    "width": 1440,
+    "id": "base-b",
+    "tick": 53,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 155,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1411/1550 · BR 81/180\nArea Slam Attack\nCAST 9t\nIn danger: Kurumi, Manami, Simone\nHIT 10t (4.0 real s) · 1 left [T=63]\nMortar\nVULN 11t\nTarget: Manami · HP 21/650 · BR 86/105\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 1t\nRecovery until T=54\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 1t\nHIT 1t (0.4 real s) · 1 left [T=54]\nRECENT HITS\nT=53 Mortar→Manami: -16\nT=52 Kurumi→Sentinel: -9\nT=51 Manami→Mortar: -63 [Arcing Area Barrage]\nT=49 Ren→Mortar: -247 [Back Melee Attack]\nT=48 Manami→Mortar: -63 [Arcing Area Barrage]\nT=47 Simone→Mortar: -12\nT=45 Hound→Kurumi: -13\nT=43 Simone→Kurumi: +85 HP\nT=40 Sentinel→Kurumi: -24\nT=40 Kurumi→Sentinel: -9\nT=40 Simone→Kurumi: +85 HP\nT=39 Manami→Mortar: -16\nT=37 Ren→Mortar: -15\nT=36 Hound→Kurumi: -13"
+  },
+  {
+    "width": 1440,
+    "id": "base-b",
+    "tick": 124,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 167,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 6t\nVULN 20t\nTarget: Kurumi · HP 1024/1550 · BR 180/180\nHound\nTAUNTED\nTarget: Kurumi · HP 93/430 · BR 73/90\nMelee Bite Attack\nCAST 5t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 6t (2.4 real s) · 1 left [T=130]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt Channel · Holding: Sentinel, Hound\nRECENT HITS\nT=123 Manami→Sentinel: -24\nT=123 Ren→Sentinel: -22\nT=122 Hound→Kurumi: -13\nT=118 Kurumi→Sentinel: -20\nT=117 Manami→Hound: -135 [Single Target Ranged Attack]\nT=114 Simone→Hound: -8\nT=114 Ren→Sentinel: -22\nT=113 Hound→Kurumi: -13\nT=106 Kurumi→Sentinel: -13\nT=105 Sentinel BROKEN!\nT=105 Ren→Sentinel: -10\nT=104 Hound→Kurumi: -13\nT=102 Manami→Hound: -11\nT=96 Ren→Sentinel: -10"
+  }
+]
