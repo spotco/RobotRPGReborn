@@ -1,58 +1,58 @@
-# A - Frontline then arc (v3.1). Hound first; arc over wall_south, clear shot on Mortar.
+# A - Frontline then arc (v3.1, 4x pacing). Hound first; arc over wall_south, clear shot on Mortar.
 kurumi channel Q
 kurumi focus sentinel
 ren flank sentinel
-advance 3
+advance 12
 simone cast E hound
 manami cast Q hound
-advance 15
+advance 60
 kurumi cast E sentinel
 manami cast E 9.6 7.6
 
-# Tick 34 - Heal Kurumi before Bomb and strike from behind.
-advance 16
+# Tick 136 - Heal Kurumi before Bomb and strike from behind.
+advance 64
 assert dead hound
 ren cast Q sentinel
 simone cast Q kurumi
-advance 10
+advance 40
 manami cast Q sentinel
 
-# Tick 63 - Step out of the triple blast and punish the Break.
-advance 19
+# Tick 252 - Step out of the triple blast and punish the Break.
+advance 76
 assert broken sentinel
 simone move @support_position
-advance 8
+advance 32
 ren cast Q sentinel
-advance 12
+advance 48
 simone cast E sentinel
-advance 2
+advance 8
 manami cast Q sentinel
 
-# Tick 91 - Stop the second Cleave. Reposition Manami to firing position for arc over wall_south.
-advance 6
+# Tick 364 - Stop the second Cleave. Reposition Manami to firing position for arc over wall_south.
+advance 24
 kurumi cast E sentinel
 simone focus mortar
-advance 10
+advance 40
 manami move @firing_position
-advance 7
+advance 28
 ren cast Q sentinel
 
-# Tick 118 - Pin Mortar from opposite sides and arc Barrage over wall_south.
-advance 10
+# Tick 472 - Pin Mortar from opposite sides and arc Barrage over wall_south.
+advance 40
 assert dead sentinel
 kurumi focus mortar
 ren flank mortar
 manami cast E 17.2 8
 
-# Tick 138 - Slide clear of wall_south for the closing direct Q.
-advance 20
+# Tick 552 - Slide clear of wall_south for the closing direct Q.
+advance 80
 manami move 8 7.5
 
-# Tick 157 - E causes Break at 160 and finish.
-advance 19
+# Tick 628 - E causes Break at 640 and finish.
+advance 76
 kurumi cast E mortar
 manami cast Q mortar
-advance 4
+advance 16
 ren cast Q mortar
-advance 5
+advance 20
 assert result = victory

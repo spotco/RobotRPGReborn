@@ -7,7 +7,7 @@
     "width": 24000,
     "depth": 16000
   },
-  "timeLimitTicks": 450,
+  "timeLimitTicks": 1800,
   "objective": {
     "kind": "eliminateAll",
     "minimumSurvivingAllies": 1

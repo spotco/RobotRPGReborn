@@ -60,6 +60,8 @@ export interface TargetingModeUI {
 
 export interface ViewRenderState {
   obs: Observation;
+  prevObs?: Observation | null;
+  subTickAlpha?: number;
   tuning: Readonly<TuningConfig>;
   speed: TimeSpeed;
   selectedActorId: string;
@@ -481,7 +483,10 @@ export class TopDownCombatView {
     if (fg) {
       const tl = computeActionTimeline(fg, obs.tick, tuning);
       const rem = tl.phaseRemainingTicks !== null ? formatTickDuration(tl.phaseRemainingTicks) : '∞';
-      actionPct = fg.totalTicks ? Math.max(0, Math.min(1, fg.elapsedTicks / fg.totalTicks)) : 1;
+      const smoothAlpha = !state.paused ? Math.max(0, Math.min(0.9999, state.subTickAlpha ?? 0)) : 0;
+      actionPct = fg.totalTicks
+        ? Math.max(0, Math.min(1, (fg.elapsedTicks + smoothAlpha) / fg.totalTicks))
+        : 1;
       if (tl.isRecovering) {
         actionColor = COLORS.textMuted;
         actionLine = compact ? `REC ${rem}` : `${fg.displayName} REC ${rem}`;
@@ -592,8 +597,63 @@ export class TopDownCombatView {
     ctx.restore();
   }
 
+  private buildInterpolatedObservation(
+    obs: Observation,
+    prevObs: Observation | null | undefined,
+    alpha: number
+  ): Observation {
+    if (!prevObs || alpha <= 0) return obs;
+    const prevById = new Map<string, UnitObservation>();
+    for (const u of prevObs.units) {
+      if (u.alive) prevById.set(u.id, u);
+    }
+    const units = obs.units.map((u) => {
+      if (!u.alive) return u;
+      const p = prevById.get(u.id);
+      if (!p) return u;
+
+      const x = p.body.x + (u.body.x - p.body.x) * alpha;
+      const z = p.body.z + (u.body.z - p.body.z) * alpha;
+
+      const prevAng = Math.atan2(p.heading.z, p.heading.x);
+      const currAng = Math.atan2(u.heading.z, u.heading.x);
+      let dAng = currAng - prevAng;
+      while (dAng > Math.PI) dAng -= Math.PI * 2;
+      while (dAng < -Math.PI) dAng += Math.PI * 2;
+      const ang = prevAng + dAng * alpha;
+      const heading = { x: Math.cos(ang), z: Math.sin(ang) };
+
+      const currentPath =
+        u.currentPath.length >= 2
+          ? [{ x, z }, ...u.currentPath.slice(1)]
+          : u.currentPath;
+
+      const aura =
+        u.actions.aura && u.actions.aura.footprint.kind === 'aura'
+          ? {
+              ...u.actions.aura,
+              footprint: {
+                ...u.actions.aura.footprint,
+                center: { x, z },
+              },
+            }
+          : u.actions.aura;
+
+      return {
+        ...u,
+        body: { ...u.body, x, z },
+        heading,
+        currentPath,
+        actions: aura !== u.actions.aura ? { ...u.actions, aura } : u.actions,
+      };
+    });
+    return { ...obs, units };
+  }
+
   render(state: ViewRenderState): void {
-    const { obs, tuning, speed } = state;
+    const { tuning, speed } = state;
+    const smoothAlpha = !state.paused ? Math.max(0, Math.min(0.9999, state.subTickAlpha ?? 0)) : 0;
+    const obs = this.buildInterpolatedObservation(state.obs, state.prevObs, smoothAlpha);
     const domExclusions = state.domExclusions ?? [];
     if (!this.hasFittedOnce) {
       this.fitArena(obs.arena.width, obs.arena.depth, domExclusions);
@@ -1570,7 +1630,7 @@ export class TopDownCombatView {
       if (!text) continue;
 
       const sp = this.worldToScreen(v.to.x, v.to.z);
-      const age = obs.tick - v.tick;
+      const age = Math.max(0, obs.tick - v.tick + smoothAlpha);
       const font = isSkillOrDecisive ? `800 11.5px ${FONT_MONO}` : `600 9.5px ${FONT_MONO}`;
       ctx.font = font;
       const w = Math.ceil(ctx.measureText(text).width + 6);
@@ -1668,7 +1728,7 @@ export class TopDownCombatView {
     // =========================================================================
     // LAYER 8: Combat visual effects (rim-offset slashes, tracers, flashes)
     // =========================================================================
-    this.drawVisualEvents(ctx, obs, obs.visualEvents, byId);
+    this.drawVisualEvents(ctx, obs, obs.visualEvents, byId, smoothAlpha);
 
     // =========================================================================
     // LAYER 8.1: Ground-lock outer reticles & unoccupied crosshairs (BELOW identity!)
@@ -2702,11 +2762,12 @@ export class TopDownCombatView {
     ctx: CanvasRenderingContext2D,
     obs: Observation,
     visuals: ReadonlyArray<VisualEvent>,
-    byId: Map<string, UnitObservation>
+    byId: Map<string, UnitObservation>,
+    smoothAlpha = 0
   ): void {
     for (const v of visuals) {
-      const age = obs.tick - v.tick;
-      const frac = 1 - age / Math.max(1, v.durationTicks);
+      const age = Math.max(0, obs.tick - v.tick + smoothAlpha);
+      const frac = Math.max(0, 1 - age / Math.max(1, v.durationTicks));
       ctx.save();
       ctx.globalAlpha = Math.max(0.22, frac);
 

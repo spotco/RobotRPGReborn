@@ -1,11 +1,11 @@
-export type PlaybackSpeed = 0.25 | 0.5 | 1 | 2;
+export type PlaybackSpeed = 0.25 | 0.5 | 1 | 2 | 4;
 
-export const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = Object.freeze([0.25, 0.5, 1, 2]);
-export const DEFAULT_PLAYBACK_SPEED: PlaybackSpeed = 0.25;
+export const PLAYBACK_SPEEDS: readonly PlaybackSpeed[] = Object.freeze([0.25, 0.5, 1, 2, 4]);
+export const DEFAULT_PLAYBACK_SPEED: PlaybackSpeed = 1;
 export const MAX_STEPS_PER_FRAME = 5;
 
 export function isValidPlaybackSpeed(value: unknown): value is PlaybackSpeed {
-  return value === 0.25 || value === 0.5 || value === 1 || value === 2;
+  return value === 0.25 || value === 0.5 || value === 1 || value === 2 || value === 4;
 }
 
 export function stepIntervalMsForSpeed(speed: PlaybackSpeed): number {
@@ -61,7 +61,7 @@ export class PlaybackClock {
   setSpeed(nextSpeed: unknown, nowMs: number, visible: boolean, running: boolean): void {
     if (!isValidPlaybackSpeed(nextSpeed)) {
       throw new RangeError(
-        `Invalid playback speed: ${String(nextSpeed)}. Expected one of 0.25, 0.5, 1, 2.`
+        `Invalid playback speed: ${String(nextSpeed)}. Expected one of 0.25, 0.5, 1, 2, 4.`
       );
     }
     const oldInterval = stepIntervalMsForSpeed(this.speed);

@@ -17,6 +17,7 @@ const REQUIRED_TEST_IDS = [
   'playback-speed-0.5',
   'playback-speed-1',
   'playback-speed-2',
+  'playback-speed-4',
   'autopause-settings',
   'flank-button',
   'controls-toggle',
@@ -110,8 +111,8 @@ function buildBaseBReplayAtTick(endTick: number): any {
   fs.mkdirSync(tmpBaseDir, { recursive: true });
   const baseTuning = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'combat', 'tuning.json'), 'utf8'));
   const baseScenario = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'combat', 'scenario.json'), 'utf8'));
-  baseTuning.skills.mortar_bomb.initialReadyTick = 10;
-  baseTuning.skills.hound_bite.initialReadyTick = 15;
+  baseTuning.skills.mortar_bomb.initialReadyTick = 40;
+  baseTuning.skills.hound_bite.initialReadyTick = 60;
   baseScenario.obstacles = [
     { id: 'wall_north', kind: 'high', minX: 9200, maxX: 10500, minZ: 1600, maxZ: 3900, height: 2600, maxHp: 0 },
     { id: 'wall_south', kind: 'high', minX: 9200, maxX: 10500, minZ: 12100, maxZ: 14400, height: 2600, maxHp: 0 },
@@ -135,42 +136,42 @@ function buildBaseBReplayAtTick(endTick: number): any {
     'ren flank mortar',
     'manami focus mortar',
     'simone move 11.5 5.3',
-    'advance 18',
+    'advance 72',
     'kurumi cast E sentinel',
-    'advance 6',
+    'advance 24',
     'simone cast E mortar',
     'manami cast Q mortar',
-    'advance 12',
+    'advance 48',
     'simone cast Q kurumi',
-    'advance 3',
+    'advance 12',
     'manami cast E 17.8 8',
-    'advance 6',
+    'advance 24',
     'ren cast Q mortar',
-    'advance 6',
+    'advance 24',
     'simone move 5.8 5.3',
-    'advance 3',
+    'advance 12',
     'kurumi move 5.8 8',
-    'advance 1',
+    'advance 4',
     'manami move 6 10.5',
     'ren flank sentinel',
-    'advance 12',
+    'advance 48',
     'manami cast Q hound',
-    'advance 10',
+    'advance 40',
     'kurumi focus sentinel',
-    'advance 7',
+    'advance 28',
     'kurumi cast E sentinel',
     'simone cast Q kurumi',
-    'advance 2',
+    'advance 8',
     'ren cast Q sentinel',
-    'advance 18',
+    'advance 72',
     'simone cast E sentinel',
-    'advance 4',
-    'manami cast Q hound',
     'advance 16',
+    'manami cast Q hound',
+    'advance 64',
     'manami cast E 8 8',
   ];
-  if (endTick > 124) {
-    lines.push(`advance ${endTick - 124}`);
+  if (endTick > 496) {
+    lines.push(`advance ${endTick - 496}`);
   }
   fs.writeFileSync(dPath, lines.join('\n'));
   execFileSync(
@@ -234,6 +235,7 @@ async function assertHudIntegrity(
         'playback-speed-0.5',
         'playback-speed-1',
         'playback-speed-2',
+        'playback-speed-4',
       ];
       for (const id of hitTestTestIds) {
         const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
@@ -616,21 +618,32 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(init.version).toBe('3.0.0');
     expect(init.ruleset).toBe('tactical-v3');
     expect(init.paused).toBe(true);
-    expect(init.speed).toBe(0.25);
+    expect(init.speed).toBe(1);
     expect(init.ap).toEqual({ dangerousCasts: true, enemyBreak: false, alliedBreak: true, criticalHp: true });
     expect(init.lastAp).toBeNull();
     expect(init.tick).toBe(0);
 
-    // Speed buttons and [ / ] clamping
-    await expect(page.getByTestId('playback-speed-0.25')).toHaveAttribute('aria-pressed', 'true');
-    await page.keyboard.press(']');
-    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(0.5);
-    await page.keyboard.press(']');
-    await page.keyboard.press(']');
+    // Speed buttons (0.25x, 0.5x, 1x default, 2x, 4x) and [ / ] clamping
+    await expect(page.getByTestId('playback-speed-1')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#time-legend')).toHaveText('10t = 1.0 sim s = 1.0 real s @1×');
     await page.keyboard.press(']');
     expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(2);
+    await page.keyboard.press(']');
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(4);
+    await expect(page.getByTestId('playback-speed-4')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('#time-legend')).toHaveText('10t = 1.0 sim s = 0.25 real s @4×');
+    await page.keyboard.press(']'); // clamped at 4x
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(4);
     await page.getByTestId('playback-speed-0.25').click();
     expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(0.25);
+    await page.keyboard.press('['); // clamped at 0.25x
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(0.25);
+    await page.getByTestId('playback-speed-0.5').click();
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(0.5);
+    await page.getByTestId('playback-speed-4').click();
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(4);
+    await page.getByTestId('playback-speed-1').click();
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.getPlaybackSpeed())).toBe(1);
 
     // Keyboard accessibility inside Autopause popover: Tab traverses WITHOUT toggling pause; Space toggles switch WITHOUT resuming; Escape returns focus!
     await page.getByTestId('autopause-settings').click();
@@ -792,7 +805,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       api.setAutopauseConfig({ dangerousCasts: false, enemyBreak: false, alliedBreak: false, criticalHp: false });
     });
 
-    for (const speed of [0.25, 0.5, 1, 2] as const) {
+    for (const speed of [0.25, 0.5, 1, 2, 4] as const) {
       const interval = 100 / speed;
       const res = await page.evaluate(
         ({ spd, intv }) => {
@@ -802,9 +815,9 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
           api.setPlaybackSpeed(spd);
           api.resume();
           const start = clk.getNow();
-          clk.pumpTo(start + 10 * intv - 1, 50);
+          clk.pumpTo(start + 10 * intv - 1, 10);
           const before = api.observe().tick;
-          clk.pumpTo(start + 10 * intv, 50);
+          clk.pumpTo(start + 10 * intv, 10);
           const after = api.observe().tick;
           return { before, after };
         },
@@ -897,7 +910,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(errors).toEqual([]);
   });
 
-  test('3. Autopause opening (T=6, 16, 26), DSL reset+autopause, zero-step advance pause & stationary aim resolver', async ({ page }) => {
+  test('3. Autopause opening (T=21, 61, 101), DSL reset+autopause, zero-step advance pause & stationary aim resolver', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
 
@@ -913,11 +926,11 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       api.resume();
     });
 
-    for (let step = 0; step < 30; step++) {
+    for (let step = 0; step < 120; step++) {
       const res = await page.evaluate(() => {
         const api = (window as any).__ROBOT_RPG__;
         if (api.isPaused()) return { paused: true, tick: api.observe().tick, ev: api.getLastAutopauseEvent() };
-        (window as any).__TEST_CLOCK__.stepMs(400);
+        (window as any).__TEST_CLOCK__.stepMs(100);
         return { paused: api.isPaused(), tick: api.observe().tick, ev: api.getLastAutopauseEvent() };
       });
       if (res.paused && res.ev) {
@@ -937,8 +950,8 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       }
     }
 
-    expect(stops.map((s) => s.tick)).toEqual([6, 16, 26]);
-    expect(stops.map((s) => s.eventTick)).toEqual([5, 15, 25]);
+    expect(stops.map((s) => s.tick)).toEqual([21, 61, 101]);
+    expect(stops.map((s) => s.eventTick)).toEqual([20, 60, 100]);
     expect(stops[1].text).toContain('Frontal Cleave Attack');
     expect(stops[2].text).toContain('Arcing Area Bomb');
 
@@ -949,16 +962,16 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.isPaused())).toBe(false);
     await expect(page.getByTestId('autopause-banner')).toBeHidden();
 
-    // 5-step clock frame stops at FIRST trigger tick (T=6) and discards remaining accumulator!
+    // 5-step clock frame stops at FIRST trigger tick (T=21) and discards remaining accumulator!
     const firstTriggerStop = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       const clk = (window as any).__TEST_CLOCK__;
       api.reset();
       api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: false, criticalHp: false });
       api.setPlaybackSpeed(1);
-      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 3');
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 18');
       api.resume();
-      clk.stepMs(500); // 5 ticks budget: T=3..8, MUST stop at T=6!
+      clk.stepMs(500); // 5 ticks budget: T=18..23, MUST stop at T=21!
       const stopTick = api.observe().tick;
       const stoppedPaused = api.isPaused();
       api.resume();
@@ -966,7 +979,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       const afterResumeTick = api.observe().tick;
       return { stopTick, stoppedPaused, afterResumeTick };
     });
-    expect(firstTriggerStop).toEqual({ stopTick: 6, stoppedPaused: true, afterResumeTick: 6 });
+    expect(firstTriggerStop).toEqual({ stopTick: 21, stoppedPaused: true, afterResumeTick: 21 });
 
     // Second instance of same dangerous cast triggers autopause again!
     const repeatedCastCheck = await page.evaluate(() => {
@@ -974,13 +987,13 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       const clk = (window as any).__TEST_CLOCK__;
       api.reset();
       api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: false, criticalHp: false });
-      api.setPlaybackSpeed(0.25);
+      api.setPlaybackSpeed(1);
       api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel');
       const seenBySkill = new Map<string, number[]>();
       api.resume();
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < 420; i++) {
         if (api.observe().result !== 'running') break;
-        clk.stepMs(400);
+        clk.stepMs(100);
         if (api.isPaused()) {
           const ev = api.getLastAutopauseEvent();
           if (ev) {
@@ -999,7 +1012,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     });
     expect(repeatedCastCheck.length).toBeGreaterThanOrEqual(1);
 
-    // Prior-boundary mark retention: at A25 `exec("advance 1")` retains Ren's original mark in the monitor!
+    // Prior-boundary mark retention: at A100 `exec("advance 1")` retains Ren's original mark in the monitor!
     await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
@@ -1007,13 +1020,13 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
         'kurumi channel Q',
         'kurumi focus sentinel',
         'ren flank sentinel',
-        'advance 3',
+        'advance 12',
         'simone cast E hound',
         'manami cast Q hound',
-        'advance 15',
+        'advance 60',
         'kurumi cast E sentinel',
         'manami cast E 9.6 7.6',
-        'advance 7',
+        'advance 28',
       ].join('\n'));
       api.exec('advance 1');
     });
@@ -1024,7 +1037,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
       api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: true, alliedBreak: true, criticalHp: true });
-      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 16');
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 64');
       const midCastReplay = api.exportReplay();
       api.reset();
       api.loadReplay(midCastReplay);
@@ -1042,12 +1055,12 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       const clk = (window as any).__TEST_CLOCK__;
       api.reset();
       api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: false, criticalHp: false });
-      api.setPlaybackSpeed(0.25);
+      api.setPlaybackSpeed(1);
       api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nautopause add casting hound');
       api.resume();
-      for (let i = 0; i < 8; i++) {
+      for (let i = 0; i < 25; i++) {
         if (api.isPaused()) break;
-        clk.stepMs(400);
+        clk.stepMs(100);
       }
     });
     const moreBtn = page.locator('[data-ap-toggle-more]');
@@ -1072,10 +1085,10 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     });
     expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.isPaused())).toBe(true);
 
-    // DSL `reset\nautopause add casting sentinel\nadvance 50` preserves getLastAutopauseEvent()!
+    // DSL `reset\nautopause add casting sentinel\nadvance 200` preserves getLastAutopauseEvent()!
     const dslAp = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
-      api.exec('reset\nautopause add casting sentinel\nadvance 50');
+      api.exec('reset\nautopause add casting sentinel\nadvance 200');
       return {
         tick: api.observe().tick,
         paused: api.isPaused(),
@@ -1113,14 +1126,14 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     const stationaryAim = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi focus sentinel\nkurumi channel Q\nren flank sentinel\nadvance 10');
+      api.exec('kurumi focus sentinel\nkurumi channel Q\nren flank sentinel\nadvance 40');
       return api.observe().units.find((u: any) => u.id === 'enemy_sentinel').body;
     });
     const sentScreen = await worldToCanvasClient(page, stationaryAim.x, stationaryAim.z);
     await page.keyboard.press('3');
     await page.keyboard.press('q');
     await page.mouse.move(sentScreen.x, sentScreen.y);
-    await page.evaluate(() => (window as any).__ROBOT_RPG__.exec('advance 2'));
+    await page.evaluate(() => (window as any).__ROBOT_RPG__.exec('advance 8'));
     const preClickLines = await page.evaluate(
       () => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' ')
     );
@@ -1137,7 +1150,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     const houndLow = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 3\nsimone cast E hound\nmanami cast Q hound\nadvance 15\nkurumi cast E sentinel\nmanami cast E 9.6 7.6\nadvance 12');
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 12\nsimone cast E hound\nmanami cast Q hound\nadvance 60\nkurumi cast E sentinel\nmanami cast E 9.6 7.6\nadvance 48');
       const h = api.observe().units.find((u: any) => u.id === 'enemy_hound');
       return { alive: h.alive, hp: h.resources.hp, body: h.body };
     });
@@ -1152,8 +1165,8 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       expect(aliveLines).toContain('Hound');
       const houndDead = await page.evaluate(() => {
         const api = (window as any).__ROBOT_RPG__;
-        // Do NOT cancel Manami's Barrage; let its T=33 pulse kill Hound while cursor stays stationary!
-        api.exec('advance 4');
+        // Do NOT cancel Manami's Barrage; let its T=132 pulse kill Hound while cursor stays stationary!
+        api.exec('advance 16');
         return !api.observe().units.find((u: any) => u.id === 'enemy_hound').alive;
       });
       expect(houndDead).toBe(true);
@@ -1167,12 +1180,12 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     const mixedPos = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 10');
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 40');
       const s0 = api.observe().units.find((u: any) => u.id === 'enemy_sentinel').body;
       // Move Kurumi right up to Sentinel's edge so pick disks genuinely overlap!
       const destX = ((s0.x - 1350) / 1000).toFixed(2);
       const destZ = (s0.z / 1000).toFixed(2);
-      api.exec(`kurumi move ${destX} ${destZ}\nadvance 6`);
+      api.exec(`kurumi move ${destX} ${destZ}\nadvance 24`);
       const obs = api.observe();
       const s = obs.units.find((u: any) => u.id === 'enemy_sentinel').body;
       const k = obs.units.find((u: any) => u.id === 'ally_kurumi').body;
@@ -1211,7 +1224,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     const sameTeamPos = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 22');
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 88');
       const obs = api.observe();
       const s = obs.units.find((u: any) => u.id === 'enemy_sentinel');
       const h = obs.units.find((u: any) => u.id === 'enemy_hound');
@@ -1256,7 +1269,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(errors).toEqual([]);
   });
 
-  test('4. Real RAF clock parity (canonical replay bytes!) for revised A & B at all 4 speeds + mixed rate/pause + owner replay', async ({
+  test('4. Real RAF clock parity (canonical replay bytes!) for revised A & B at all 5 speeds + mixed rate/pause + owner replay', async ({
     page,
   }) => {
     const errors: string[] = [];
@@ -1325,11 +1338,23 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
             if (!r.ok) throw new Error(`Order failed at T=0: ${c} -> ${JSON.stringify(r.error)}`);
           }
 
+          const orderTicks = sched.map((s) => s.tick).filter((tk) => tk > 0);
+          let nextOrderIdx = 0;
           api.resume();
           while (api.observe().result === 'running') {
+            const curT = api.observe().tick;
+            while (nextOrderIdx < orderTicks.length && orderTicks[nextOrderIdx] <= curT) {
+              nextOrderIdx++;
+            }
+            let targetTick = nextOrderIdx < orderTicks.length ? orderTicks[nextOrderIdx] : curT + 5;
+            if (spds.length > 1) {
+              const nextSwitchTick = Math.floor(curT / 68 + 1) * 68;
+              targetTick = Math.min(targetTick, nextSwitchTick);
+            }
+            const stepCount = Math.max(1, Math.min(5, targetTick - curT));
             const spd = api.getPlaybackSpeed();
             const intervalMs = 100 / spd;
-            clk.stepMs(intervalMs);
+            clk.stepMs(stepCount * intervalMs);
             const t = api.observe().tick;
             if (schedMap.has(t) && api.observe().result === 'running') {
               for (const c of schedMap.get(t)!) {
@@ -1337,7 +1362,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
                 if (!r.ok) throw new Error(`Order failed at T=${t}: ${c} -> ${JSON.stringify(r.error)}`);
               }
             }
-            if (spds.length > 1 && t % 17 === 0) {
+            if (spds.length > 1 && t > curT && t % 68 === 0) {
               spdIdx = (spdIdx + 1) % spds.length;
               api.setPlaybackSpeed(spds[spdIdx]);
               api.pause();
@@ -1353,12 +1378,12 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       expect(actualCanonical === expectedCanonical, `Canonical replay byte mismatch for ${label}`).toBe(true);
     };
 
-    for (const spd of [0.25, 0.5, 1, 2]) {
+    for (const spd of [0.25, 0.5, 1, 2, 4]) {
       await runViaRafClock(scheduleA, [spd], canonicalA, `A @ ${spd}x`);
       await runViaRafClock(scheduleB, [spd], canonicalB, `B @ ${spd}x`);
     }
-    await runViaRafClock(scheduleA, [0.25, 0.5, 1, 2], canonicalA, 'A mixed rates + pauses');
-    await runViaRafClock(scheduleB, [2, 1, 0.5, 0.25], canonicalB, 'B mixed rates + pauses');
+    await runViaRafClock(scheduleA, [0.25, 0.5, 1, 2, 4], canonicalA, 'A mixed rates + pauses');
+    await runViaRafClock(scheduleB, [4, 2, 1, 0.5, 0.25], canonicalB, 'B mixed rates + pauses');
 
     expect(errors).toEqual([]);
   });
@@ -1381,38 +1406,38 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'desktop_01_start_paused', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_01_start_paused.png') });
 
-    // Live-mode frame integrity check (actually running, NOT auto-paused!)
+    // Live-mode frame integrity check (actually running with sub-tick interpolation, NOT auto-paused!)
     await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.setAutopauseConfig({ dangerousCasts: false, enemyBreak: false, alliedBreak: false, criticalHp: false });
       api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel');
       api.resume();
-      (window as any).__TEST_CLOCK__.stepMs(400 * 6);
+      (window as any).__TEST_CLOCK__.pumpTo((window as any).__TEST_CLOCK__.getNow() + 2450, 16);
     });
     expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.isPaused())).toBe(false);
     await assertHudIntegrity(page, 'desktop_live_mode_frame', 'live');
 
-    // 02: A at T=16 auto-paused on Sentinel Cleave (with autopause rules restored!)
+    // 02: A at T=61 auto-paused on Sentinel Cleave (with autopause rules restored!)
     await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: true, criticalHp: true });
       api.reset();
       api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel');
       api.resume();
-      for (let i = 0; i < 6; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(400);
+      for (let i = 0; i < 24; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(100);
       api.exec('simone cast E hound\nmanami cast Q hound');
       api.resume();
-      for (let i = 0; i < 12; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(400);
+      for (let i = 0; i < 50; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(100);
     });
     await expect(page.getByTestId('autopause-banner')).toBeVisible();
     await expect(page.getByTestId('autopause-banner')).toContainText('Frontal Cleave Attack');
-    // Manami E MUST show BUSY (NOT READY!) during Q recovery at A16!
+    // Manami E MUST show BUSY (NOT READY!) during Q recovery at A61!
     await expect(page.getByTestId('skill-ally_manami-E')).toContainText('BUSY');
     await expect(page.getByTestId('skill-ally_manami-E')).not.toContainText('READY');
     await assertHudIntegrity(page, 'desktop_02_live_a16_autopause', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_02_live_a16_autopause.png') });
 
-    // 03: Revised B at T=41 showing Mortar target Manami / original mark Ren / threatened Simone
+    // 03: Revised B at T=164 showing Mortar target Manami / original mark Ren / threatened Simone
     await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
@@ -1422,16 +1447,16 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
         'ren flank mortar',
         'manami move 8 7.5',
         'simone move 11.5 5.3',
-        'advance 18',
+        'advance 72',
         'kurumi cast E sentinel',
-        'advance 6',
+        'advance 24',
         'simone cast E mortar',
         'manami cast Q mortar',
-        'advance 12',
+        'advance 48',
         'simone cast Q kurumi',
-        'advance 3',
+        'advance 12',
         'manami cast E 17.8 8',
-        'advance 2',
+        'advance 8',
       ].join('\n'));
     });
     const mortarMon = page.locator('[data-enemy-monitor="enemy_mortar"]');
@@ -1465,7 +1490,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     const mortarPos = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi focus sentinel\nkurumi channel Q\nren flank mortar\nmanami move @firing_position\nsimone move 11.5 5.3\nadvance 18\nkurumi cast E sentinel\nadvance 6');
+      api.exec('kurumi focus sentinel\nkurumi channel Q\nren flank mortar\nmanami move @firing_position\nsimone move 11.5 5.3\nadvance 72\nkurumi cast E sentinel\nadvance 24');
       return api.observe().units.find((u: any) => u.id === 'enemy_mortar').body;
     });
     const mScreen = await worldToCanvasClient(page, mortarPos.x, mortarPos.z);
@@ -1482,11 +1507,11 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'desktop_05_aim_manami_e_arc_wall', 'aiming');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_05_aim_manami_e_arc_wall.png') });
 
-    // 06: Aiming Kurumi E at Sentinel at A18 -> INTERRUPTS Frontal Cleave Attack
+    // 06: Aiming Kurumi E at Sentinel at A72 -> INTERRUPTS Frontal Cleave Attack
     const sentPosA18 = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 3\nsimone cast E hound\nmanami cast Q hound\nadvance 15');
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 12\nsimone cast E hound\nmanami cast Q hound\nadvance 60');
       return api.observe().units.find((u: any) => u.id === 'enemy_sentinel').body;
     });
     const sScreenA18 = await worldToCanvasClient(page, sentPosA18.x, sentPosA18.z);
@@ -1496,8 +1521,8 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'desktop_06_aim_kurumi_e_interrupt_a18', 'aiming');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_06_aim_kurumi_e_interrupt_a18.png') });
 
-    // 07: Base-content B at T=124 (371 HP · 0 BR, HITS DURING BROKEN & VULN)
-    const b124Replay = buildBaseBReplayAtTick(124);
+    // 07: Base-content B at T=496 (371 HP · 0 BR, HITS DURING BROKEN & VULN)
+    const b124Replay = buildBaseBReplayAtTick(496);
     const sentPosB124 = await page.evaluate((r) => {
       const api = (window as any).__ROBOT_RPG__;
       api.loadReplay(r);
@@ -1513,8 +1538,8 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'desktop_07_aim_ren_q_expiry_b124_base', 'aiming');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_07_aim_ren_q_expiry_b124_base.png') });
 
-    // Base B126 equality check (247 HP · 32 BR, Broken expires at T=130 == impact T=130!) — assert RENDERED tooltip!
-    const b126Replay = buildBaseBReplayAtTick(126);
+    // Base B501 equality check (247 HP · 32 BR, Broken expires at T=517 == impact T=517!) — assert RENDERED tooltip!
+    const b126Replay = buildBaseBReplayAtTick(501);
     const sentPosB126 = await page.evaluate((r) => {
       const api = (window as any).__ROBOT_RPG__;
       api.loadReplay(r);
@@ -1535,7 +1560,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(b126TipText).toContain('BROKEN EXPIRES BEFORE IMPACT');
     expect(b126TipText).toContain('same tick · expires first');
 
-    // Reload REVISED content cleanly via page.goto('/') before revised B124 & desktop_08!
+    // Reload REVISED content cleanly via page.goto('/') before revised B496 & desktop_08!
     await page.goto('/');
     await waitForBoot(page);
     const revSentB124 = await page.evaluate(() => {
@@ -1546,38 +1571,38 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
         'ren flank mortar',
         'manami move 8 7.5',
         'simone move 11.5 5.3',
-        'advance 18',
+        'advance 72',
         'kurumi cast E sentinel',
-        'advance 6',
+        'advance 24',
         'simone cast E mortar',
         'manami cast Q mortar',
-        'advance 12',
+        'advance 48',
         'simone cast Q kurumi',
-        'advance 3',
+        'advance 12',
         'manami cast E 17.8 8',
-        'advance 6',
+        'advance 24',
         'ren cast Q mortar',
-        'advance 6',
+        'advance 24',
         'simone move 5.8 5.3',
-        'advance 3',
+        'advance 12',
         'kurumi move 5.8 8',
-        'advance 1',
+        'advance 4',
         'manami move 6 10.5',
         'ren flank sentinel',
-        'advance 12',
+        'advance 48',
         'manami cast Q hound',
-        'advance 10',
+        'advance 40',
         'kurumi focus sentinel',
-        'advance 7',
+        'advance 28',
         'kurumi cast E sentinel',
         'simone cast Q kurumi',
-        'advance 2',
+        'advance 8',
         'ren cast Q sentinel',
-        'advance 18',
+        'advance 72',
         'simone cast E sentinel',
-        'advance 4',
-        'manami cast Q hound',
         'advance 16',
+        'manami cast Q hound',
+        'advance 64',
         'manami cast E 8 8',
       ].join('\n'));
       return {
@@ -1597,16 +1622,16 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(revB124TipText).toContain('247');
     expect(revB124TipText).toContain('32');
 
-    // 08: Revised content! Autopause popover open + autopause banner + aiming in crowded melee (A16)
+    // 08: Revised content! Autopause popover open + autopause banner + aiming in crowded melee (A61)
     await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
       api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel');
       api.resume();
-      for (let i = 0; i < 6; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(400);
+      for (let i = 0; i < 24; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(100);
       api.exec('simone cast E hound\nmanami cast Q hound');
       api.resume();
-      for (let i = 0; i < 12; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(400);
+      for (let i = 0; i < 50; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(100);
     });
     await expect(page.getByTestId('autopause-banner')).toContainText('Frontal Cleave Attack');
     await page.getByTestId('autopause-settings').click();
@@ -1705,7 +1730,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     for (const as of overflowCheck.aimSummaries) {
       expect(as).toContain('INTERRUPTS');
       expect(as).toContain('Frontal Cleave Attack');
-      expect(as).toContain('T=30');
+      expect(as).toContain('T=120');
     }
     if (overflowCheck.overflowRenderTarget === 'canvas') {
       expect(overflowCheck.canvasPanel).not.toBeNull();
@@ -1749,43 +1774,43 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'laptop_01_start_paused', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'laptop_01_start_paused.png') });
 
-    // Laptop 02: A at T=26 auto-paused on Mortar Bomb using CANONICAL A schedule (orders at T=0, T=3, T=18!)
+    // Laptop 02: A at T=101 auto-paused on Mortar Bomb using CANONICAL A schedule (orders at T=0, T=12, T=72!)
     const a26State = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       const clk = (window as any).__TEST_CLOCK__;
       api.reset();
       api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: true, criticalHp: true });
-      api.setPlaybackSpeed(0.25);
+      api.setPlaybackSpeed(1);
       api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel');
       api.resume();
-      // Step to T=3
-      for (let i = 0; i < 3; i++) if (!api.isPaused()) clk.stepMs(400);
-      if (api.observe().tick !== 3) throw new Error(`Expected T=3, got ${api.observe().tick}`);
+      // Step to T=12
+      for (let i = 0; i < 12; i++) if (!api.isPaused()) clk.stepMs(100);
+      if (api.observe().tick !== 12) throw new Error(`Expected T=12, got ${api.observe().tick}`);
       api.exec('simone cast E hound\nmanami cast Q hound');
-      // Step through T=6 (Hound Bite autopause) and T=16 (Sentinel Cleave autopause)
-      for (let i = 0; i < 4; i++) if (!api.isPaused()) clk.stepMs(400);
-      if (!api.isPaused() || api.observe().tick !== 6) throw new Error(`Expected T=6 autopause, got T=${api.observe().tick}`);
+      // Step through T=21 (Hound Dash autopause) and T=61 (Sentinel Cleave autopause)
+      for (let i = 0; i < 12; i++) if (!api.isPaused()) clk.stepMs(100);
+      if (!api.isPaused() || api.observe().tick !== 21) throw new Error(`Expected T=21 autopause, got T=${api.observe().tick}`);
       api.resume();
-      for (let i = 0; i < 12; i++) if (!api.isPaused()) clk.stepMs(400);
-      if (!api.isPaused() || api.observe().tick !== 16) throw new Error(`Expected T=16 autopause, got T=${api.observe().tick}`);
+      for (let i = 0; i < 45; i++) if (!api.isPaused()) clk.stepMs(100);
+      if (!api.isPaused() || api.observe().tick !== 61) throw new Error(`Expected T=61 autopause, got T=${api.observe().tick}`);
       api.resume();
-      // Step 2 ticks to T=18
-      for (let i = 0; i < 2; i++) if (!api.isPaused()) clk.stepMs(400);
-      if (api.observe().tick !== 18) throw new Error(`Expected T=18, got ${api.observe().tick}`);
+      // Step 11 ticks to T=72
+      for (let i = 0; i < 11; i++) if (!api.isPaused()) clk.stepMs(100);
+      if (api.observe().tick !== 72) throw new Error(`Expected T=72, got ${api.observe().tick}`);
       api.exec('kurumi cast E sentinel\nmanami cast E 9.6 7.6');
-      // Step to T=26 (Mortar Bomb autopause)
-      for (let i = 0; i < 12; i++) if (!api.isPaused()) clk.stepMs(400);
+      // Step to T=101 (Mortar Bomb autopause)
+      for (let i = 0; i < 35; i++) if (!api.isPaused()) clk.stepMs(100);
       const obs = api.observe();
       const manami = obs.units.find((u: any) => u.id === 'ally_manami');
       return { tick: obs.tick, manamiSkill: manami.actions.foreground?.skillId ?? null };
     });
-    expect(a26State.tick).toBe(26);
+    expect(a26State.tick).toBe(101);
     expect(a26State.manamiSkill).toBe('manami_barrage');
     await expect(page.getByTestId('autopause-banner')).toContainText('Arcing Area Bomb');
     await assertHudIntegrity(page, 'laptop_02_live_a26_autopause', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'laptop_02_live_a26_autopause.png') });
 
-    // Laptop 03: B at T=53 dense melee paused (ALL 3 enemies acting — zero monitor overflow!)
+    // Laptop 03: B at T=212 dense melee paused (ALL 3 enemies acting — zero monitor overflow!)
     await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
@@ -1795,26 +1820,26 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
         'ren flank mortar',
         'manami move 8 7.5',
         'simone move 11.5 5.3',
-        'advance 18',
+        'advance 72',
         'kurumi cast E sentinel',
-        'advance 6',
+        'advance 24',
         'simone cast E mortar',
         'manami cast Q mortar',
-        'advance 12',
+        'advance 48',
         'simone cast Q kurumi',
-        'advance 3',
+        'advance 12',
         'manami cast E 17.8 8',
-        'advance 6',
+        'advance 24',
         'ren cast Q mortar',
-        'advance 6',
+        'advance 24',
         'simone move 5.8 5.3',
-        'advance 2',
+        'advance 8',
       ].join('\n'));
     });
     await assertHudIntegrity(page, 'laptop_03_paused_b53_crowded', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'laptop_03_paused_b53_crowded.png') });
 
-    // Explicit B41 identity regression check at 1280×720: LOCK badge is solver-placed & clear of ALL unit disks!
+    // Explicit B164 identity regression check at 1280×720: LOCK badge is solver-placed & clear of ALL unit disks!
     await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
@@ -1824,16 +1849,16 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
         'ren flank mortar',
         'manami move 8 7.5',
         'simone move 11.5 5.3',
-        'advance 18',
+        'advance 72',
         'kurumi cast E sentinel',
-        'advance 6',
+        'advance 24',
         'simone cast E mortar',
         'manami cast Q mortar',
-        'advance 12',
+        'advance 48',
         'simone cast Q kurumi',
-        'advance 3',
+        'advance 12',
         'manami cast E 17.8 8',
-        'advance 2',
+        'advance 8',
       ].join('\n'));
     });
     await assertHudIntegrity(page, 'laptop_b41_mark_exposure', 'paused');
@@ -1866,11 +1891,11 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(hitsScroll.after).toBeGreaterThan(hitsScroll.before);
     await page.getByTestId('tab-inspect').click();
 
-    // Laptop 04: M at T=24 aiming Manami Q through cover_north -> COVERED -30% DMG
+    // Laptop 04: M at T=96 aiming Manami Q through cover_north -> COVERED -30% DMG
     const mMortar = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi focus sentinel\nkurumi channel Q\nren flank mortar\nmanami focus mortar\nsimone move 11.5 5.3\nadvance 18\nkurumi cast E sentinel\nadvance 6');
+      api.exec('kurumi focus sentinel\nkurumi channel Q\nren flank mortar\nmanami focus mortar\nsimone move 11.5 5.3\nadvance 72\nkurumi cast E sentinel\nadvance 24');
       return api.observe().units.find((u: any) => u.id === 'enemy_mortar').body;
     });
     const mMortarScreen = await worldToCanvasClient(page, mMortar.x, mMortar.z);
@@ -1887,7 +1912,7 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       api.reset();
       api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel');
       api.resume();
-      (window as any).__TEST_CLOCK__.stepMs(400 * 6);
+      (window as any).__TEST_CLOCK__.pumpTo((window as any).__TEST_CLOCK__.getNow() + 2450, 16);
     });
     await assertHudIntegrity(page, 'laptop_live_mode_frame', 'live');
 

@@ -1,6 +1,6 @@
 import { ActionState, TuningConfig } from './types';
 
-export type TimeSpeed = 0.25 | 0.5 | 1 | 2;
+export type TimeSpeed = 0.25 | 0.5 | 1 | 2 | 4;
 
 export interface ActionTimeline {
   phase: ActionState['phase'];
@@ -168,20 +168,23 @@ export function formatSimSeconds(ticks: number): string {
 
 /**
  * Compute exact unpaused real seconds numeric string (`d / (10 * speed)`),
- * using 1 decimal normally and 2 decimals when needed so 1t at 2× reads `0.05`.
+ * using 1 decimal normally and 2–3 decimals when needed so 1t at 2× reads `0.05` and 1t at 4× reads `0.025`.
  */
 export function formatRealSecondsNumber(ticks: number, speed: TimeSpeed): string {
   const d = Math.max(0, Math.trunc(ticks));
-  // Multiply to integer hundredths of a second: d * 10 / speed
-  // Since speed in {0.25, 0.5, 1, 2}, multiplier in {40, 20, 10, 5} is exact integer!
-  const mult = speed === 0.25 ? 40 : speed === 0.5 ? 20 : speed === 1 ? 10 : 5;
-  const hundredths = d * mult;
-  const whole = Math.floor(hundredths / 100);
-  const rem = hundredths % 100;
-  if (rem % 10 === 0) {
-    return `${whole}.${Math.floor(rem / 10)}`;
+  // Multiply to integer thousandths of a second: d * 100 / speed
+  // Since speed in {0.25, 0.5, 1, 2, 4}, multiplier in {400, 200, 100, 50, 25} is exact integer!
+  const mult = speed === 0.25 ? 400 : speed === 0.5 ? 200 : speed === 1 ? 100 : speed === 2 ? 50 : 25;
+  const thousandths = d * mult;
+  const whole = Math.floor(thousandths / 1000);
+  const rem = thousandths % 1000;
+  if (rem % 100 === 0) {
+    return `${whole}.${Math.floor(rem / 100)}`;
   }
-  return `${whole}.${String(rem).padStart(2, '0')}`;
+  if (rem % 10 === 0) {
+    return `${whole}.${String(Math.floor(rem / 10)).padStart(2, '0')}`;
+  }
+  return `${whole}.${String(rem).padStart(3, '0')}`;
 }
 
 /**

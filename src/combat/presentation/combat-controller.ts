@@ -152,6 +152,7 @@ export class CombatBrowserController {
 
   private readonly playbackClock = new PlaybackClock();
   private readonly autopause: BrowserAutopauseEvaluator;
+  private prevObs: Observation | null = null;
   private showAutopauseBanner = false;
   private secondaryCausesExpanded = false;
   private autopausePopoverOpen = false;
@@ -445,6 +446,7 @@ export class CombatBrowserController {
         return mode === 'full' ? formatFull(obs) : formatCompact(obs);
       },
       exec(source: string): DslExecutionResult {
+        self.prevObs = null;
         const res = self.dsl.exec(source);
         self.selectedActorId = self.dsl.selectedActorId;
 
@@ -511,6 +513,7 @@ export class CombatBrowserController {
         return res;
       },
       advance(ticks: number): AdvanceResult {
+        self.prevObs = null;
         self.pause(false);
         const res = self.dsl.advanceWithAutopause(ticks, null);
         self.consumeNewEvents(res.events);
@@ -588,6 +591,7 @@ export class CombatBrowserController {
         self.selectedActorId = 'ally_ren';
         self.dsl.selectedActorId = 'ally_ren';
         self.clearEncounterTracking();
+        self.prevObs = null;
         self.consumeNewEvents(playback.engine.getAllEvents());
         self.pause(false);
         self.autopause.rebase(self.engine.observe(), true);
@@ -609,6 +613,7 @@ export class CombatBrowserController {
   }
 
   private pause(keepBanner = false): void {
+    this.prevObs = null;
     this.playbackClock.pause(performance.now());
     if (!keepBanner) {
       this.showAutopauseBanner = false;
@@ -635,6 +640,7 @@ export class CombatBrowserController {
   }
 
   private resetEncounter(): void {
+    this.prevObs = null;
     this.dsl.reset();
     this.selectedActorId = 'ally_ren';
     this.inspectedUnitId = null;
@@ -1304,6 +1310,7 @@ export class CombatBrowserController {
     const running = this.engine.getState().result === 'running';
 
     const frame = this.playbackClock.advanceFrame(nowMs, visible, running, () => {
+      this.prevObs = this.engine.observe();
       const dslRes = this.dsl.advanceWithAutopause(1, null);
       this.consumeNewEvents(dslRes.events);
       const obs = this.engine.observe();
@@ -1314,11 +1321,13 @@ export class CombatBrowserController {
         dslRes
       );
       if (obs.result !== 'running') {
+        this.prevObs = null;
         this.showAutopauseBanner = false;
         this.secondaryCausesExpanded = false;
         return true;
       }
       if (pauseEvent !== null) {
+        this.prevObs = null;
         this.showAutopauseBanner = true;
         this.secondaryCausesExpanded = false;
         return true;
@@ -1339,20 +1348,42 @@ export class CombatBrowserController {
     }
 
     const stepped = frame.steps > 0;
+    const isRunningLive =
+      !this.playbackClock.isPaused() && visible && this.engine.getState().result === 'running';
     if (stepped) {
       this.refreshHoverFromCursor();
       this.syncUi();
     }
-    if (stepped || panX !== 0 || panY !== 0) {
+    if (isRunningLive) {
+      this.syncSmoothMonitorBars(this.playbackClock.getSubTickFraction());
+    }
+    if (stepped || isRunningLive || panX !== 0 || panY !== 0) {
       this.renderFrame();
     }
 
     this.rafId = requestAnimationFrame(this.loop);
   };
 
+  private syncSmoothMonitorBars(alpha: number): void {
+    const fills = this.elMonitorPinned.querySelectorAll<HTMLElement>('.mon-bar-fill[data-bar-total]');
+    for (const fill of fills) {
+      const elapsed = Number(fill.getAttribute('data-bar-elapsed') ?? '0');
+      const total = Number(fill.getAttribute('data-bar-total') ?? '0');
+      if (total > 0) {
+        const pct = Math.max(0, Math.min(100, ((elapsed + alpha) / total) * 100));
+        fill.style.width = `${pct.toFixed(2)}%`;
+      }
+    }
+  }
+
   private renderFrame(): void {
+    const obs = this.engine.observe();
+    const isRunningLive = !this.playbackClock.isPaused() && !document.hidden && obs.result === 'running';
+    const subTickAlpha = isRunningLive ? this.playbackClock.getSubTickFraction() : 0;
     this.view.render({
-      obs: this.engine.observe(),
+      obs,
+      prevObs: isRunningLive ? this.prevObs : null,
+      subTickAlpha,
       tuning: this.engine.tuning,
       speed: this.playbackClock.getSpeed(),
       selectedActorId: this.selectedActorId,
@@ -1812,7 +1843,7 @@ export class CombatBrowserController {
       const fillCls = isAlly ? ' ally' : noThreat ? ' muted' : '';
       return `<div class="mon-skill ${cls}">
         <div class="mon-skill-top"><span>${escapeHtml(fg.displayName)}</span><span>${fg.phase.toUpperCase()} ${rem}</span></div>
-        <div class="mon-bar"><div class="mon-bar-fill${fillCls}" style="width:${pct}%"></div></div>
+        <div class="mon-bar"><div class="mon-bar-fill${fillCls}" data-bar-elapsed="${fg.elapsedTicks}" data-bar-total="${fg.totalTicks}" style="width:${pct}%"></div></div>
         ${markLine}
         ${dangerLine}
         ${impactLine}
