@@ -1381,11 +1381,17 @@ export class CombatBrowserController {
         el.className = 'overflow-fallback hidden';
         el.setAttribute('data-testid', 'overflow-fallback');
         el.setAttribute('role', 'status');
-        const tabs = this.elActionMonitorAside.querySelector('.monitor-tabs');
-        this.elActionMonitorAside.insertBefore(el, tabs ?? null);
+        document.body.appendChild(el);
         this.elOverflowFallback = el;
       }
     }
+    const topRect = document.getElementById('hud-top')?.getBoundingClientRect();
+    const rawTop = topRect ? Math.ceil(topRect.bottom + 4) : 8;
+    const safeTop = Math.max(8, Math.min(rawTop, Math.max(8, window.innerHeight - 120)));
+    const maxH = Math.max(80, window.innerHeight - safeTop - 12);
+    this.elOverflowFallback.style.top = `${safeTop}px`;
+    this.elOverflowFallback.style.maxHeight = `${maxH}px`;
+
     const key = items.map((o) => `${o.id}:${o.summary ?? ''}:${o.color ?? ''}`).join('|');
     if (key === this.lastDomOverflowKey) return;
     this.lastDomOverflowKey = key;
@@ -2225,6 +2231,11 @@ export class CombatBrowserController {
       this.elControlsPopover.style.bottom = `${popoverBottomPx}px`;
       this.elContextHint.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 6)}px`;
       this.elToast.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 34)}px`;
+      if (this.elOverflowFallback) {
+        const safeTop = Math.max(8, Math.min(topPx, Math.max(8, window.innerHeight - 120)));
+        this.elOverflowFallback.style.top = `${safeTop}px`;
+        this.elOverflowFallback.style.maxHeight = `${Math.max(80, window.innerHeight - safeTop - 12)}px`;
+      }
     }
 
     // Outcome modal

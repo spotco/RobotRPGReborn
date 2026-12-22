@@ -1618,8 +1618,10 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'desktop_08_settings_banner_aim_dense', 'aiming');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_08_settings_banner_aim_dense.png') });
 
-    // Forced overflow regression test (tiny viewport triggers real overflow with zero unsafe fallback!)
+    // Forced overflow regression test (tiny viewport triggers real plate + aim overflow with zero unsafe fallback!)
+    await page.keyboard.press('Escape'); // close settings popover so canvas shortcuts & hover work cleanly
     await page.setViewportSize({ width: 520, height: 340 });
+    await page.locator('canvas').focus();
     await page.keyboard.press('Home');
     await page.keyboard.press('2');
     await page.keyboard.press('e');
@@ -1627,12 +1629,26 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
       (window as any).__ROBOT_RPG__.observe().units.find((u: any) => u.id === 'enemy_sentinel').body
     );
     const tinySentPt = await worldToCanvasClient(page, tinySent.x, tinySent.z);
-    await page.mouse.move(tinySentPt.x, tinySentPt.y);
+    // Dispatch mousemove directly to the canvas at Sentinel's screen coords (even if HUD overlays overlap tiny 520x340!)
+    await page.evaluate(({ x, y }) => {
+      const canvas = document.querySelector('[data-testid="combat-canvas"]') as HTMLCanvasElement;
+      canvas.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
+    }, tinySentPt);
     const overflowCheck = await page.evaluate(() => {
       const layout = (window as any).__ROBOT_RPG_LAYOUT__();
       const domFallback = document.querySelector('[data-testid="overflow-fallback"]') as HTMLElement | null;
       const domVisible = domFallback ? !domFallback.classList.contains('hidden') : false;
-      const domText = domFallback?.textContent ?? '';
+      const domText = domFallback?.innerText ?? domFallback?.textContent ?? '';
+      let domRect: { left: number; top: number; right: number; bottom: number; width: number; height: number } | null = null;
+      let domHitOk = false;
+      if (domFallback && domVisible) {
+        const r = domFallback.getBoundingClientRect();
+        domRect = { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height };
+        const cx = r.left + Math.min(r.width / 2, 40);
+        const cy = r.top + Math.min(r.height / 2, 20);
+        const hit = document.elementFromPoint(cx, cy);
+        domHitOk = Boolean(hit && (hit === domFallback || domFallback.contains(hit)));
+      }
       const hasRelaxed = layout.placed.some((p: any) => Boolean(p.relaxedContour));
       const plateSummaries = layout.overflowList
         .filter((o: any) => o.kind === 'unit_plate' || o.kind === 'unit_plate_priority')
@@ -1641,32 +1657,74 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
         .filter((o: any) => o.kind === 'aim_tooltip')
         .map((o: any) => o.summary ?? '');
       const canvasPanel = layout.placed.find((p: any) => p.kind === 'overflow_panel') ?? null;
+      let canvasPanelClean = false;
+      if (canvasPanel) {
+        const vp = layout.viewport;
+        const inVp =
+          canvasPanel.x >= 0 &&
+          canvasPanel.y >= 0 &&
+          canvasPanel.x + canvasPanel.w <= vp.width &&
+          canvasPanel.y + canvasPanel.h <= vp.height;
+        const others = layout.placed.filter((p: any) => p !== canvasPanel);
+        const noBoxOverlap = others.every(
+          (b: any) =>
+            !(
+              canvasPanel.x < b.x + b.w + 3.9 &&
+              canvasPanel.x + canvasPanel.w + 3.9 > b.x &&
+              canvasPanel.y < b.y + b.h + 3.9 &&
+              canvasPanel.y + canvasPanel.h + 3.9 > b.y
+            )
+        );
+        canvasPanelClean = inVp && noBoxOverlap;
+      }
       return {
         overflowCount: layout.overflowList.length,
         overflowRenderTarget: layout.overflowRenderTarget,
         hasRelaxed,
-        hasCanvasPanel: canvasPanel !== null,
+        canvasPanel,
+        canvasPanelClean,
         domVisible,
         domText,
+        domRect,
+        domHitOk,
+        vw: window.innerWidth,
+        vh: window.innerHeight,
         plateSummaries,
         aimSummaries,
       };
     });
     expect(overflowCheck.overflowCount).toBeGreaterThan(0);
+    expect(overflowCheck.plateSummaries.length).toBeGreaterThan(0);
+    expect(overflowCheck.aimSummaries.length).toBeGreaterThan(0);
     expect(overflowCheck.hasRelaxed).toBe(false);
     expect(overflowCheck.overflowRenderTarget === 'canvas' || overflowCheck.overflowRenderTarget === 'dom').toBe(true);
-    if (overflowCheck.overflowRenderTarget === 'canvas') {
-      expect(overflowCheck.hasCanvasPanel).toBe(true);
-    } else {
-      expect(overflowCheck.domVisible).toBe(true);
-      expect(overflowCheck.domText).toContain('OVERFLOW DETAILS');
-    }
     for (const ps of overflowCheck.plateSummaries) {
       expect(ps).toContain('HP ');
       expect(ps).toContain('BR ');
     }
     for (const as of overflowCheck.aimSummaries) {
-      expect(as).toContain('|');
+      expect(as).toContain('INTERRUPTS');
+      expect(as).toContain('Frontal Cleave Attack');
+      expect(as).toContain('T=30');
+    }
+    if (overflowCheck.overflowRenderTarget === 'canvas') {
+      expect(overflowCheck.canvasPanel).not.toBeNull();
+      expect(overflowCheck.canvasPanelClean).toBe(true);
+    } else {
+      expect(overflowCheck.domVisible).toBe(true);
+      expect(overflowCheck.domRect).not.toBeNull();
+      expect(overflowCheck.domRect!.width).toBeGreaterThan(0);
+      expect(overflowCheck.domRect!.height).toBeGreaterThan(0);
+      expect(overflowCheck.domRect!.left).toBeGreaterThanOrEqual(0);
+      expect(overflowCheck.domRect!.top).toBeGreaterThanOrEqual(0);
+      expect(overflowCheck.domRect!.right).toBeLessThanOrEqual(overflowCheck.vw);
+      expect(overflowCheck.domRect!.bottom).toBeLessThanOrEqual(overflowCheck.vh);
+      expect(overflowCheck.domHitOk).toBe(true);
+      expect(overflowCheck.domText).toContain('OVERFLOW DETAILS');
+      expect(overflowCheck.domText).toContain('INTERRUPTS');
+      expect(overflowCheck.domText).toContain('Frontal Cleave Attack');
+      expect(overflowCheck.domText).toContain('HP ');
+      expect(overflowCheck.domText).toContain('BR ');
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 

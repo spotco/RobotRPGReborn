@@ -1252,6 +1252,10 @@ export class TopDownCombatView {
         }
         const tw = Math.ceil(measuredMaxW + 16);
         const th = aimTooltipWrapped.length * 14 + 12;
+        const aimDecisionSummary = aimTooltipData.lines
+          .filter((l) => l.text !== 'current positions · other actions excluded')
+          .map((l) => l.text)
+          .join(' | ');
         aimTooltipPlaced = solver.place({
           kind: 'aim_tooltip',
           id: 'aim_tooltip',
@@ -1263,7 +1267,7 @@ export class TopDownCombatView {
           strokeWidth: 2,
           allowGridFallback: true,
           recordOverflowOnFail: true,
-          summary: aimTooltipWrapped.slice(0, 4).map((l) => l.text).join(' | '),
+          summary: aimDecisionSummary,
           color: aimTooltipAccent,
         });
       }
