@@ -2632,3 +2632,159 @@ test('V3.1-06 — BrowserAutopauseEvaluator rules, edges, priority, terminal & A
   simEv.causes.length = 0;
   assert.equal(apCrit.getLastEvent()?.causes.length, 4);
 });
+
+test('V3.1-07 — §5.3 Terrain-removal matched controls (M vs B, Demolition D, Wall/Arc)', () => {
+  const withoutObstacle = (dropIds: string[] | 'all') =>
+    cloneScenario((s) => {
+      if (dropIds === 'all') s.obstacles = [];
+      else s.obstacles = s.obstacles.filter((o) => !dropIds.includes(o.id));
+    });
+
+  // Helper: execute M through tick 54
+  const mOrders = [
+    'kurumi focus sentinel',
+    'kurumi channel Q',
+    'ren flank mortar',
+    'manami focus mortar',
+    'simone move 11.5 5.3',
+    'advance 18',
+    'kurumi cast E sentinel',
+    'advance 6',
+    'simone cast E mortar',
+    'manami cast Q mortar',
+    'advance 12',
+    'simone cast Q kurumi',
+    'advance 3',
+    'manami cast E 17.8 8',
+    'advance 6',
+    'ren cast Q mortar',
+    'advance 6',
+    'simone move 5.8 5.3',
+    'advance 3',
+    'kurumi move 5.8 8',
+    'advance 1',
+    'manami move 6 10.5',
+    'ren flank sentinel',
+    'advance 12',
+    'manami cast Q hound',
+    'advance 10',
+    'kurumi focus sentinel',
+    'advance 7',
+    'kurumi cast E sentinel',
+    'simone cast Q kurumi',
+    'advance 2',
+    'ren cast Q sentinel',
+    'advance 18',
+    'simone cast E sentinel',
+    'advance 4',
+    'manami cast Q hound',
+    'advance 16',
+    'manami cast E 8 8',
+    'ren cast Q sentinel',
+    'advance 32',
+    'kurumi channel Q',
+    'kurumi cast E sentinel',
+    'advance 7',
+    'ren cast Q sentinel',
+    'advance 7',
+    'manami cast Q sentinel',
+  ].join('\n');
+
+  const runM = (s: ScenarioConfig) => {
+    const eng = createCombat(cloneTuning(), s);
+    const dsl = new DslController(eng);
+    dsl.exec(mOrders);
+    eng.advance(400);
+    const qHit33 = eng
+      .getAllEvents()
+      .find((e) => e.type === 'hit' && e.tick === 33 && e.skillId === 'manami_ranged' && e.targetId === 'enemy_mortar');
+    return { eng, qHit33 };
+  };
+
+  // M full & no-wall_south: covered 141, Defeat 255
+  const mFull = runM(cloneScenario());
+  assert.equal(mFull.qHit33?.trajectory, 'covered');
+  assert.equal(mFull.qHit33?.damage, 141);
+  assert.equal(mFull.eng.getState().result, 'defeat');
+  assert.equal(mFull.eng.getState().tick, 255);
+
+  const mNoWallSouth = runM(withoutObstacle(['wall_south']));
+  assert.equal(mNoWallSouth.qHit33?.trajectory, 'covered');
+  assert.equal(mNoWallSouth.qHit33?.damage, 141);
+  assert.equal(mNoWallSouth.eng.getState().result, 'defeat');
+  assert.equal(mNoWallSouth.eng.getState().tick, 255);
+
+  // M no-cover_north & empty: clear 202, Victory 209 / 1240 HP
+  for (const s of [withoutObstacle(['cover_north']), withoutObstacle('all')]) {
+    const r = runM(s);
+    assert.equal(r.qHit33?.trajectory, 'clear');
+    assert.equal(r.qHit33?.damage, 202);
+    assert.equal(r.eng.getState().result, 'victory');
+    assert.equal(r.eng.getState().tick, 209);
+    const hp = r.eng.observe().units.filter((u) => u.team === 'ally').reduce((a, u) => a + u.resources.hp, 0);
+    assert.equal(hp, 1240);
+  }
+
+  // One-change B (full & empty): clear 202, Victory 179 / 1677 HP
+  const bScript = fs.readFileSync(path.join(process.cwd(), 'artifacts/combat-v3/tactical-b.dsl'), 'utf8');
+  for (const s of [cloneScenario(), withoutObstacle('all')]) {
+    const eng = createCombat(cloneTuning(), s);
+    const dsl = new DslController(eng);
+    assert.equal(dsl.exec(bScript).ok, true);
+    const qHit33 = eng
+      .getAllEvents()
+      .find((e) => e.type === 'hit' && e.tick === 33 && e.skillId === 'manami_ranged' && e.targetId === 'enemy_mortar');
+    assert.equal(qHit33?.trajectory, 'clear');
+    assert.equal(qHit33?.damage, 202);
+    assert.equal(eng.getState().result, 'victory');
+    assert.equal(eng.getState().tick, 179);
+    const hp = eng.observe().units.filter((u) => u.team === 'ally').reduce((a, u) => a + u.resources.hp, 0);
+    assert.equal(hp, 1677);
+  }
+
+  // Wall & arc probe at T=24 from @firing_position (8000, 10200) -> Mortar (17800, 8000)
+  const probeSetup = [
+    'kurumi focus sentinel',
+    'kurumi channel Q',
+    'ren flank mortar',
+    'manami move @firing_position',
+    'simone move 11.5 5.3',
+    'advance 18',
+    'kurumi cast E sentinel',
+    'advance 6',
+  ].join('\n');
+
+  const runProbe = (s: ScenarioConfig) => {
+    const eng = createCombat(cloneTuning(), s);
+    const dsl = new DslController(eng);
+    assert.equal(dsl.exec(probeSetup).ok, true);
+    const pQ = eng.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_mortar' } });
+    const pE = eng.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'E', target: { kind: 'point', pos: { x: 17800, z: 8000 } } });
+    return { pQ, pE };
+  };
+
+  const prFull = runProbe(cloneScenario());
+  assert.equal(prFull.pQ.ok, false);
+  assert.equal(prFull.pQ.code, 'BLOCKED');
+  assert.equal(prFull.pQ.terrain?.blockedBy, 'wall_south');
+  assert.equal(prFull.pE.ok, true);
+  assert.deepEqual(prFull.pE.terrain?.arcOverWalls, ['wall_south']);
+  assert.equal(prFull.pE.predictedDamage.enemy_mortar, 126);
+
+  const prNoCoverNorth = runProbe(withoutObstacle(['cover_north']));
+  assert.equal(prNoCoverNorth.pQ.ok, false);
+  assert.equal(prNoCoverNorth.pQ.terrain?.blockedBy, 'wall_south');
+  assert.equal(prNoCoverNorth.pE.predictedDamage.enemy_mortar, 126);
+
+  const prNoWallSouth = runProbe(withoutObstacle(['wall_south']));
+  assert.equal(prNoWallSouth.pQ.ok, true);
+  assert.equal(prNoWallSouth.pQ.trajectory, 'covered');
+  assert.equal(prNoWallSouth.pQ.predictedDamage.enemy_mortar, 94);
+  assert.equal(prNoWallSouth.pE.predictedDamage.enemy_mortar, 126);
+
+  const prEmpty = runProbe(withoutObstacle('all'));
+  assert.equal(prEmpty.pQ.ok, true);
+  assert.equal(prEmpty.pQ.trajectory, 'clear');
+  assert.equal(prEmpty.pQ.predictedDamage.enemy_mortar, 135);
+  assert.equal(prEmpty.pE.predictedDamage.enemy_mortar, 126);
+});

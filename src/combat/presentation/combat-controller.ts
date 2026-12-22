@@ -4,6 +4,7 @@ import {
   AdvanceResult,
   CombatCommand,
   CombatEngine,
+  CombatEvent,
   CombatReplay,
   computeActionTimeline,
   createCombat,
@@ -34,7 +35,8 @@ import {
   BrowserPauseEvent,
   PauseCause,
 } from './browser-autopause';
-import { TargetingModeUI, TopDownCombatView } from './combat-view';
+import { OriginalMarkInfo, TargetingModeUI, TopDownCombatView } from './combat-view';
+import { DomExclusion, LayoutSnapshot } from './layout-solver';
 import { PlaybackClock, PlaybackSpeed } from './playback-clock';
 
 export type { BrowserAutopause, BrowserPauseEvent, PauseCause, PlaybackSpeed };
@@ -72,9 +74,17 @@ export interface RobotRpgApi {
   };
 }
 
+interface RecentHitEntry {
+  eventId: number;
+  tick: number;
+  text: string;
+  kind: 'decisive' | 'heal' | 'routine';
+}
+
 declare global {
   interface Window {
     __ROBOT_RPG__: RobotRpgApi;
+    __ROBOT_RPG_LAYOUT__?: () => LayoutSnapshot | null;
   }
 }
 
@@ -106,6 +116,17 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
+const DOM_EXCLUSION_IDS = [
+  'hud-top',
+  'hud-bottom',
+  'action-monitor',
+  'autopause-banner',
+  'autopause-popover',
+  'controls-popover',
+  'context-hint',
+  'error-toast',
+] as const;
+
 export class CombatBrowserController {
   private engine: CombatEngine;
   private dsl: DslController;
@@ -116,6 +137,11 @@ export class CombatBrowserController {
   private showAutopauseBanner = false;
   private secondaryCausesExpanded = false;
   private autopausePopoverOpen = false;
+  private controlsPopoverOpen = false;
+
+  // Encounter-local read-only tracking for original enemy marks & recent hits
+  private originalMarks = new Map<number, OriginalMarkInfo>();
+  private recentHits: RecentHitEntry[] = [];
 
   private rafId = 0;
 
@@ -123,6 +149,8 @@ export class CombatBrowserController {
   private inspectedUnitId: string | null = null;
   private hoverUnitId: string | null = null;
   private hoverWorld: Vec2 | null = null;
+  private cursorScreen: { x: number; y: number } | null = null;
+  private shiftHeld = false;
   private targetingMode: TargetingModeUI | null = null;
   private lastClickScreen: { x: number; y: number } | null = null;
   private clickCycleIndex = 0;
@@ -141,9 +169,13 @@ export class CombatBrowserController {
   private elAutopauseBtn = document.getElementById('btn-autopause-settings')!;
   private elAutopauseCount = document.getElementById('autopause-count')!;
   private elAutopausePopover = document.getElementById('autopause-popover')!;
+  private elControlsBtn = document.getElementById('btn-controls-toggle')!;
+  private elControlsPopover = document.getElementById('controls-popover')!;
   private elAutopauseBanner = document.getElementById('autopause-banner')!;
   private elContextHint = document.getElementById('context-hint')!;
+  private elFlankBtn = document.getElementById('btn-flank') as HTMLButtonElement;
   private elSquadDeck = document.getElementById('squad-deck')!;
+  private elActionMonitorAside = document.getElementById('action-monitor')!;
   private elActionMonitor = document.getElementById('action-monitor-body')!;
   private elOutcomeModal = document.getElementById('outcome-modal')!;
   private elOutcomeTitle = document.getElementById('outcome-title')!;
@@ -157,7 +189,6 @@ export class CombatBrowserController {
     this.autopause = new BrowserAutopauseEvaluator(this.engine.observe());
     const host = document.getElementById('canvas-host')!;
     this.view = new TopDownCombatView(host);
-    this.view.fitArena(scenario.arena.width, scenario.arena.depth);
 
     this.playbackClock.pause(performance.now());
 
@@ -165,6 +196,7 @@ export class CombatBrowserController {
     this.bindInputEvents();
     this.exposeWindowApi();
     this.syncUi();
+    this.view.fitArena(scenario.arena.width, scenario.arena.depth, this.measureDomExclusions());
     this.renderFrame();
 
     this.rafId = requestAnimationFrame(this.loop);
@@ -175,8 +207,106 @@ export class CombatBrowserController {
     return new CombatBrowserController(tuning, scenario);
   }
 
+  private measureDomExclusions(): DomExclusion[] {
+    const canvasRect = this.view.getCanvas().getBoundingClientRect();
+    const out: DomExclusion[] = [];
+    for (const id of DOM_EXCLUSION_IDS) {
+      const el = document.getElementById(id);
+      if (!el || el.classList.contains('hidden')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width <= 0 || r.height <= 0) continue;
+      out.push({
+        id,
+        x: r.left - canvasRect.left,
+        y: r.top - canvasRect.top,
+        w: r.width,
+        h: r.height,
+      });
+    }
+    return out;
+  }
+
+  private recordEncounterEvents(events: ReadonlyArray<CombatEvent>): void {
+    if (events.length === 0) return;
+    const byId = new Map(this.engine.observe().units.map((u) => [u.id, u]));
+    for (const ev of events) {
+      if (ev.type === 'skill_start' && ev.actionId !== null && ev.skillId) {
+        this.originalMarks.set(ev.actionId, {
+          actionId: ev.actionId,
+          skillId: ev.skillId,
+          targetId: ev.targetId,
+          targetPos:
+            ev.footprint?.kind === 'circle' && ev.footprint.originRadius === 0
+              ? { ...ev.footprint.center }
+              : ev.to
+                ? { x: ev.to.x, z: ev.to.z }
+                : null,
+          startedTick: ev.tick,
+        });
+      }
+      if (ev.type === 'hit' && ev.damage !== null) {
+        const actorName = ev.actorId ? (byId.get(ev.actorId)?.displayName ?? ev.actorId) : '?';
+        const targetName = ev.targetId ? (byId.get(ev.targetId)?.displayName ?? ev.targetId) : '?';
+        const sk = ev.skillId ? ` [${ev.displayName ?? ev.skillId}]` : '';
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `${formatTickBoundary(ev.tick)} ${actorName}→${targetName}: -${ev.damage}${sk}`,
+          kind: ev.skillId ? 'decisive' : 'routine',
+        });
+      } else if (ev.type === 'heal' && ev.healing !== null && ev.healing > 0) {
+        const actorName = ev.actorId ? (byId.get(ev.actorId)?.displayName ?? ev.actorId) : '?';
+        const targetName = ev.targetId ? (byId.get(ev.targetId)?.displayName ?? ev.targetId) : '?';
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `${formatTickBoundary(ev.tick)} ${actorName}→${targetName}: +${ev.healing} HP`,
+          kind: 'heal',
+        });
+      } else if (ev.type === 'break_start' && ev.targetId) {
+        const targetName = byId.get(ev.targetId)?.displayName ?? ev.targetId;
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `${formatTickBoundary(ev.tick)} ${targetName} BROKEN!`,
+          kind: 'decisive',
+        });
+      } else if (ev.type === 'skill_interrupt' && ev.targetId) {
+        const targetName = byId.get(ev.targetId)?.displayName ?? ev.targetId;
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `${formatTickBoundary(ev.tick)} ${targetName} INTERRUPTED!`,
+          kind: 'decisive',
+        });
+      }
+    }
+    if (this.recentHits.length > 14) {
+      this.recentHits = this.recentHits.slice(this.recentHits.length - 14);
+    }
+  }
+
+  private clearEncounterTracking(): void {
+    this.originalMarks.clear();
+    this.recentHits = [];
+  }
+
+  private getLivingFlankTarget(obs: Observation): UnitObservation | null {
+    // Clear stale inspected enemy if it died
+    if (this.inspectedUnitId) {
+      const curr = obs.units.find((u) => u.id === this.inspectedUnitId && u.team === 'enemy' && u.alive);
+      if (!curr) {
+        this.inspectedUnitId = null;
+      } else {
+        return curr;
+      }
+    }
+    return obs.units.find((u) => u.team === 'enemy' && u.alive) ?? null;
+  }
+
   private exposeWindowApi(): void {
     const self = this;
+    window.__ROBOT_RPG_LAYOUT__ = () => self.view.getLayoutSnapshot();
     window.__ROBOT_RPG__ = {
       version: '3.0.0',
       ruleset: 'tactical-v3',
@@ -201,18 +331,28 @@ export class CombatBrowserController {
         if (didReset) {
           self.targetingMode = null;
           self.inspectedUnitId = null;
+          self.clearEncounterTracking();
           self.pause(false);
           self.autopause.rebase(self.engine.observe(), true);
         } else {
-          // Explicit advancement pauses browser & rebases edge detection without browser triggers (§3.2)
+          // Record events accumulated during exec
+          self.recordEncounterEvents(
+            self.engine.getAllEvents().filter((ev) => ev.tick > tickBefore && ev.tick <= tickAfter)
+          );
           if (tickAfter !== tickBefore) {
             self.pause(false);
           }
           self.autopause.rebase(self.engine.observe(), false);
-          // Preserve last explicit DSL autopause trigger if still at its boundary
           for (let i = res.results.length - 1; i >= 0; i--) {
             const r = res.results[i] as Partial<AdvanceResult> | null;
-            if (r && typeof r === 'object' && r.reason === 'autopause' && Array.isArray(r.triggerIds) && r.triggerIds.length > 0 && typeof r.endTick === 'number') {
+            if (
+              r &&
+              typeof r === 'object' &&
+              r.reason === 'autopause' &&
+              Array.isArray(r.triggerIds) &&
+              r.triggerIds.length > 0 &&
+              typeof r.endTick === 'number'
+            ) {
               const ev = self.autopause.recordDslAutopause(r as AdvanceResult);
               if (ev && ev.tick === tickAfter && self.engine.getState().result === 'running') {
                 self.pause(true);
@@ -232,7 +372,7 @@ export class CombatBrowserController {
       advance(ticks: number): AdvanceResult {
         self.pause(false);
         const res = self.dsl.advanceWithAutopause(ticks, null);
-        // Rebase edge detection without generating browser autopause events (§3.2)
+        self.recordEncounterEvents(res.events);
         self.autopause.rebase(self.engine.observe(), false);
         if (res.reason === 'autopause' && res.triggerIds.length > 0 && self.engine.getState().result === 'running') {
           self.autopause.recordDslAutopause(res);
@@ -275,6 +415,7 @@ export class CombatBrowserController {
       setAutopauseConfig(patch: Partial<BrowserAutopause>): void {
         self.autopause.setConfig(patch);
         self.syncUi();
+        self.renderFrame();
       },
       getLastAutopauseEvent(): BrowserPauseEvent | null {
         return self.autopause.getLastEvent();
@@ -287,7 +428,6 @@ export class CombatBrowserController {
         return self.engine.exportReplay();
       },
       verifyReplay(replay: CombatReplay): VerificationResult {
-        // Leaves live engine unchanged (§25)
         return verifyReplay(replay);
       },
       loadReplay(replay: CombatReplay): Observation {
@@ -301,6 +441,8 @@ export class CombatBrowserController {
         self.inspectedUnitId = null;
         self.selectedActorId = 'ally_ren';
         self.dsl.selectedActorId = 'ally_ren';
+        self.clearEncounterTracking();
+        self.recordEncounterEvents(playback.engine.getAllEvents());
         self.pause(false);
         self.autopause.rebase(self.engine.observe(), true);
         self.syncUi();
@@ -323,6 +465,7 @@ export class CombatBrowserController {
       this.secondaryCausesExpanded = false;
     }
     this.syncUi();
+    this.renderFrame();
   }
 
   private resume(): void {
@@ -331,6 +474,7 @@ export class CombatBrowserController {
       this.showAutopauseBanner = false;
       this.secondaryCausesExpanded = false;
       this.syncUi();
+      this.renderFrame();
     }
   }
 
@@ -344,12 +488,20 @@ export class CombatBrowserController {
     this.selectedActorId = 'ally_ren';
     this.inspectedUnitId = null;
     this.targetingMode = null;
+    this.hoverUnitId = null;
+    this.hoverWorld = null;
+    this.cursorScreen = null;
+    this.clearEncounterTracking();
     this.playbackClock.pause(performance.now());
     this.autopause.rebase(this.engine.observe(), true);
     this.showAutopauseBanner = false;
     this.secondaryCausesExpanded = false;
-    this.view.fitArena(this.engine.scenario.arena.width, this.engine.scenario.arena.depth);
     this.syncUi();
+    this.view.fitArena(
+      this.engine.scenario.arena.width,
+      this.engine.scenario.arena.depth,
+      this.measureDomExclusions()
+    );
     this.renderFrame();
   }
 
@@ -360,7 +512,9 @@ export class CombatBrowserController {
     if (this.toastTimeout !== null) window.clearTimeout(this.toastTimeout);
     this.toastTimeout = window.setTimeout(() => {
       this.elToast.classList.add('hidden');
+      this.renderFrame();
     }, 2400);
+    this.renderFrame();
   }
 
   private issuePlayerCommand(cmd: QueuableCommand, shiftQueue: boolean): boolean {
@@ -377,6 +531,16 @@ export class CombatBrowserController {
     return true;
   }
 
+  private triggerFlank(shiftQueue: boolean): void {
+    const obs = this.engine.observe();
+    const target = this.getLivingFlankTarget(obs);
+    if (!target) {
+      this.showToast('INVALID_TARGET: No living enemy to flank', true);
+      return;
+    }
+    this.issuePlayerCommand({ kind: 'flank', actorId: this.selectedActorId, targetId: target.id }, shiftQueue);
+  }
+
   private triggerSkillSlot(actorId: string, slot: Slot, shiftQueue: boolean): void {
     const obs = this.engine.observe();
     const unit = obs.units.find((u) => u.id === actorId);
@@ -390,7 +554,6 @@ export class CombatBrowserController {
     const sCfg = this.engine.tuning.skills[skillId];
     if (!sCfg) return;
 
-    // Self skills activate immediately on pressing binding (§28)
     if (sCfg.target === 'self') {
       this.targetingMode = null;
       this.issuePlayerCommand(
@@ -400,7 +563,6 @@ export class CombatBrowserController {
       return;
     }
 
-    // Unit/point targeted skills enter targeting mode (never auto-confirm!)
     this.targetingMode = {
       actorId,
       slot,
@@ -435,7 +597,12 @@ export class CombatBrowserController {
         target: { kind: 'point', pos: tm.hoverWorld },
       });
     } else if (tm.targetMode === 'enemy' || tm.targetMode === 'ally') {
-      if (!tm.hoverUnitId) {
+      const wantTeam = tm.targetMode === 'ally' ? 'ally' : 'enemy';
+      const obs = this.engine.observe();
+      const matchedUnit = tm.hoverUnitId
+        ? obs.units.find((u) => u.id === tm.hoverUnitId && u.alive && u.team === wantTeam)
+        : undefined;
+      if (!matchedUnit) {
         tm.preview = null;
         return;
       }
@@ -443,7 +610,7 @@ export class CombatBrowserController {
         kind: 'cast',
         actorId: tm.actorId,
         slot: tm.slot,
-        target: { kind: 'unit', id: tm.hoverUnitId },
+        target: { kind: 'unit', id: matchedUnit.id },
       });
     }
   }
@@ -460,19 +627,36 @@ export class CombatBrowserController {
         hits.push({ u, distPx: d, idx });
       }
     });
-    // Sort by nearest center, then canonical order (§28.1)
     hits.sort((a, b) => (a.distPx !== b.distPx ? a.distPx - b.distPx : a.idx - b.idx));
     return hits.map((h) => h.u);
+  }
+
+  private refreshHoverFromCursor(): void {
+    if (!this.cursorScreen) return;
+    this.hoverWorld = this.view.screenToWorld(this.cursorScreen.x, this.cursorScreen.y);
+    const hits = this.hitTestUnits(this.cursorScreen.x, this.cursorScreen.y);
+    this.hoverUnitId = hits.length > 0 ? hits[0].id : null;
+    if (this.targetingMode) this.updateTargetingPreview();
   }
 
   private bindDomControls(): void {
     this.elPhaseBtn.addEventListener('click', () => this.togglePause());
     document.getElementById('btn-restart')?.addEventListener('click', () => this.resetEncounter());
     document.getElementById('btn-refit')?.addEventListener('click', () => {
-      this.view.fitArena(this.engine.scenario.arena.width, this.engine.scenario.arena.depth);
+      this.view.fitArena(
+        this.engine.scenario.arena.width,
+        this.engine.scenario.arena.depth,
+        this.measureDomExclusions()
+      );
+      this.refreshHoverFromCursor();
       this.renderFrame();
     });
     document.getElementById('btn-play-again')?.addEventListener('click', () => this.resetEncounter());
+
+    // Flank button mirrors F including Shift-queue (§4.4)
+    this.elFlankBtn.addEventListener('click', (e) => {
+      this.triggerFlank(e.shiftKey);
+    });
 
     // Playback speed buttons (§2.1)
     document.querySelectorAll<HTMLButtonElement>('button[data-speed]').forEach((btn) => {
@@ -493,7 +677,10 @@ export class CombatBrowserController {
     this.elAutopauseBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.autopausePopoverOpen = !this.autopausePopoverOpen;
+      if (this.autopausePopoverOpen) this.controlsPopoverOpen = false;
       this.syncAutopauseControls();
+      this.syncControlsPopover();
+      this.renderFrame();
     });
 
     this.elAutopausePopover.addEventListener('click', (e) => {
@@ -506,14 +693,37 @@ export class CombatBrowserController {
         const curr = this.autopause.getConfig();
         this.autopause.setConfig({ [key]: !curr[key] });
         this.syncAutopauseControls();
+        this.renderFrame();
       });
     });
 
+    // Collapsible Controls help popover (§4.4)
+    this.elControlsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.controlsPopoverOpen = !this.controlsPopoverOpen;
+      if (this.controlsPopoverOpen) this.autopausePopoverOpen = false;
+      this.syncAutopauseControls();
+      this.syncControlsPopover();
+      this.renderFrame();
+    });
+
+    this.elControlsPopover.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+
     document.addEventListener('click', () => {
+      let changed = false;
       if (this.autopausePopoverOpen) {
         this.autopausePopoverOpen = false;
         this.syncAutopauseControls();
+        changed = true;
       }
+      if (this.controlsPopoverOpen) {
+        this.controlsPopoverOpen = false;
+        this.syncControlsPopover();
+        changed = true;
+      }
+      if (changed) this.renderFrame();
     });
   }
 
@@ -522,6 +732,12 @@ export class CombatBrowserController {
 
     window.addEventListener('resize', () => {
       this.view.resize();
+      this.view.fitArena(
+        this.engine.scenario.arena.width,
+        this.engine.scenario.arena.depth,
+        this.measureDomExclusions()
+      );
+      this.refreshHoverFromCursor();
       this.renderFrame();
     });
 
@@ -539,24 +755,41 @@ export class CombatBrowserController {
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
       const sy = e.clientY - rect.top;
+      this.cursorScreen = { x: sx, y: sy };
       this.hoverWorld = this.view.screenToWorld(sx, sy);
       const hits = this.hitTestUnits(sx, sy);
       this.hoverUnitId = hits.length > 0 ? hits[0].id : null;
+      this.shiftHeld = e.shiftKey;
       if (this.targetingMode) {
         this.updateTargetingPreview();
       }
       this.renderFrame();
     });
 
-    canvas.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      this.view.zoomAtScreenPoint(sx, sy, factor);
+    canvas.addEventListener('mouseleave', () => {
+      this.cursorScreen = null;
+      this.hoverWorld = null;
+      this.hoverUnitId = null;
+      if (this.targetingMode) {
+        this.updateTargetingPreview();
+      }
       this.renderFrame();
-    }, { passive: false });
+    });
+
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+        this.view.zoomAtScreenPoint(sx, sy, factor);
+        this.refreshHoverFromCursor();
+        this.renderFrame();
+      },
+      { passive: false }
+    );
 
     canvas.addEventListener('mousedown', (e) => {
       const rect = canvas.getBoundingClientRect();
@@ -565,7 +798,6 @@ export class CombatBrowserController {
       const world = this.view.screenToWorld(sx, sy);
       const hits = this.hitTestUnits(sx, sy);
 
-      // Right-click
       if (e.button === 2) {
         e.preventDefault();
         if (this.targetingMode) {
@@ -589,7 +821,6 @@ export class CombatBrowserController {
         return;
       }
 
-      // Left-click
       if (e.button === 0) {
         if (this.targetingMode) {
           const tm = this.targetingMode;
@@ -601,9 +832,9 @@ export class CombatBrowserController {
             if (ok) this.targetingMode = null;
           } else {
             const wantTeam = tm.targetMode === 'ally' ? 'ally' : 'enemy';
-            const picked = hits.find((u) => u.team === wantTeam) ?? hits[0];
+            const picked = hits.find((u) => u.team === wantTeam) ?? null;
             if (!picked) {
-              this.showToast('INVALID_TARGET: Click a valid unit target', true);
+              this.showToast(`INVALID_TARGET: Click a valid ${wantTeam} target`, true);
               return;
             }
             const ok = this.issuePlayerCommand(
@@ -617,7 +848,6 @@ export class CombatBrowserController {
           return;
         }
 
-        // Overlapping unit selection cycling (§28.1)
         if (hits.length > 0) {
           const sameSpot =
             this.lastClickScreen !== null &&
@@ -647,6 +877,10 @@ export class CombatBrowserController {
     });
 
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Shift') {
+        this.shiftHeld = true;
+        if (this.targetingMode) this.renderFrame();
+      }
       const targetEl = e.target as HTMLElement | null;
       const tag = targetEl?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || targetEl?.isContentEditable) {
@@ -683,19 +917,33 @@ export class CombatBrowserController {
         return;
       }
       if (key === 'Escape') {
+        let changed = false;
         if (this.targetingMode) {
           this.targetingMode = null;
+          changed = true;
+        }
+        if (this.autopausePopoverOpen) {
+          this.autopausePopoverOpen = false;
+          changed = true;
+        }
+        if (this.controlsPopoverOpen) {
+          this.controlsPopoverOpen = false;
+          changed = true;
+        }
+        if (changed) {
           this.syncUi();
           this.renderFrame();
-        } else if (this.autopausePopoverOpen) {
-          this.autopausePopoverOpen = false;
-          this.syncAutopauseControls();
         }
         return;
       }
       if (key === 'Home') {
         e.preventDefault();
-        this.view.fitArena(this.engine.scenario.arena.width, this.engine.scenario.arena.depth);
+        this.view.fitArena(
+          this.engine.scenario.arena.width,
+          this.engine.scenario.arena.depth,
+          this.measureDomExclusions()
+        );
+        this.refreshHoverFromCursor();
         this.renderFrame();
         return;
       }
@@ -763,16 +1011,7 @@ export class CombatBrowserController {
         return;
       }
       if (lower === 'f') {
-        const obs = this.engine.observe();
-        const targetId =
-          this.inspectedUnitId ??
-          obs.units.find((u) => u.team === 'enemy' && u.alive)?.id ??
-          null;
-        if (!targetId) {
-          this.showToast('INVALID_TARGET: No living enemy to flank', true);
-          return;
-        }
-        this.issuePlayerCommand({ kind: 'flank', actorId: this.selectedActorId, targetId }, e.shiftKey);
+        this.triggerFlank(e.shiftKey);
         return;
       }
       if (lower === 'r') {
@@ -782,6 +1021,10 @@ export class CombatBrowserController {
     });
 
     window.addEventListener('keyup', (e) => {
+      if (e.key === 'Shift') {
+        this.shiftHeld = false;
+        if (this.targetingMode) this.renderFrame();
+      }
       this.keysHeld.delete(e.key.toLowerCase());
     });
   }
@@ -792,6 +1035,7 @@ export class CombatBrowserController {
 
     const frame = this.playbackClock.advanceFrame(nowMs, visible, running, () => {
       const dslRes = this.dsl.advanceWithAutopause(1, null);
+      this.recordEncounterEvents(dslRes.events);
       const obs = this.engine.observe();
       const pauseEvent = this.autopause.evaluateStep(
         obs,
@@ -812,7 +1056,6 @@ export class CombatBrowserController {
       return false;
     });
 
-    // Camera pan via WASD / Arrows (works while paused per §27.1, real-time delta)
     let panX = 0;
     let panY = 0;
     const panSpeed = 480 * (frame.cameraDtMs / 1000);
@@ -822,6 +1065,7 @@ export class CombatBrowserController {
     if (this.keysHeld.has('s') || this.keysHeld.has('arrowdown')) panY += panSpeed;
     if (panX !== 0 || panY !== 0) {
       this.view.panByPixels(panX, panY);
+      this.refreshHoverFromCursor();
     }
 
     const stepped = frame.steps > 0;
@@ -839,12 +1083,18 @@ export class CombatBrowserController {
   private renderFrame(): void {
     this.view.render({
       obs: this.engine.observe(),
+      tuning: this.engine.tuning,
+      speed: this.playbackClock.getSpeed(),
       selectedActorId: this.selectedActorId,
       inspectedUnitId: this.inspectedUnitId,
       hoverUnitId: this.hoverUnitId,
       hoverWorld: this.hoverWorld,
+      cursorScreen: this.cursorScreen,
       targetingMode: this.targetingMode,
       paused: this.playbackClock.isPaused(),
+      shiftHeld: this.shiftHeld,
+      originalMarks: this.originalMarks,
+      domExclusions: this.measureDomExclusions(),
     });
   }
 
@@ -872,6 +1122,11 @@ export class CombatBrowserController {
       sw.setAttribute('aria-checked', String(on));
       sw.textContent = on ? 'ON' : 'OFF';
     }
+  }
+
+  private syncControlsPopover(): void {
+    this.elControlsBtn.setAttribute('aria-expanded', String(this.controlsPopoverOpen));
+    this.elControlsPopover.classList.toggle('hidden', !this.controlsPopoverOpen);
   }
 
   private formatPauseCauseText(
@@ -902,7 +1157,10 @@ export class CombatBrowserController {
     if (cause.rule === 'enemyBreak' || cause.rule === 'alliedBreak') {
       const brk = actor?.statuses.find((s) => s.id === 'broken');
       const rem = brk ? Math.max(0, brk.untilTick - obs.tick) : null;
-      const win = rem !== null ? `BRK ${formatTickDuration(rem)} (until ${formatTickBoundary(brk!.untilTick)})` : 'BROKEN';
+      const win =
+        rem !== null
+          ? `BRK ${formatTickDuration(rem)} (until ${formatTickBoundary(brk!.untilTick)})`
+          : 'BROKEN';
       return `${actorName} · ${win} · ${cause.cue}`;
     }
 
@@ -913,7 +1171,11 @@ export class CombatBrowserController {
     return `${cause.cue} · ${formatTickBoundary(cause.eventTick)}`;
   }
 
-  private syncAutopauseBanner(obs: Observation, byId: Map<string, UnitObservation>, speed: PlaybackSpeed): void {
+  private syncAutopauseBanner(
+    obs: Observation,
+    byId: Map<string, UnitObservation>,
+    speed: PlaybackSpeed
+  ): void {
     const lastEv = this.autopause.getLastEvent();
     const shouldShow =
       this.showAutopauseBanner &&
@@ -957,6 +1219,7 @@ export class CombatBrowserController {
         e.stopPropagation();
         this.secondaryCausesExpanded = !this.secondaryCausesExpanded;
         this.syncAutopauseBanner(this.engine.observe(), byId, this.playbackClock.getSpeed());
+        this.renderFrame();
       });
     }
   }
@@ -970,14 +1233,27 @@ export class CombatBrowserController {
 
     this.syncSpeedControls();
     this.syncAutopauseControls();
+    this.syncControlsPopover();
     this.syncAutopauseBanner(obs, byId, speed);
+
+    // Sync Flank button (§4.4)
+    const flankTarget = this.getLivingFlankTarget(obs);
+    if (flankTarget) {
+      this.elFlankBtn.disabled = false;
+      this.elFlankBtn.textContent = `Flank ${flankTarget.displayName} (F)`;
+      this.elFlankBtn.setAttribute('aria-label', `Flank ${flankTarget.displayName}`);
+    } else {
+      this.elFlankBtn.disabled = true;
+      this.elFlankBtn.textContent = 'Flank (no target)';
+      this.elFlankBtn.setAttribute('aria-label', 'Flank disabled, no living enemy');
+    }
 
     this.elScenarioName.textContent = obs.scenarioName.toUpperCase();
     this.elTickClock.textContent = `${formatTickBoundary(obs.tick)} · ${formatSimSeconds(obs.tick)}`;
     this.elRemainingTime.textContent = `${formatTickDuration(obs.remainingTicks)} · ${formatSimSeconds(obs.remainingTicks)} · ${formatRealSeconds(obs.remainingTicks, speed)} left`;
 
     const aliveEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive).length;
-    this.elObjective.textContent = `Eliminate all enemies · ${aliveEnemies} remaining`;
+    this.elObjective.textContent = `${aliveEnemies} ${aliveEnemies === 1 ? 'hostile' : 'hostiles'} left`;
 
     this.elPhaseBtn.classList.toggle('paused', paused);
     this.elPhaseBtn.classList.toggle('live', !paused);
@@ -989,13 +1265,13 @@ export class CombatBrowserController {
           : `LIVE ${speed}×`;
 
     if (this.targetingMode) {
-      this.elContextHint.textContent = `TARGETING [${this.targetingMode.slot}] ${this.targetingMode.displayName} — Left-click target · Right-click/ESC cancel`;
+      this.elContextHint.textContent = `AIM [${this.targetingMode.slot}] ${this.targetingMode.displayName} — L-Click confirm · R-Click/ESC cancel`;
       this.elContextHint.classList.remove('hidden');
     } else {
       this.elContextHint.classList.add('hidden');
     }
 
-    // Bottom 4-pilot squad cards (§27.9)
+    // Bottom 4-pilot squad cards
     const allies = obs.units.filter((u) => u.team === 'ally');
     this.elSquadDeck.innerHTML = allies
       .map((u, idx) => {
@@ -1060,7 +1336,6 @@ export class CombatBrowserController {
       })
       .join('');
 
-    // Wire card & skill button click handlers
     this.elSquadDeck.querySelectorAll<HTMLElement>('[data-actor-card]').forEach((card) => {
       card.addEventListener('click', (e) => {
         if ((e.target as HTMLElement).closest('button[data-slot]')) return;
@@ -1086,31 +1361,55 @@ export class CombatBrowserController {
       });
     });
 
-    // Right-side ENEMY ACTIONS & ALLY ACTIONS monitor (§2.2 timeline helper)
-    const renderFgMonitorBlock = (fg: NonNullable<UnitObservation['actions']['foreground']>, isAlly: boolean): string => {
+    // Right-side ENEMY ACTIONS monitor with Target / Original Mark / Exposure clarity (§4.1)
+    const renderFgMonitorBlock = (
+      owner: UnitObservation,
+      fg: NonNullable<UnitObservation['actions']['foreground']>,
+      isAlly: boolean
+    ): string => {
       const tl = computeActionTimeline(fg, obs.tick, this.engine.tuning);
       const pct = fg.totalTicks ? Math.round((fg.elapsedTicks / fg.totalTicks) * 100) : 100;
       const rem = tl.phaseRemainingTicks !== null ? formatTickDuration(tl.phaseRemainingTicks) : '∞';
-      const loc =
-        fg.footprint.kind === 'circle' && fg.footprint.originRadius === 0
-          ? `Ground (${formatMm(fg.footprint.center.x)}, ${formatMm(fg.footprint.center.z)})`
-          : fg.targetId
-            ? byId.get(fg.targetId)?.displayName ?? fg.targetId
-            : 'Area';
+
+      const mark = this.originalMarks.get(fg.instanceId);
+      let markLine = '';
+      if (!isAlly && fg.footprint.kind === 'circle' && fg.footprint.originRadius === 0) {
+        const ptStr = `(${formatMm(fg.footprint.center.x)}, ${formatMm(fg.footprint.center.z)})`;
+        const origName = mark?.targetId ? (byId.get(mark.targetId)?.displayName ?? mark.targetId) : null;
+        markLine = `<div class="mon-sub mark-line">Marked: ${origName ? `${escapeHtml(origName)} → ` : ''}${ptStr}</div>`;
+      } else if (!isAlly && mark?.targetId) {
+        const origName = byId.get(mark.targetId)?.displayName ?? mark.targetId;
+        markLine = `<div class="mon-sub mark-line">Marked: ${escapeHtml(origName)}</div>`;
+      }
+
+      // Currently threatened units via threatenedBy (§4.1)
+      let dangerLine = '';
+      if (!isAlly && !tl.isRecovering) {
+        const threatenedNames = obs.units
+          .filter((u) => u.alive && u.team === 'ally' && u.threatenedBy.includes(owner.id))
+          .map((u) => u.displayName);
+        if (threatenedNames.length > 0) {
+          dangerLine = `<div class="mon-sub danger-line">In danger: ${escapeHtml(threatenedNames.join(', '))}</div>`;
+        }
+      }
+
       let impactLine = '';
       if (!tl.isRecovering && tl.nextImpactTick !== null) {
         const d = Math.max(0, tl.nextImpactTick - obs.tick);
         const label = tl.isSweep ? 'SWEEP' : 'HIT';
         const ticksList = tl.remainingImpactTicks.map((t) => formatTickBoundary(t)).join(', ');
-        impactLine = `<div class="mon-loc">${label} ${formatTickDuration(d)} (${formatSimSeconds(d)} · ${formatRealSeconds(d, speed)}) · ${tl.remainingImpactCount} left [${ticksList}]</div>`;
+        const tail = tl.isSweep ? `${tl.remainingImpactCount} checks` : `${tl.remainingImpactCount} left [${ticksList}]`;
+        impactLine = `<div class="mon-loc">${label} ${formatTickDuration(d)} (${formatRealSeconds(d, speed)}) · ${tail}</div>`;
       } else if (tl.isRecovering && tl.recoveryEndTick !== null) {
         impactLine = `<div class="mon-loc">Recovery until ${formatTickBoundary(tl.recoveryEndTick)}</div>`;
       }
+
       const cls = isAlly ? 'ally-sk' : fg.phase === 'recover' ? 'recover' : 'danger';
       return `<div class="mon-skill ${cls}">
         <div class="mon-skill-top"><span>${escapeHtml(fg.displayName)}</span><span>${fg.phase.toUpperCase()} ${rem}</span></div>
         <div class="mon-bar"><div class="mon-bar-fill${isAlly ? ' ally' : ''}" style="width:${pct}%"></div></div>
-        <div class="mon-loc">→ ${escapeHtml(loc)}</div>
+        ${markLine}
+        ${dangerLine}
         ${impactLine}
       </div>`;
     };
@@ -1131,9 +1430,11 @@ export class CombatBrowserController {
 
       let actionHtml = `<div class="mon-sub">Target: ${escapeHtml(tgtName)} · HP ${e.resources.hp}/${e.resources.maxHp} · BR ${e.resources.break}/${e.resources.maxBreak}</div>`;
       if (e.actions.foreground) {
-        actionHtml += renderFgMonitorBlock(e.actions.foreground, false);
+        actionHtml += renderFgMonitorBlock(e, e.actions.foreground, false);
       }
-      enemyRows.push(`<div class="mon-item enemy"><div class="mon-head"><b>${escapeHtml(e.displayName)}</b> ${tauntBadge}${brokenBadge}${vulnBadge}</div>${actionHtml}</div>`);
+      enemyRows.push(
+        `<div class="mon-item enemy" data-enemy-monitor="${e.id}"><div class="mon-head"><b>${escapeHtml(e.displayName)}</b> ${tauntBadge}${brokenBadge}${vulnBadge}</div>${actionHtml}</div>`
+      );
     }
 
     const allyRows: string[] = [];
@@ -1143,22 +1444,48 @@ export class CombatBrowserController {
           a.actions.aura.footprint.kind === 'aura' && a.actions.aura.footprint.affectedIds.length > 0
             ? a.actions.aura.footprint.affectedIds.map((id) => byId.get(id)?.displayName ?? id).join(', ')
             : 'none in range';
-        allyRows.push(`<div class="mon-item ally"><div class="mon-head"><b>${escapeHtml(a.displayName)}</b> <span class="mon-badge taunt">CHANNEL ∞</span></div><div class="mon-sub">AoE Taunt Channel · Holding: ${escapeHtml(aff)}</div></div>`);
+        allyRows.push(
+          `<div class="mon-item ally"><div class="mon-head"><b>${escapeHtml(a.displayName)}</b> <span class="mon-badge taunt">CHANNEL ∞</span></div><div class="mon-sub">AoE Taunt Channel · Holding: ${escapeHtml(aff)}</div></div>`
+        );
       }
       if (a.actions.foreground) {
-        const fg = a.actions.foreground;
-        allyRows.push(`<div class="mon-item ally"><div class="mon-head"><b>${escapeHtml(a.displayName)}</b></div>${renderFgMonitorBlock(fg, true)}</div>`);
+        allyRows.push(
+          `<div class="mon-item ally"><div class="mon-head"><b>${escapeHtml(a.displayName)}</b></div>${renderFgMonitorBlock(a, a.actions.foreground, true)}</div>`
+        );
       }
     }
+
+    const recentHtml =
+      this.recentHits.length > 0
+        ? `<div class="mon-section-title">RECENT HITS</div><div class="recent-hits-list" data-testid="recent-hits">${this.recentHits
+            .slice()
+            .reverse()
+            .map((h) => `<div class="recent-hit-row ${h.kind}">${escapeHtml(h.text)}</div>`)
+            .join('')}</div>`
+        : '';
 
     this.elActionMonitor.innerHTML = `
       <div class="mon-section-title">ENEMY ACTIONS</div>
       ${enemyRows.join('') || '<div class="mon-empty">All hostiles eliminated</div>'}
       <div class="mon-section-title">ALLY ACTIONS</div>
-      ${allyRows.join('') || '<div class="mon-empty">Auto-engaging (no active skills)</div>'}
+      ${allyRows.join('') || '<div class="mon-empty">Auto-engaging</div>'}
+      ${recentHtml}
     `;
 
-    // Outcome modal (§2.2 unambiguous end T and sim s)
+    // Dynamically keep action monitor clear of bottom squad deck
+    const topRect = document.getElementById('hud-top')?.getBoundingClientRect();
+    const bottomRect = document.getElementById('hud-bottom')?.getBoundingClientRect();
+    if (topRect && bottomRect) {
+      const topPx = Math.ceil(topRect.bottom + 6);
+      const maxH = Math.max(160, Math.floor(bottomRect.top - topPx - 6));
+      this.elActionMonitorAside.style.top = `${topPx}px`;
+      this.elActionMonitorAside.style.maxHeight = `${maxH}px`;
+      this.elAutopauseBanner.style.top = `${topPx}px`;
+      this.elContextHint.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 8)}px`;
+      this.elToast.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 38)}px`;
+    }
+
+    // Outcome modal
     if (obs.result !== 'running') {
       this.elOutcomeModal.classList.remove('hidden');
       this.elOutcomeTitle.textContent =

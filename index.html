@@ -9,7 +9,7 @@
     <div id="app">
       <div id="canvas-host"></div>
 
-      <header class="hud-top">
+      <header id="hud-top" class="hud-top">
         <div class="hud-top-left">
           <span class="version-badge">V3</span>
           <span id="scenario-name" class="scenario-title">FIRST BREACH</span>
@@ -18,7 +18,13 @@
         </div>
 
         <div class="hud-top-center">
-          <button id="btn-pause-toggle" class="phase-pill paused" type="button" data-testid="pause-toggle">
+          <button
+            id="btn-pause-toggle"
+            class="phase-pill paused"
+            type="button"
+            data-testid="pause-toggle"
+            aria-label="Toggle pause and resume"
+          >
             <span class="phase-dot"></span>
             <span id="phase-label">PAUSED</span>
             <kbd>SPACE</kbd>
@@ -31,8 +37,10 @@
             <button type="button" class="speed-btn" data-speed="2" data-testid="playback-speed-2" aria-pressed="false" aria-label="Playback speed 2x">2×</button>
           </div>
 
-          <span id="remaining-time" class="time-left">450t · 45.0 sim s · 180.0 real s left</span>
-          <span id="time-legend" class="time-legend">10t = 1.0 sim s = 4.0 real s @0.25×</span>
+          <div class="time-stack">
+            <span id="remaining-time" class="time-left">450t · 45.0 sim s · 180.0 real s left</span>
+            <span id="time-legend" class="time-legend">10t = 1.0 sim s = 4.0 real s @0.25×</span>
+          </div>
         </div>
 
         <div class="hud-top-right">
@@ -44,6 +52,7 @@
               data-testid="autopause-settings"
               aria-expanded="false"
               aria-controls="autopause-popover"
+              aria-label="Autopause settings"
             >
               AUTOPAUSE <span id="autopause-count">3/4</span>
             </button>
@@ -79,9 +88,41 @@
               </div>
             </div>
           </div>
-          <span id="objective-text" class="objective-pill" data-testid="objective-text">Eliminate all enemies · 3 remaining</span>
-          <button id="btn-refit" class="top-btn" type="button" title="Refit Arena (Home)">REFIT</button>
-          <button id="btn-restart" class="top-btn" type="button" data-testid="restart-btn" title="Restart Encounter (R)">RESTART</button>
+
+          <div class="controls-wrap">
+            <button
+              id="btn-controls-toggle"
+              class="top-btn"
+              type="button"
+              data-testid="controls-toggle"
+              aria-expanded="false"
+              aria-controls="controls-popover"
+              aria-label="Toggle controls help"
+            >
+              CONTROLS
+            </button>
+            <div id="controls-popover" class="controls-popover hidden" role="dialog" aria-label="Controls help">
+              <div class="mon-section-title">CONTROLS</div>
+              <div class="ctrl-grid">
+                <span><kbd>1-4</kbd> Select pilot</span>
+                <span><kbd>Q / E</kbd> Cast skill</span>
+                <span><kbd>R-Click</kbd> Move / Focus</span>
+                <span><kbd>SHIFT</kbd> Queue order</span>
+                <span><kbd>F</kbd> Flank enemy</span>
+                <span><kbd>H / X</kbd> Hold / Stop</span>
+                <span><kbd>C</kbd> Cancel aura</span>
+                <span><kbd>SPACE</kbd> Pause / Play</span>
+                <span><kbd>TAB</kbd> Pause / Play</span>
+                <span><kbd>[ / ]</kbd> Speed step</span>
+                <span><kbd>WASD</kbd> Pan · <kbd>Wheel</kbd> Zoom</span>
+                <span><kbd>Home</kbd> Refit · <kbd>R</kbd> Reset</span>
+              </div>
+            </div>
+          </div>
+
+          <span id="objective-text" class="objective-pill" data-testid="objective-text">3 hostiles left</span>
+          <button id="btn-refit" class="top-btn" type="button" title="Refit Arena (Home)" aria-label="Refit arena camera">REFIT</button>
+          <button id="btn-restart" class="top-btn" type="button" data-testid="restart-btn" title="Restart Encounter (R)" aria-label="Restart encounter">RESTART</button>
         </div>
       </header>
 
@@ -90,26 +131,21 @@
       <div id="error-toast" class="error-toast hidden"></div>
 
       <aside id="action-monitor" class="action-monitor" data-testid="action-monitor">
-        <div id="action-monitor-body" class="action-monitor-body"></div>
-        <div class="controls-legend">
-          <div class="mon-section-title">CONTROLS</div>
-          <div class="ctrl-grid">
-            <span><kbd>1-4</kbd> Select pilot</span>
-            <span><kbd>Q / E</kbd> Cast skill</span>
-            <span><kbd>R-Click</kbd> Move / Focus</span>
-            <span><kbd>SHIFT</kbd> Queue order</span>
-            <span><kbd>F</kbd> Flank enemy</span>
-            <span><kbd>H / X</kbd> Hold / Stop</span>
-            <span><kbd>C</kbd> Cancel aura</span>
-            <span><kbd>SPACE</kbd> Pause / Play</span>
-            <span><kbd>[ / ]</kbd> Speed step</span>
-            <span><kbd>WASD</kbd> Pan · <kbd>Wheel</kbd> Zoom</span>
-            <span><kbd>Home</kbd> Refit · <kbd>R</kbd> Reset</span>
-          </div>
+        <div class="monitor-actions">
+          <button
+            id="btn-flank"
+            class="flank-btn"
+            type="button"
+            data-testid="flank-button"
+            aria-label="Flank inspected enemy"
+          >
+            Flank Sentinel (F)
+          </button>
         </div>
+        <div id="action-monitor-body" class="action-monitor-body"></div>
       </aside>
 
-      <footer class="hud-bottom">
+      <footer id="hud-bottom" class="hud-bottom">
         <div id="squad-deck" class="squad-deck" data-testid="squad-deck"></div>
       </footer>
 

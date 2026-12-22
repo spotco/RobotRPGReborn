@@ -1,4 +1,4 @@
-# A - Hound first. Keep both melee enemies in the barrage.
+# A - Frontline then arc (v3.1). Hound first; arc over wall_south, clear shot on Mortar.
 kurumi channel Q
 kurumi focus sentinel
 ren flank sentinel
@@ -28,22 +28,28 @@ simone cast E sentinel
 advance 2
 manami cast Q sentinel
 
-# Tick 91 - Stop the second Cleave. Move Simone out of the bomb.
+# Tick 91 - Stop the second Cleave. Reposition Manami to firing position for arc over wall_south.
 advance 6
 kurumi cast E sentinel
 simone focus mortar
 advance 10
-manami focus mortar
+manami move @firing_position
 advance 7
 ren cast Q sentinel
 
-# Tick 118 - Pin Mortar from opposite sides and break its cast.
+# Tick 118 - Pin Mortar from opposite sides and arc Barrage over wall_south.
 advance 10
 assert dead sentinel
 kurumi focus mortar
 ren flank mortar
 manami cast E 17.2 8
-advance 39
+
+# Tick 138 - Slide clear of wall_south for the closing direct Q.
+advance 20
+manami move 8 7.5
+
+# Tick 157 - Break Mortar's cast and finish.
+advance 19
 kurumi cast E mortar
 manami cast Q mortar
 advance 4

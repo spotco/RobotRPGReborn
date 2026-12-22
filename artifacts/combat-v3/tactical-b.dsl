@@ -1,8 +1,8 @@
-# B - Mortar first. Kurumi holds center while the others rush past.
+# B - Angle recovery (v3.1). Mortar first; Manami moves to (8, 7.5) to clear cover_north.
 kurumi focus sentinel
 kurumi channel Q
 ren flank mortar
-manami focus mortar
+manami move 8 7.5
 simone move 11.5 5.3
 advance 18
 kurumi cast E sentinel
@@ -36,21 +36,22 @@ kurumi cast E sentinel
 simone cast Q kurumi
 advance 2
 ren cast Q sentinel
+
+# Tick 104 - Punish Sentinel Break with Vulnerability.
 advance 18
+assert broken sentinel
 simone cast E sentinel
 advance 4
 manami cast Q hound
 
-# Tick 124 - Stack vulnerability and Break, then finish Hound with splash.
+# Tick 124 - Follow up against Sentinel and finish Hound with splash.
 advance 16
-assert broken sentinel
 manami cast E 8 8
 ren cast Q sentinel
 
-# Tick 156 - Recover from Bite, restart taunt and stop Slam.
+# Tick 156 - Recover from Bite and stop Slam (taunt aura still active).
 advance 32
 assert dead hound
-kurumi channel Q
 kurumi cast E sentinel
 advance 7
 ren cast Q sentinel
