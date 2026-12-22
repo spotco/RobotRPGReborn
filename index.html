@@ -14,7 +14,7 @@
           <span class="version-badge">V3</span>
           <span id="scenario-name" class="scenario-title">FIRST BREACH</span>
           <span class="sep">|</span>
-          <span id="tick-clock" class="mono-dim">T=0 (0.0s)</span>
+          <span id="tick-clock" class="mono-dim">T=0 · 0.0 sim s</span>
         </div>
 
         <div class="hud-top-center">
@@ -23,16 +23,69 @@
             <span id="phase-label">PAUSED</span>
             <kbd>SPACE</kbd>
           </button>
-          <span id="remaining-time" class="time-left">45.0s LEFT</span>
+
+          <div class="speed-group" role="group" aria-label="Playback speed">
+            <button type="button" class="speed-btn active" data-speed="0.25" data-testid="playback-speed-0.25" aria-pressed="true" aria-label="Playback speed 0.25x">0.25×</button>
+            <button type="button" class="speed-btn" data-speed="0.5" data-testid="playback-speed-0.5" aria-pressed="false" aria-label="Playback speed 0.5x">0.5×</button>
+            <button type="button" class="speed-btn" data-speed="1" data-testid="playback-speed-1" aria-pressed="false" aria-label="Playback speed 1x">1×</button>
+            <button type="button" class="speed-btn" data-speed="2" data-testid="playback-speed-2" aria-pressed="false" aria-label="Playback speed 2x">2×</button>
+          </div>
+
+          <span id="remaining-time" class="time-left">450t · 45.0 sim s · 180.0 real s left</span>
+          <span id="time-legend" class="time-legend">10t = 1.0 sim s = 4.0 real s @0.25×</span>
         </div>
 
         <div class="hud-top-right">
+          <div class="autopause-wrap">
+            <button
+              id="btn-autopause-settings"
+              class="top-btn autopause-btn"
+              type="button"
+              data-testid="autopause-settings"
+              aria-expanded="false"
+              aria-controls="autopause-popover"
+            >
+              AUTOPAUSE <span id="autopause-count">3/4</span>
+            </button>
+            <div id="autopause-popover" class="autopause-popover hidden" role="dialog" aria-label="Autopause settings">
+              <div class="ap-title">BROWSER AUTOPAUSE</div>
+              <div class="ap-row">
+                <div class="ap-info">
+                  <span class="ap-label">Dangerous enemy casts</span>
+                  <span class="ap-desc">hound_dash, sentinel_cleave, sentinel_slam, mortar_bomb, mortar_triple</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" class="ap-switch on" data-ap-key="dangerousCasts" data-testid="autopause-dangerousCasts">ON</button>
+              </div>
+              <div class="ap-row">
+                <div class="ap-info">
+                  <span class="ap-label">Enemy Break</span>
+                  <span class="ap-desc">Pause when an enemy enters Broken</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" class="ap-switch" data-ap-key="enemyBreak" data-testid="autopause-enemyBreak">OFF</button>
+              </div>
+              <div class="ap-row">
+                <div class="ap-info">
+                  <span class="ap-label">Allied Break</span>
+                  <span class="ap-desc">Pause when an ally enters Broken</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" class="ap-switch on" data-ap-key="alliedBreak" data-testid="autopause-alliedBreak">ON</button>
+              </div>
+              <div class="ap-row">
+                <div class="ap-info">
+                  <span class="ap-label">Critical ally HP (&le;35%)</span>
+                  <span class="ap-desc">Pause when a living ally crosses to &le;35% HP</span>
+                </div>
+                <button type="button" role="switch" aria-checked="true" class="ap-switch on" data-ap-key="criticalHp" data-testid="autopause-criticalHp">ON</button>
+              </div>
+            </div>
+          </div>
           <span id="objective-text" class="objective-pill" data-testid="objective-text">Eliminate all enemies · 3 remaining</span>
           <button id="btn-refit" class="top-btn" type="button" title="Refit Arena (Home)">REFIT</button>
           <button id="btn-restart" class="top-btn" type="button" data-testid="restart-btn" title="Restart Encounter (R)">RESTART</button>
         </div>
       </header>
 
+      <div id="autopause-banner" class="autopause-banner hidden" role="status" aria-live="polite" data-testid="autopause-banner"></div>
       <div id="context-hint" class="context-hint hidden"></div>
       <div id="error-toast" class="error-toast hidden"></div>
 
@@ -49,6 +102,7 @@
             <span><kbd>H / X</kbd> Hold / Stop</span>
             <span><kbd>C</kbd> Cancel aura</span>
             <span><kbd>SPACE</kbd> Pause / Play</span>
+            <span><kbd>[ / ]</kbd> Speed step</span>
             <span><kbd>WASD</kbd> Pan · <kbd>Wheel</kbd> Zoom</span>
             <span><kbd>Home</kbd> Refit · <kbd>R</kbd> Reset</span>
           </div>

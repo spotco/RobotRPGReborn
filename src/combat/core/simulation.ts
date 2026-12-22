@@ -20,6 +20,9 @@ import {
   isPositionStaticLegal,
   isUnitInRange,
   pointCloserThanSegment,
+  pointInObstacleXZ,
+  segmentIntersectsAABB3D,
+  segmentIntersectsRectXZ,
   surfaceGap,
 } from './geometry';
 import { asciiCompare, ceilDiv, ceilSqrt, deepFreeze, distSqBig, normalize, roundDiv } from './math';
@@ -53,6 +56,7 @@ import {
   selectEnemyAggroTarget,
   selectMortarGroundCandidate,
 } from './targeting';
+import { computeActionTimeline } from './timeline';
 import {
   ActionState,
   AdvanceResult,
@@ -71,7 +75,12 @@ import {
   Observation,
   ObstacleState,
   PositionClass,
+  PreviewImpact,
+  PreviewImpactWindow,
+  PreviewInterrupt,
   PreviewResult,
+  PreviewTerrain,
+  PreviewTerrainObstacle,
   QueuableCommand,
   ReplayCommand,
   ScenarioConfig,
@@ -87,6 +96,7 @@ import {
   UnitObservation,
   UnitState,
   Vec2,
+  Vec3,
   VerificationResult,
 } from './types';
 import { validateContent } from './validation';
@@ -3880,8 +3890,127 @@ export class CombatSimulation implements CombatEngine {
     const effectiveRange =
       skill ? (skill.kind === 'dash' ? (skill.maxDisplacement ?? skill.range) : skill.range) : null;
 
+    // Build intact runtime obstacles in EXACT scenario order (§4.2)
+    const runtimeObsById = new Map<string, ObstacleState>();
+    for (const o of this.state.obstacles) runtimeObsById.set(o.id, o);
+    const scenarioOrderedObstacles: ObstacleState[] = [];
+    for (const cfgObs of this.scenario.obstacles) {
+      const rt = runtimeObsById.get(cfgObs.id);
+      if (rt) scenarioOrderedObstacles.push(rt);
+    }
+
+    const evaluatePreviewTerrain = (
+      sk: SkillConfig,
+      targetPoint: Vec2 | null,
+      targetUnit: UnitState | null,
+      obstacleImpacts: PreviewTerrainObstacle[]
+    ): PreviewTerrain => {
+      let blockedBy: string | null = null;
+      const coveredBy: string[] = [];
+      const arcOverWalls: string[] = [];
+      const isUnit = targetUnit !== null;
+
+      if (sk.trajectory !== 'none' && targetPoint !== null) {
+        const src3: Vec3 = { x: actor.body.x, y: actor.body.height, z: actor.body.z };
+        const tgtY = isUnit ? targetUnit!.body.height : this.tuning.constants.directGroundHeight;
+        const tgt3: Vec3 = { x: targetPoint.x, y: tgtY, z: targetPoint.z };
+
+        if (sk.trajectory === 'ground') {
+          for (const obs of scenarioOrderedObstacles) {
+            if (obs.destroyed) continue;
+            if (segmentIntersectsRectXZ(actor.body, targetPoint, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) {
+              blockedBy = obs.id;
+              break;
+            }
+          }
+        } else if (sk.trajectory === 'direct') {
+          // 3D collision wins over low cover (§4.2)
+          for (const obs of scenarioOrderedObstacles) {
+            if (obs.destroyed) continue;
+            if (segmentIntersectsAABB3D(src3, tgt3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)) {
+              blockedBy = obs.id;
+              break;
+            }
+          }
+          if (blockedBy === null) {
+            for (const obs of scenarioOrderedObstacles) {
+              if (obs.destroyed || obs.kind !== 'low') continue;
+              if (segmentIntersectsRectXZ(src3, tgt3, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) {
+                coveredBy.push(obs.id);
+              }
+            }
+          }
+        } else if (sk.trajectory === 'arc') {
+          const arcH = this.tuning.constants.arcHeight;
+          const p1: Vec3 = { x: src3.x, y: arcH, z: src3.z };
+          const p2: Vec3 = { x: targetPoint.x, y: arcH, z: targetPoint.z };
+          const p3: Vec3 = { x: targetPoint.x, y: 0, z: targetPoint.z };
+
+          // Landing inside an intact obstacle blocks arc
+          for (const obs of scenarioOrderedObstacles) {
+            if (obs.destroyed) continue;
+            if (pointInObstacleXZ(targetPoint, obs)) {
+              blockedBy = obs.id;
+              break;
+            }
+          }
+          if (blockedBy === null) {
+            for (const obs of scenarioOrderedObstacles) {
+              if (obs.destroyed) continue;
+              if (
+                segmentIntersectsAABB3D(src3, p1, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ) ||
+                segmentIntersectsAABB3D(p1, p2, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ) ||
+                segmentIntersectsAABB3D(p2, p3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)
+              ) {
+                blockedBy = obs.id;
+                break;
+              }
+            }
+          }
+          // Clear arc crossing a high wall whose direct trace to the SAME endpoint is blocked by that wall
+          if (blockedBy === null) {
+            for (const obs of scenarioOrderedObstacles) {
+              if (obs.destroyed || obs.kind !== 'high') continue;
+              if (
+                segmentIntersectsRectXZ(src3, tgt3, obs.minX, obs.maxX, obs.minZ, obs.maxZ) &&
+                segmentIntersectsAABB3D(src3, tgt3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)
+              ) {
+                arcOverWalls.push(obs.id);
+              }
+            }
+          }
+        }
+      }
+
+      return {
+        trajectoryKind: sk.trajectory,
+        blockedBy,
+        coveredBy,
+        arcOverWalls,
+        coverDamageBps: this.tuning.constants.coverDamageBps,
+        obstacles: obstacleImpacts,
+      };
+    };
+
+    // Determine whether cast geometry can be evaluated even on invalid casts (§4.2)
+    let diagTargetUnit: UnitState | null = null;
+    let canEvalGeometry = false;
+    if (skill) {
+      if (cmd.target.kind === 'self') {
+        diagTargetPos = { x: actor.body.x, z: actor.body.z };
+        canEvalGeometry = true;
+      } else if (cmd.target.kind === 'unit') {
+        diagTargetUnit = this.unitById(cmd.target.id) ?? null;
+        if (diagTargetUnit) canEvalGeometry = true;
+      } else if (cmd.target.kind === 'point') {
+        if (Number.isSafeInteger(cmd.target.pos.x) && Number.isSafeInteger(cmd.target.pos.z)) {
+          canEvalGeometry = true;
+        }
+      }
+    }
+
     if (!v.ok || !skill) {
-      return baseFail(v.ok ? 'UNKNOWN_SKILL' : v.code, actor.id, {
+      const extra: Partial<PreviewResult> = {
         skillId,
         targetId: diagTargetId,
         targetPos: diagTargetPos,
@@ -3889,7 +4018,11 @@ export class CombatSimulation implements CombatEngine {
         currentGap: diagGap,
         trajectory: diagTraj,
         positionClass: diagPosClass,
-      });
+      };
+      if (skill && canEvalGeometry) {
+        extra.terrain = evaluatePreviewTerrain(skill, diagTargetPos, diagTargetUnit, []);
+      }
+      return baseFail(v.ok ? 'UNKNOWN_SKILL' : v.code, actor.id, extra);
     }
 
     // F-10: Pass isPreview=true so fresh taunt preview computes affected enemies geometrically!
@@ -3907,6 +4040,20 @@ export class CombatSimulation implements CombatEngine {
     const brkMap = new Map<string, number>();
     const healMap = new Map<string, number>();
     const affectedSet = new Set<string>();
+
+    // Per-unit impact tracking for §4.2
+    const effectTicksMap = new Map<string, number[]>();
+    const breakTickMap = new Map<string, number | null>();
+    const lethalTickMap = new Map<string, number | null>();
+    const recordEffectTick = (uid: string, t: number): void => {
+      let arr = effectTicksMap.get(uid);
+      if (!arr) {
+        arr = [];
+        effectTicksMap.set(uid, arr);
+      }
+      arr.push(t);
+    };
+    const predictedObstacleImpacts: PreviewTerrainObstacle[] = [];
 
     // Helper: clone unit statuses for time-accurate pulse simulation (F-11)
     interface SimUnit {
@@ -3971,6 +4118,7 @@ export class CombatSimulation implements CombatEngine {
           if (!hasRationalGroundLOSFromSegment(seg.from, seg.to, u.body, this.state.obstacles)) continue;
 
           affectedSet.add(u.id);
+          recordEffectTick(u.id, hitTick);
           const su = simUnits.get(u.id)!;
           expireSimStatuses(su, hitTick);
           const broken = isSimBroken(su, hitTick);
@@ -3982,11 +4130,31 @@ export class CombatSimulation implements CombatEngine {
           su.brk += brk;
           dmgMap.set(u.id, (dmgMap.get(u.id) ?? 0) + dmg);
           brkMap.set(u.id, (brkMap.get(u.id) ?? 0) + brk);
+          if (su.hp <= 0) {
+            lethalTickMap.set(u.id, hitTick);
+          } else if (!broken && su.brk >= u.resources.maxBreak) {
+            su.brk = u.resources.maxBreak;
+            su.statuses.push({
+              id: 'broken',
+              sourceId: actor.id,
+              startTick: hitTick,
+              untilTick: hitTick + this.tuning.constants.brokenDurationTicks,
+              magnitudeBps: this.tuning.constants.brokenDamageBps,
+            });
+            breakTickMap.set(u.id, hitTick);
+          }
         }
       }
     } else if (skill.kind === 'area' && fp.kind === 'circle') {
       // F-11 & F-12: Clone BOTH units AND obstacles; evaluate per pulse with status expiration and cover destruction!
       const clonedObstacles: ObstacleState[] = this.state.obstacles.map((o) => ({ ...o }));
+      const obsDestroyedTick = new Map<string, number>();
+      const obsHpBefore = new Map<string, number>();
+      for (const obs of clonedObstacles) {
+        if (!obs.destroyed && obs.maxHp > 0) {
+          obsHpBefore.set(obs.id, obs.hp);
+        }
+      }
       const simUnits = new Map<string, SimUnit>();
       for (const u of this.state.units) {
         if (u.alive && u.team !== actor.team) simUnits.set(u.id, makeSimUnit(u));
@@ -4008,6 +4176,7 @@ export class CombatSimulation implements CombatEngine {
         // 2. Apply unit effects with time-accurate status expiration
         for (const su of pulseVictims) {
           affectedSet.add(su.u.id);
+          recordEffectTick(su.u.id, pTick);
           expireSimStatuses(su, pTick);
           const broken = isSimBroken(su, pTick);
           const vulnBps = simVulnBps(su, pTick);
@@ -4016,7 +4185,9 @@ export class CombatSimulation implements CombatEngine {
           const brk = broken ? 0 : Math.min(su.u.resources.maxBreak - su.brk, skill.break!);
           su.hp -= dmg;
           su.brk += brk;
-          if (su.hp > 0 && !broken && su.brk >= su.u.resources.maxBreak) {
+          if (su.hp <= 0) {
+            if (!lethalTickMap.has(su.u.id)) lethalTickMap.set(su.u.id, pTick);
+          } else if (!broken && su.brk >= su.u.resources.maxBreak) {
             su.brk = su.u.resources.maxBreak;
             su.statuses.push({
               id: 'broken',
@@ -4025,6 +4196,7 @@ export class CombatSimulation implements CombatEngine {
               untilTick: pTick + this.tuning.constants.brokenDurationTicks,
               magnitudeBps: this.tuning.constants.brokenDamageBps,
             });
+            if (!breakTickMap.has(su.u.id)) breakTickMap.set(su.u.id, pTick);
           }
           dmgMap.set(su.u.id, (dmgMap.get(su.u.id) ?? 0) + dmg);
           brkMap.set(su.u.id, (brkMap.get(su.u.id) ?? 0) + brk);
@@ -4037,9 +4209,28 @@ export class CombatSimulation implements CombatEngine {
             if (obs.destroyed || obs.maxHp <= 0) continue;
             if (!circleIntersectsObstacleXZ(fp.center, effRadius, obs)) continue;
             obs.hp = Math.max(0, obs.hp - obsDmg);
-            if (obs.hp <= 0) obs.destroyed = true;
+            if (obs.hp <= 0) {
+              obs.destroyed = true;
+              if (!obsDestroyedTick.has(obs.id)) obsDestroyedTick.set(obs.id, pTick);
+            }
           }
         }
+      }
+
+      // Record destructible obstacles taking predicted damage in scenario order (§4.2)
+      const clonedById = new Map<string, ObstacleState>();
+      for (const o of clonedObstacles) clonedById.set(o.id, o);
+      for (const cfgObs of this.scenario.obstacles) {
+        const before = obsHpBefore.get(cfgObs.id);
+        if (before === undefined) continue;
+        const afterObs = clonedById.get(cfgObs.id);
+        if (!afterObs || afterObs.hp >= before) continue;
+        predictedObstacleImpacts.push({
+          id: cfgObs.id,
+          hpBefore: before,
+          hpAfter: afterObs.hp,
+          destroyedTick: obsDestroyedTick.get(cfgObs.id) ?? null,
+        });
       }
     } else if (v.targetUnit) {
       const tgt = v.targetUnit;
@@ -4047,14 +4238,19 @@ export class CombatSimulation implements CombatEngine {
       if (skill.kind === 'heal') {
         let hp = tgt.resources.hp;
         let totalHeal = 0;
-        for (let p = 0; p < skill.pulseTicks.length; p++) {
+        for (const p of skill.pulseTicks) {
+          const pTick = T + skill.castTicks + p;
+          recordEffectTick(tgt.id, pTick);
           const h = Math.min(tgt.resources.maxHp - hp, skill.heal!);
           hp += h;
           totalHeal += h;
         }
         healMap.set(tgt.id, totalHeal);
       } else if (skill.kind === 'vulnerability') {
-        // Zero immediate damage
+        // Zero immediate damage, still record effect tick(s)
+        for (const p of skill.pulseTicks) {
+          recordEffectTick(tgt.id, T + skill.castTicks + p);
+        }
       } else {
         const cls = skill.kind === 'positionalMelee' ? classifyPosition(tgt.body, tgt.heading, actor.body) : null;
         const baseDmg =
@@ -4079,6 +4275,7 @@ export class CombatSimulation implements CombatEngine {
         for (const p of skill.pulseTicks) {
           if (su.hp <= 0) break;
           const pTick = T + skill.castTicks + p;
+          recordEffectTick(tgt.id, pTick);
           expireSimStatuses(su, pTick);
           const broken = isSimBroken(su, pTick);
           const vulnBps = simVulnBps(su, pTick);
@@ -4092,6 +4289,7 @@ export class CombatSimulation implements CombatEngine {
 
           if (su.hp <= 0) {
             lethalTick = pTick;
+            lethalTickMap.set(tgt.id, pTick);
             break;
           }
           if (!broken && su.brk >= tgt.resources.maxBreak) {
@@ -4103,6 +4301,7 @@ export class CombatSimulation implements CombatEngine {
               untilTick: pTick + this.tuning.constants.brokenDurationTicks,
               magnitudeBps: this.tuning.constants.brokenDamageBps,
             });
+            if (!breakTickMap.has(tgt.id)) breakTickMap.set(tgt.id, pTick);
           }
         }
         // F-11: Early target death transitions unit-bound action to recovery at lethalTick!
@@ -4115,7 +4314,92 @@ export class CombatSimulation implements CombatEngine {
     // Preserve canonical unit ordering for affectedIds
     const affectedIds = this.state.units.filter((u) => affectedSet.has(u.id)).map((u) => u.id);
 
-    return {
+    // Build §4.2 terrain summary for valid cast
+    const terrain = evaluatePreviewTerrain(
+      skill,
+      v.targetPos,
+      v.targetUnit,
+      predictedObstacleImpacts
+    );
+
+    // Build §4.2 impacts array for valid finite casts in canonical unit order
+    let impacts: PreviewImpact[] | undefined;
+    if (skill.kind !== 'taunt') {
+      impacts = [];
+      for (const u of this.state.units) {
+        const effTicks = effectTicksMap.get(u.id);
+        if (!effTicks || effTicks.length === 0) continue;
+        const firstImpactTick = effTicks[0];
+        const windows: PreviewImpactWindow[] = [];
+        // Currently active Broken/Vulnerable windows in observation order (§4.2)
+        for (const st of u.statuses) {
+          if (st.id !== 'broken' && st.id !== 'vulnerable') continue;
+          if (!isStatusActiveAt(st, T)) continue;
+          const activeEffectTicks = effTicks.filter((ht) => st.startTick <= ht && ht < st.untilTick);
+          windows.push({
+            id: st.id,
+            untilTick: st.untilTick,
+            activeAtFirstImpact: st.startTick <= firstImpactTick && firstImpactTick < st.untilTick,
+            activeEffectTicks,
+          });
+        }
+        impacts.push({
+          targetId: u.id,
+          effectTicks: [...effTicks],
+          firstImpactTick,
+          breakTick: breakTickMap.get(u.id) ?? null,
+          lethalTick: lethalTickMap.get(u.id) ?? null,
+          windows,
+        });
+      }
+    }
+
+    // Build §4.2 interrupt projection strictly for valid Kurumi E (skill.kind === 'interrupt')
+    let interrupt: PreviewInterrupt | undefined;
+    if (skill.kind === 'interrupt' && v.targetUnit) {
+      const hitTick = T + skill.castTicks + (skill.pulseTicks[0] ?? 1);
+      const tgtFg = v.targetUnit.actions.foreground;
+      if (!tgtFg || (tgtFg.phase !== 'cast' && tgtFg.phase !== 'channel')) {
+        interrupt = {
+          actionId: null,
+          skillId: null,
+          hitTick,
+          channelEndTick: null,
+          nextEnemyImpactTick: null,
+          preventedTicks: [],
+          verdict: 'none',
+        };
+      } else {
+        const tl = computeActionTimeline(tgtFg, T, this.tuning);
+        const channelEndTick = tl.channelEndTick;
+        const nextEnemyImpactTick = tl.nextImpactTick;
+        // Tie rule: allied effects resolve before enemy effects, so t >= hitTick prevents it
+        const preventedTicks = tl.remainingImpactTicks.filter(
+          (t) => t >= hitTick && (channelEndTick === null || t <= channelEndTick)
+        );
+        let verdict: PreviewInterrupt['verdict'];
+        if (preventedTicks.length === 0) {
+          verdict = 'tooLate';
+        } else if (lethalTickMap.get(v.targetUnit.id) !== undefined) {
+          verdict = 'kill';
+        } else if (breakTickMap.get(v.targetUnit.id) !== undefined) {
+          verdict = 'break';
+        } else {
+          verdict = 'interrupt';
+        }
+        interrupt = {
+          actionId: tgtFg.instanceId,
+          skillId: tgtFg.skillId,
+          hitTick,
+          channelEndTick,
+          nextEnemyImpactTick,
+          preventedTicks,
+          verdict,
+        };
+      }
+    }
+
+    const result: PreviewResult = {
       ok: true,
       code: null,
       actorId: actor.id,
@@ -4139,7 +4423,15 @@ export class CombatSimulation implements CombatEngine {
       path: [],
       pathLength: null,
       arrivalTicks: null,
+      terrain,
     };
+    if (impacts !== undefined) {
+      result.impacts = impacts;
+    }
+    if (interrupt !== undefined) {
+      result.interrupt = interrupt;
+    }
+    return result;
   }
 
   exportReplay(): CombatReplay {

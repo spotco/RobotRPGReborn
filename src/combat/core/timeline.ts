@@ -1,0 +1,231 @@
+import { ActionState, TuningConfig } from './types';
+
+export type TimeSpeed = 0.25 | 0.5 | 1 | 2;
+
+export interface ActionTimeline {
+  phase: ActionState['phase'];
+  castEndTick: number;
+  channelEndTick: number | null;
+  recoveryEndTick: number | null;
+  nextImpactTick: number | null;
+  remainingImpactTicks: number[];
+  remainingImpactCount: number;
+  phaseRemainingTicks: number | null;
+  totalRemainingTicks: number | null;
+  isSweep: boolean;
+  isIndefinite: boolean;
+  isRecovering: boolean;
+}
+
+/**
+ * Pure authoritative action timeline calculator (§2.2).
+ * Uses embedded engine tuning and absolute action timestamps so cast time is never added twice.
+ */
+export function computeActionTimeline(
+  action: ActionState,
+  currentTick: number,
+  tuning: Readonly<TuningConfig>
+): ActionTimeline {
+  const skill = tuning.skills[action.skillId];
+  if (!skill) {
+    return {
+      phase: action.phase,
+      castEndTick: action.startedTick,
+      channelEndTick: null,
+      recoveryEndTick: null,
+      nextImpactTick: null,
+      remainingImpactTicks: [],
+      remainingImpactCount: 0,
+      phaseRemainingTicks: action.remainingTicks !== null ? Math.max(0, action.remainingTicks) : null,
+      totalRemainingTicks: action.remainingTicks !== null ? Math.max(0, action.remainingTicks) : null,
+      isSweep: false,
+      isIndefinite: action.totalTicks === null && action.remainingTicks === null,
+      isRecovering: action.phase === 'recover',
+    };
+  }
+
+  const castEndTick = action.startedTick + skill.castTicks;
+
+  // Persistent indefinite channel (e.g. Kurumi's AoE Taunt Channel)
+  if (skill.channelTicks === null) {
+    return {
+      phase: action.phase,
+      castEndTick,
+      channelEndTick: null,
+      recoveryEndTick: null,
+      nextImpactTick: null,
+      remainingImpactTicks: [],
+      remainingImpactCount: 0,
+      phaseRemainingTicks: null,
+      totalRemainingTicks: null,
+      isSweep: false,
+      isIndefinite: true,
+      isRecovering: false,
+    };
+  }
+
+  const channelEndTick = castEndTick + skill.channelTicks;
+
+  if (action.phase === 'recover') {
+    const phaseRem =
+      action.remainingTicks !== null
+        ? Math.max(0, action.remainingTicks)
+        : Math.max(0, skill.recoverTicks - action.elapsedTicks);
+    const recoveryEndTick = action.phaseStartedTick + skill.recoverTicks;
+    return {
+      phase: 'recover',
+      castEndTick,
+      channelEndTick,
+      recoveryEndTick,
+      nextImpactTick: null,
+      remainingImpactTicks: [],
+      remainingImpactCount: 0,
+      phaseRemainingTicks: phaseRem,
+      totalRemainingTicks: Math.max(0, recoveryEndTick - currentTick),
+      isSweep: false,
+      isIndefinite: false,
+      isRecovering: true,
+    };
+  }
+
+  const recoveryEndTick = channelEndTick + skill.recoverTicks;
+  const phaseRemainingTicks =
+    action.phase === 'cast'
+      ? Math.max(0, castEndTick - currentTick)
+      : Math.max(0, channelEndTick - currentTick);
+  const totalRemainingTicks = Math.max(0, recoveryEndTick - currentTick);
+
+  // Dashes perform sweep contact checks on ticks C+1 .. C+channelTicks inclusive
+  if (skill.kind === 'dash') {
+    const sweepTicks: number[] = [];
+    if (!action.dashStopped) {
+      for (let t = castEndTick + 1; t <= channelEndTick; t++) {
+        if (t > currentTick) sweepTicks.push(t);
+      }
+    }
+    return {
+      phase: action.phase,
+      castEndTick,
+      channelEndTick,
+      recoveryEndTick,
+      nextImpactTick: sweepTicks.length > 0 ? sweepTicks[0] : null,
+      remainingImpactTicks: sweepTicks,
+      remainingImpactCount: sweepTicks.length,
+      phaseRemainingTicks,
+      totalRemainingTicks,
+      isSweep: true,
+      isIndefinite: false,
+      isRecovering: false,
+    };
+  }
+
+  // Finite pulse skills: map C + p, drop already completed pulses, retain ticks > currentTick
+  const remainingImpactTicks = skill.pulseTicks
+    .map((p) => castEndTick + p)
+    .slice(action.pulsesCompleted)
+    .filter((t) => t > currentTick);
+
+  return {
+    phase: action.phase,
+    castEndTick,
+    channelEndTick,
+    recoveryEndTick,
+    nextImpactTick: remainingImpactTicks.length > 0 ? remainingImpactTicks[0] : null,
+    remainingImpactTicks,
+    remainingImpactCount: remainingImpactTicks.length,
+    phaseRemainingTicks,
+    totalRemainingTicks,
+    isSweep: false,
+    isIndefinite: false,
+    isRecovering: false,
+  };
+}
+
+/**
+ * Format an absolute simulation boundary, e.g. `T=28`.
+ */
+export function formatTickBoundary(tick: number): string {
+  return `T=${Math.max(0, Math.trunc(tick))}`;
+}
+
+/**
+ * Format a tick duration, e.g. `10t`.
+ */
+export function formatTickDuration(ticks: number): string {
+  return `${Math.max(0, Math.trunc(ticks))}t`;
+}
+
+/**
+ * Format simulation seconds (`d / 10`), always 1 decimal, e.g. `1.0 sim s`.
+ */
+export function formatSimSeconds(ticks: number): string {
+  const d = Math.max(0, Math.trunc(ticks));
+  const whole = Math.floor(d / 10);
+  const tenths = d % 10;
+  return `${whole}.${tenths} sim s`;
+}
+
+/**
+ * Compute exact unpaused real seconds numeric string (`d / (10 * speed)`),
+ * using 1 decimal normally and 2 decimals when needed so 1t at 2× reads `0.05`.
+ */
+export function formatRealSecondsNumber(ticks: number, speed: TimeSpeed): string {
+  const d = Math.max(0, Math.trunc(ticks));
+  // Multiply to integer hundredths of a second: d * 10 / speed
+  // Since speed in {0.25, 0.5, 1, 2}, multiplier in {40, 20, 10, 5} is exact integer!
+  const mult = speed === 0.25 ? 40 : speed === 0.5 ? 20 : speed === 1 ? 10 : 5;
+  const hundredths = d * mult;
+  const whole = Math.floor(hundredths / 100);
+  const rem = hundredths % 100;
+  if (rem % 10 === 0) {
+    return `${whole}.${Math.floor(rem / 10)}`;
+  }
+  return `${whole}.${String(rem).padStart(2, '0')}`;
+}
+
+/**
+ * Format real seconds without `@speed×` suffix, e.g. `4.0 real s` or `0.05 real s`.
+ */
+export function formatRealSeconds(ticks: number, speed: TimeSpeed): string {
+  return `${formatRealSecondsNumber(ticks, speed)} real s`;
+}
+
+/**
+ * Format real seconds with explicit speed suffix, e.g. `4.0 real s @0.25×`.
+ */
+export function formatRealSecondsAtSpeed(ticks: number, speed: TimeSpeed): string {
+  return `${formatRealSecondsNumber(ticks, speed)} real s @${speed}×`;
+}
+
+/**
+ * Format the persistent top-bar time-unit legend, e.g. `10t = 1.0 sim s = 4.0 real s @0.25×`.
+ */
+export function formatTimeLegend(speed: TimeSpeed): string {
+  return `10t = 1.0 sim s = ${formatRealSecondsAtSpeed(10, speed)}`;
+}
+
+/**
+ * Format a duration with tick, sim-second, and real-second equivalents.
+ */
+export function formatDurationParts(
+  ticks: number,
+  speed: TimeSpeed,
+  includeSpeed = true
+): string {
+  const real = includeSpeed
+    ? formatRealSecondsAtSpeed(ticks, speed)
+    : formatRealSeconds(ticks, speed);
+  return `${formatTickDuration(ticks)} · ${formatSimSeconds(ticks)} · ${real}`;
+}
+
+/**
+ * Format remaining ticks until an absolute target tick (`max(0, targetTick - currentTick)`).
+ */
+export function formatRemainingUntil(
+  targetTick: number,
+  currentTick: number,
+  speed: TimeSpeed,
+  includeSpeed = false
+): string {
+  return formatDurationParts(Math.max(0, targetTick - currentTick), speed, includeSpeed);
+}

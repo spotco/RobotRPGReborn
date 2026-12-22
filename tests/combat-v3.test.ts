@@ -12,8 +12,16 @@ import {
   canonicalStringify,
   CombatEngine,
   CombatState,
+  computeActionTimeline,
   createCombat,
   distSqBig,
+  formatDurationParts,
+  formatRealSeconds,
+  formatRealSecondsAtSpeed,
+  formatSimSeconds,
+  formatTickBoundary,
+  formatTickDuration,
+  formatTimeLegend,
   hasRationalGroundLOSFromSegment,
   isBodyInArena,
   ObstacleConfig,
@@ -24,6 +32,14 @@ import {
   validateContent,
   verifyReplay,
 } from '../src/combat/core';
+import {
+  BrowserAutopauseEvaluator,
+  DEFAULT_BROWSER_AUTOPAUSE,
+} from '../src/combat/presentation/browser-autopause';
+import {
+  PlaybackClock,
+  stepIntervalMsForSpeed,
+} from '../src/combat/presentation/playback-clock';
 import {
   DslController,
   formatAsciiMap,
@@ -1911,4 +1927,708 @@ test('T79 — Autonomous guard pursuit path stays within leash disk', () => {
     const ren = eng.observe().units.find((u) => u.id === 'ally_ren')!;
     assert.ok(distSqBig({ x: 4000, z: 5000 }, ren.body) <= 2500n * 2500n, 'Ren guard pursuit must stay inside leash disk');
   }
+});
+
+// ==================== V3.1 STEP 2: TIMELINE, PREVIEW, CLOCK & AUTOPAUSE ====================
+
+/**
+ * Snapshot of base-content First Breach scenario & tuning (commit bbbce10) so v3.1 §1.3 & §4.3
+ * fixtures stay green independently of Step 3 content edits.
+ */
+function makeBaseFirstBreachFixture(): { tuning: TuningConfig; scenario: ScenarioConfig } {
+  const tuning = cloneTuning((t) => {
+    t.skills.mortar_bomb.initialReadyTick = 10;
+    t.skills.hound_bite.initialReadyTick = 15;
+  });
+  const scenario = cloneScenario((s) => {
+    s.obstacles = [
+      { id: 'wall_north', kind: 'high', minX: 9200, maxX: 10500, minZ: 1600, maxZ: 3900, height: 2600, maxHp: 0 },
+      { id: 'wall_south', kind: 'high', minX: 9200, maxX: 10500, minZ: 12100, maxZ: 14400, height: 2600, maxHp: 0 },
+      { id: 'cover_north', kind: 'low', minX: 14500, maxX: 16400, minZ: 4000, maxZ: 4900, height: 800, maxHp: 105 },
+      { id: 'cover_south', kind: 'low', minX: 12600, maxX: 14400, minZ: 9600, maxZ: 10500, height: 800, maxHp: 105 },
+    ];
+    s.anchors.south_route = { x: 10900, z: 11000 };
+    s.anchors.firing_position = { x: 6800, z: 10200 };
+  });
+  return { tuning, scenario };
+}
+
+test('V3.1-01 — Pure action timeline helper & unified time-unit formatters (§2.2)', () => {
+  const { tuning } = makeBaseFirstBreachFixture();
+
+  // Base A Bomb at T=18: started 10, cast 16 -> C=26, pulse [2] -> 28 (10t away!)
+  const bombAt18 = computeActionTimeline(
+    {
+      instanceId: 1,
+      skillId: 'mortar_bomb',
+      displayName: 'Arcing Area Bomb',
+      phase: 'cast',
+      startedTick: 10,
+      phaseStartedTick: 10,
+      elapsedTicks: 8,
+      totalTicks: 16,
+      remainingTicks: 8,
+      targetId: null,
+      targetPos: { x: 8279, z: 6454 },
+      lockedHeading: null,
+      footprint: { kind: 'circle', center: { x: 8279, z: 6454 }, radius: 1700, originRadius: 0 },
+      nextPulseTick: null,
+      pulsesCompleted: 0,
+      hitIds: [],
+      dashStopped: false,
+    },
+    18,
+    tuning
+  );
+  assert.equal(bombAt18.castEndTick, 26);
+  assert.equal(bombAt18.phaseRemainingTicks, 8);
+  assert.equal(bombAt18.nextImpactTick, 28);
+  assert.deepEqual(bombAt18.remainingImpactTicks, [28]);
+  assert.equal(bombAt18.remainingImpactCount, 1);
+  assert.equal(bombAt18.recoveryEndTick, 34);
+  assert.equal(bombAt18.totalRemainingTicks, 16);
+  assert.equal(bombAt18.isSweep, false);
+  assert.equal(bombAt18.isIndefinite, false);
+
+  // Revised Triple: started 55, cast 18 -> C=73, channel 9 -> recover 82, pulses [1,5,9] -> 74,78,82
+  const tripleActionBase = {
+    instanceId: 2,
+    skillId: 'mortar_triple',
+    displayName: 'Three Arcing Area Bombs',
+    startedTick: 55,
+    targetId: null,
+    targetPos: { x: 6000, z: 8000 },
+    lockedHeading: null,
+    footprint: { kind: 'circle' as const, center: { x: 6000, z: 8000 }, radius: 1500, originRadius: 0 },
+    hitIds: [],
+    dashStopped: false,
+  };
+  const t56 = computeActionTimeline(
+    { ...tripleActionBase, phase: 'cast', phaseStartedTick: 55, elapsedTicks: 1, totalTicks: 18, remainingTicks: 17, nextPulseTick: null, pulsesCompleted: 0 },
+    56,
+    tuning
+  );
+  assert.equal(t56.phaseRemainingTicks, 17);
+  assert.equal(t56.nextImpactTick, 74);
+  assert.deepEqual(t56.remainingImpactTicks, [74, 78, 82]);
+  assert.equal(t56.remainingImpactCount, 3);
+
+  const t74 = computeActionTimeline(
+    { ...tripleActionBase, phase: 'channel', phaseStartedTick: 73, elapsedTicks: 1, totalTicks: 9, remainingTicks: 8, nextPulseTick: 5, pulsesCompleted: 1 },
+    74,
+    tuning
+  );
+  assert.equal(t74.nextImpactTick, 78);
+  assert.deepEqual(t74.remainingImpactTicks, [78, 82]);
+  assert.equal(t74.remainingImpactCount, 2);
+
+  const t78 = computeActionTimeline(
+    { ...tripleActionBase, phase: 'channel', phaseStartedTick: 73, elapsedTicks: 5, totalTicks: 9, remainingTicks: 4, nextPulseTick: 9, pulsesCompleted: 2 },
+    78,
+    tuning
+  );
+  assert.equal(t78.nextImpactTick, 82);
+  assert.deepEqual(t78.remainingImpactTicks, [82]);
+  assert.equal(t78.remainingImpactCount, 1);
+
+  const t82 = computeActionTimeline(
+    { ...tripleActionBase, phase: 'recover', phaseStartedTick: 82, elapsedTicks: 0, totalTicks: 6, remainingTicks: 6, nextPulseTick: null, pulsesCompleted: 3 },
+    82,
+    tuning
+  );
+  assert.equal(t82.isRecovering, true);
+  assert.equal(t82.nextImpactTick, null);
+  assert.deepEqual(t82.remainingImpactTicks, []);
+  assert.equal(t82.remainingImpactCount, 0);
+  assert.equal(t82.recoveryEndTick, 88);
+
+  // Dash sweep checks: C+1 .. C+channelTicks inclusive; dashStopped empties remaining sweeps
+  const dashBase = {
+    instanceId: 3,
+    skillId: 'hound_dash',
+    displayName: 'Dash Forward Attack',
+    startedTick: 5,
+    targetId: null,
+    targetPos: { x: 8000, z: 6000 },
+    lockedHeading: { x: -10000, z: 0 },
+    footprint: { kind: 'capsule' as const, from: { x: 13000, z: 4800 }, to: { x: 8000, z: 6000 }, radius: 600 },
+    nextPulseTick: null,
+    pulsesCompleted: 0,
+    hitIds: [],
+  };
+  const d6 = computeActionTimeline(
+    { ...dashBase, phase: 'cast', phaseStartedTick: 5, elapsedTicks: 1, totalTicks: 8, remainingTicks: 7, dashStopped: false },
+    6,
+    tuning
+  );
+  assert.equal(d6.isSweep, true);
+  assert.deepEqual(d6.remainingImpactTicks, [14, 15, 16, 17, 18]);
+  assert.equal(d6.remainingImpactCount, 5);
+  const dStopped = computeActionTimeline(
+    { ...dashBase, phase: 'channel', phaseStartedTick: 13, elapsedTicks: 1, totalTicks: 5, remainingTicks: 4, dashStopped: true },
+    14,
+    tuning
+  );
+  assert.deepEqual(dStopped.remainingImpactTicks, []);
+  assert.equal(dStopped.remainingImpactCount, 0);
+
+  // Taunt indefinite channel
+  const taunt = computeActionTimeline(
+    {
+      instanceId: 4,
+      skillId: 'kurumi_taunt',
+      displayName: 'AoE Taunt Channel',
+      phase: 'channel',
+      startedTick: 0,
+      phaseStartedTick: 0,
+      elapsedTicks: 10,
+      totalTicks: null,
+      remainingTicks: null,
+      targetId: null,
+      targetPos: null,
+      lockedHeading: null,
+      footprint: { kind: 'aura', center: { x: 6000, z: 8000 }, radius: 4500, originRadius: 650, affectedIds: ['enemy_sentinel'] },
+      nextPulseTick: 20,
+      pulsesCompleted: 1,
+      hitIds: [],
+      dashStopped: false,
+    },
+    10,
+    tuning
+  );
+  assert.equal(taunt.isIndefinite, true);
+  assert.equal(taunt.nextImpactTick, null);
+  assert.equal(taunt.phaseRemainingTicks, null);
+  assert.equal(taunt.totalRemainingTicks, null);
+
+  // Unified formatters
+  assert.equal(formatTickBoundary(28), 'T=28');
+  assert.equal(formatTickDuration(10), '10t');
+  assert.equal(formatSimSeconds(10), '1.0 sim s');
+  assert.equal(formatRealSecondsAtSpeed(10, 0.25), '4.0 real s @0.25×');
+  assert.equal(formatRealSeconds(1, 2), '0.05 real s');
+  assert.equal(formatRealSeconds(10, 2), '0.5 real s');
+  assert.equal(formatTimeLegend(0.25), '10t = 1.0 sim s = 4.0 real s @0.25×');
+  assert.equal(formatTimeLegend(0.5), '10t = 1.0 sim s = 2.0 real s @0.5×');
+  assert.equal(formatTimeLegend(1), '10t = 1.0 sim s = 1.0 real s @1×');
+  assert.equal(formatTimeLegend(2), '10t = 1.0 sim s = 0.5 real s @2×');
+  assert.equal(formatDurationParts(10, 0.25), '10t · 1.0 sim s · 4.0 real s @0.25×');
+});
+
+test('V3.1-02 — Base-content B124 vs B126 Ren Q expiry-equality fixture (§1.3, §4.2)', () => {
+  const baseBThrough124 = [
+    'kurumi focus sentinel',
+    'kurumi channel Q',
+    'ren flank mortar',
+    'manami focus mortar',
+    'simone move 11.5 5.3',
+    'advance 18',
+    'kurumi cast E sentinel',
+    'advance 6',
+    'simone cast E mortar',
+    'manami cast Q mortar',
+    'advance 12',
+    'simone cast Q kurumi',
+    'advance 3',
+    'manami cast E 17.8 8',
+    'advance 6',
+    'ren cast Q mortar',
+    'advance 6',
+    'simone move 5.8 5.3',
+    'advance 3',
+    'kurumi move 5.8 8',
+    'advance 1',
+    'manami move 6 10.5',
+    'ren flank sentinel',
+    'advance 12',
+    'manami cast Q hound',
+    'advance 10',
+    'kurumi focus sentinel',
+    'advance 7',
+    'kurumi cast E sentinel',
+    'simone cast Q kurumi',
+    'advance 2',
+    'ren cast Q sentinel',
+    'advance 18',
+    'simone cast E sentinel',
+    'advance 4',
+    'manami cast Q hound',
+    'advance 16',
+    'assert broken sentinel',
+    'manami cast E 8 8',
+  ].join('\n');
+
+  // Branch 1: issue Ren Q at T=124 -> hits at 128 during Broken [105,130) & Vuln [109,144) -> 371 HP / 0 BR
+  const f1 = makeBaseFirstBreachFixture();
+  const e1 = createCombat(f1.tuning, f1.scenario);
+  const d1 = new DslController(e1);
+  assert.equal(d1.exec(baseBThrough124).ok, true);
+  assert.equal(e1.observe().tick, 124);
+
+  const p124 = e1.preview({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(p124.ok, true);
+  assert.equal(p124.positionClass, 'rear');
+  assert.equal(p124.predictedDamage.enemy_sentinel, 371);
+  assert.equal(p124.predictedBreak.enemy_sentinel, 0);
+  assert.ok(p124.impacts);
+  const imp124 = p124.impacts.find((x) => x.targetId === 'enemy_sentinel')!;
+  assert.deepEqual(imp124.effectTicks, [128]);
+  assert.equal(imp124.firstImpactTick, 128);
+  assert.equal(imp124.breakTick, null);
+  assert.equal(imp124.lethalTick, null);
+  const brkWin124 = imp124.windows.find((w) => w.id === 'broken')!;
+  const vulnWin124 = imp124.windows.find((w) => w.id === 'vulnerable')!;
+  assert.equal(brkWin124.untilTick, 130);
+  assert.equal(brkWin124.activeAtFirstImpact, true);
+  assert.deepEqual(brkWin124.activeEffectTicks, [128]);
+  assert.equal(vulnWin124.untilTick, 144);
+  assert.equal(vulnWin124.activeAtFirstImpact, true);
+
+  assert.equal(e1.issue({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } }).ok, true);
+  e1.advance(4);
+  const hit128 = e1.getAllEvents().find((ev) => ev.type === 'hit' && ev.tick === 128 && ev.skillId === 'ren_back_melee')!;
+  assert.equal(hit128.damage, 371);
+  assert.equal(hit128.breakDamage, 0);
+
+  // Branch 2: wait 2 ticks, issue Ren Q at T=126 -> hits at 130 when Broken [105,130) EXPIRES FIRST -> 247 HP / 32 BR
+  const f2 = makeBaseFirstBreachFixture();
+  const e2 = createCombat(f2.tuning, f2.scenario);
+  const d2 = new DslController(e2);
+  assert.equal(d2.exec(baseBThrough124).ok, true);
+  e2.advance(2);
+  assert.equal(e2.observe().tick, 126);
+
+  const p126 = e2.preview({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(p126.ok, true);
+  assert.equal(p126.positionClass, 'rear');
+  assert.equal(p126.predictedDamage.enemy_sentinel, 247);
+  assert.equal(p126.predictedBreak.enemy_sentinel, 32);
+  assert.ok(p126.impacts);
+  const imp126 = p126.impacts.find((x) => x.targetId === 'enemy_sentinel')!;
+  assert.deepEqual(imp126.effectTicks, [130]);
+  const brkWin126 = imp126.windows.find((w) => w.id === 'broken')!;
+  const vulnWin126 = imp126.windows.find((w) => w.id === 'vulnerable')!;
+  assert.equal(brkWin126.untilTick, 130);
+  assert.equal(brkWin126.activeAtFirstImpact, false);
+  assert.deepEqual(brkWin126.activeEffectTicks, []);
+  assert.equal(vulnWin126.activeAtFirstImpact, true);
+  assert.deepEqual(vulnWin126.activeEffectTicks, [130]);
+
+  assert.equal(e2.issue({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } }).ok, true);
+  e2.advance(4);
+  const hit130 = e2.getAllEvents().find((ev) => ev.type === 'hit' && ev.tick === 130 && ev.skillId === 'ren_back_melee')!;
+  assert.equal(hit130.damage, 247);
+  assert.equal(hit130.breakDamage, 32);
+});
+
+test('V3.1-03 — Kurumi E interrupt fixtures A18/A27/A28/A29 + break/kill/none (§4.2, §4.3)', () => {
+  const aOpeningNoE18 = [
+    'kurumi channel Q',
+    'kurumi focus sentinel',
+    'ren flank sentinel',
+    'advance 3',
+    'simone cast E hound',
+    'manami cast Q hound',
+    'advance 15',
+    'manami cast E 9.6 7.6',
+  ].join('\n');
+
+  const runAt = (extraAdvance: number) => {
+    const f = makeBaseFirstBreachFixture();
+    const eng = createCombat(f.tuning, f.scenario);
+    const dsl = new DslController(eng);
+    assert.equal(dsl.exec(aOpeningNoE18).ok, true);
+    if (extraAdvance > 0) eng.advance(extraAdvance);
+    return { eng, prev: eng.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'E', target: { kind: 'unit', id: 'enemy_sentinel' } }) };
+  };
+
+  // A18: hit 21 prevents Cleave 30
+  const a18 = runAt(0);
+  assert.equal(a18.prev.interrupt?.hitTick, 21);
+  assert.equal(a18.prev.interrupt?.nextEnemyImpactTick, 30);
+  assert.equal(a18.prev.interrupt?.channelEndTick, 31);
+  assert.deepEqual(a18.prev.interrupt?.preventedTicks, [30]);
+  assert.equal(a18.prev.interrupt?.verdict, 'interrupt');
+
+  // A27: exact tie at 30 prevents Cleave!
+  const a27 = runAt(9);
+  assert.equal(a27.prev.interrupt?.hitTick, 30);
+  assert.deepEqual(a27.prev.interrupt?.preventedTicks, [30]);
+  assert.equal(a27.prev.interrupt?.verdict, 'interrupt');
+
+  // A28: hit 31 after Cleave 30 -> tooLate!
+  const a28 = runAt(10);
+  assert.equal(a28.prev.interrupt?.hitTick, 31);
+  assert.deepEqual(a28.prev.interrupt?.preventedTicks, []);
+  assert.equal(a28.prev.interrupt?.verdict, 'tooLate');
+
+  // A29: hit 32 -> tooLate (Cleave still in channel with pulse 30 past)
+  const a29 = runAt(11);
+  assert.equal(a29.prev.interrupt?.hitTick, 32);
+  assert.deepEqual(a29.prev.interrupt?.preventedTicks, []);
+  assert.equal(a29.prev.interrupt?.verdict, 'tooLate');
+
+  // Recovering / absent foreground cast -> verdict 'none'
+  const a32 = runAt(14);
+  assert.equal(a32.prev.interrupt?.verdict, 'none');
+  assert.equal(a32.prev.interrupt?.actionId, null);
+  assert.equal(a32.prev.interrupt?.skillId, null);
+  assert.equal(a32.prev.interrupt?.channelEndTick, null);
+  assert.deepEqual(a32.prev.interrupt?.preventedTicks, []);
+
+  // Break verdict (surviving Break cancels cast instead of skill_interrupt)
+  const fBreak = makeFixture({
+    allies: { ally_kurumi: { x: 6000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 7800, z: 5000, facing: { x: -10000, z: 0 }, startBreak: 150 }],
+    tuningMut: (t) => {
+      t.skills.sentinel_cleave.initialReadyTick = 0;
+    },
+  });
+  const eBreak = createCombat(fBreak.tuning, fBreak.scenario);
+  eBreak.step(); // Sentinel starts Cleave during 0->1
+  const pBreak = eBreak.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'E', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(pBreak.interrupt?.verdict, 'break');
+  assert.equal(pBreak.impacts?.[0].breakTick, 4);
+  assert.equal(pBreak.impacts?.[0].lethalTick, null);
+
+  // Kill verdict (lethal takes precedence over Break)
+  const fKill = makeFixture({
+    allies: { ally_kurumi: { x: 6000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 7800, z: 5000, facing: { x: -10000, z: 0 }, startHp: 40, startBreak: 150 }],
+    tuningMut: (t) => {
+      t.skills.sentinel_cleave.initialReadyTick = 0;
+    },
+  });
+  const eKill = createCombat(fKill.tuning, fKill.scenario);
+  eKill.step();
+  const pKill = eKill.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'E', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(pKill.interrupt?.verdict, 'kill');
+  assert.equal(pKill.impacts?.[0].lethalTick, 4);
+  assert.equal(pKill.impacts?.[0].breakTick, null);
+});
+
+test('V3.1-04 — Preview terrain diagnostics, multi-pulse obstacle destruction, heal cap & purity (§4.2)', () => {
+  // Multi-pulse area obstacle destruction (105 -> 70 -> 35 -> 0) + arcOverWalls + scenario order
+  const { tuning, scenario } = makeFixture({
+    allies: { ally_manami: { x: 8000, z: 10200 }, ally_simone: { x: 6000, z: 10200 } },
+    enemies: [{ id: 'enemy_mortar', unit: 'mortar', x: 17800, z: 8000, facing: { x: -10000, z: 0 } }],
+    obstacles: [
+      // Deliberately non-ASCII order: z_wall before a_cover to verify scenario order!
+      { id: 'wall_south', kind: 'high', minX: 9200, maxX: 10500, minZ: 9650, maxZ: 11950, height: 2600, maxHp: 0 },
+      { id: 'cover_north', kind: 'low', minX: 14500, maxX: 16400, minZ: 8100, maxZ: 9000, height: 800, maxHp: 105 },
+    ],
+    tuningMut: (t) => {
+      t.units.mortar.speed = 1;
+      t.skills.mortar_bomb.initialReadyTick = 500;
+      t.skills.mortar_triple.initialReadyTick = 500;
+    },
+  });
+  const eng = createCombat(tuning, scenario);
+  const obsBefore = canonicalStringify(eng.observe());
+  const replayBefore = canonicalStringify(eng.exportReplay());
+
+  // Invalid Q blocked by wall_south preserves primary error AND returns terrain diagnostic
+  const pQ = eng.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_mortar' } });
+  assert.equal(pQ.ok, false);
+  assert.equal(pQ.code, 'BLOCKED');
+  assert.equal(pQ.terrain?.blockedBy, 'wall_south');
+  assert.deepEqual(pQ.terrain?.coveredBy, []);
+  assert.equal(pQ.impacts, undefined);
+  assert.equal(pQ.interrupt, undefined);
+
+  // Valid E arcs over wall_south and destroys cover_north across 3 pulses (105 -> 70 -> 35 -> 0 at T=15)
+  const pE = eng.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'E', target: { kind: 'point', pos: { x: 17800, z: 8000 } } });
+  assert.equal(pE.ok, true);
+  assert.equal(pE.terrain?.trajectoryKind, 'arc');
+  assert.equal(pE.terrain?.blockedBy, null);
+  assert.deepEqual(pE.terrain?.arcOverWalls, ['wall_south']);
+  assert.deepEqual(pE.terrain?.obstacles, [
+    { id: 'cover_north', hpBefore: 105, hpAfter: 0, destroyedTick: 15 },
+  ]);
+  assert.equal(pE.terrain?.coverDamageBps, 7000);
+  assert.equal(pE.impacts?.[0].targetId, 'enemy_mortar');
+  assert.deepEqual(pE.impacts?.[0].effectTicks, [9, 12, 15]);
+
+  // Queue-only preview omits terrain, impacts, interrupt
+  const pQueue = eng.preview({
+    kind: 'queue',
+    actorId: 'ally_manami',
+    command: { kind: 'hold', actorId: 'ally_manami' },
+  });
+  assert.equal(pQueue.ok, true);
+  assert.equal(pQueue.terrain, undefined);
+  assert.equal(pQueue.impacts, undefined);
+  assert.equal(pQueue.interrupt, undefined);
+
+  // Heal cap impact row
+  const pHeal = eng.preview({
+    kind: 'cast',
+    actorId: 'ally_simone',
+    slot: 'Q',
+    target: { kind: 'unit', id: 'ally_manami' },
+  });
+  assert.equal(pHeal.ok, true);
+  assert.equal(pHeal.predictedHealing.ally_manami, 0);
+  assert.deepEqual(pHeal.impacts?.[0].effectTicks, [4, 7]);
+
+  // Mutate returned preview objects aggressively — must NOT affect engine observation or replay!
+  pE.terrain!.arcOverWalls.push('tampered');
+  pE.terrain!.obstacles[0].hpAfter = 999;
+  pE.impacts![0].effectTicks.push(999);
+  assert.equal(canonicalStringify(eng.observe()), obsBefore);
+  assert.equal(canonicalStringify(eng.exportReplay()), replayBefore);
+
+  // 3D collision wins over low cover (high wall after low cover in scenario order)
+  const f3d = makeFixture({
+    allies: { ally_manami: { x: 4000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 11000, z: 5000, facing: { x: -10000, z: 0 } }],
+    obstacles: [
+      { id: 'low_first', kind: 'low', minX: 5500, maxX: 6500, minZ: 4000, maxZ: 6000, height: 800, maxHp: 105 },
+      { id: 'high_second', kind: 'high', minX: 7500, maxX: 8500, minZ: 4000, maxZ: 6000, height: 2600, maxHp: 0 },
+    ],
+  });
+  const e3d = createCombat(f3d.tuning, f3d.scenario);
+  const p3d = e3d.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(p3d.ok, false);
+  assert.equal(p3d.code, 'BLOCKED');
+  assert.equal(p3d.terrain?.blockedBy, 'high_second');
+  assert.deepEqual(p3d.terrain?.coveredBy, []);
+});
+
+test('V3.1-05 — PlaybackClock exact pacing, 5-step cap, speed switch & freeze (§2.1)', () => {
+  // Invalid speed throws RangeError
+  const clockErr = new PlaybackClock();
+  assert.throws(() => clockErr.setSpeed(3, 0, true, true), RangeError);
+  assert.throws(() => clockErr.setSpeed(0, 0, true, true), RangeError);
+
+  // One ms short of 10 intervals gives 9 ticks; last ms gives 10 ticks at all 4 speeds
+  for (const speed of [0.25, 0.5, 1, 2] as const) {
+    const interval = stepIntervalMsForSpeed(speed);
+    const clock = new PlaybackClock();
+    clock.setSpeed(speed, 0, true, true);
+    clock.resume(0, true);
+    let ticks = 0;
+    const endMinus1 = 10 * interval - 1;
+    let now = 0;
+    while (now < endMinus1) {
+      now = Math.min(endMinus1, now + 50);
+      ticks += clock.advanceFrame(now, true, true, () => {
+        ticks;
+        return false;
+      }).steps;
+    }
+    assert.equal(ticks, 9, `speed ${speed}x at ${endMinus1}ms should have 9 ticks`);
+    ticks += clock.advanceFrame(10 * interval, true, true, () => false).steps;
+    assert.equal(ticks, 10, `speed ${speed}x at ${10 * interval}ms should have 10 ticks`);
+  }
+
+  // 5-step cap per frame + carry excess visible time
+  const capClock = new PlaybackClock();
+  capClock.setSpeed(1, 0, true, true); // 100ms per tick
+  capClock.resume(0, true);
+  const f1 = capClock.advanceFrame(750, true, true, () => false);
+  assert.equal(f1.steps, 5);
+  assert.equal(capClock.getAccumulatorMs(), 250);
+  const f2 = capClock.advanceFrame(750, true, true, () => false);
+  assert.equal(f2.steps, 2);
+  assert.equal(capClock.getAccumulatorMs(), 50);
+
+  // Half-interval speed switch never steps inside setter and converts credit cleanly
+  const swClock = new PlaybackClock();
+  swClock.setSpeed(0.25, 0, true, true); // 400ms interval
+  swClock.resume(0, true);
+  let swSteps = 0;
+  swSteps += swClock.advanceFrame(0, true, true, () => false).steps;
+  // Advance 200ms (half interval) inside setter to 0.5x (200ms interval)
+  swClock.setSpeed(0.5, 200, true, true);
+  assert.equal(swSteps, 0);
+  assert.equal(swClock.getAccumulatorMs(), 100);
+  assert.equal(swClock.advanceFrame(299, true, true, () => false).steps, 0);
+  assert.equal(swClock.advanceFrame(300, true, true, () => false).steps, 1);
+
+  // Step clamping without wrapping
+  assert.equal(swClock.stepSpeed(1, 300, true, true), 1);
+  assert.equal(swClock.stepSpeed(1, 300, true, true), 2);
+  assert.equal(swClock.stepSpeed(1, 300, true, true), 2);
+  assert.equal(swClock.stepSpeed(-1, 300, true, true), 1);
+  assert.equal(swClock.stepSpeed(-1, 300, true, true), 0.5);
+  assert.equal(swClock.stepSpeed(-1, 300, true, true), 0.25);
+  assert.equal(swClock.stepSpeed(-1, 300, true, true), 0.25);
+
+  // Hidden/paused freeze and no catch-up on resume
+  swClock.pause(500);
+  assert.equal(swClock.advanceFrame(10000, true, true, () => false).steps, 0);
+  swClock.resume(10000, true);
+  assert.equal(swClock.advanceFrame(10000, true, true, () => false).steps, 0);
+  assert.equal(swClock.advanceFrame(10399, true, true, () => false).steps, 0);
+  assert.equal(swClock.advanceFrame(10400, true, true, () => false).steps, 1);
+});
+
+test('V3.1-06 — BrowserAutopauseEvaluator rules, edges, priority, terminal & API validation (§3.1, §3.2)', () => {
+  // Revised timing fixture: Dash @5 (stop 6), Cleave @15 (stop 16), Bomb @25 (stop 26), Bite @40 (excluded!)
+  const tuning = cloneTuning((t) => {
+    t.skills.mortar_bomb.initialReadyTick = 25;
+    t.skills.hound_bite.initialReadyTick = 40;
+  });
+  const scenario = cloneScenario((s) => {
+    s.obstacles = [
+      { id: 'wall_north', kind: 'high', minX: 9200, maxX: 10500, minZ: 1600, maxZ: 3900, height: 2600, maxHp: 0 },
+      { id: 'wall_south', kind: 'high', minX: 9200, maxX: 10500, minZ: 9650, maxZ: 11950, height: 2600, maxHp: 0 },
+      { id: 'cover_north', kind: 'low', minX: 14500, maxX: 16400, minZ: 8100, maxZ: 9000, height: 800, maxHp: 105 },
+      { id: 'cover_south', kind: 'low', minX: 12600, maxX: 14400, minZ: 9600, maxZ: 10500, height: 800, maxHp: 105 },
+    ];
+  });
+  const eng = createCombat(tuning, scenario);
+  const dsl = new DslController(eng);
+  const ap = new BrowserAutopauseEvaluator(eng.observe());
+  assert.deepEqual(ap.getConfig(), DEFAULT_BROWSER_AUTOPAUSE);
+  assert.equal(ap.getLastEvent(), null);
+
+  // Atomic TypeError validation
+  for (const bad of [null, 42, 'x', [], { unknownKey: true }, { dangerousCasts: 1 }, { enemyBreak: true, bad: false }]) {
+    assert.throws(() => ap.setConfig(bad), TypeError);
+  }
+  assert.deepEqual(ap.getConfig(), DEFAULT_BROWSER_AUTOPAUSE);
+
+  // Defensive copy check
+  const cfgCopy = ap.getConfig();
+  cfgCopy.enemyBreak = true;
+  assert.equal(ap.getConfig().enemyBreak, false);
+
+  // A opening stops at 6, 16, 26 (never 5, 15, 25); eventTick is 5, 15, 25
+  const issueAOpening = (d: DslController, tick: number) => {
+    if (tick === 0) {
+      assert.equal(d.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel').ok, true);
+    } else if (tick === 3) {
+      assert.equal(d.exec('simone cast E hound\nmanami cast Q hound').ok, true);
+    } else if (tick === 18) {
+      assert.equal(d.exec('kurumi cast E sentinel\nmanami cast E 9.6 7.6').ok, true);
+    }
+  };
+  const stopTicks: number[] = [];
+  const eventTicks: number[] = [];
+  for (let i = 0; i < 30; i++) {
+    issueAOpening(dsl, eng.observe().tick);
+    const res = dsl.advanceWithAutopause(1, null);
+    const ev = ap.evaluateStep(eng.observe(), res.events, tuning, res);
+    if (ev) {
+      stopTicks.push(ev.tick);
+      eventTicks.push(ev.causes[0].eventTick);
+    }
+  }
+  assert.deepEqual(stopTicks.slice(0, 3), [6, 16, 26]);
+  assert.deepEqual(eventTicks.slice(0, 3), [5, 15, 25]);
+
+  // Disabled rule still consumes edge (enabling later does not retro-trigger)
+  const engDis = createCombat(tuning, scenario);
+  const dslDis = new DslController(engDis);
+  const apDis = new BrowserAutopauseEvaluator(engDis.observe());
+  apDis.setConfig({ dangerousCasts: false });
+  for (let i = 0; i < 6; i++) {
+    issueAOpening(dslDis, engDis.observe().tick);
+    const res = dslDis.advanceWithAutopause(1, null);
+    assert.equal(apDis.evaluateStep(engDis.observe(), res.events, tuning, res), null);
+  }
+  apDis.setConfig({ dangerousCasts: true });
+  const r7 = dslDis.advanceWithAutopause(1, null);
+  assert.equal(apDis.evaluateStep(engDis.observe(), r7.events, tuning, r7), null);
+
+  // Exact 35% critical HP boundary, heal above 35% re-arm, death suppression, and priority ordering
+  const fCrit = makeFixture({
+    allies: { ally_ren: { x: 4000, z: 5000 } }, // maxHp 460 -> 35% is 161.0 exactly!
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 6000, z: 5000, facing: { x: -10000, z: 0 } }],
+  });
+  const eCrit = createCombat(fCrit.tuning, fCrit.scenario);
+  const apCrit = new BrowserAutopauseEvaluator(eCrit.observe());
+  apCrit.setConfig({ enemyBreak: true });
+  const baseObs = eCrit.observe();
+  const makeObsAt = (renHp: number, renAlive = true, result: 'running' | 'defeat' = 'running', sentBroken = false) => {
+    const o = JSON.parse(JSON.stringify(baseObs));
+    o.tick = 10;
+    o.result = result;
+    const ren = o.units.find((u: { id: string }) => u.id === 'ally_ren');
+    ren.resources.hp = renHp;
+    ren.alive = renAlive;
+    const sent = o.units.find((u: { id: string }) => u.id === 'enemy_sentinel');
+    if (sentBroken) {
+      sent.statuses = [{ id: 'broken', sourceId: 'ally_ren', startTick: 10, untilTick: 35, magnitudeBps: 15000 }];
+    }
+    return o;
+  };
+
+  // 162/460 is strictly above 35% -> no pause
+  assert.equal(apCrit.evaluateStep(makeObsAt(162), [], fCrit.tuning, { startTick: 9, endTick: 10, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] }), null);
+  // 161/460 is EXACTLY 35% -> triggers criticalHp!
+  const evCrit = apCrit.evaluateStep(makeObsAt(161), [], fCrit.tuning, { startTick: 9, endTick: 10, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] });
+  assert.ok(evCrit);
+  assert.equal(evCrit.causes[0].rule, 'criticalHp');
+  assert.equal(evCrit.causes[0].thresholdPct, 35);
+  assert.equal(evCrit.causes[0].eventId, null);
+  // Staying at 150 does NOT re-trigger
+  assert.equal(apCrit.evaluateStep(makeObsAt(150), [], fCrit.tuning, { startTick: 10, endTick: 11, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] }), null);
+  // Heal to 162 re-arms, crossing back to 160 pauses again!
+  assert.equal(apCrit.evaluateStep(makeObsAt(162), [], fCrit.tuning, { startTick: 11, endTick: 12, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] }), null);
+  assert.equal(apCrit.evaluateStep(makeObsAt(160), [], fCrit.tuning, { startTick: 12, endTick: 13, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] })?.causes[0].rule, 'criticalHp');
+
+  // Death does NOT trigger criticalHp
+  apCrit.rebase(makeObsAt(300), true);
+  assert.equal(apCrit.evaluateStep(makeObsAt(0, false), [], fCrit.tuning, { startTick: 13, endTick: 14, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] }), null);
+
+  // Terminal suppresses new banner
+  apCrit.rebase(makeObsAt(300), true);
+  assert.equal(apCrit.evaluateStep(makeObsAt(100, true, 'defeat'), [], fCrit.tuning, { startTick: 14, endTick: 15, advancedTicks: 1, reason: 'terminal', triggerIds: [], events: [] }), null);
+  assert.equal(apCrit.getLastEvent(), null);
+
+  // Simultaneous causes priority: criticalHp < enemyBreak < dsl
+  apCrit.rebase(makeObsAt(300), true);
+  const simEv = apCrit.evaluateStep(
+    makeObsAt(100, true, 'running', true),
+    [
+      {
+        id: 77,
+        tick: 10,
+        type: 'break_start',
+        actorId: 'ally_ren',
+        targetId: 'enemy_sentinel',
+        obstacleId: null,
+        skillId: null,
+        displayName: null,
+        actionId: null,
+        phase: null,
+        from: null,
+        to: null,
+        footprint: null,
+        amount: null,
+        damage: null,
+        breakDamage: null,
+        healing: null,
+        hpAfter: null,
+        breakAfter: 180,
+        energyAfter: null,
+        statusId: 'broken',
+        untilTick: 35,
+        positionClass: null,
+        trajectory: null,
+        visual: 'break_flash',
+        durationTicks: 5,
+        reason: null,
+        relatedIds: [],
+      },
+    ],
+    fCrit.tuning,
+    { startTick: 9, endTick: 10, advancedTicks: 1, reason: 'autopause', triggerIds: [3, 1], events: [] }
+  );
+  assert.ok(simEv);
+  assert.deepEqual(
+    simEv.causes.map((c) => c.rule),
+    ['criticalHp', 'enemyBreak', 'dsl', 'dsl']
+  );
+  assert.deepEqual(
+    simEv.causes.filter((c) => c.rule === 'dsl').map((c) => c.triggerId),
+    [1, 3]
+  );
+
+  // Mutating returned last event does not mutate internal state
+  simEv.causes.length = 0;
+  assert.equal(apCrit.getLastEvent()?.causes.length, 4);
 });

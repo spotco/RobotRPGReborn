@@ -609,6 +609,48 @@ export interface AdvanceResult {
   events: CombatEvent[];
 }
 
+export interface PreviewTerrainObstacle {
+  id: string;
+  hpBefore: number;
+  hpAfter: number;
+  destroyedTick: number | null;
+}
+
+export interface PreviewTerrain {
+  trajectoryKind: Trajectory;
+  blockedBy: string | null;
+  coveredBy: string[];
+  arcOverWalls: string[];
+  coverDamageBps: number;
+  obstacles: PreviewTerrainObstacle[];
+}
+
+export interface PreviewImpactWindow {
+  id: StatusId;
+  untilTick: number;
+  activeAtFirstImpact: boolean;
+  activeEffectTicks: number[];
+}
+
+export interface PreviewImpact {
+  targetId: string;
+  effectTicks: number[];
+  firstImpactTick: number;
+  breakTick: number | null;
+  lethalTick: number | null;
+  windows: PreviewImpactWindow[];
+}
+
+export interface PreviewInterrupt {
+  actionId: number | null;
+  skillId: string | null;
+  hitTick: number;
+  channelEndTick: number | null;
+  nextEnemyImpactTick: number | null;
+  preventedTicks: number[];
+  verdict: 'none' | 'tooLate' | 'interrupt' | 'break' | 'kill';
+}
+
 export interface PreviewResult {
   ok: boolean;
   code: CommandError | null;
@@ -640,6 +682,10 @@ export interface PreviewResult {
   path: Vec2[];
   pathLength: number | null;
   arrivalTicks: number | null;
+
+  terrain?: PreviewTerrain;
+  impacts?: PreviewImpact[];
+  interrupt?: PreviewInterrupt;
 }
 
 export interface ReplayCommand {

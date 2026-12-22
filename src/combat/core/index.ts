@@ -5,5 +5,6 @@ export * from './validation';
 export * from './navigation';
 export * from './targeting';
 export * from './effects';
+export * from './timeline';
 export * from './replay';
 export * from './simulation';
