@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GameTextures } from './textures';
-import { UnitState } from './types';
+import { VisualUnitState as UnitState } from './visualTypes';
 
 export interface UnitVisual {
   root: THREE.Group;

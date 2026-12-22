@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AEGIS LINE // SECTOR 07 — Minato Daytime Intercept</title>
+    <title>AEGIS LINE // TACTICAL COMBAT v2</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -15,7 +15,6 @@
     <div id="app">
       <div id="canvas-host"></div>
 
-      <!-- Subtle Pause Frame -->
       <div id="pause-frame" class="pause-frame" aria-hidden="true">
         <div class="pause-corner tl"></div>
         <div class="pause-corner tr"></div>
@@ -23,21 +22,21 @@
         <div class="pause-corner br"></div>
       </div>
 
-      <!-- Minimal World-Projected Overlay (Clean HP bars, Pause Previews, Big Impact Popups) -->
       <div id="world-overlay" class="world-overlay"></div>
 
-      <!-- Slim Top Header -->
       <header class="hud-top">
         <div class="sector-pill">
-          <span class="sector-code">SECTOR 07</span>
+          <span class="sector-code">V2</span>
           <span class="sector-sep">//</span>
-          <span class="sector-name">MINATO DISTRICT</span>
+          <span id="scenario-name" class="sector-name">FIRST BREACH</span>
+          <span class="sector-sep">//</span>
+          <span id="tick-clock" class="sector-clock">T=0 (0.0s)</span>
         </div>
 
         <div class="phase-center">
-          <button id="btn-pause-toggle" class="phase-pill live" type="button" data-testid="pause-toggle">
+          <button id="btn-pause-toggle" class="phase-pill paused" type="button" data-testid="pause-toggle">
             <span class="phase-dot"></span>
-            <span id="phase-label">LIVE COMBAT</span>
+            <span id="phase-label">TACTICAL PAUSE</span>
             <kbd>SPACE</kbd>
           </button>
           <div id="context-hint" class="context-hint hidden"></div>
@@ -46,7 +45,7 @@
         <div class="top-controls">
           <div class="threat-pill" data-testid="threat-counter">
             <span class="threat-lbl">HOSTILES</span>
-            <span class="threat-val" id="hostiles-count">4</span>
+            <span class="threat-val" id="hostiles-count">2</span>
           </div>
           <button id="btn-audio" class="icon-btn" type="button" title="Toggle Audio (M)">SFX</button>
           <button id="btn-bgm" class="icon-btn" type="button" data-testid="bgm-btn" title="Toggle Background Music">BGM</button>
@@ -54,94 +53,46 @@
         </div>
       </header>
 
-      <!-- Compact Pilot Radio Chatter (Transparent Character Cutout) -->
-      <aside id="radio-box" class="radio-box hidden" aria-live="polite">
-        <div class="radio-portrait-wrap">
-          <img id="radio-portrait" src="" alt="" />
-        </div>
-        <div class="radio-body">
-          <div class="radio-header">
-            <span id="radio-name" class="radio-name">KURUMI</span>
-            <span id="radio-callsign" class="radio-callsign">BASTION-04</span>
-          </div>
-          <div id="radio-text" class="radio-text"></div>
-        </div>
-      </aside>
-
-      <!-- Dramatic Anime Pilot Combat Cut-In (Transparent Action Cutout) -->
-      <div id="pilot-cutin" class="pilot-cutin hidden" aria-hidden="true" data-testid="pilot-cutin">
-        <div class="cutin-ribbon">
-          <div class="cutin-speedlines"></div>
-          <img id="cutin-img" class="cutin-portrait" src="" alt="" />
-          <div class="cutin-copy">
-            <div class="cutin-meta">
-              <span id="cutin-pilot" class="cutin-pilot">KURUMI</span>
-              <span class="cutin-slash">//</span>
-              <span id="cutin-callsign" class="cutin-callsign">BASTION-04</span>
-            </div>
-            <div id="cutin-skill" class="cutin-skill">INTERCEPT RAIL</div>
-            <div id="cutin-sub" class="cutin-sub">AEGIS WALL DEPLOYED</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Bottom Squad Command Deck -->
       <footer class="hud-bottom">
         <div id="squad-deck" class="squad-deck" data-testid="squad-deck"></div>
       </footer>
 
-      <!-- Crisp, Scannable Tactical Briefing Featuring Returning Pilot Cutouts -->
       <div id="briefing-modal" class="modal-backdrop" data-testid="briefing-modal">
         <div class="briefing-card">
-          <div class="briefing-eyebrow">TOKYO DAYTIME INTERCEPT // REAL-TIME WITH PAUSE</div>
-          <h1 class="briefing-title">AEGIS LINE: <span>SECTOR 07</span></h1>
+          <div class="briefing-eyebrow">TACTICAL COMBAT V2 // 10 HZ DETERMINISTIC GRID</div>
+          <h1 class="briefing-title">AEGIS LINE: <span>FIRST BREACH</span></h1>
           <p class="briefing-lead">
-            Hostiles have breached Minato District. Read enemy red telegraphs, hit <b>SPACE</b> to freeze time, and chain all four giant mechs into a single clean counterplay.
+            Coordinate <b>Health</b>, <b>Energy</b>, and <b>Break</b> across four specialized pilots.
+            Select <b>1–4</b>, cast skills with <b>Q / E / F</b>, right-click to move/engage (<b>SHIFT</b> chains orders), and toggle pause with <b>SPACE / TAB</b>.
           </p>
           <div class="briefing-tactics">
             <div class="tactic-pill" style="--pilot-accent: #ff644a">
               <div class="tactic-portrait-stage">
                 <img src="./assets/pilots/ren.png" alt="Ren" />
               </div>
-              <div class="tactic-k">1 · REN · BOOSTER DASH</div>
-              <div class="briefing-icon-row">
-                <img class="briefing-role-icon" src="./assets/icons/role_attack.png" alt="" aria-hidden="true" />
-                <img class="briefing-skill-icon" src="./assets/icons/skill_booster_dash.png" alt="" aria-hidden="true" />
-              </div>
-              <div class="tactic-v">Goliath's front shield is <b>immune</b>. Dash behind its glowing gold core mid-charge to <b>SHATTER</b> it.</div>
+              <div class="tactic-k">1 · REN · ATTACKER (MELEE)</div>
+              <div class="tactic-v"><b>Q</b> Arc Cut · <b>E</b> Vault · <b>F</b> Sever. Massive rear-arc payoff against Broken targets.</div>
             </div>
             <div class="tactic-pill" style="--pilot-accent: #38e6d0">
               <div class="tactic-portrait-stage">
                 <img src="./assets/pilots/kurumi.png" alt="Kurumi" />
               </div>
-              <div class="tactic-k">2 · KURUMI · INTERCEPT RAIL</div>
-              <div class="briefing-icon-row">
-                <img class="briefing-role-icon" src="./assets/icons/role_defense.png" alt="" aria-hidden="true" />
-                <img class="briefing-skill-icon" src="./assets/icons/skill_intercept_rail.png" alt="" aria-hidden="true" />
-              </div>
-              <div class="tactic-v">Raises a <b>Team Shield Wall</b> and fires a disruptor shot that <b>INTERRUPTS</b> any charging enemy.</div>
+              <div class="tactic-k">2 · KURUMI · DEFENDER (MELEE)</div>
+              <div class="tactic-v"><b>Q</b> Challenge · <b>E</b> Breaker Ram · <b>F</b> Bulwark. Controls facing, applies heavy Break &amp; Brace.</div>
             </div>
             <div class="tactic-pill" style="--pilot-accent: #ff6ca8">
               <div class="tactic-portrait-stage">
                 <img src="./assets/pilots/manami.png" alt="Manami" />
               </div>
-              <div class="tactic-k">3 · MANAMI · STARFALL EMP</div>
-              <div class="briefing-icon-row">
-                <img class="briefing-role-icon" src="./assets/icons/role_ranged.png" alt="" aria-hidden="true" />
-                <img class="briefing-skill-icon" src="./assets/icons/skill_starfall_emp.png" alt="" aria-hidden="true" />
-              </div>
-              <div class="tactic-v">Arcs over city blocks to <b>drop Goliath's shield</b> and stun nearby hostiles.</div>
+              <div class="tactic-k">3 · MANAMI · RANGED</div>
+              <div class="tactic-v"><b>Q</b> Rail Lance · <b>E</b> Disruption Spike · <b>F</b> Saturation Salvo. Cover piercing, Break &amp; blast.</div>
             </div>
             <div class="tactic-pill" style="--pilot-accent: #cdb4ff">
               <div class="tactic-portrait-stage">
                 <img src="./assets/pilots/simone.png" alt="Simone" />
               </div>
-              <div class="tactic-k">4 · SIMONE · GRACE BLOOM</div>
-              <div class="briefing-icon-row">
-                <img class="briefing-role-icon" src="./assets/icons/role_support.png" alt="" aria-hidden="true" />
-                <img class="briefing-skill-icon" src="./assets/icons/skill_grace_bloom.png" alt="" aria-hidden="true" />
-              </div>
-              <div class="tactic-v">Drops a <b>repair field</b> that restores <b>+45 HP</b> and <b>+15 HP/s for 3s</b> to allies inside.</div>
+              <div class="tactic-k">4 · SIMONE · SUPPORT</div>
+              <div class="tactic-v"><b>Q</b> Mend · <b>E</b> Relay · <b>F</b> Expose. Healing, instant Break recovery + EN, and +25% dmg amp.</div>
             </div>
           </div>
           <div class="briefing-actions">
@@ -152,13 +103,12 @@
         </div>
       </div>
 
-      <!-- Victory / Defeat Screen with Tactical Rank & Pilot Lineup -->
       <div id="outcome-modal" class="modal-backdrop hidden" data-testid="outcome-modal">
         <div class="briefing-card outcome-card">
           <div class="outcome-top">
             <div>
-              <div id="outcome-eyebrow" class="briefing-eyebrow">INTERCEPT COMPLETE</div>
-              <h2 id="outcome-title" class="briefing-title">MINATO <span>SECURED</span></h2>
+              <div id="outcome-eyebrow" class="briefing-eyebrow">COMPLETE</div>
+              <h2 id="outcome-title" class="briefing-title">SECTOR <span>CLEARED</span></h2>
               <p id="outcome-summary" class="briefing-lead"></p>
             </div>
             <div id="outcome-rank" class="rank-badge">S</div>
@@ -167,7 +117,7 @@
           <div id="outcome-stats" class="outcome-stats"></div>
           <div class="briefing-actions">
             <button id="btn-play-again" class="deploy-btn" type="button" data-testid="play-again-btn">
-              PLAY AGAIN FOR S-RANK ↻
+              PLAY AGAIN ↻
             </button>
           </div>
         </div>

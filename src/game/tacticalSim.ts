@@ -1,1592 +1,2082 @@
 import {
-  ARENA_HALF_D,
-  ARENA_HALF_W,
-  buildCoverSpots,
-  createInitialObstacles,
-  createInitialUnits,
-} from './levelData';
+  SKILL_META,
+  checkLaunchGeometryFromCell,
+  decideEnemyAction,
+  isAutoAttackLegalFromCell,
+  selectAggroTarget,
+} from './combatAI';
 import {
-  BeamFlash,
-  CombatMetrics,
-  CoverObstacle,
-  CoverSpot,
-  CutInEvent,
-  FloatingPopup,
-  GamePhase,
-  PreviewAssessment,
-  ProjectileState,
-  RadioMessage,
-  RepairFieldState,
-  ShockwaveRing,
-  SimSnapshot,
-  TelegraphState,
-  UnitState,
-  Vec2,
+  CANONICAL_ALLY_ORDER,
+  SKILL_IMPACT_PRIORITY,
+  deepFreeze,
+  resolveUnitTuning,
+  validateScenario,
+  validateTuning,
+} from './combatConfig';
+import {
+  addAttackThreat,
+  addHealThreat,
+  addThreat,
+  applyStatus,
+  calculateDamage,
+  decayThreat,
+  isBroken,
+} from './combatEffects';
+import {
+  cellKey,
+  classifyArc,
+  computeAreaFootprint,
+  distanceSquared,
+  facingBetween,
+  hasLOS,
+  isMeleeLegal,
+  isTargetCovered,
+  obstacleQualifiesForBlast,
+} from './combatGeometry';
+import { buildObservation } from './combatObservation';
+import {
+  castModeToFlankSide,
+  isCellInZone,
+  isRearCastMode,
+  isRearPosition,
+  validateSkillStart,
+} from './combatOrders';
+import {
+  MoveProposal,
+  arbitrateMoves,
+  asciiCompare,
+  buildOccupancySet,
+  findPathBFS,
+} from './combatPathfinding';
+import { normalizeCheckpointSnapshot, verifyReplayWithFactory } from './combatReplay';
+import {
+  AdvanceResult,
+  AllyId,
+  AttackKind,
+  Cell,
+  CombatEvent,
+  CommandError,
+  CommandResult,
+  ControlCommand,
+  DamageDetails,
+  ErrorCode,
+  EventType,
+  Metrics,
+  Observation,
+  Order,
+  Outcome,
+  Phase,
+  Replay,
+  ReplayOperation,
+  RuntimeObstacle,
+  RuntimeUnit,
+  Scenario,
+  SkillId,
+  Snapshot,
+  StopCondition,
+  TickResult,
+  Tuning,
+  UnitMetrics,
+  VerificationResult,
 } from './types';
 
-export interface SimCallbacks {
-  onShot?: (kind: 'autocannon' | 'railgun' | 'mortar' | 'alien', x: number, y: number, z: number, color: number) => void;
-  onExplosion?: (x: number, y: number, z: number, color: number, big: boolean) => void;
-  onCrit?: (x: number, y: number, z: number, shatter: boolean) => void;
-  onRicochet?: (x: number, y: number, z: number) => void;
-  onInterrupt?: (x: number, y: number, z: number) => void;
-  onDash?: (x: number, y: number, z: number) => void;
-  onTelegraphStart?: (t: TelegraphState) => void;
-  onCoverDestroyed?: (obs: CoverObstacle) => void;
-  onHitstop?: (durationSec: number, shake: number) => void;
-  onRadio?: (msg: RadioMessage) => void;
-  onCutIn?: (ev: CutInEvent) => void;
-  onOutcome?: (phase: 'victory' | 'defeat') => void;
+export const MAX_QUEUE_LENGTH = 32;
+
+function makeError(code: ErrorCode, message: string, path: string | null = null): CommandError {
+  return { code, message, commandIndex: null, line: null, path };
 }
 
-function clamp(v: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, v));
+function emptyUnitMetrics(): UnitMetrics {
+  return {
+    damageDealt: 0,
+    autoDamage: 0,
+    skillDamage: 0,
+    damageTaken: 0,
+    breakDealt: 0,
+    breakTaken: 0,
+    breaksCaused: 0,
+    timesBroken: 0,
+    healingDone: 0,
+    healingReceived: 0,
+    energySpent: 0,
+    energyGranted: 0,
+    autosCommitted: 0,
+    autosHit: 0,
+    skillsStarted: 0,
+    skillsResolved: 0,
+    skillsInterrupted: 0,
+    skillsFizzled: 0,
+    rearSkillHits: 0,
+    damageAgainstBroken: 0,
+    cellsWalked: 0,
+    vaults: 0,
+    blockedTicks: 0,
+    brokenTicks: 0,
+    kills: 0,
+    deathAt: null,
+  };
 }
 
-function dist2D(ax: number, az: number, bx: number, bz: number): number {
-  return Math.hypot(bx - ax, bz - az);
+interface PendingAuto {
+  actorId: string;
+  targetId: string;
+  cancelled: boolean;
 }
 
-function angleLerp(cur: number, target: number, t: number): number {
-  let diff = target - cur;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  return cur + diff * clamp(t, 0, 1);
+interface PendingLiveSegment {
+  startTick: number;
+  ticks: number;
+  events: CombatEvent[];
 }
 
-function segmentIntersectsRect(
-  ax: number,
-  az: number,
-  bx: number,
-  bz: number,
-  obs: CoverObstacle,
-  pad = 0
-): boolean {
-  if (obs.destroyed) return false;
-  const minX = obs.x - obs.width * 0.5 - pad;
-  const maxX = obs.x + obs.width * 0.5 + pad;
-  const minZ = obs.z - obs.depth * 0.5 - pad;
-  const maxZ = obs.z + obs.depth * 0.5 + pad;
+export class TacticalSimulation {
+  public readonly tuning: Tuning;
+  public readonly scenario: Scenario;
+  public readonly warnings: string[];
 
-  let tmin = 0;
-  let tmax = 1;
-  const dx = bx - ax;
-  const dz = bz - az;
+  private tick = 0;
+  private phase: Phase = 'paused';
+  private units: RuntimeUnit[] = [];
+  private obstacles: RuntimeObstacle[] = [];
+  private metrics!: Metrics;
+  private outcome: Outcome | null = null;
+  private lastEvents: CombatEvent[] = [];
+  private tickEvents: CombatEvent[] = [];
+  private eventSeq = 0;
+  private eventSeqTick = -1;
+  private pendingAutos: PendingAuto[] = [];
+  private operations: ReplayOperation[] = [];
+  private pendingLiveSegment: PendingLiveSegment | null = null;
+  private checkInvariants: boolean;
 
-  if (Math.abs(dx) < 1e-6) {
-    if (ax < minX || ax > maxX) return false;
-  } else {
-    const inv = 1 / dx;
-    let t1 = (minX - ax) * inv;
-    let t2 = (maxX - ax) * inv;
-    if (t1 > t2) [t1, t2] = [t2, t1];
-    tmin = Math.max(tmin, t1);
-    tmax = Math.min(tmax, t2);
-    if (tmin > tmax) return false;
+  constructor(tuning: Tuning, scenario: Scenario, options?: { checkInvariants?: boolean; warnings?: string[] }) {
+    this.tuning = deepFreeze(structuredClone(tuning)) as Tuning;
+    this.scenario = deepFreeze(structuredClone(scenario)) as Scenario;
+    this.warnings = options?.warnings ? [...options.warnings] : [];
+    this.checkInvariants = options?.checkInvariants ?? true;
+    this.reset();
   }
 
-  if (Math.abs(dz) < 1e-6) {
-    if (az < minZ || az > maxZ) return false;
-  } else {
-    const inv = 1 / dz;
-    let t1 = (minZ - az) * inv;
-    let t2 = (maxZ - az) * inv;
-    if (t1 > t2) [t1, t2] = [t2, t1];
-    tmin = Math.max(tmin, t1);
-    tmax = Math.min(tmax, t2);
-    if (tmin > tmax) return false;
-  }
-  return true;
-}
+  public reset(): void {
+    this.tick = 0;
+    this.phase = 'paused';
+    this.outcome = null;
+    this.lastEvents = [];
+    this.tickEvents = [];
+    this.eventSeq = 0;
+    this.eventSeqTick = -1;
+    this.pendingAutos = [];
+    this.operations = [];
+    this.pendingLiveSegment = null;
 
-function pointInCorridor(
-  px: number,
-  pz: number,
-  ox: number,
-  oz: number,
-  angle: number,
-  halfWidth: number,
-  length: number
-): boolean {
-  const fx = Math.sin(angle);
-  const fz = Math.cos(angle);
-  const rx = fz;
-  const rz = -fx;
-  const dx = px - ox;
-  const dz = pz - oz;
-  const along = dx * fx + dz * fz;
-  const across = Math.abs(dx * rx + dz * rz);
-  return along >= 0 && along <= length && across <= halfWidth;
-}
+    // F-25: Sort runtime obstacles by ascending ASCII ID
+    this.obstacles = this.scenario.obstacles
+      .map((o) => ({
+        ...o,
+        hp: o.maxHp === null ? null : o.maxHp,
+        destroyed: false,
+      }))
+      .sort((a, b) => asciiCompare(a.id, b.id));
 
-function pointToSegmentDist(px: number, pz: number, ax: number, az: number, bx: number, bz: number): number {
-  const vx = bx - ax;
-  const vz = bz - az;
-  const lenSq = vx * vx + vz * vz;
-  if (lenSq < 1e-6) return dist2D(px, pz, ax, az);
-  const t = clamp(((px - ax) * vx + (pz - az) * vz) / lenSq, 0, 1);
-  return dist2D(px, pz, ax + vx * t, az + vz * t);
-}
-
-export class TacticalSim {
-  public phase: GamePhase = 'paused';
-  public units: UnitState[] = [];
-  public obstacles: CoverObstacle[] = [];
-  public coverSpots: CoverSpot[] = [];
-  public projectiles: ProjectileState[] = [];
-  /** Active Grace Bloom repair fields (Simone's support ability). */
-  public repairFields: RepairFieldState[] = [];
-  public beams: BeamFlash[] = [];
-  public shockwaves: ShockwaveRing[] = [];
-  public popups: FloatingPopup[] = [];
-  public selectedUnitId: string | null = 'ally_ren';
-  public targetingAbilityForUnitId: string | null = null;
-  public metrics: CombatMetrics = this.emptyMetrics();
-
-  private seq = 1;
-  private radioCooldown = 0;
-  private callbacks: SimCallbacks;
-  private announcedSiege = false;
-  private announcedRicochet = false;
-
-  constructor(callbacks: SimCallbacks = {}) {
-    this.callbacks = callbacks;
-    this.reset('briefing');
-  }
-
-  private emptyMetrics(): CombatMetrics {
-    return {
-      elapsedSec: 0,
-      pausesUsed: 0,
-      ordersIssued: 0,
-      abilitiesUsed: 0,
-      coreShatters: 0,
-      interrupts: 0,
-      telegraphsDodged: 0,
-      shieldRicochets: 0,
-      coverSaves: 0,
-      damageBlockedByAegis: 0,
-    };
-  }
-
-  public reset(startPhase: GamePhase = 'paused'): void {
-    this.phase = startPhase;
-    this.obstacles = createInitialObstacles();
-    this.coverSpots = buildCoverSpots(this.obstacles);
-    this.units = createInitialUnits();
-    this.projectiles = [];
-    this.repairFields = [];
-    this.beams = [];
-    this.shockwaves = [];
-    this.popups = [];
-    this.selectedUnitId = 'ally_ren';
-    this.targetingAbilityForUnitId = null;
-    this.metrics = this.emptyMetrics();
-    this.radioCooldown = 0;
-    this.announcedSiege = false;
-    this.announcedRicochet = false;
-
-    for (const u of this.units) {
-      this.updateUnitCoverStatus(u);
+    const allies: RuntimeUnit[] = [];
+    for (const allyId of CANONICAL_ALLY_ORDER) {
+      const sp = this.scenario.allies.find((a) => a.id === allyId);
+      if (!sp) throw new Error(`Missing ally spawn ${allyId}`);
+      const eff = resolveUnitTuning(
+        this.tuning.units[allyId],
+        sp.overrides as Record<string, unknown> | undefined
+      );
+      const init = sp.initial;
+      const cooldowns: Partial<Record<SkillId, number>> = {};
+      for (const sid of eff.skills) {
+        cooldowns[sid] = init?.cooldowns?.[sid] ?? 0;
+      }
+      const brVal = init?.breakValue ?? 0;
+      allies.push({
+        id: allyId,
+        archetype: allyId,
+        team: 'ally',
+        alive: true,
+        x: sp.x,
+        z: sp.z,
+        facing: sp.facing,
+        hp: init?.hp ?? eff.maxHp,
+        maxHp: eff.maxHp,
+        energy: init?.energy ?? eff.initialEnergy,
+        maxEnergy: eff.maxEnergy,
+        energyRegen: eff.energyRegen,
+        breakValue: brVal,
+        maxBreak: eff.maxBreak,
+        breakDuration: eff.breakDuration,
+        brokenUntil: 0,
+        lastBreakAt: brVal > 0 ? 0 : null,
+        stride: eff.stride,
+        frontDamagePct: eff.frontDamagePct,
+        auto: { ...eff.auto },
+        skills: [...eff.skills],
+        moveReadyAt: init?.moveReadyAt ?? 0,
+        actionReadyAt: init?.actionReadyAt ?? 0,
+        autoReadyAt: init?.autoReadyAt ?? 0,
+        cooldowns,
+        cast: null,
+        statuses: [],
+        queue: [],
+        autoMode: 'free',
+        focusId: null,
+        blockedTicks: 0,
+        aggroTargetId: null,
+        threat: {},
+      });
     }
+
+    const sortedEnemySpawns = [...this.scenario.enemies].sort((a, b) => asciiCompare(a.id, b.id));
+    const enemies: RuntimeUnit[] = sortedEnemySpawns.map((sp) => {
+      const eff = resolveUnitTuning(
+        this.tuning.units[sp.archetype],
+        sp.overrides as Record<string, unknown> | undefined
+      );
+      const init = sp.initial;
+      const cooldowns: Partial<Record<SkillId, number>> = {};
+      for (const sid of eff.skills) {
+        cooldowns[sid] = init?.cooldowns?.[sid] ?? 0;
+      }
+      const brVal = init?.breakValue ?? 0;
+      const threat: Partial<Record<AllyId, number>> = {};
+      for (const aid of CANONICAL_ALLY_ORDER) {
+        threat[aid] = sp.initialThreat?.[aid] ?? 0;
+      }
+      return {
+        id: sp.id,
+        archetype: sp.archetype,
+        team: 'enemy',
+        alive: true,
+        x: sp.x,
+        z: sp.z,
+        facing: sp.facing,
+        hp: init?.hp ?? eff.maxHp,
+        maxHp: eff.maxHp,
+        energy: init?.energy ?? eff.initialEnergy,
+        maxEnergy: eff.maxEnergy,
+        energyRegen: eff.energyRegen,
+        breakValue: brVal,
+        maxBreak: eff.maxBreak,
+        breakDuration: eff.breakDuration,
+        brokenUntil: 0,
+        lastBreakAt: brVal > 0 ? 0 : null,
+        stride: eff.stride,
+        frontDamagePct: eff.frontDamagePct,
+        auto: { ...eff.auto },
+        skills: [...eff.skills],
+        moveReadyAt: init?.moveReadyAt ?? 0,
+        actionReadyAt: init?.actionReadyAt ?? 0,
+        autoReadyAt: init?.autoReadyAt ?? 0,
+        cooldowns,
+        cast: null,
+        statuses: [],
+        queue: [],
+        autoMode: 'free',
+        focusId: null,
+        blockedTicks: 0,
+        aggroTargetId: null,
+        threat,
+      };
+    });
+
+    this.units = [...allies, ...enemies];
+    const unitMetrics: Record<string, UnitMetrics> = {};
+    for (const u of this.units) {
+      unitMetrics[u.id] = emptyUnitMetrics();
+    }
+    this.metrics = {
+      elapsedTicks: 0,
+      alliedDamage: 0,
+      alliedAutoDamage: 0,
+      alliedSkillDamage: 0,
+      enemyDamage: 0,
+      enemyBreaks: 0,
+      alliedBreaks: 0,
+      enemyCastsInterruptedByBreak: 0,
+      survivingAllies: allies.length,
+      survivingEnemies: enemies.length,
+      units: unitMetrics,
+    };
+
+    if (this.checkInvariants) this.assertInvariants();
   }
 
-  public getUnit(id: string | null): UnitState | undefined {
+  // F-13: Keep mutable unit lookup private
+  private getUnit(id: string | null | undefined): RuntimeUnit | undefined {
     if (!id) return undefined;
     return this.units.find((u) => u.id === id);
   }
 
-  public getAllies(): UnitState[] {
-    return this.units.filter((u) => u.faction === 'ally');
+  public getUnitSnapshot(id: string | null | undefined): RuntimeUnit | undefined {
+    const u = this.getUnit(id);
+    return u ? structuredClone(u) : undefined;
   }
 
-  public getEnemies(): UnitState[] {
-    return this.units.filter((u) => u.faction === 'enemy');
+  public getSnapshot(): Snapshot {
+    return structuredClone({
+      schemaVersion: 2 as const,
+      ruleset: 'tactical-v2' as const,
+      tick: this.tick,
+      phase: this.phase,
+      units: this.units,
+      obstacles: this.obstacles,
+      metrics: this.metrics,
+      outcome: this.outcome,
+    });
   }
 
-  public getActiveTelegraphs(): TelegraphState[] {
-    const out: TelegraphState[] = [];
-    for (const u of this.units) {
-      if (u.alive && u.telegraph) out.push(u.telegraph);
+  public observe(eventsOverride?: CombatEvent[]): Observation {
+    const snap = this.getSnapshot();
+    const evs = eventsOverride ?? this.lastEvents;
+    return buildObservation(snap, this.scenario, this.tuning, evs, this.warnings);
+  }
+
+  private flushLiveSegment(): void {
+    if (!this.pendingLiveSegment || this.pendingLiveSegment.ticks <= 0) {
+      this.pendingLiveSegment = null;
+      return;
     }
-    return out;
+    const seg = this.pendingLiveSegment;
+    this.pendingLiveSegment = null;
+    this.operations.push({
+      kind: 'advance',
+      tick: seg.startTick,
+      ticks: seg.ticks,
+      expectedEvents: structuredClone(seg.events),
+      expectedSnapshot: normalizeCheckpointSnapshot(this.getSnapshot()),
+    });
   }
 
-  public setPhase(next: GamePhase): void {
-    if (this.phase === next) return;
-    if (next === 'paused' && this.phase === 'live') {
-      this.metrics.pausesUsed++;
+  public setPaused(paused: boolean): void {
+    if (this.outcome !== null) return;
+    if (paused) {
+      this.flushLiveSegment();
+      this.phase = 'paused';
+    } else {
+      this.phase = 'live';
     }
-    if (next !== 'paused') {
-      this.targetingAbilityForUnitId = null;
+  }
+
+  public getPhase(): Phase {
+    return this.phase;
+  }
+
+  public getTick(): number {
+    return this.tick;
+  }
+
+  public getLastEvents(): CombatEvent[] {
+    return structuredClone(this.lastEvents);
+  }
+
+  private emit(
+    type: EventType,
+    actorId: string | null,
+    targetId: string | null,
+    skillId: SkillId | null,
+    amount: number | null,
+    from: Cell | null,
+    to: Cell | null,
+    detail: string | null,
+    damageDetails?: DamageDetails
+  ): void {
+    if (this.eventSeqTick !== this.tick) {
+      this.eventSeqTick = this.tick;
+      this.eventSeq = 0;
     }
-    this.phase = next;
+    const ev: CombatEvent = {
+      tick: this.tick,
+      sequence: this.eventSeq++,
+      type,
+      actorId,
+      targetId,
+      skillId,
+      amount,
+      from: from ? { x: from.x, z: from.z } : null,
+      to: to ? { x: to.x, z: to.z } : null,
+      detail,
+    };
+    if (damageDetails !== undefined) {
+      ev.damageDetails = damageDetails;
+    }
+    this.tickEvents.push(ev);
   }
 
-  public selectUnit(unitId: string): UnitState | null {
-    const unit = this.getUnit(unitId);
-    if (!unit || unit.faction !== 'ally' || !unit.alive) return null;
-    this.selectedUnitId = unit.id;
-    this.targetingAbilityForUnitId = null;
-    return unit;
-  }
+  public submit(command: ControlCommand): CommandResult {
+    if (this.outcome !== null) {
+      return { ok: false, error: makeError('E_TERMINAL', 'Simulation has already terminated'), events: [] };
+    }
+    const actor = this.getUnit(command.actorId);
+    if (!actor || actor.team !== 'ally') {
+      return { ok: false, error: makeError('E_ACTOR', `Unknown or uncontrollable actor '${command.actorId}'`), events: [] };
+    }
+    if (!actor.alive) {
+      return { ok: false, error: makeError('E_DEAD', `Actor '${actor.id}' is dead`), events: [] };
+    }
 
-  public beginAbilityTargeting(unitId: string): boolean {
-    const unit = this.getUnit(unitId);
-    if (!unit || !unit.alive || !unit.ability || unit.abilityCooldown > 0) return false;
-    this.selectedUnitId = unit.id;
-    this.targetingAbilityForUnitId = this.targetingAbilityForUnitId === unit.id ? null : unit.id;
-    return this.targetingAbilityForUnitId !== null;
-  }
+    this.tickEvents = [];
 
-  public cancelAbilityTargeting(): void {
-    this.targetingAbilityForUnitId = null;
-  }
+    if (command.kind === 'stop') {
+      actor.queue = [];
+      actor.blockedTicks = 0;
+      this.recordControl(command);
+      this.lastEvents = structuredClone(this.tickEvents);
+      if (this.checkInvariants) this.assertInvariants();
+      return { ok: true, error: null, events: structuredClone(this.tickEvents) };
+    }
 
-  public findSnapCoverSpot(x: number, z: number, maxSnapDist = 2.2): CoverSpot | null {
-    let best: CoverSpot | null = null;
-    let bestDist = maxSnapDist;
-    for (const spot of this.coverSpots) {
-      const d = dist2D(x, z, spot.x, spot.z);
-      if (d < bestDist) {
-        bestDist = d;
-        best = spot;
+    if (command.kind === 'cancel') {
+      actor.queue = [];
+      actor.blockedTicks = 0;
+      if (actor.cast !== null) {
+        const castSkill = actor.cast.skillId;
+        actor.cast = null;
+        this.metrics.units[actor.id].skillsInterrupted++;
+        this.emit('interrupt', actor.id, actor.id, castSkill, null, { x: actor.x, z: actor.z }, null, 'cancel');
+      }
+      this.recordControl(command);
+      this.lastEvents = structuredClone(this.tickEvents);
+      if (this.checkInvariants) this.assertInvariants();
+      return { ok: true, error: null, events: structuredClone(this.tickEvents) };
+    }
+
+    if (command.kind === 'auto') {
+      if (command.mode === 'focus') {
+        const tgt = this.getUnit(command.targetId);
+        if (!tgt || tgt.team !== 'enemy') {
+          return { ok: false, error: makeError('E_TARGET', `Invalid focus target '${String(command.targetId)}'`), events: [] };
+        }
+        if (!tgt.alive) {
+          return { ok: false, error: makeError('E_DEAD', `Focus target '${tgt.id}' is dead`), events: [] };
+        }
+        actor.autoMode = 'focus';
+        actor.focusId = tgt.id;
+      } else {
+        actor.autoMode = command.mode;
+        actor.focusId = null;
+      }
+      this.recordControl(command);
+      this.lastEvents = structuredClone(this.tickEvents);
+      if (this.checkInvariants) this.assertInvariants();
+      return { ok: true, error: null, events: structuredClone(this.tickEvents) };
+    }
+
+    // replace / append orders
+    if (command.kind !== 'replace' && command.kind !== 'append') {
+      return { ok: false, error: makeError('E_INTERNAL', 'Unhandled command kind'), events: [] };
+    }
+    const orders = structuredClone(command.orders);
+    if (orders.length === 0) {
+      return { ok: false, error: makeError('E_PARSE', 'Control command contains no orders'), events: [] };
+    }
+
+    // Validate all orders atomically (F-18: reject `now` at any index > 0)
+    for (let i = 0; i < orders.length; i++) {
+      const o = orders[i];
+      if (o.kind === 'cast' && o.mode === 'now' && (command.kind !== 'replace' || i > 0)) {
+        return {
+          ok: false,
+          error: makeError('E_MODE', `Cast mode 'now' must be the first order of a replacement`),
+          events: [],
+        };
+      }
+      const err = this.validateOrder(actor, o, command.kind);
+      if (err) {
+        return { ok: false, error: err, events: [] };
       }
     }
-    return best;
+
+    const newLen = command.kind === 'replace' ? orders.length : actor.queue.length + orders.length;
+    if (newLen > MAX_QUEUE_LENGTH) {
+      return {
+        ok: false,
+        error: makeError('E_QUEUE_FULL', `Queue length ${newLen} exceeds maximum ${MAX_QUEUE_LENGTH}`),
+        events: [],
+      };
+    }
+
+    // F-18: Validate immediate start condition whenever orders[0] is `now` regardless of length
+    if (command.kind === 'replace' && orders[0].kind === 'cast' && orders[0].mode === 'now') {
+      const co = orders[0];
+      const tgt = co.targetId ? this.getUnit(co.targetId) ?? null : null;
+      const startErr = validateSkillStart(
+        actor,
+        co.skillId,
+        tgt,
+        co.center,
+        this.units,
+        this.scenario.arena,
+        this.obstacles,
+        this.tuning,
+        this.tick
+      );
+      if (startErr) {
+        return {
+          ok: false,
+          error: makeError(startErr, `Immediate skill '${co.skillId}' illegal: ${startErr}`),
+          events: [],
+        };
+      }
+    }
+
+    if (command.kind === 'replace') {
+      actor.queue = orders;
+      actor.blockedTicks = 0;
+    } else {
+      actor.queue.push(...orders);
+    }
+
+    this.recordControl(command);
+    this.lastEvents = structuredClone(this.tickEvents);
+    if (this.checkInvariants) this.assertInvariants();
+    return { ok: true, error: null, events: structuredClone(this.tickEvents) };
   }
 
-  public computeWaypoints(start: Vec2, goal: Vec2, radius: number): Vec2[] {
-    const clampedGoal: Vec2 = {
-      x: clamp(goal.x, -ARENA_HALF_W + 1.4, ARENA_HALF_W - 1.4),
-      z: clamp(goal.z, -ARENA_HALF_D + 1.4, ARENA_HALF_D - 1.4),
-    };
-    const resolved = this.pushOutOfObstacles(clampedGoal.x, clampedGoal.z, radius + 0.25);
+  private recordControl(command: ControlCommand): void {
+    // F-02: Flush any pending live ticks before recording a control command at current tick
+    this.flushLiveSegment();
+    this.operations.push({
+      kind: 'control',
+      tick: this.tick,
+      command: structuredClone(command),
+    });
+  }
 
-    let blocking: CoverObstacle | null = null;
-    let nearestD = Infinity;
-    for (const obs of this.obstacles) {
-      if (obs.destroyed) continue;
-      if (segmentIntersectsRect(start.x, start.z, resolved.x, resolved.z, obs, radius * 0.72)) {
-        const d = dist2D(start.x, start.z, obs.x, obs.z);
-        if (d < nearestD) {
-          nearestD = d;
-          blocking = obs;
+  private validateOrder(actor: RuntimeUnit, order: Order, cmdKind: 'replace' | 'append'): CommandError | null {
+    switch (order.kind) {
+      case 'move': {
+        const d = order.destination;
+        // F-27: Verify safe integers before bounds checks
+        if (!d || !Number.isSafeInteger(d.x) || !Number.isSafeInteger(d.z)) {
+          return makeError('E_PARSE', `Move destination coordinates must be safe integers`);
+        }
+        if (
+          d.x < this.scenario.arena.minX ||
+          d.x > this.scenario.arena.maxX ||
+          d.z < this.scenario.arena.minZ ||
+          d.z > this.scenario.arena.maxZ
+        ) {
+          return makeError('E_BOUNDS', `Move destination (${d.x},${d.z}) outside arena`);
+        }
+        if (this.obstacles.some((o) => !o.destroyed && d.x >= o.minX && d.x <= o.maxX && d.z >= o.minZ && d.z <= o.maxZ)) {
+          return makeError('E_BLOCKED', `Move destination (${d.x},${d.z}) blocked by obstacle`);
+        }
+        return null;
+      }
+      case 'zone': {
+        if (!this.scenario.zones.some((z) => z.id === order.zoneId)) {
+          return makeError('E_REFERENCE', `Unknown zone '${order.zoneId}'`);
+        }
+        return null;
+      }
+      case 'engage': {
+        const tgt = this.getUnit(order.targetId);
+        if (!tgt || tgt.team !== 'enemy') {
+          return makeError('E_TARGET', `Engage target '${order.targetId}' must be an enemy`);
+        }
+        if (!tgt.alive) return makeError('E_DEAD', `Engage target '${tgt.id}' is dead`);
+        return null;
+      }
+      case 'flank': {
+        const tgt = this.getUnit(order.targetId);
+        if (!tgt || tgt.team !== 'enemy') {
+          return makeError('E_TARGET', `Flank target '${order.targetId}' must be an enemy`);
+        }
+        if (!tgt.alive) return makeError('E_DEAD', `Flank target '${tgt.id}' is dead`);
+        return null;
+      }
+      case 'wait': {
+        if (!Number.isSafeInteger(order.remainingTicks) || order.remainingTicks < 1 || order.remainingTicks > 36000) {
+          return makeError('E_DURATION', `Wait duration must be integer in [1, 36000]`);
+        }
+        return null;
+      }
+      case 'face':
+        return null;
+      case 'cast': {
+        // F-19: Strict §20.3 validation order: ownership -> target type -> target alive -> bounds/geometry -> mode
+        if (!actor.skills.includes(order.skillId)) {
+          return makeError('E_SKILL', `Actor '${actor.id}' does not own skill '${order.skillId}'`);
+        }
+        const meta = SKILL_META[order.skillId];
+        if (meta.targetType === 'ground') {
+          if (!order.center || !Number.isSafeInteger(order.center.x) || !Number.isSafeInteger(order.center.z)) {
+            return makeError('E_TARGET', `Ground skill '${order.skillId}' requires an integer center cell`);
+          }
+          const c = order.center;
+          if (
+            c.x < this.scenario.arena.minX ||
+            c.x > this.scenario.arena.maxX ||
+            c.z < this.scenario.arena.minZ ||
+            c.z > this.scenario.arena.maxZ
+          ) {
+            return makeError('E_BOUNDS', `Cast center (${c.x},${c.z}) outside arena`);
+          }
+          if (this.obstacles.some((o) => !o.destroyed && c.x >= o.minX && c.x <= o.maxX && c.z >= o.minZ && c.z <= o.maxZ)) {
+            return makeError('E_BLOCKED', `Cast center (${c.x},${c.z}) is obstructed`);
+          }
+        } else if (meta.targetType === 'self') {
+          if (order.targetId !== actor.id) {
+            return makeError('E_TARGET', `Self-centered skill '${order.skillId}' must target self`);
+          }
+        } else {
+          const tgt = this.getUnit(order.targetId);
+          if (!tgt) return makeError('E_TARGET', `Unknown target '${String(order.targetId)}'`);
+          if (meta.targetType === 'enemy' && tgt.team !== 'enemy') {
+            return makeError('E_TARGET', `Skill '${order.skillId}' must target an enemy`);
+          }
+          if (meta.targetType === 'ally' && tgt.team !== 'ally') {
+            return makeError('E_TARGET', `Skill '${order.skillId}' must target an ally`);
+          }
+          if (meta.targetType === 'other_ally' && (tgt.team !== 'ally' || tgt.id === actor.id)) {
+            return makeError('E_TARGET', `Skill '${order.skillId}' must target another living ally`);
+          }
+          if (!tgt.alive) return makeError('E_DEAD', `Target '${tgt.id}' is dead`);
+        }
+
+        if (order.mode === 'now' && cmdKind !== 'replace') {
+          return makeError('E_MODE', `Cast mode 'now' cannot be appended with 'then'`);
+        }
+        if (isRearCastMode(order.mode)) {
+          if (meta.targetType !== 'enemy' || meta.attackKind !== 'melee') {
+            return makeError('E_MODE', `Cast mode '${order.mode}' is only valid for hostile melee skills`);
+          }
+        }
+        if (meta.isVault || meta.targetType === 'self') {
+          if (order.mode !== 'now' && order.mode !== 'hold') {
+            return makeError('E_MODE', `Skill '${order.skillId}' only accepts 'now' or 'hold'`);
+          }
+        }
+        return null;
+      }
+      default:
+        return makeError('E_PARSE', `Unknown order kind`);
+    }
+  }
+
+  public advance(ticks: number, stop?: StopCondition[]): AdvanceResult {
+    if (this.outcome !== null) {
+      return {
+        ok: false,
+        executedTicks: 0,
+        tick: this.tick,
+        phase: this.phase,
+        events: [],
+        triggeredStops: [],
+        error: makeError('E_TERMINAL', 'Cannot advance terminal simulation'),
+      };
+    }
+    // F-16: advance() strictly requires paused phase
+    if (this.phase !== 'paused') {
+      return {
+        ok: false,
+        executedTicks: 0,
+        tick: this.tick,
+        phase: this.phase,
+        events: [],
+        triggeredStops: [],
+        error: makeError('E_PHASE', 'advance() requires paused phase'),
+      };
+    }
+    if (!Number.isSafeInteger(ticks) || ticks < 1 || ticks > 36000) {
+      return {
+        ok: false,
+        executedTicks: 0,
+        tick: this.tick,
+        phase: this.phase,
+        events: [],
+        triggeredStops: [],
+        error: makeError('E_DURATION', `Advance ticks must be integer in [1, 36000], got ${ticks}`),
+      };
+    }
+
+    const startTick = this.tick;
+    this.phase = 'live';
+
+    const allEvents: CombatEvent[] = [];
+    let executed = 0;
+    let triggered: StopCondition[] = [];
+
+    for (let i = 0; i < ticks; i++) {
+      const tr = this.executeSingleTick(stop);
+      executed++;
+      allEvents.push(...tr.events);
+      if (tr.phase === 'victory' || tr.phase === 'defeat') {
+        triggered = tr.triggeredStops;
+        break;
+      }
+      if (tr.triggeredStops.length > 0) {
+        triggered = tr.triggeredStops;
+        break;
+      }
+    }
+
+    if (this.outcome === null) {
+      this.phase = 'paused';
+    }
+
+    const expectedSnapshot = normalizeCheckpointSnapshot(this.getSnapshot());
+    this.operations.push({
+      kind: 'advance',
+      tick: startTick,
+      ticks: executed,
+      expectedEvents: structuredClone(allEvents),
+      expectedSnapshot,
+    });
+    this.lastEvents = structuredClone(allEvents);
+
+    return {
+      ok: true,
+      executedTicks: executed,
+      tick: this.tick,
+      phase: this.phase,
+      events: structuredClone(allEvents),
+      triggeredStops: triggered,
+      error: null,
+    };
+  }
+
+  public stepTick(): TickResult {
+    if (this.outcome !== null) {
+      return {
+        ok: false,
+        tick: this.tick,
+        phase: this.phase,
+        events: [],
+        triggeredStops: [],
+        error: makeError('E_TERMINAL', 'Cannot step terminal simulation'),
+      };
+    }
+    const startTick = this.tick;
+    const tr = this.executeSingleTick();
+    this.lastEvents = structuredClone(tr.events);
+
+    // F-02: Record live stepTick() execution into pending segment (flush at 100 ticks or terminal)
+    if (!this.pendingLiveSegment) {
+      this.pendingLiveSegment = { startTick, ticks: 0, events: [] };
+    }
+    this.pendingLiveSegment.ticks += 1;
+    this.pendingLiveSegment.events.push(...structuredClone(tr.events));
+    if (this.outcome !== null || this.pendingLiveSegment.ticks >= 100) {
+      this.flushLiveSegment();
+    }
+    return tr;
+  }
+
+  private snapshotAllySkillReady(): Map<string, boolean> {
+    const map = new Map<string, boolean>();
+    for (const u of this.units) {
+      if (!u.alive || u.team !== 'ally') continue;
+      for (const sid of u.skills) {
+        const sk = this.tuning.skills[sid];
+        const cdAt = u.cooldowns[sid] ?? 0;
+        map.set(`${u.id}:${sid}`, u.energy >= sk.cost && this.tick >= cdAt);
+      }
+    }
+    return map;
+  }
+
+  private executeSingleTick(stop?: StopCondition[]): TickResult {
+    const t = this.tick;
+    const preSkillReady = stop?.includes('skill_ready') ? this.snapshotAllySkillReady() : null;
+
+    // Phase 1 — Prepare (F-08: do NOT reset eventSeq if eventSeqTick already equals t!)
+    this.tickEvents = [];
+    if (this.eventSeqTick !== t) {
+      this.eventSeq = 0;
+      this.eventSeqTick = t;
+    }
+    this.pendingAutos = [];
+
+    const startedSkillThisTick = new Set<string>();
+    const facedThisTick = new Set<string>();
+    const waitedThisTick = new Set<string>();
+    const walkedThisTick = new Set<string>();
+    const hasMoveIntent = new Set<string>();
+    // F-05: Defer BFS path generation until Phase 4 (after ALL Phase 3 skill commitments & facing updates!)
+    const deferredMoveIntents: Array<{ unitId: string; team: 'ally' | 'enemy'; goalPred: (c: Cell) => boolean }> = [];
+    const failedMoveNoPath = new Set<string>();
+
+    // Phase 2 — Validate orders and choose aggro (canonical unit order)
+    for (const unit of this.units) {
+      if (!unit.alive) continue;
+      if (isBroken(unit, t)) {
+        this.metrics.units[unit.id].brokenTicks++;
+      }
+
+      if (unit.team === 'ally') {
+        // Loop removing dead-target or already-completed movement goals (F-07: include flank completion inside loop!)
+        while (unit.queue.length > 0) {
+          const head = unit.queue[0];
+          if (head.kind === 'engage') {
+            const tgt = this.getUnit(head.targetId);
+            if (!tgt || !tgt.alive) {
+              unit.queue.shift();
+              unit.blockedTicks = 0;
+              this.emit('order_done', unit.id, head.targetId, null, null, null, null, head.kind);
+              continue;
+            }
+          } else if (head.kind === 'flank') {
+            const tgt = this.getUnit(head.targetId);
+            if (!tgt || !tgt.alive) {
+              unit.queue.shift();
+              unit.blockedTicks = 0;
+              this.emit('order_done', unit.id, head.targetId, null, null, null, null, head.kind);
+              continue;
+            }
+            if (isRearPosition(unit, tgt, head.side, this.obstacles)) {
+              unit.queue.shift();
+              unit.blockedTicks = 0;
+              this.emit('order_done', unit.id, tgt.id, null, null, null, { x: unit.x, z: unit.z }, 'flank');
+              continue;
+            }
+          } else if (head.kind === 'cast') {
+            const meta = SKILL_META[head.skillId];
+            if (meta.targetType !== 'ground' && meta.targetType !== 'self') {
+              const tgt = this.getUnit(head.targetId);
+              if (!tgt || !tgt.alive) {
+                unit.queue.shift();
+                unit.blockedTicks = 0;
+                this.emit('order_failed', unit.id, head.targetId, head.skillId, null, null, null, 'E_DEAD');
+                continue;
+              }
+            }
+          } else if (head.kind === 'move') {
+            if (unit.x === head.destination.x && unit.z === head.destination.z) {
+              unit.queue.shift();
+              unit.blockedTicks = 0;
+              this.emit('order_done', unit.id, null, null, null, null, { x: unit.x, z: unit.z }, 'move');
+              continue;
+            }
+          } else if (head.kind === 'zone') {
+            const z = this.scenario.zones.find((zn) => zn.id === head.zoneId);
+            if (z && isCellInZone(unit, z)) {
+              unit.queue.shift();
+              unit.blockedTicks = 0;
+              this.emit('order_done', unit.id, null, null, null, null, { x: unit.x, z: unit.z }, 'zone');
+              continue;
+            }
+          }
+          break;
+        }
+      } else {
+        const aggro = selectAggroTarget(unit, this.units, this.tuning, t);
+        unit.aggroTargetId = aggro ? aggro.id : null;
+      }
+    }
+
+    // Phase 3 — Choose actions and commit skills
+    for (const unit of this.units) {
+      if (!unit.alive || isBroken(unit, t) || unit.cast !== null || t < unit.actionReadyAt) {
+        continue;
+      }
+
+      if (unit.team === 'ally') {
+        const head = unit.queue[0];
+        if (!head) continue;
+
+        if (head.kind === 'wait') {
+          waitedThisTick.add(unit.id);
+          head.remainingTicks -= 1;
+          if (head.remainingTicks <= 0) {
+            unit.queue.shift();
+            this.emit('order_done', unit.id, null, null, null, null, null, 'wait');
+          }
+          continue;
+        }
+
+        if (head.kind === 'face') {
+          unit.facing = head.facing;
+          facedThisTick.add(unit.id);
+          unit.queue.shift();
+          this.emit('order_done', unit.id, null, null, null, null, null, 'face');
+          continue;
+        }
+
+        if (head.kind === 'cast') {
+          const meta = SKILL_META[head.skillId];
+          const tgt = head.targetId ? this.getUnit(head.targetId) ?? null : null;
+          const startErr = validateSkillStart(
+            unit,
+            head.skillId,
+            tgt,
+            head.center,
+            this.units,
+            this.scenario.arena,
+            this.obstacles,
+            this.tuning,
+            t
+          );
+
+          if (head.mode === 'now') {
+            if (startErr === null) {
+              this.commitSkill(unit, head.skillId, tgt, head.center, t);
+              startedSkillThisTick.add(unit.id);
+              unit.queue.shift();
+              unit.blockedTicks = 0;
+              this.emit('order_done', unit.id, head.targetId, head.skillId, null, null, head.center, 'cast');
+            } else {
+              unit.queue.shift();
+              this.emit('order_failed', unit.id, head.targetId, head.skillId, null, null, head.center, startErr);
+            }
+            continue;
+          }
+
+          if (head.mode === 'hold') {
+            if (startErr === null) {
+              this.commitSkill(unit, head.skillId, tgt, head.center, t);
+              startedSkillThisTick.add(unit.id);
+              unit.queue.shift();
+              unit.blockedTicks = 0;
+              this.emit('order_done', unit.id, head.targetId, head.skillId, null, null, head.center, 'cast');
+            }
+            continue;
+          }
+
+          if (isRearCastMode(head.mode)) {
+            if (tgt && tgt.alive) {
+              const side = castModeToFlankSide(head.mode);
+              if (isRearPosition(unit, tgt, side, this.obstacles)) {
+                if (startErr === null) {
+                  this.commitSkill(unit, head.skillId, tgt, head.center, t);
+                  startedSkillThisTick.add(unit.id);
+                  unit.queue.shift();
+                  unit.blockedTicks = 0;
+                  this.emit('order_done', unit.id, head.targetId, head.skillId, null, null, null, 'cast');
+                }
+              } else {
+                hasMoveIntent.add(unit.id);
+                if (t >= unit.moveReadyAt) {
+                  deferredMoveIntents.push({
+                    unitId: unit.id,
+                    team: 'ally',
+                    goalPred: (c) => isRearPosition(c, tgt, side, this.obstacles),
+                  });
+                }
+              }
+            }
+            continue;
+          }
+
+          if (head.mode === 'seek') {
+            const geoErr = checkLaunchGeometryFromCell(
+              unit,
+              unit.id,
+              head.skillId,
+              tgt,
+              head.center,
+              this.units,
+              this.scenario.arena,
+              this.obstacles,
+              this.tuning
+            );
+            if (geoErr === null) {
+              if (startErr === null) {
+                this.commitSkill(unit, head.skillId, tgt, head.center, t);
+                startedSkillThisTick.add(unit.id);
+                unit.queue.shift();
+                unit.blockedTicks = 0;
+                this.emit('order_done', unit.id, head.targetId, head.skillId, null, null, head.center, 'cast');
+              }
+            } else if (meta.targetType !== 'self') {
+              hasMoveIntent.add(unit.id);
+              if (t >= unit.moveReadyAt) {
+                deferredMoveIntents.push({
+                  unitId: unit.id,
+                  team: 'ally',
+                  goalPred: (c) =>
+                    checkLaunchGeometryFromCell(
+                      c,
+                      unit.id,
+                      head.skillId,
+                      tgt,
+                      head.center,
+                      this.units,
+                      this.scenario.arena,
+                      this.obstacles,
+                      this.tuning
+                    ) === null,
+                });
+              }
+            }
+            continue;
+          }
+          continue;
+        }
+
+        // Movement orders: move / zone / engage / flank
+        let goalPred: ((c: Cell) => boolean) | null = null;
+        if (head.kind === 'move') {
+          goalPred = (c) => c.x === head.destination.x && c.z === head.destination.z;
+        } else if (head.kind === 'zone') {
+          const z = this.scenario.zones.find((zn) => zn.id === head.zoneId);
+          if (z) goalPred = (c) => isCellInZone(c, z);
+        } else if (head.kind === 'engage') {
+          const tgt = this.getUnit(head.targetId);
+          if (tgt && tgt.alive) {
+            if (isAutoAttackLegalFromCell(unit, unit.auto, tgt, this.obstacles)) {
+              continue;
+            }
+            goalPred = (c) => isAutoAttackLegalFromCell(c, unit.auto, tgt, this.obstacles);
+          }
+        } else if (head.kind === 'flank') {
+          const tgt = this.getUnit(head.targetId);
+          if (tgt && tgt.alive) {
+            goalPred = (c) => isRearPosition(c, tgt, head.side, this.obstacles);
+          }
+        }
+
+        if (goalPred) {
+          hasMoveIntent.add(unit.id);
+          if (t >= unit.moveReadyAt) {
+            deferredMoveIntents.push({ unitId: unit.id, team: 'ally', goalPred });
+          }
+        }
+      } else {
+        // Enemy AI decision
+        const target = this.getUnit(unit.aggroTargetId) ?? null;
+        const dec = decideEnemyAction(unit, this.units, this.scenario.arena, this.obstacles, this.tuning, t, target);
+        if (dec.facing !== null) {
+          unit.facing = dec.facing;
+        }
+        if (dec.action === 'cast' && dec.skillId) {
+          const castTgt = dec.targetId ? this.getUnit(dec.targetId) ?? null : null;
+          this.commitSkill(unit, dec.skillId, castTgt, dec.center, t);
+          startedSkillThisTick.add(unit.id);
+        } else if (dec.action === 'approach') {
+          hasMoveIntent.add(unit.id);
+          if (t >= unit.moveReadyAt) {
+            if (dec.path && dec.path.length >= 2) {
+              deferredMoveIntents.push({
+                unitId: unit.id,
+                team: 'enemy',
+                goalPred: (c) => c.x === dec.destination!.x && c.z === dec.destination!.z,
+              });
+            } else {
+              failedMoveNoPath.add(unit.id);
+            }
+          }
         }
       }
     }
-    if (!blocking) return [resolved];
 
-    const padX = blocking.width * 0.5 + radius + 0.95;
-    const padZ = blocking.depth * 0.5 + radius + 0.95;
-    const corners: Vec2[] = [
-      { x: blocking.x - padX, z: blocking.z - padZ },
-      { x: blocking.x + padX, z: blocking.z - padZ },
-      { x: blocking.x - padX, z: blocking.z + padZ },
-      { x: blocking.x + padX, z: blocking.z + padZ },
-    ];
-    let bestCorner = corners[0];
-    let bestScore = Infinity;
-    for (const c of corners) {
-      if (Math.abs(c.x) > ARENA_HALF_W - 1.2 || Math.abs(c.z) > ARENA_HALF_D - 1.2) continue;
-      const score = dist2D(start.x, start.z, c.x, c.z) + dist2D(c.x, c.z, resolved.x, resolved.z);
-      if (score < bestScore) {
-        bestScore = score;
-        bestCorner = c;
-      }
-    }
-    return [bestCorner, resolved];
-  }
-
-  public issueMoveOrder(unitId: string, worldX: number, worldZ: number): boolean {
-    const unit = this.getUnit(unitId);
-    if (!unit || !unit.alive || unit.faction !== 'ally') return false;
-
-    const snap = this.findSnapCoverSpot(worldX, worldZ, 2.2);
-    const tx = snap ? snap.x : worldX;
-    const tz = snap ? snap.z : worldZ;
-    const waypoints = this.computeWaypoints({ x: unit.x, z: unit.z }, { x: tx, z: tz }, unit.radius);
-    const finalPt = waypoints[waypoints.length - 1];
-
-    unit.order.moveTarget = finalPt;
-    unit.order.waypoints = waypoints;
-    unit.order.coverSpotId = snap ? snap.id : null;
-    this.metrics.ordersIssued++;
-    return true;
-  }
-
-  public issueFocusOrder(unitId: string, enemyId: string): boolean {
-    const unit = this.getUnit(unitId);
-    const enemy = this.getUnit(enemyId);
-    if (!unit || !unit.alive || unit.faction !== 'ally' || !enemy || !enemy.alive || enemy.faction !== 'enemy') {
-      return false;
-    }
-    unit.order.focusTargetId = enemy.id;
-    unit.currentTargetId = enemy.id;
-    this.metrics.ordersIssued++;
-    return true;
-  }
-
-  public queueOrCastAbility(unitId: string, targetX: number, targetZ: number, targetUnitId: string | null): boolean {
-    const unit = this.getUnit(unitId);
-    if (!unit || !unit.alive || !unit.ability || unit.abilityCooldown > 0) return false;
-
-    const spec = unit.ability;
-    // Clamp destination to ability range
-    const dx = targetX - unit.x;
-    const dz = targetZ - unit.z;
-    const d = Math.hypot(dx, dz);
-    let tx = targetX;
-    let tz = targetZ;
-    if (d > spec.range && d > 0.01) {
-      tx = unit.x + (dx / d) * spec.range;
-      tz = unit.z + (dz / d) * spec.range;
-    }
-    tx = clamp(tx, -ARENA_HALF_W + 1.4, ARENA_HALF_W - 1.4);
-    tz = clamp(tz, -ARENA_HALF_D + 1.4, ARENA_HALF_D - 1.4);
-
-    if (spec.id === 'booster_dash') {
-      const safe = this.pushOutOfObstacles(tx, tz, unit.radius + 0.25);
-      tx = safe.x;
-      tz = safe.z;
-    }
-
-    unit.order.queuedAbility = {
-      specId: spec.id,
-      targetX: tx,
-      targetZ: tz,
-      targetUnitId,
-    };
-    this.targetingAbilityForUnitId = null;
-    this.metrics.ordersIssued++;
-
-    if (this.phase === 'live') {
-      this.executeQueuedAbility(unit);
-    }
-    return true;
-  }
-
-  public evaluatePositionPreviews(unit: UnitState, fromX: number, fromZ: number): PreviewAssessment[] {
-    const out: PreviewAssessment[] = [];
-    for (const enemy of this.getEnemies()) {
-      if (!enemy.alive) continue;
-      const d = dist2D(fromX, fromZ, enemy.x, enemy.z);
-      if (d > unit.weapon.range) {
-        out.push({ enemyId: enemy.id, outcome: 'out_of_range', label: 'OUT OF RANGE', inRange: false });
-        continue;
-      }
-      if (unit.weapon.arcHeight > 0) {
-        out.push({ enemyId: enemy.id, outcome: 'arc_bypass', label: 'ARC BYPASS', inRange: true });
-        continue;
-      }
-      if (!this.hasLineOfSightPoints(fromX, fromZ, enemy.x, enemy.z)) {
-        out.push({ enemyId: enemy.id, outcome: 'blocked_los', label: 'BLOCKED', inRange: true });
-        continue;
-      }
-      const rel = this.evaluateAttackRelation(unit, enemy, fromX, fromZ);
-      if (rel.isRicochet) {
-        out.push({ enemyId: enemy.id, outcome: 'ricochet', label: 'SHIELD IMMUNE', inRange: true });
-      } else if (rel.isBackstab) {
-        out.push({
-          enemyId: enemy.id,
-          outcome: 'backstab',
-          label: enemy.role === 'goliath' ? 'CORE 2.5×!' : 'FLANK 1.7×!',
-          inRange: true,
+    // Phase 4 — Walking movement (F-05: generate BFS proposals NOW after all Phase 3 facings; F-06: 3-pass application!)
+    const moveProposals: MoveProposal[] = [];
+    for (const intent of deferredMoveIntents) {
+      const unit = this.getUnit(intent.unitId)!;
+      if (startedSkillThisTick.has(unit.id)) continue;
+      const occ = buildOccupancySet(this.units, unit.id);
+      const p = findPathBFS(unit, intent.goalPred, this.scenario.arena, this.obstacles, occ);
+      if (p && p.length >= 2) {
+        moveProposals.push({
+          unitId: unit.id,
+          team: intent.team,
+          blockedTicks: unit.blockedTicks,
+          from: { x: unit.x, z: unit.z },
+          to: p[1],
+          facing: facingBetween(unit, p[1], unit.facing),
         });
       } else {
-        out.push({ enemyId: enemy.id, outcome: 'clear', label: 'CLEAR SHOT', inRange: true });
+        failedMoveNoPath.add(unit.id);
       }
     }
-    return out;
-  }
 
-  public evaluateAttackRelation(
-    attacker: UnitState,
-    defender: UnitState,
-    fromX = attacker.x,
-    fromZ = attacker.z
-  ): { isBackstab: boolean; isRicochet: boolean; isCovered: boolean; multiplier: number } {
-    const toAtkX = fromX - defender.x;
-    const toAtkZ = fromZ - defender.z;
-    const len = Math.hypot(toAtkX, toAtkZ) || 1;
-    const nx = toAtkX / len;
-    const nz = toAtkZ / len;
+    const { winners, losers } = arbitrateMoves(moveProposals);
+    const loserIds = new Set(losers.map((l) => l.unitId));
 
-    const fx = Math.sin(defender.facing);
-    const fz = Math.cos(defender.facing);
-    const frontDot = nx * fx + nz * fz;
-
-    const ignoresShieldAndCover = attacker.weapon.arcHeight > 0;
-    const activeShield = defender.hasFrontalShield && defender.shieldDownTimer <= 0;
-
-    // Goliath has a binary IMMUNE frontal shield (clean, unforgettable tactical rule!)
-    const isRicochet =
-      !ignoresShieldAndCover &&
-      defender.role === 'goliath' &&
-      activeShield &&
-      frontDot >= defender.shieldArcCos;
-
-    const isBackstab = !isRicochet && defender.faction === 'enemy' && frontDot < 0.25;
-
-    let isCovered = false;
-    if (!ignoresShieldAndCover && defender.inCover) {
-      const coverDot = nx * defender.coverNormalX + nz * defender.coverNormalZ;
-      if (coverDot > 0.3) isCovered = true;
+    // Pass 1: Apply all winning positions and timers
+    for (const w of winners) {
+      const unit = this.getUnit(w.unitId)!;
+      const from = { x: unit.x, z: unit.z };
+      unit.x = w.to.x;
+      unit.z = w.to.z;
+      unit.facing = w.facing;
+      unit.moveReadyAt = t + unit.stride;
+      unit.blockedTicks = 0;
+      walkedThisTick.add(unit.id);
+      this.metrics.units[unit.id].cellsWalked++;
+      this.emit('move', unit.id, null, null, null, from, { x: unit.x, z: unit.z }, null);
     }
 
-    let multiplier = 1.0;
-    if (isRicochet) {
-      multiplier = 0;
-    } else {
-      if (isBackstab) {
-        multiplier *= defender.role === 'goliath' ? 2.5 : attacker.role === 'striker' ? 1.85 : 1.45;
-      }
-      if (defender.exposedTimer > 0) {
-        multiplier *= 1.5;
-      }
-      if (defender.role === 'guardian' && activeShield && frontDot >= defender.shieldArcCos) {
-        multiplier *= defender.aegisWallTimer > 0 ? 0.25 : 0.45;
-      }
-      if (isCovered) {
-        multiplier *= defender.coverType === 'high' ? 0.3 : 0.4;
+    // Pass 2: Update post-walk enemy facing toward aggro target
+    for (const w of winners) {
+      const unit = this.getUnit(w.unitId)!;
+      if (unit.team === 'enemy' && unit.aggroTargetId) {
+        const aggro = this.getUnit(unit.aggroTargetId);
+        if (aggro && aggro.alive) {
+          unit.facing = facingBetween(unit, aggro, unit.facing);
+        }
       }
     }
-    return { isBackstab, isRicochet, isCovered, multiplier };
-  }
 
-  public hasLineOfSightPoints(ax: number, az: number, bx: number, bz: number): boolean {
-    for (const obs of this.obstacles) {
-      if (obs.destroyed || obs.coverType !== 'high') continue;
-      if (segmentIntersectsRect(ax, az, bx, bz, obs, -0.05)) return false;
+    // Pass 3: Evaluate movement/zone/flank completion against FINAL positions and facings!
+    for (const w of winners) {
+      const unit = this.getUnit(w.unitId)!;
+      if (unit.team === 'ally' && unit.queue.length > 0) {
+        const head = unit.queue[0];
+        if (head.kind === 'move' && unit.x === head.destination.x && unit.z === head.destination.z) {
+          unit.queue.shift();
+          this.emit('order_done', unit.id, null, null, null, null, { x: unit.x, z: unit.z }, 'move');
+        } else if (head.kind === 'zone') {
+          const z = this.scenario.zones.find((zn) => zn.id === head.zoneId);
+          if (z && isCellInZone(unit, z)) {
+            unit.queue.shift();
+            this.emit('order_done', unit.id, null, null, null, null, { x: unit.x, z: unit.z }, 'zone');
+          }
+        } else if (head.kind === 'flank') {
+          const tgt = this.getUnit(head.targetId);
+          if (tgt && tgt.alive && isRearPosition(unit, tgt, head.side, this.obstacles)) {
+            unit.queue.shift();
+            this.emit('order_done', unit.id, tgt.id, null, null, null, { x: unit.x, z: unit.z }, 'flank');
+          }
+        }
+      }
     }
-    return true;
-  }
-
-  public step(dt: number): void {
-    if (this.phase !== 'live') return;
-
-    const stepDt = Math.min(dt, 0.05);
-    this.metrics.elapsedSec += stepDt;
-    this.radioCooldown = Math.max(0, this.radioCooldown - stepDt);
 
     for (const unit of this.units) {
       if (!unit.alive) continue;
-      unit.hitFlash = Math.max(0, unit.hitFlash - stepDt * 4.5);
-      unit.recoil = Math.max(0, unit.recoil - stepDt * 5.0);
-      unit.stunTimer = Math.max(0, unit.stunTimer - stepDt);
-      unit.exposedTimer = Math.max(0, unit.exposedTimer - stepDt);
-      unit.shieldDownTimer = Math.max(0, unit.shieldDownTimer - stepDt);
-      unit.aegisWallTimer = Math.max(0, unit.aegisWallTimer - stepDt);
-      unit.abilityCooldown = Math.max(0, unit.abilityCooldown - stepDt);
-
-      // Execute queued ability immediately upon entering live!
-      if (unit.faction === 'ally' && unit.order.queuedAbility && unit.stunTimer <= 0) {
-        this.executeQueuedAbility(unit);
+      if (loserIds.has(unit.id) || failedMoveNoPath.has(unit.id)) {
+        unit.blockedTicks = Math.min(1000000, unit.blockedTicks + 1);
+        this.metrics.units[unit.id].blockedTicks++;
+      } else if (!hasMoveIntent.has(unit.id) && !walkedThisTick.has(unit.id)) {
+        unit.blockedTicks = 0;
       }
+    }
 
-      if (unit.dashTimer > 0 && unit.dashFrom && unit.dashTo) {
-        this.updateDash(unit, stepDt);
+    // Phase 5 — Commit automatic attacks
+    for (const unit of this.units) {
+      if (!unit.alive || isBroken(unit, t)) continue;
+      if (unit.cast !== null || startedSkillThisTick.has(unit.id) || facedThisTick.has(unit.id)) continue;
+      if (t < unit.actionReadyAt || t < unit.autoReadyAt) continue;
+
+      let target: RuntimeUnit | null = null;
+      if (unit.team === 'ally') {
+        target = this.selectAllyAutoTarget(unit);
+      } else {
+        const aggro = this.getUnit(unit.aggroTargetId);
+        if (aggro && aggro.alive && isAutoAttackLegalFromCell(unit, unit.auto, aggro, this.obstacles)) {
+          target = aggro;
+        }
+      }
+      if (!target) continue;
+
+      unit.facing = facingBetween(unit, target, unit.facing);
+      unit.autoReadyAt = t + unit.auto.period;
+      this.metrics.units[unit.id].autosCommitted++;
+      this.pendingAutos.push({ actorId: unit.id, targetId: target.id, cancelled: false });
+      this.emit('auto_commit', unit.id, target.id, null, null, null, null, null);
+    }
+
+    // Phase 6 — Resolve skill impacts
+    const readyCasts = this.units
+      .filter((u) => u.alive && u.cast !== null && u.cast.resolveAt === t)
+      .map((u) => ({ unitId: u.id, skillId: u.cast!.skillId }));
+
+    readyCasts.sort((a, b) => {
+      const pa = SKILL_IMPACT_PRIORITY[a.skillId];
+      const pb = SKILL_IMPACT_PRIORITY[b.skillId];
+      if (pa !== pb) return pa - pb;
+      return asciiCompare(a.unitId, b.unitId);
+    });
+
+    for (const rc of readyCasts) {
+      const caster = this.getUnit(rc.unitId);
+      if (!caster || !caster.alive || isBroken(caster, t) || !caster.cast) continue;
+      if (caster.cast.resolveAt !== t || caster.cast.skillId !== rc.skillId) continue;
+      this.resolveSkillImpact(caster, t);
+    }
+
+    // Phase 7 — Resolve automatic attacks
+    for (const pa of this.pendingAutos) {
+      if (pa.cancelled) continue;
+      const actor = this.getUnit(pa.actorId);
+      const target = this.getUnit(pa.targetId);
+      if (!actor || !actor.alive || isBroken(actor, t)) continue;
+      if (!target || !target.alive) {
+        this.emit('fizzle', actor.id, pa.targetId, null, null, null, null, 'E_DEAD');
         continue;
       }
-
-      if (unit.stunTimer > 0) {
-        unit.vx *= 0.8;
-        unit.vz *= 0.8;
+      if (!isAutoAttackLegalFromCell(actor, actor.auto, target, this.obstacles)) {
+        const reason: ErrorCode = actor.auto.kind === 'melee' || distanceSquared(actor, target) > actor.auto.range * actor.auto.range
+          ? 'E_DISTANCE'
+          : 'E_LOS';
+        this.emit('fizzle', actor.id, target.id, null, null, null, null, reason);
         continue;
       }
-
-      if (unit.faction === 'ally') {
-        this.updateAllyMovement(unit, stepDt);
-        this.updateUnitCoverStatus(unit);
-        this.updateStandardCombat(unit, stepDt);
-      } else {
-        this.updateEnemyBehavior(unit, stepDt);
-        this.updateUnitCoverStatus(unit);
-      }
+      const arcInfo = classifyArc(target.facing, target, actor);
+      const covered = actor.auto.kind === 'direct' ? isTargetCovered(actor, target, this.obstacles) : false;
+      this.metrics.units[actor.id].autosHit++;
+      this.applyDamageAndBreak(
+        actor,
+        target,
+        actor.auto.damage,
+        0,
+        actor.auto.break,
+        actor.auto.kind,
+        arcInfo.arc,
+        covered,
+        false,
+        false,
+        null,
+        t
+      );
     }
 
-    this.updateRepairFields(stepDt);
-    this.updateProjectiles(stepDt);
+    // Phase 8 — Advance boundary and resources
+    this.tick = t + 1;
+    const newTick = this.tick;
 
-    for (let i = this.beams.length - 1; i >= 0; i--) {
-      this.beams[i].age += stepDt;
-      if (this.beams[i].age >= this.beams[i].maxAge) this.beams.splice(i, 1);
-    }
-    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
-      this.shockwaves[i].age += stepDt;
-      if (this.shockwaves[i].age >= this.shockwaves[i].maxAge) this.shockwaves.splice(i, 1);
-    }
-    for (let i = this.popups.length - 1; i >= 0; i--) {
-      const p = this.popups[i];
-      p.age += stepDt;
-      p.y += stepDt * 1.4;
-      if (p.age >= p.maxAge) this.popups.splice(i, 1);
-    }
-
-    const aliveAllies = this.getAllies().filter((u) => u.alive).length;
-    const aliveEnemies = this.getEnemies().filter((u) => u.alive).length;
-    if (aliveEnemies === 0) {
-      this.phase = 'victory';
-      this.callbacks.onOutcome?.('victory');
-    } else if (aliveAllies === 0) {
-      this.phase = 'defeat';
-      this.callbacks.onOutcome?.('defeat');
-    }
-  }
-
-  private executeQueuedAbility(unit: UnitState): void {
-    const q = unit.order.queuedAbility;
-    if (!q || !unit.ability) return;
-    unit.order.queuedAbility = null;
-    unit.abilityCooldown = unit.ability.cooldown;
-    this.metrics.abilitiesUsed++;
-
-    if (q.specId === 'booster_dash') {
-      unit.dashFrom = { x: unit.x, z: unit.z };
-      unit.dashTo = { x: q.targetX, z: q.targetZ };
-      unit.dashTimer = 0.28;
-      unit.facing = Math.atan2(q.targetX - unit.x, q.targetZ - unit.z);
-      unit.order.waypoints = [];
-      unit.order.moveTarget = null;
-      this.spawnPopup(unit.x, 2.5, unit.z, 'BOOSTER DASH!', 'crit');
-      this.callbacks.onDash?.(unit.x, 1.2, unit.z);
-      this.emitCutIn(unit, 'BOOSTER DASH', 'FLANK VECTOR LOCKED');
-      this.emitRadio(unit, 'Full burn — cutting around the block behind their shield!', false, true);
-    } else if (q.specId === 'aegis_intercept') {
-      // Raise Kurumi's Team Aegis Shield Wall (5.2s) AND fire Disruptor Interrupt Rail!
-      unit.aegisWallTimer = 5.2;
-      this.spawnShockwave(unit.x, 0.25, unit.z, 3.8, 0x38e6d0, 0.55);
-      const target =
-        this.getUnit(q.targetUnitId) ||
-        this.getEnemies().find((e) => e.alive && e.telegraph !== null) ||
-        this.findBestTarget(unit);
-
-      if (target && target.alive) {
-        unit.facing = Math.atan2(target.x - unit.x, target.z - unit.z);
-        unit.recoil = 1.0;
-        this.spawnBeam(unit.x, 1.65, unit.z, target.x, 1.6, target.z, 0x38e6d0, 0.26, 0.45);
-        this.callbacks.onShot?.('railgun', unit.x, 1.65, unit.z, 0x38e6d0);
-
-        if (target.telegraph) {
-          this.interruptUnit(target, unit, 'INTERCEPTED!');
-        } else {
-          this.applyDamage(unit, target, 65, unit.x, unit.z, true, false);
+    for (const unit of this.units) {
+      if (!unit.alive) continue;
+      // Expire statuses whose until <= newTick
+      for (let i = unit.statuses.length - 1; i >= 0; i--) {
+        const st = unit.statuses[i];
+        if (st.until <= newTick) {
+          unit.statuses.splice(i, 1);
+          this.emit('status_expire', st.sourceId, unit.id, null, null, null, null, st.kind);
         }
       }
-      this.emitCutIn(unit, 'INTERCEPT RAIL', 'AEGIS WALL DEPLOYED');
-      this.emitRadio(unit, 'Stay behind me — Aegis Wall up and firing disruptor rail!', false, true);
-    } else if (q.specId === 'starfall_emp') {
-      // Launch 3 high-arcing EMP Starfall shells onto target zone!
-      unit.facing = Math.atan2(q.targetX - unit.x, q.targetZ - unit.z);
-      unit.recoil = 1.0;
-      const offsets: Vec2[] = [
-        { x: 0, z: 0 },
-        { x: -1.1, z: 0.7 },
-        { x: 1.1, z: -0.7 },
-      ];
-      for (const off of offsets) {
-        this.projectiles.push({
-          id: `p_${this.seq++}`,
-          ownerId: unit.id,
-          faction: 'ally',
-          startX: unit.x,
-          startY: 2.1,
-          startZ: unit.z,
-          x: unit.x,
-          y: 2.1,
-          z: unit.z,
-          targetX: q.targetX + off.x,
-          targetY: 0.4,
-          targetZ: q.targetZ + off.z,
-          targetUnitId: null,
-          progress: 0,
-          duration: 0.85,
-          arcHeight: 7.4,
-          damage: 22,
-          splashRadius: unit.ability.radius,
-          color: 0xff6ca8,
-          kind: 'emp_starfall',
-        });
+      // Recover broken units
+      if (unit.brokenUntil > 0 && newTick >= unit.brokenUntil) {
+        unit.brokenUntil = 0;
+        unit.breakValue = 0;
+        unit.lastBreakAt = null;
+        this.emit('recover', unit.id, unit.id, null, null, null, null, 'natural');
       }
-      this.callbacks.onShot?.('mortar', unit.x, 2.1, unit.z, 0xff6ca8);
-      this.spawnPopup(unit.x, 2.5, unit.z, 'STARFALL EMP!', 'interrupt');
-      this.emitCutIn(unit, 'STARFALL EMP', 'SHIELD BREAKER SALVO');
-      this.emitRadio(unit, 'Dropping Starfall EMP over the rooftops — shields down, hostiles stunned!', false, true);
-    } else if (q.specId === 'grace_bloom') {
-      // Simone's Grace Bloom: ground-targeted repair field (burst + HoT, no stacking).
-      unit.facing = Math.atan2(q.targetX - unit.x, q.targetZ - unit.z);
-      unit.recoil = 1.0;
-      const radius = unit.ability.radius;
-      const field: RepairFieldState = {
-        id: `rf_${this.seq++}`,
-        ownerId: unit.id,
-        x: q.targetX,
-        z: q.targetZ,
-        radius,
-        remaining: 3.0,
-        duration: 3.0,
-        healPerSec: 15,
-      };
-      this.repairFields.push(field);
-      this.spawnShockwave(q.targetX, 0.25, q.targetZ, radius, 0xcdb4ff, 0.6);
-      this.spawnPopup(q.targetX, 2.4, q.targetZ, 'GRACE BLOOM!', 'heal');
-      // Immediate burst: +45 HP to every living ally inside (including Simone), capped at maxHp.
-      for (const ally of this.getAllies()) {
-        if (!ally.alive) continue;
-        if (dist2D(q.targetX, q.targetZ, ally.x, ally.z) <= radius + ally.radius * 0.5) {
-          const heal = Math.min(ally.maxHp - ally.hp, 45);
-          if (heal > 0) {
-            ally.hp += heal;
-            this.spawnPopup(ally.x, 2.3, ally.z, `+${Math.round(heal)} HP`, 'heal');
-          }
-        }
-      }
-      this.emitCutIn(unit, 'GRACE BLOOM', 'NANITE FIELD ACTIVE');
-      this.emitRadio(unit, "Leave it to Simone-sama! You're all under my protection!", false, true);
-    }
-  }
-
-  private updateRepairFields(dt: number): void {
-    // One heal per ally per tick across ALL fields: overlapping fields never stack.
-    const healedThisTick = new Set<string>();
-    for (let i = this.repairFields.length - 1; i >= 0; i--) {
-      const field = this.repairFields[i];
-      field.remaining = Math.max(0, field.remaining - dt);
-      if (field.remaining <= 0) {
-        this.repairFields.splice(i, 1);
-        continue;
-      }
-      for (const ally of this.getAllies()) {
-        if (!ally.alive || healedThisTick.has(ally.id)) continue;
-        if (dist2D(field.x, field.z, ally.x, ally.z) > field.radius + ally.radius * 0.5) continue;
-        healedThisTick.add(ally.id);
-        const heal = Math.min(ally.maxHp - ally.hp, field.healPerSec * dt);
-        if (heal > 0) ally.hp += heal;
-      }
-    }
-  }
-
-  private updateDash(unit: UnitState, dt: number): void {
-    if (!unit.dashFrom || !unit.dashTo) return;
-    unit.dashTimer = Math.max(0, unit.dashTimer - dt);
-    const t = 1 - unit.dashTimer / 0.28;
-    const ease = 1 - Math.pow(1 - t, 3);
-    unit.x = unit.dashFrom.x + (unit.dashTo.x - unit.dashFrom.x) * ease;
-    unit.z = unit.dashFrom.z + (unit.dashTo.z - unit.dashFrom.z) * ease;
-    if (unit.dashTimer <= 0) {
-      unit.dashFrom = null;
-      unit.dashTo = null;
-      this.spawnShockwave(unit.x, 0.2, unit.z, 2.6, 0x4fe6ff, 0.35);
-      // Point-blank Core Breaker burst on arrival!
-      const nearestEnemy = this.getEnemies()
-        .filter((e) => e.alive && dist2D(unit.x, unit.z, e.x, e.z) <= 7.5)
-        .sort((a, b) => dist2D(unit.x, unit.z, a.x, a.z) - dist2D(unit.x, unit.z, b.x, b.z))[0];
-      if (nearestEnemy) {
-        unit.facing = Math.atan2(nearestEnemy.x - unit.x, nearestEnemy.z - unit.z);
-        this.spawnBeam(unit.x, 1.5, unit.z, nearestEnemy.x, 1.5, nearestEnemy.z, 0xffc64b, 0.18, 0.28);
-        this.callbacks.onShot?.('autocannon', unit.x, 1.5, unit.z, 0xffc64b);
-        this.applyDamage(unit, nearestEnemy, 56, unit.x, unit.z, false, true);
-      }
-    }
-  }
-
-  private updateAllyMovement(unit: UnitState, dt: number): void {
-    let desiredVx = 0;
-    let desiredVz = 0;
-    if (unit.order.waypoints.length > 0) {
-      const wp = unit.order.waypoints[0];
-      const dx = wp.x - unit.x;
-      const dz = wp.z - unit.z;
-      const d = Math.hypot(dx, dz);
-      if (d < 0.45) {
-        unit.order.waypoints.shift();
-        if (unit.order.waypoints.length === 0) {
-          unit.order.moveTarget = null;
-        }
-      } else {
-        const arriveSpd = Math.min(unit.speed, (d / 0.5) * unit.speed);
-        desiredVx = (dx / d) * arriveSpd;
-        desiredVz = (dz / d) * arriveSpd;
-      }
-    }
-    this.applySteeringAndCollisions(unit, desiredVx, desiredVz, unit.speed, dt);
-  }
-
-  private updateEnemyBehavior(unit: UnitState, dt: number): void {
-    // 1. If currently charging a telegraph, advance it!
-    if (unit.telegraph) {
-      const tg = unit.telegraph;
-      tg.elapsed += dt;
-
-      // Sniper lock tracks its target smoothly UNTIL final 0.55s lock-in, unless LOS is broken by high cover!
-      if (tg.kind === 'sniper_lock' && tg.targetUnitId) {
-        const tgt = this.getUnit(tg.targetUnitId);
-        if (!tgt || !tgt.alive) {
-          unit.telegraph = null;
-          return;
-        }
-        tg.originX = unit.x;
-        tg.originZ = unit.z;
-        if (tg.duration - tg.elapsed > 0.5) {
-          tg.targetX = tgt.x;
-          tg.targetZ = tgt.z;
-          tg.angle = Math.atan2(tgt.x - unit.x, tgt.z - unit.z);
-          unit.facing = tg.angle;
-        }
-        // Check if target broke LOS behind high cover!
-        if (!this.hasLineOfSightPoints(unit.x, unit.z, tgt.x, tgt.z)) {
-          unit.telegraph = null;
-          unit.specialCooldown = 4.2;
-          this.metrics.telegraphsDodged++;
-          this.spawnPopup(tgt.x, 2.5, tgt.z, 'LOS BROKEN!', 'cover');
-          return;
-        }
-      }
-
-      // Goliath's Siege Beam locks facing completely while charging (so flanking behind it is ALWAYS readable & fair!)
-      if (tg.kind === 'siege_beam') {
-        unit.facing = tg.angle;
-        unit.vx = 0;
-        unit.vz = 0;
-      }
-
-      if (tg.elapsed >= tg.duration) {
-        this.resolveTelegraph(unit, tg);
-        unit.telegraph = null;
-      }
-      return;
-    }
-
-    // 2. Movement & Positioning per enemy archetype
-    const target = this.findBestTarget(unit);
-    unit.currentTargetId = target ? target.id : null;
-    if (!target) return;
-
-    let desiredVx = 0;
-    let desiredVz = 0;
-    const d = dist2D(unit.x, unit.z, target.x, target.z);
-
-    if (unit.role === 'goliath') {
-      // Advances deliberately down main highway toward z = -2.2 while keeping frontal shield toward center threat
-      const anchorZ = -2.4;
-      if (unit.z < anchorZ - 0.5) {
-        const gx = clamp(target.x * 0.35, -2.5, 4.0);
-        const dx = gx - unit.x;
-        const dz = anchorZ - unit.z;
-        const len = Math.hypot(dx, dz) || 1;
-        desiredVx = (dx / len) * unit.speed;
-        desiredVz = (dz / len) * unit.speed;
-      }
-      // Deliberate slow turn rate so flanking stays super rewarding!
-      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
-      unit.facing = angleLerp(unit.facing, desiredFacing, dt * 0.72);
-    } else if (unit.role === 'mantis') {
-      // Stalks west alley to pressure Mika/flankers
-      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
-      unit.facing = angleLerp(unit.facing, desiredFacing, dt * 5.2);
-      if (d > 6.5) {
-        const gx = unit.z < -2 ? -11.5 : target.x;
-        const gz = unit.z < -2 ? 1.5 : target.z;
-        const dx = gx - unit.x;
-        const dz = gz - unit.z;
-        const len = Math.hypot(dx, dz) || 1;
-        desiredVx = (dx / len) * unit.speed;
-        desiredVz = (dz / len) * unit.speed;
-      }
-    } else {
-      // Weavers hover along the north ridge with gentle lateral drift
-      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
-      unit.facing = angleLerp(unit.facing, desiredFacing, dt * 4.5);
-      const isSniper = unit.id === 'enemy_weaver_sniper';
-      const baseX = isSniper ? 10.6 : -4.2;
-      const gx = baseX + Math.sin(this.metrics.elapsedSec * 0.65 + (isSniper ? 0 : 2)) * 2.4;
-      const gz = isSniper ? -9.0 : -10.2;
-      if (dist2D(unit.x, unit.z, gx, gz) > 0.7) {
-        const dx = gx - unit.x;
-        const dz = gz - unit.z;
-        const len = Math.hypot(dx, dz) || 1;
-        desiredVx = (dx / len) * unit.speed;
-        desiredVz = (dz / len) * unit.speed;
-      }
-    }
-
-    this.applySteeringAndCollisions(unit, desiredVx, desiredVz, unit.speed, dt);
-
-    // 3. Signature Telegraph Trigger (the core tactical loop!)
-    unit.specialCooldown -= dt;
-    if (unit.specialCooldown <= 0) {
-      if (this.tryStartEnemyTelegraph(unit, target)) {
-        return;
-      }
-    }
-
-    // 4. Slow deliberate baseline weapon fire between telegraphs
-    this.updateStandardCombat(unit, dt);
-  }
-
-  private tryStartEnemyTelegraph(unit: UnitState, primaryTarget: UnitState): boolean {
-    if (unit.role === 'goliath' && unit.shieldDownTimer <= 0) {
-      // Lock onto Kurumi (or closest ally) and project the massive crimson Siege Beam corridor!
-      const kurumi = this.getUnit('ally_kurumi');
-      const tgt = kurumi && kurumi.alive ? kurumi : primaryTarget;
-      const angle = Math.atan2(tgt.x - unit.x, tgt.z - unit.z);
-      unit.facing = angle;
-      const tg: TelegraphState = {
-        id: `tg_${this.seq++}`,
-        ownerId: unit.id,
-        kind: 'siege_beam',
-        originX: unit.x,
-        originZ: unit.z,
-        targetX: unit.x + Math.sin(angle) * 22,
-        targetZ: unit.z + Math.cos(angle) * 22,
-        targetUnitId: tgt.id,
-        angle,
-        width: 3.6,
-        length: 22,
-        radius: 0,
-        elapsed: 0,
-        duration: 3.3,
-        damage: 130,
-        shattersCover: true,
-      };
-      unit.telegraph = tg;
-      unit.specialCooldown = 8.5;
-      this.callbacks.onTelegraphStart?.(tg);
-      if (!this.announcedSiege) {
-        this.announcedSiege = true;
-        const kurumiUnit = this.getUnit('ally_kurumi');
-        if (kurumiUnit && kurumiUnit.alive) {
-          this.emitRadio(
-            kurumiUnit,
-            'Goliath locked its beam right down the avenue! Hit SPACE — Ren, dash behind its core to shatter it!',
-            true,
-            true
-          );
-        }
-      }
-      return true;
-    }
-
-    if (unit.role === 'mantis') {
-      // Pressure the support (Simone) first, then Manami, else nearest ally within 15m for telegraphed Pounce!
-      const simone = this.getUnit('ally_simone');
-      const manami = this.getUnit('ally_manami');
-      const tgt =
-        simone && simone.alive && dist2D(unit.x, unit.z, simone.x, simone.z) <= 15
-          ? simone
-          : manami && manami.alive && dist2D(unit.x, unit.z, manami.x, manami.z) <= 15
-            ? manami
-            : primaryTarget;
-      if (dist2D(unit.x, unit.z, tgt.x, tgt.z) > 15) return false;
-      const tg: TelegraphState = {
-        id: `tg_${this.seq++}`,
-        ownerId: unit.id,
-        kind: 'pounce',
-        originX: unit.x,
-        originZ: unit.z,
-        targetX: tgt.x,
-        targetZ: tgt.z,
-        targetUnitId: tgt.id,
-        angle: Math.atan2(tgt.x - unit.x, tgt.z - unit.z),
-        width: 0,
-        length: 0,
-        radius: 3.2,
-        elapsed: 0,
-        duration: 2.35,
-        damage: 85,
-        shattersCover: false,
-      };
-      unit.telegraph = tg;
-      unit.specialCooldown = 7.5;
-      this.callbacks.onTelegraphStart?.(tg);
-      this.emitRadio(tgt, `Mantis locking pounce on me! Dodging the circle or need an Interrupt!`);
-      return true;
-    }
-
-    if (unit.role === 'weaver') {
-      if (unit.id === 'enemy_weaver_sniper') {
-        // Sniper Lock on an ally with clear LOS!
-        const candidates = this.getAllies().filter(
-          (a) => a.alive && this.hasLineOfSightPoints(unit.x, unit.z, a.x, a.z)
-        );
-        if (candidates.length === 0) return false;
-        const tgt = candidates.sort((a, b) => a.hp - b.hp)[0];
-        const tg: TelegraphState = {
-          id: `tg_${this.seq++}`,
-          ownerId: unit.id,
-          kind: 'sniper_lock',
-          originX: unit.x,
-          originZ: unit.z,
-          targetX: tgt.x,
-          targetZ: tgt.z,
-          targetUnitId: tgt.id,
-          angle: Math.atan2(tgt.x - unit.x, tgt.z - unit.z),
-          width: 0.4,
-          length: 26,
-          radius: 0,
-          elapsed: 0,
-          duration: 2.85,
-          damage: 95,
-          shattersCover: false,
-        };
-        unit.telegraph = tg;
-        unit.specialCooldown = 7.2;
-        this.callbacks.onTelegraphStart?.(tg);
-        return true;
-      } else {
-        // Mortar Ring on an ally sitting in cover (flushes campers!)
-        const inCoverAllies = this.getAllies().filter((a) => a.alive && a.inCover);
-        const tgt = inCoverAllies.length > 0 ? inCoverAllies[0] : primaryTarget;
-        const tg: TelegraphState = {
-          id: `tg_${this.seq++}`,
-          ownerId: unit.id,
-          kind: 'mortar_ring',
-          originX: unit.x,
-          originZ: unit.z,
-          targetX: tgt.x,
-          targetZ: tgt.z,
-          targetUnitId: tgt.id,
-          angle: 0,
-          width: 0,
-          length: 0,
-          radius: 3.5,
-          elapsed: 0,
-          duration: 2.55,
-          damage: 78,
-          shattersCover: false,
-        };
-        unit.telegraph = tg;
-        unit.specialCooldown = 6.8;
-        this.callbacks.onTelegraphStart?.(tg);
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private resolveTelegraph(owner: UnitState, tg: TelegraphState): void {
-    if (tg.kind === 'siege_beam') {
-      const endX = tg.originX + Math.sin(tg.angle) * tg.length;
-      const endZ = tg.originZ + Math.cos(tg.angle) * tg.length;
-      this.spawnBeam(tg.originX, 1.85, tg.originZ, endX, 1.4, endZ, 0xff3ca6, 1.05, 0.55);
-      this.callbacks.onExplosion?.(endX * 0.5 + tg.originX * 0.5, 1.5, endZ * 0.5 + tg.originZ * 0.5, 0xff3ca6, true);
-      this.callbacks.onHitstop?.(0.055, 0.48);
-
-      // Shatter any destructible cover barricades inside the beam corridor!
-      for (const obs of this.obstacles) {
-        if (!obs.destructible || obs.destroyed) continue;
-        if (pointInCorridor(obs.x, obs.z, tg.originX, tg.originZ, tg.angle, tg.width * 0.5 + obs.width * 0.35, tg.length)) {
-          obs.destroyed = true;
-          this.coverSpots = buildCoverSpots(this.obstacles);
-          this.spawnShockwave(obs.x, 0.4, obs.z, 4.0, 0xff8a47, 0.5);
-          this.spawnPopup(obs.x, 2.2, obs.z, 'COVER SHATTERED!', 'danger');
-          this.callbacks.onCoverDestroyed?.(obs);
-        }
-      }
-
-      let hitAny = false;
-      for (const ally of this.getAllies()) {
-        if (!ally.alive || ally.dashTimer > 0) continue;
-        if (pointInCorridor(ally.x, ally.z, tg.originX, tg.originZ, tg.angle, tg.width * 0.5 + ally.radius * 0.5, tg.length)) {
-          hitAny = true;
-          const mult = ally.role === 'guardian' && ally.aegisWallTimer > 0 ? 0.35 : 1.0;
-          const dmg = Math.round(tg.damage * mult);
-          if (mult < 1) {
-            this.metrics.damageBlockedByAegis += tg.damage - dmg;
-            this.spawnPopup(ally.x, 2.5, ally.z, `AEGIS HELD! -${dmg}`, 'cover');
-          } else {
-            this.spawnPopup(ally.x, 2.5, ally.z, `SIEGE HIT! -${dmg}`, 'danger');
-          }
-          this.damageUnitDirect(ally, dmg);
-        }
-      }
-      if (!hitAny) {
-        this.metrics.telegraphsDodged++;
-      }
-    } else if (tg.kind === 'pounce') {
-      // Leap Mantis to landing ring!
-      const safe = this.pushOutOfObstacles(tg.targetX, tg.targetZ, owner.radius + 0.1);
-      owner.x = safe.x;
-      owner.z = safe.z;
-      this.spawnShockwave(owner.x, 0.2, owner.z, tg.radius, 0xff4275, 0.45);
-      this.callbacks.onExplosion?.(owner.x, 0.9, owner.z, 0xff4275, true);
-
-      let hitAny = false;
-      for (const ally of this.getAllies()) {
-        if (!ally.alive || ally.dashTimer > 0) continue;
-        if (dist2D(ally.x, ally.z, tg.targetX, tg.targetZ) <= tg.radius + ally.radius * 0.5) {
-          hitAny = true;
-          this.damageUnitDirect(ally, tg.damage);
-          this.spawnPopup(ally.x, 2.4, ally.z, `SLASH! -${tg.damage}`, 'danger');
-        }
-      }
-      if (!hitAny) {
-        this.metrics.telegraphsDodged++;
-        owner.exposedTimer = 3.0; // Whiffed pounce exposes Mantis!
-        this.spawnPopup(owner.x, 2.6, owner.z, 'WHIFFED · EXPOSED!', 'crit');
-      }
-    } else if (tg.kind === 'sniper_lock') {
-      const tgt = this.getUnit(tg.targetUnitId);
-      const tx = tgt && tgt.alive ? tgt.x : tg.targetX;
-      const tz = tgt && tgt.alive ? tgt.z : tg.targetZ;
-
-      // Check if Kurumi's Aegis Wall intercepts the beam line!
-      const kurumi = this.getUnit('ally_kurumi');
+      // Break decay
       if (
-        kurumi &&
-        kurumi.alive &&
-        kurumi.aegisWallTimer > 0 &&
-        tgt &&
-        tgt.id !== kurumi.id &&
-        pointToSegmentDist(kurumi.x, kurumi.z, tg.originX, tg.originZ, tx, tz) <= 2.9
+        unit.brokenUntil === 0 &&
+        unit.breakValue > 0 &&
+        unit.lastBreakAt !== null &&
+        newTick - unit.lastBreakAt >= this.tuning.global.breakQuietTicks
       ) {
-        this.spawnBeam(tg.originX, 2.1, tg.originZ, kurumi.x, 1.5, kurumi.z, 0xd06bff, 0.22, 0.4);
-        this.spawnShockwave(kurumi.x, 1.3, kurumi.z, 2.4, 0x38e6d0, 0.4);
-        this.callbacks.onRicochet?.(kurumi.x, 1.5, kurumi.z);
-        this.metrics.damageBlockedByAegis += tg.damage;
-        this.metrics.telegraphsDodged++;
-        this.spawnPopup(kurumi.x, 2.6, kurumi.z, 'BLOCKED BY AEGIS!', 'cover');
-        return;
+        unit.breakValue = Math.max(0, unit.breakValue - this.tuning.global.breakDecay);
+        if (unit.breakValue === 0) unit.lastBreakAt = null;
       }
+    }
 
-      this.spawnBeam(tg.originX, 2.1, tg.originZ, tx, 1.4, tz, 0xd06bff, 0.24, 0.42);
-      this.callbacks.onShot?.('alien', tg.originX, 2.1, tg.originZ, 0xd06bff);
-
-      if (tgt && tgt.alive && tgt.dashTimer <= 0 && this.hasLineOfSightPoints(tg.originX, tg.originZ, tgt.x, tgt.z)) {
-        const mult = tgt.role === 'guardian' && tgt.aegisWallTimer > 0 ? 0.25 : 1.0;
-        const dmg = Math.round(tg.damage * mult);
-        this.damageUnitDirect(tgt, dmg);
-        this.spawnPopup(tgt.x, 2.5, tgt.z, mult < 1 ? `AEGIS -${dmg}` : `SNIPED! -${dmg}`, mult < 1 ? 'cover' : 'danger');
-      } else {
-        this.metrics.telegraphsDodged++;
-      }
-    } else if (tg.kind === 'mortar_ring') {
-      this.spawnShockwave(tg.targetX, 0.25, tg.targetZ, tg.radius, 0xff7a45, 0.45);
-      this.callbacks.onExplosion?.(tg.targetX, 0.8, tg.targetZ, 0xff7a45, true);
-      let hitAny = false;
-      for (const ally of this.getAllies()) {
-        if (!ally.alive || ally.dashTimer > 0) continue;
-        if (dist2D(ally.x, ally.z, tg.targetX, tg.targetZ) <= tg.radius + ally.radius * 0.4) {
-          hitAny = true;
-          this.damageUnitDirect(ally, tg.damage);
-          this.spawnPopup(ally.x, 2.4, ally.z, `BLAST! -${tg.damage}`, 'danger');
+    if (newTick % this.tuning.global.resourcePulseTicks === 0) {
+      for (const unit of this.units) {
+        if (!unit.alive) continue;
+        const gain = Math.min(unit.maxEnergy - unit.energy, unit.energyRegen);
+        if (gain > 0) {
+          unit.energy += gain;
+          this.emit('energy', unit.id, unit.id, null, gain, null, null, 'pulse');
+        }
+        if (unit.team === 'enemy') {
+          decayThreat(unit, this.tuning.global.threatDecay);
         }
       }
-      if (!hitAny) {
-        this.metrics.telegraphsDodged++;
-        this.spawnPopup(tg.targetX, 2.1, tg.targetZ, 'DODGED!', 'cover');
-      }
-    }
-  }
-
-  private interruptUnit(victim: UnitState, _attacker: UnitState, label: string): void {
-    victim.telegraph = null;
-    victim.stunTimer = Math.max(victim.stunTimer, 3.5);
-    victim.exposedTimer = Math.max(victim.exposedTimer, 4.5);
-    if (victim.role === 'goliath') {
-      victim.shieldDownTimer = Math.max(victim.shieldDownTimer, 4.8);
-      this.metrics.coreShatters++;
-    }
-    this.metrics.interrupts++;
-    this.spawnShockwave(victim.x, 1.3, victim.z, 3.8, 0xffd24c, 0.55);
-    this.spawnPopup(victim.x, 3.0, victim.z, `${label} STUNNED!`, 'interrupt');
-    this.callbacks.onInterrupt?.(victim.x, 1.6, victim.z);
-    this.callbacks.onHitstop?.(0.065, 0.42);
-  }
-
-  private updateStandardCombat(unit: UnitState, dt: number): void {
-    const target = this.findBestTarget(unit);
-    unit.currentTargetId = target ? target.id : null;
-    if (!target) return;
-
-    if (unit.faction === 'ally') {
-      const desiredFacing = Math.atan2(target.x - unit.x, target.z - unit.z);
-      unit.facing = angleLerp(unit.facing, desiredFacing, dt * 6.5);
     }
 
-    const d = dist2D(unit.x, unit.z, target.x, target.z);
-    const inRange = d <= unit.weapon.range;
-    const hasLos = unit.weapon.arcHeight > 0 || this.hasLineOfSightPoints(unit.x, unit.z, target.x, target.z);
+    // Phase 9 — Evaluate outcome
+    const livingAllies = this.units.filter((u) => u.team === 'ally' && u.alive);
+    const livingEnemies = this.units.filter((u) => u.team === 'enemy' && u.alive);
+    this.metrics.elapsedTicks = newTick;
+    this.metrics.survivingAllies = livingAllies.length;
+    this.metrics.survivingEnemies = livingEnemies.length;
 
-    if (unit.burstRemaining > 0) {
-      unit.burstTimer -= dt;
-      if (unit.burstTimer <= 0) {
-        this.spawnWeaponShot(unit, target);
-        unit.burstRemaining--;
-        unit.burstTimer = unit.weapon.burstGap;
-      }
-      return;
-    }
-
-    unit.fireCooldown = Math.max(0, unit.fireCooldown - dt);
-    if (unit.fireCooldown <= 0 && inRange && hasLos) {
-      this.spawnWeaponShot(unit, target);
-      unit.burstRemaining = Math.max(0, unit.weapon.burstCount - 1);
-      unit.burstTimer = unit.weapon.burstGap;
-      unit.fireCooldown = unit.weapon.fireInterval;
-    }
-  }
-
-  private spawnWeaponShot(owner: UnitState, target: UnitState): void {
-    owner.recoil = 1.0;
-    const startY = owner.role === 'weaver' ? 2.2 : owner.role === 'goliath' ? 2.0 : 1.55;
-    const targetY = target.role === 'weaver' ? 2.1 : 1.35;
-    const dist = Math.max(1.5, dist2D(owner.x, owner.z, target.x, target.z));
-    const duration = clamp(dist / owner.weapon.projectileSpeed, 0.11, 1.25);
-
-    const kind: ProjectileState['kind'] =
-      owner.faction === 'enemy'
-        ? 'plasma'
-        : owner.role === 'guardian'
-          ? 'rail'
-          : owner.role === 'ranged'
-            ? 'mortar'
-            : owner.role === 'support'
-              ? 'crescent'
-              : 'bullet';
-
-    if (kind === 'rail') {
-      // Instant lingering cyan rail trail for Sora's punchy magnetic railgun!
-      this.spawnBeam(owner.x, startY, owner.z, target.x, targetY, target.z, 0x54f0ff, 0.14, 0.24);
-    }
-
-    this.projectiles.push({
-      id: `p_${this.seq++}`,
-      ownerId: owner.id,
-      faction: owner.faction,
-      startX: owner.x + Math.sin(owner.facing) * 0.85,
-      startY,
-      startZ: owner.z + Math.cos(owner.facing) * 0.85,
-      x: owner.x,
-      y: startY,
-      z: owner.z,
-      targetX: target.x,
-      targetY,
-      targetZ: target.z,
-      targetUnitId: target.id,
-      progress: 0,
-      duration,
-      arcHeight: owner.weapon.arcHeight,
-      damage: owner.weapon.damage,
-      splashRadius: owner.weapon.splashRadius,
-      color: owner.weapon.color,
-      kind,
+    const reqDead = this.scenario.objective.requiredSurvivors.some((aid) => {
+      const u = this.getUnit(aid);
+      return !u || !u.alive;
     });
 
-    const soundKind =
-      owner.faction === 'enemy'
-        ? 'alien'
-        : owner.role === 'guardian'
-          ? 'railgun'
-          : owner.role === 'ranged'
-            ? 'mortar'
-            : 'autocannon';
-    this.callbacks.onShot?.(soundKind, owner.x, startY, owner.z, owner.weapon.color);
+    if (reqDead) {
+      this.outcome = { result: 'defeat', reason: 'required_ally_dead', atTick: newTick, rank: 'F' };
+      this.phase = 'defeat';
+      this.emit('outcome', null, null, null, null, null, null, 'required_ally_dead');
+    } else if (livingAllies.length < this.scenario.objective.minSurvivingAllies) {
+      this.outcome = { result: 'defeat', reason: 'insufficient_survivors', atTick: newTick, rank: 'F' };
+      this.phase = 'defeat';
+      this.emit('outcome', null, null, null, null, null, null, 'insufficient_survivors');
+    } else if (livingEnemies.length === 0) {
+      const rank = this.computeVictoryRank(livingAllies, newTick);
+      this.outcome = { result: 'victory', reason: 'eliminated', atTick: newTick, rank };
+      this.phase = 'victory';
+      this.emit('outcome', null, null, null, null, null, null, 'eliminated');
+    } else if (newTick >= this.scenario.objective.timeLimitTicks) {
+      this.outcome = { result: 'defeat', reason: 'timeout', atTick: newTick, rank: 'F' };
+      this.phase = 'defeat';
+      this.emit('outcome', null, null, null, null, null, null, 'timeout');
+    }
+
+    // Phase 10 — Stop conditions & invariants
+    const triggeredStops: StopCondition[] = [];
+    if (stop && stop.length > 0 && this.outcome === null) {
+      this.evaluateStopConditions(stop, preSkillReady, triggeredStops);
+    }
+
+    if (this.checkInvariants) this.assertInvariants();
+    void waitedThisTick;
+
+    return {
+      ok: true,
+      tick: this.tick,
+      phase: this.phase,
+      events: structuredClone(this.tickEvents),
+      triggeredStops,
+      error: null,
+    };
   }
 
-  private updateProjectiles(dt: number): void {
-    for (let i = this.projectiles.length - 1; i >= 0; i--) {
-      const p = this.projectiles[i];
-      p.progress += dt / p.duration;
-
-      if ((p.kind === 'bullet' || p.kind === 'rail' || p.kind === 'plasma' || p.kind === 'crescent') && p.targetUnitId) {
-        const tgt = this.getUnit(p.targetUnitId);
-        if (tgt && tgt.alive) {
-          p.targetX = tgt.x;
-          p.targetZ = tgt.z;
-        }
-      }
-
-      const u = clamp(p.progress, 0, 1);
-      p.x = p.startX + (p.targetX - p.startX) * u;
-      p.z = p.startZ + (p.targetZ - p.startZ) * u;
-      p.y = p.startY + (p.targetY - p.startY) * u + (p.arcHeight > 0 ? Math.sin(u * Math.PI) * p.arcHeight : 0);
-
-      if (p.progress >= 1) {
-        this.resolveProjectileImpact(p);
-        this.projectiles.splice(i, 1);
-      }
-    }
-  }
-
-  private resolveProjectileImpact(p: ProjectileState): void {
-    const owner = this.getUnit(p.ownerId);
-
-    if (p.kind === 'emp_starfall') {
-      this.spawnShockwave(p.targetX, 0.25, p.targetZ, p.splashRadius, 0x4fe6ff, 0.55);
-      this.callbacks.onExplosion?.(p.targetX, 0.8, p.targetZ, 0x4fe6ff, true);
-      this.callbacks.onHitstop?.(0.045, 0.28);
-
-      // Shatter enemy shields + stun + expose enemies in EMP radius
-      for (const e of this.getEnemies()) {
-        if (!e.alive) continue;
-        if (dist2D(p.targetX, p.targetZ, e.x, e.z) <= p.splashRadius + e.radius) {
-          e.stunTimer = Math.max(e.stunTimer, 2.8);
-          e.exposedTimer = Math.max(e.exposedTimer, 5.5);
-          if (e.role === 'goliath' && e.shieldDownTimer <= 0) {
-            e.shieldDownTimer = 5.5;
-            e.telegraph = null;
-            this.metrics.coreShatters++;
-            this.spawnPopup(e.x, 3.0, e.z, 'SHIELD SHATTERED!', 'interrupt');
-          } else if (e.telegraph) {
-            this.interruptUnit(e, owner!, 'EMP INTERRUPT!');
-          } else {
-            this.spawnPopup(e.x, 2.4, e.z, 'EMP STUN!', 'interrupt');
-          }
-          this.damageUnitDirect(e, Math.round(p.damage));
-        }
-      }
-      // Healing was transferred to Simone's Grace Bloom — Starfall EMP is purely offensive.
-      return;
-    }
-
-    const foes = this.units.filter((u) => u.alive && u.faction !== p.faction);
-    const hits: UnitState[] = [];
-    if (p.splashRadius > 0) {
-      for (const f of foes) {
-        if (dist2D(p.targetX, p.targetZ, f.x, f.z) <= p.splashRadius + f.radius) hits.push(f);
-      }
-      this.spawnShockwave(p.targetX, 0.2, p.targetZ, p.splashRadius, p.color, 0.35);
-    } else if (p.targetUnitId) {
-      const direct = this.getUnit(p.targetUnitId);
-      if (direct && direct.alive && direct.dashTimer <= 0 && dist2D(p.targetX, p.targetZ, direct.x, direct.z) <= direct.radius + 1.9) {
-        hits.push(direct);
-      }
-    }
-
-    this.callbacks.onExplosion?.(p.targetX, p.targetY, p.targetZ, p.color, p.kind === 'mortar' || p.kind === 'rail');
-
-    for (const victim of hits) {
-      if (owner) {
-        this.applyDamage(owner, victim, p.damage, p.startX, p.startZ, false, false);
-      } else {
-        this.damageUnitDirect(victim, p.damage);
-      }
-    }
-  }
-
-  private applyDamage(
-    attacker: UnitState,
-    victim: UnitState,
-    baseDamage: number,
-    fromX: number,
-    fromZ: number,
-    ignoreShield: boolean,
-    isCoreBreaker: boolean
-  ): void {
-    const rel = this.evaluateAttackRelation(attacker, victim, fromX, fromZ);
-
-    if (rel.isRicochet && !ignoreShield) {
-      this.metrics.shieldRicochets++;
-      this.callbacks.onRicochet?.(victim.x, 1.7, victim.z);
-      this.spawnPopup(victim.x, 2.4, victim.z, 'RICOCHET!', 'ricochet');
-      if (!this.announcedRicochet && attacker.faction === 'ally') {
-        this.announcedRicochet = true;
-        const manami = this.getUnit('ally_manami');
-        if (manami && manami.alive) {
-          this.emitRadio(
-            manami,
-            'That front shield is solid — flank its back core with Ren or let me crack it with Starfall EMP.',
-            true
-          );
-        }
-      }
-      return;
-    }
-
-    const mult = ignoreShield ? Math.max(1, rel.multiplier) : rel.multiplier;
-    const dmg = Math.max(4, Math.round(baseDamage * mult));
-    this.damageUnitDirect(victim, dmg);
-
-    // Core Shatter mechanic: hitting Goliath's rear core while it charges Siege Beam OR with Ren's Core Breaker!
-    if (
-      victim.role === 'goliath' &&
-      rel.isBackstab &&
-      (victim.telegraph !== null || (isCoreBreaker && victim.shieldDownTimer <= 0))
-    ) {
-      victim.telegraph = null;
-      victim.shieldDownTimer = 5.0;
-      victim.stunTimer = Math.max(victim.stunTimer, 3.0);
-      victim.exposedTimer = Math.max(victim.exposedTimer, 5.0);
-      this.metrics.coreShatters++;
-      this.spawnShockwave(victim.x, 1.4, victim.z, 4.4, 0xffd24c, 0.55);
-      this.spawnPopup(victim.x, 3.1, victim.z, `CORE SHATTER! ${dmg}`, 'crit');
-      this.callbacks.onCrit?.(victim.x, 1.7, victim.z, true);
-      this.callbacks.onHitstop?.(0.07, 0.45);
-      if (attacker.faction === 'ally') {
-        this.emitCutIn(attacker, 'CORE SHATTER!', 'GOLIATH SHIELD OFFLINE');
-      }
-      this.emitRadio(attacker, 'Core shattered! Goliath shield is down — focus fire now!', true, true);
-      return;
-    }
-
-    if (rel.isBackstab && victim.faction === 'enemy') {
-      this.spawnPopup(victim.x, 2.6, victim.z, `CRIT ${dmg}!`, 'crit');
-      this.callbacks.onCrit?.(victim.x, 1.6, victim.z, false);
-    } else if (rel.isCovered) {
-      this.metrics.coverSaves++;
-      this.spawnPopup(victim.x, 2.1, victim.z, `${dmg} COVER`, 'cover');
-    } else if (dmg >= 40) {
-      this.spawnPopup(victim.x, 2.2, victim.z, `${dmg}`, victim.faction === 'ally' ? 'danger' : 'normal');
-    }
-  }
-
-  private damageUnitDirect(victim: UnitState, dmg: number): void {
-    victim.hp = Math.max(0, victim.hp - dmg);
-    victim.hitFlash = 1.0;
-    if (victim.hp <= 0 && victim.alive) {
-      victim.alive = false;
-      victim.telegraph = null;
-      this.spawnShockwave(victim.x, 1.2, victim.z, 4.5, 0xff8a47, 0.6);
-      this.callbacks.onExplosion?.(victim.x, 1.4, victim.z, 0xff8a47, true);
-      this.callbacks.onHitstop?.(0.06, 0.42);
-      this.spawnPopup(victim.x, 2.9, victim.z, `${victim.name} DESTROYED`, 'crit');
-      if (victim.faction === 'enemy') {
-        const speaker = this.getAllies().find((a) => a.alive);
-        if (speaker) {
-          this.emitRadio(
-            speaker,
-            victim.role === 'goliath'
-              ? 'Goliath is down! Sweep the remaining hostiles!'
-              : `${victim.name} neutralized! Keep moving!`,
-            victim.role === 'goliath'
-          );
-        }
-      }
-    }
-  }
-
-  private applySteeringAndCollisions(
-    unit: UnitState,
-    desiredVx: number,
-    desiredVz: number,
-    maxSpeed: number,
-    dt: number
-  ): void {
-    let sepX = 0;
-    let sepZ = 0;
-    for (const other of this.units) {
-      if (other === unit || !other.alive) continue;
-      const dx = unit.x - other.x;
-      const dz = unit.z - other.z;
-      const d = Math.hypot(dx, dz);
-      const minSep = unit.radius + other.radius + 0.55;
-      if (d > 0.001 && d < minSep) {
-        const push = ((minSep - d) / minSep) * 7.5;
-        sepX += (dx / d) * push;
-        sepZ += (dz / d) * push;
-      }
-    }
-
-    const blend = clamp(dt * 9, 0, 1);
-    unit.vx += (desiredVx + sepX - unit.vx) * blend;
-    unit.vz += (desiredVz + sepZ - unit.vz) * blend;
-
-    const spd = Math.hypot(unit.vx, unit.vz);
-    if (spd > maxSpeed * 1.15) {
-      unit.vx = (unit.vx / spd) * maxSpeed * 1.15;
-      unit.vz = (unit.vz / spd) * maxSpeed * 1.15;
-    }
-
-    const nx = clamp(unit.x + unit.vx * dt, -ARENA_HALF_W + 1.2, ARENA_HALF_W - 1.2);
-    const nz = clamp(unit.z + unit.vz * dt, -ARENA_HALF_D + 1.2, ARENA_HALF_D - 1.2);
-    const pushed = this.pushOutOfObstacles(nx, nz, unit.radius);
-    unit.x = pushed.x;
-    unit.z = pushed.z;
-
-    if (spd > 0.45) {
-      unit.walkPhase += spd * dt * 2.1;
-    }
-  }
-
-  private pushOutOfObstacles(x: number, z: number, radius: number): Vec2 {
-    let rx = x;
-    let rz = z;
-    for (const obs of this.obstacles) {
-      if (obs.destroyed) continue;
-      const halfW = obs.width * 0.5 + radius;
-      const halfD = obs.depth * 0.5 + radius;
-      const dx = rx - obs.x;
-      const dz = rz - obs.z;
-      if (Math.abs(dx) < halfW && Math.abs(dz) < halfD) {
-        const penX = halfW - Math.abs(dx);
-        const penZ = halfD - Math.abs(dz);
-        if (penX < penZ) rx += dx >= 0 ? penX : -penX;
-        else rz += dz >= 0 ? penZ : -penZ;
-      }
-    }
-    return { x: rx, z: rz };
-  }
-
-  private updateUnitCoverStatus(unit: UnitState): void {
-    if (unit.role === 'goliath' || unit.role === 'weaver') {
-      unit.inCover = false;
-      unit.coverType = 'none';
-      return;
-    }
-    let best: CoverSpot | null = null;
-    let bestD = 1.65;
-    for (const spot of this.coverSpots) {
-      const d = dist2D(unit.x, unit.z, spot.x, spot.z);
-      if (d < bestD) {
-        bestD = d;
-        best = spot;
-      }
-    }
-    if (best) {
-      unit.inCover = true;
-      unit.coverType = best.coverType;
-      unit.coverNormalX = best.normalX;
-      unit.coverNormalZ = best.normalZ;
-    } else {
-      unit.inCover = false;
-      unit.coverType = 'none';
-    }
-  }
-
-  private findBestTarget(unit: UnitState): UnitState | null {
-    if (unit.faction === 'ally' && unit.order.focusTargetId) {
-      const f = this.getUnit(unit.order.focusTargetId);
-      if (f && f.alive) return f;
-      unit.order.focusTargetId = null;
-    }
-
-    const foes = this.units.filter((u) => u.alive && u.faction !== unit.faction);
-    if (foes.length === 0) return null;
-
-    let best: UnitState | null = null;
-    let bestScore = -Infinity;
-    for (const foe of foes) {
-      const d = dist2D(unit.x, unit.z, foe.x, foe.z);
-      const los = unit.weapon.arcHeight > 0 || this.hasLineOfSightPoints(unit.x, unit.z, foe.x, foe.z);
-      let score = -d;
-      if (d <= unit.weapon.range) score += 20;
-      if (los) score += 16;
-      if (unit.role === 'goliath' && foe.role === 'guardian') score += 12;
-      if (unit.faction === 'ally') {
-        const rel = this.evaluateAttackRelation(unit, foe);
-        if (rel.isBackstab) score += 18;
-        if (rel.isRicochet) score -= 22; // Allies smartly prefer non-ricochet targets unless explicitly focused!
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        best = foe;
-      }
-    }
-    return best;
-  }
-
-  private spawnBeam(
-    x1: number,
-    y1: number,
-    z1: number,
-    x2: number,
-    y2: number,
-    z2: number,
-    color: number,
-    width: number,
-    maxAge: number
-  ): void {
-    this.beams.push({ id: `bm_${this.seq++}`, x1, y1, z1, x2, y2, z2, color, width, age: 0, maxAge });
-  }
-
-  private spawnShockwave(x: number, y: number, z: number, maxRadius: number, color: number, maxAge: number): void {
-    this.shockwaves.push({ id: `sw_${this.seq++}`, x, y, z, maxRadius, color, age: 0, maxAge });
-  }
-
-  private spawnPopup(x: number, y: number, z: number, text: string, kind: FloatingPopup['kind']): void {
-    this.popups.push({
-      id: `pop_${this.seq++}`,
-      x,
-      y,
-      z,
-      text,
-      kind,
-      age: 0,
-      maxAge: kind === 'crit' || kind === 'interrupt' ? 1.35 : 0.95,
-    });
-  }
-
-  public emitCutIn(unit: UnitState, skillLabel: string, subLabel: string): void {
-    const portraitUrl = unit.actionPortraitUrl || unit.portraitUrl;
-    if (!portraitUrl) return;
-    this.callbacks.onCutIn?.({
-      unitId: unit.id,
-      pilotName: unit.pilotName,
-      callsign: unit.name,
-      skillLabel,
-      subLabel,
-      portraitUrl,
-      accentHex: unit.accentHex,
-    });
-  }
-
-  public emitRadio(unit: UnitState, text: string, force = false, intense = false): void {
-    if (!force && this.radioCooldown > 0) return;
-    this.radioCooldown = 4.6;
-    this.callbacks.onRadio?.({
-      pilotName: unit.pilotName,
-      callsign: unit.name,
-      portraitUrl: intense && unit.actionPortraitUrl ? unit.actionPortraitUrl : unit.portraitUrl,
-      accentHex: unit.accentHex,
-      text,
-      duration: 4.6,
-    });
-  }
-
-  public computeRank(): 'S' | 'A' | 'B' | 'C' {
-    const aliveAllies = this.getAllies().filter((u) => u.alive).length;
-    const stylePoints =
-      this.metrics.coreShatters * 2 + this.metrics.interrupts * 2 + this.metrics.telegraphsDodged;
-    if (aliveAllies === 4 && stylePoints >= 3) return 'S';
-    if (aliveAllies >= 2 && stylePoints >= 1) return 'A';
-    if (aliveAllies >= 1) return 'B';
+  private computeVictoryRank(livingAllies: RuntimeUnit[], elapsedTicks: number): 'S' | 'A' | 'B' | 'C' {
+    const sumRemainingHp = livingAllies.reduce((acc, u) => acc + u.hp, 0);
+    const sumInitialMaxHp = this.units
+      .filter((u) => u.team === 'ally')
+      .reduce((acc, u) => acc + u.maxHp, 0);
+    const hpBp = Math.floor((10000 * sumRemainingHp) / sumInitialMaxHp);
+    const timeBp = Math.floor((10000 * elapsedTicks) / this.scenario.objective.timeLimitTicks);
+    if (livingAllies.length === 4 && hpBp >= 7000 && timeBp <= 6000) return 'S';
+    if (livingAllies.length === 4 && hpBp >= 4500 && timeBp <= 8000) return 'A';
+    if (livingAllies.length >= 3) return 'B';
     return 'C';
   }
 
-  public getSnapshot(): SimSnapshot {
-    return {
-      phase: this.phase,
-      selectedUnitId: this.selectedUnitId,
-      targetingAbilityForUnitId: this.targetingAbilityForUnitId,
-      aliveAllies: this.getAllies().filter((u) => u.alive).length,
-      aliveEnemies: this.getEnemies().filter((u) => u.alive).length,
-      totalEnemies: this.getEnemies().length,
-      activeTelegraphs: this.getActiveTelegraphs().map((t) => ({
-        ownerId: t.ownerId,
-        kind: t.kind,
-        progress: Number((t.elapsed / t.duration).toFixed(2)),
-        targetX: Number(t.targetX.toFixed(2)),
-        targetZ: Number(t.targetZ.toFixed(2)),
-      })),
-      metrics: { ...this.metrics },
-      rank: this.computeRank(),
-      repairFields: this.repairFields.map((f) => ({
-        id: f.id,
-        x: Number(f.x.toFixed(2)),
-        z: Number(f.z.toFixed(2)),
-        radius: f.radius,
-        remaining: Number(f.remaining.toFixed(2)),
-      })),
-      units: this.units.map((u) => ({
-        id: u.id,
-        name: u.name,
-        faction: u.faction,
-        x: Number(u.x.toFixed(2)),
-        z: Number(u.z.toFixed(2)),
-        hp: Math.round(u.hp),
-        maxHp: u.maxHp,
-        alive: u.alive,
-        inCover: u.inCover,
-        stunned: u.stunTimer > 0,
-        shieldDown: u.shieldDownTimer > 0,
-        abilityReady: u.ability !== null && u.abilityCooldown <= 0,
-        moveTarget: u.order.moveTarget
-          ? { x: Number(u.order.moveTarget.x.toFixed(2)), z: Number(u.order.moveTarget.z.toFixed(2)) }
-          : null,
-        focusTargetId: u.order.focusTargetId,
-        hasQueuedAbility: u.order.queuedAbility !== null,
-      })),
+  private evaluateStopConditions(
+    stop: StopCondition[],
+    preSkillReady: Map<string, boolean> | null,
+    out: StopCondition[]
+  ): void {
+    const evs = this.tickEvents;
+    for (const cond of stop) {
+      let hit = false;
+      switch (cond) {
+        case 'telegraph':
+          hit = evs.some((e) => e.type === 'cast_start' && e.skillId !== null && this.tuning.skills[e.skillId].windup > 0);
+          break;
+        case 'enemy_cast':
+          hit = evs.some((e) => e.type === 'cast_start' && e.actorId !== null && this.getUnit(e.actorId)?.team === 'enemy');
+          break;
+        case 'ally_cast':
+          hit = evs.some((e) => e.type === 'cast_start' && e.actorId !== null && this.getUnit(e.actorId)?.team === 'ally');
+          break;
+        case 'break':
+          hit = evs.some((e) => e.type === 'broken');
+          break;
+        case 'ally_broken':
+          hit = evs.some((e) => e.type === 'broken' && e.targetId !== null && this.getUnit(e.targetId)?.team === 'ally');
+          break;
+        case 'enemy_broken':
+          hit = evs.some((e) => e.type === 'broken' && e.targetId !== null && this.getUnit(e.targetId)?.team === 'enemy');
+          break;
+        case 'death':
+          hit = evs.some((e) => e.type === 'death');
+          break;
+        case 'ally_death':
+          hit = evs.some((e) => e.type === 'death' && e.targetId !== null && this.getUnit(e.targetId)?.team === 'ally');
+          break;
+        case 'enemy_death':
+          hit = evs.some((e) => e.type === 'death' && e.targetId !== null && this.getUnit(e.targetId)?.team === 'enemy');
+          break;
+        case 'interrupt':
+          hit = evs.some((e) => e.type === 'interrupt');
+          break;
+        case 'order_done':
+          hit = evs.some((e) => e.type === 'order_done');
+          break;
+        case 'impact':
+          hit = evs.some((e) => e.type === 'cast_impact');
+          break;
+        case 'skill_ready':
+          if (preSkillReady) {
+            for (const u of this.units) {
+              if (!u.alive || u.team !== 'ally') continue;
+              for (const sid of u.skills) {
+                const sk = this.tuning.skills[sid];
+                const cdAt = u.cooldowns[sid] ?? 0;
+                const nowReady = u.energy >= sk.cost && this.tick >= cdAt;
+                const wasReady = preSkillReady.get(`${u.id}:${sid}`) ?? false;
+                if (!wasReady && nowReady) {
+                  hit = true;
+                  break;
+                }
+              }
+              if (hit) break;
+            }
+          }
+          break;
+      }
+      if (hit && !out.includes(cond)) out.push(cond);
+    }
+  }
+
+  private selectAllyAutoTarget(ally: RuntimeUnit): RuntimeUnit | null {
+    if (ally.autoMode === 'off') return null;
+    if (ally.autoMode === 'focus') {
+      const f = this.getUnit(ally.focusId);
+      if (f && f.alive && f.team === 'enemy' && isAutoAttackLegalFromCell(ally, ally.auto, f, this.obstacles)) {
+        return f;
+      }
+      return null;
+    }
+    // free mode: prefer active order's hostile target if legal
+    const head = ally.queue[0];
+    if (head && (head.kind === 'engage' || head.kind === 'flank' || head.kind === 'cast')) {
+      const tid = 'targetId' in head ? head.targetId : null;
+      const ot = tid ? this.getUnit(tid) : null;
+      if (ot && ot.alive && ot.team === 'enemy' && isAutoAttackLegalFromCell(ally, ally.auto, ot, this.obstacles)) {
+        return ot;
+      }
+    }
+    const candidates = this.units.filter(
+      (u) => u.alive && u.team === 'enemy' && isAutoAttackLegalFromCell(ally, ally.auto, u, this.obstacles)
+    );
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => {
+      const d2a = distanceSquared(ally, a);
+      const d2b = distanceSquared(ally, b);
+      if (d2a !== d2b) return d2a - d2b;
+      if (a.hp !== b.hp) return a.hp - b.hp;
+      return asciiCompare(a.id, b.id);
+    });
+    return candidates[0];
+  }
+
+  private commitSkill(
+    actor: RuntimeUnit,
+    skillId: SkillId,
+    target: RuntimeUnit | null,
+    center: Cell | null,
+    t: number
+  ): void {
+    const sk = this.tuning.skills[skillId];
+    const meta = SKILL_META[skillId];
+
+    // Face target or center before recording cast facing (self keeps current facing)
+    if (meta.targetType === 'ground' && center) {
+      actor.facing = facingBetween(actor, center, actor.facing);
+    } else if (meta.targetType !== 'self' && target) {
+      actor.facing = facingBetween(actor, target, actor.facing);
+    }
+
+    actor.energy -= sk.cost;
+    this.metrics.units[actor.id].energySpent += sk.cost;
+    this.metrics.units[actor.id].skillsStarted++;
+    actor.cooldowns[skillId] = t + sk.cooldown;
+
+    const resolveAt = t + sk.windup;
+    const storedTargetId =
+      meta.targetType === 'self'
+        ? actor.id
+        : meta.targetType === 'ground'
+          ? actor.team === 'enemy' && target
+            ? target.id
+            : null
+          : target?.id ?? null;
+    const storedCenter =
+      meta.targetType === 'self'
+        ? { x: actor.x, z: actor.z }
+        : meta.targetType === 'ground' && center
+          ? { x: center.x, z: center.z }
+          : null;
+
+    actor.cast = {
+      skillId,
+      startAt: t,
+      resolveAt,
+      targetId: storedTargetId,
+      center: storedCenter,
+      origin: { x: actor.x, z: actor.z },
+      facing: actor.facing,
     };
+    actor.actionReadyAt = resolveAt + sk.recovery;
+
+    this.emit('cast_start', actor.id, storedTargetId, skillId, sk.cost, { x: actor.x, z: actor.z }, storedCenter, null);
+  }
+
+  private resolveSkillImpact(caster: RuntimeUnit, t: number): void {
+    const cast = caster.cast!;
+    const sid = cast.skillId;
+    const meta = SKILL_META[sid];
+    caster.cast = null;
+
+    const target = cast.targetId ? this.getUnit(cast.targetId) ?? null : null;
+
+    // Revalidate impact geometry
+    if (meta.isVault) {
+      const geoErr = checkLaunchGeometryFromCell(
+        caster,
+        caster.id,
+        sid,
+        null,
+        cast.center,
+        this.units,
+        this.scenario.arena,
+        this.obstacles,
+        this.tuning
+      );
+      if (geoErr !== null || !cast.center) {
+        this.metrics.units[caster.id].skillsFizzled++;
+        this.emit('fizzle', caster.id, null, sid, null, { x: caster.x, z: caster.z }, cast.center, geoErr ?? 'E_BLOCKED');
+        return;
+      }
+      const from = { x: caster.x, z: caster.z };
+      caster.facing = facingBetween(from, cast.center, caster.facing);
+      caster.x = cast.center.x;
+      caster.z = cast.center.z;
+      caster.moveReadyAt = Math.max(caster.moveReadyAt, t + caster.stride);
+      caster.blockedTicks = 0;
+      this.metrics.units[caster.id].vaults++;
+      this.metrics.units[caster.id].skillsResolved++;
+      this.emit('vault', caster.id, null, sid, null, from, { x: caster.x, z: caster.z }, null);
+      this.emit('cast_impact', caster.id, null, sid, null, from, { x: caster.x, z: caster.z }, null);
+      return;
+    }
+
+    if (meta.targetType === 'ground' && cast.center) {
+      const c = cast.center;
+      const blocked = this.obstacles.some(
+        (o) => !o.destroyed && c.x >= o.minX && c.x <= o.maxX && c.z >= o.minZ && c.z <= o.maxZ
+      );
+      if (blocked) {
+        this.metrics.units[caster.id].skillsFizzled++;
+        this.emit('fizzle', caster.id, null, sid, null, { x: caster.x, z: caster.z }, c, 'E_BLOCKED');
+        return;
+      }
+    } else if (meta.targetType !== 'self') {
+      if (!target || !target.alive) {
+        this.metrics.units[caster.id].skillsFizzled++;
+        this.emit('fizzle', caster.id, cast.targetId, sid, null, { x: caster.x, z: caster.z }, null, 'E_DEAD');
+        return;
+      }
+      const sk = this.tuning.skills[sid];
+      if (meta.attackKind === 'melee') {
+        if (!isMeleeLegal(caster, target, sk.range, this.obstacles)) {
+          this.metrics.units[caster.id].skillsFizzled++;
+          this.emit('fizzle', caster.id, target.id, sid, null, { x: caster.x, z: caster.z }, null, 'E_DISTANCE');
+          return;
+        }
+      } else {
+        if (distanceSquared(caster, target) > sk.range * sk.range) {
+          this.metrics.units[caster.id].skillsFizzled++;
+          this.emit('fizzle', caster.id, target.id, sid, null, { x: caster.x, z: caster.z }, null, 'E_DISTANCE');
+          return;
+        }
+        if (meta.requiresLaunchLOS && !hasLOS(caster, target, this.obstacles)) {
+          this.metrics.units[caster.id].skillsFizzled++;
+          this.emit('fizzle', caster.id, target.id, sid, null, { x: caster.x, z: caster.z }, null, 'E_LOS');
+          return;
+        }
+      }
+    }
+
+    this.metrics.units[caster.id].skillsResolved++;
+    this.emit('cast_impact', caster.id, cast.targetId, sid, null, { x: caster.x, z: caster.z }, cast.center, null);
+
+    switch (sid) {
+      case 'ren_cut': {
+        const sk = this.tuning.skills.ren_cut;
+        const arc = classifyArc(target!.facing, target!, caster).arc;
+        const rearBonus = arc === 'rear' ? sk.rearBonus : 0;
+        this.applyDamageAndBreak(caster, target!, sk.damage, rearBonus, sk.break, 'melee', arc, false, true, true, sid, t);
+        break;
+      }
+      case 'ren_sever': {
+        const sk = this.tuning.skills.ren_sever;
+        const arc = classifyArc(target!.facing, target!, caster).arc;
+        const rearBonus = arc === 'rear' ? sk.rearBonus : 0;
+        this.applyDamageAndBreak(caster, target!, sk.damage, rearBonus, sk.break, 'melee', arc, false, true, true, sid, t);
+        break;
+      }
+      case 'kurumi_challenge': {
+        const sk = this.tuning.skills.kurumi_challenge;
+        addThreat(target!, 'ally_kurumi', sk.threat);
+        applyStatus(target!, 'taunt', caster.id, sk.tauntTicks, t);
+        this.emit('status_apply', caster.id, target!.id, sid, sk.tauntTicks, null, null, 'taunt');
+        applyStatus(caster, 'brace', caster.id, sk.braceTicks, t);
+        this.emit('status_apply', caster.id, caster.id, sid, sk.braceTicks, null, null, 'brace');
+        // Update target aggro and facing (if unbroken, not casting, not recovering)
+        target!.aggroTargetId = caster.id;
+        if (!isBroken(target!, t) && target!.cast === null && t >= target!.actionReadyAt) {
+          target!.facing = facingBetween(target!, caster, target!.facing);
+        }
+        break;
+      }
+      case 'kurumi_ram': {
+        const sk = this.tuning.skills.kurumi_ram;
+        const arc = classifyArc(target!.facing, target!, caster).arc;
+        this.applyDamageAndBreak(caster, target!, sk.damage, 0, sk.break, 'melee', arc, false, true, true, sid, t);
+        break;
+      }
+      case 'kurumi_bulwark': {
+        const sk = this.tuning.skills.kurumi_bulwark;
+        const fp = computeAreaFootprint(cast.center!, sk.radius, this.scenario.arena, this.obstacles);
+        const fpSet = new Set(fp.map((c) => cellKey(c.x, c.z)));
+        for (const u of this.units) {
+          if (!u.alive || u.team !== 'ally' || !fpSet.has(cellKey(u.x, u.z))) continue;
+          applyStatus(u, 'brace', caster.id, sk.braceTicks, t);
+          this.emit('status_apply', caster.id, u.id, sid, sk.braceTicks, null, null, 'brace');
+        }
+        break;
+      }
+      case 'manami_lance': {
+        const sk = this.tuning.skills.manami_lance;
+        const arc = classifyArc(target!.facing, target!, caster).arc;
+        this.applyDamageAndBreak(caster, target!, sk.damage, 0, sk.break, 'direct', arc, false, true, true, sid, t);
+        break;
+      }
+      case 'manami_spike': {
+        const sk = this.tuning.skills.manami_spike;
+        const arc = classifyArc(target!.facing, target!, caster).arc;
+        const covered = isTargetCovered(caster, target!, this.obstacles);
+        this.applyDamageAndBreak(caster, target!, sk.damage, 0, sk.break, 'direct', arc, covered, false, true, sid, t);
+        break;
+      }
+      case 'manami_salvo': {
+        const sk = this.tuning.skills.manami_salvo;
+        const center = cast.center!;
+        const fp = computeAreaFootprint(center, sk.radius, this.scenario.arena, this.obstacles);
+        const fpSet = new Set(fp.map((c) => cellKey(c.x, c.z)));
+        const affectedEnemies = this.units.filter(
+          (u) => u.alive && u.team === 'enemy' && fpSet.has(cellKey(u.x, u.z))
+        );
+        const affectedObstacles = this.obstacles
+          .filter((o) => !o.destroyed && o.maxHp !== null && obstacleQualifiesForBlast(center, sk.radius, o, this.obstacles))
+          .sort((a, b) => asciiCompare(a.id, b.id));
+
+        for (const enemy of affectedEnemies) {
+          const arc = classifyArc(enemy.facing, enemy, center).arc;
+          this.applyDamageAndBreak(caster, enemy, sk.damage, 0, sk.break, 'blast', arc, false, true, true, sid, t);
+        }
+        for (const obs of affectedObstacles) {
+          if (obs.destroyed || obs.hp === null) continue;
+          const dealt = Math.min(obs.hp, sk.obstacleDamage);
+          obs.hp -= dealt;
+          this.emit('obstacle_damage', caster.id, obs.id, sid, dealt, null, null, null);
+          if (obs.hp === 0) {
+            obs.destroyed = true;
+            this.emit('obstacle_destroy', caster.id, obs.id, sid, null, null, null, null);
+          }
+        }
+        break;
+      }
+      case 'simone_mend': {
+        const sk = this.tuning.skills.simone_mend;
+        const actualHeal = Math.min(target!.maxHp - target!.hp, sk.heal);
+        target!.hp += actualHeal;
+        this.metrics.units[caster.id].healingDone += actualHeal;
+        this.metrics.units[target!.id].healingReceived += actualHeal;
+        this.emit('heal', caster.id, target!.id, sid, actualHeal, null, null, null);
+        addHealThreat(this.units, caster.id as AllyId, actualHeal, this.tuning);
+        break;
+      }
+      case 'simone_relay': {
+        const sk = this.tuning.skills.simone_relay;
+        const wasBroken = isBroken(target!, t);
+        if (wasBroken || target!.breakValue > 0 || target!.lastBreakAt !== null) {
+          target!.brokenUntil = 0;
+          target!.breakValue = 0;
+          target!.lastBreakAt = null;
+          if (wasBroken) {
+            this.emit('recover', caster.id, target!.id, sid, null, null, null, 'relay');
+          }
+        }
+        const grant = Math.min(target!.maxEnergy - target!.energy, sk.energyGrant);
+        target!.energy += grant;
+        this.metrics.units[caster.id].energyGranted += grant;
+        this.emit('energy', caster.id, target!.id, sid, grant, null, null, 'relay');
+        break;
+      }
+      case 'simone_expose': {
+        const sk = this.tuning.skills.simone_expose;
+        applyStatus(target!, 'expose', caster.id, sk.exposeTicks, t);
+        this.emit('status_apply', caster.id, target!.id, sid, sk.exposeTicks, null, null, 'expose');
+        break;
+      }
+      case 'sentinel_hammer': {
+        const sk = this.tuning.skills.sentinel_hammer;
+        const center = cast.center!;
+        const fp = computeAreaFootprint(center, sk.radius, this.scenario.arena, this.obstacles);
+        const fpSet = new Set(fp.map((c) => cellKey(c.x, c.z)));
+        const affectedAllies = this.units.filter(
+          (u) => u.alive && u.team === 'ally' && fpSet.has(cellKey(u.x, u.z))
+        );
+        for (const ally of affectedAllies) {
+          const arc = classifyArc(ally.facing, ally, center).arc;
+          this.applyDamageAndBreak(caster, ally, sk.damage, 0, sk.break, 'blast', arc, false, true, true, sid, t);
+        }
+        break;
+      }
+      case 'sentinel_quake': {
+        const sk = this.tuning.skills.sentinel_quake;
+        const center = cast.center!;
+        const fp = computeAreaFootprint(center, sk.radius, this.scenario.arena, this.obstacles);
+        const fpSet = new Set(fp.map((c) => cellKey(c.x, c.z)));
+        const affectedAllies = this.units.filter(
+          (u) => u.alive && u.team === 'ally' && fpSet.has(cellKey(u.x, u.z))
+        );
+        for (const ally of affectedAllies) {
+          const arc = classifyArc(ally.facing, ally, center).arc;
+          this.applyDamageAndBreak(caster, ally, sk.damage, 0, sk.break, 'blast', arc, false, true, true, sid, t);
+        }
+        break;
+      }
+      case 'mortar_shell': {
+        const sk = this.tuning.skills.mortar_shell;
+        const center = cast.center!;
+        const fp = computeAreaFootprint(center, sk.radius, this.scenario.arena, this.obstacles);
+        const fpSet = new Set(fp.map((c) => cellKey(c.x, c.z)));
+        const affectedAllies = this.units.filter(
+          (u) => u.alive && u.team === 'ally' && fpSet.has(cellKey(u.x, u.z))
+        );
+        for (const ally of affectedAllies) {
+          const arc = classifyArc(ally.facing, ally, center).arc;
+          this.applyDamageAndBreak(caster, ally, sk.damage, 0, sk.break, 'blast', arc, false, true, true, sid, t);
+        }
+        break;
+      }
+      case 'hound_rend': {
+        const sk = this.tuning.skills.hound_rend;
+        const arc = classifyArc(target!.facing, target!, caster).arc;
+        this.applyDamageAndBreak(caster, target!, sk.damage, 0, sk.break, 'melee', arc, false, true, true, sid, t);
+        break;
+      }
+    }
+  }
+
+  private applyDamageAndBreak(
+    attacker: RuntimeUnit,
+    target: RuntimeUnit,
+    baseDamage: number,
+    rearBonus: number,
+    incomingBreak: number,
+    attackKind: AttackKind,
+    arc: 'front' | 'side' | 'rear',
+    targetCovered: boolean,
+    ignoresCover: boolean,
+    isSkill: boolean,
+    skillId: SkillId | null,
+    t: number
+  ): void {
+    const preBroken = isBroken(target, t);
+    const calc = calculateDamage({
+      baseDamage,
+      rearBonus,
+      attackKind,
+      arc,
+      target,
+      tick: t,
+      targetCovered,
+      ignoresCover,
+      global: this.tuning.global,
+    });
+    const actualDamage = Math.min(target.hp, calc.calculatedDamage);
+    target.hp -= actualDamage;
+    calc.details.actualDamage = actualDamage;
+
+    const atkM = this.metrics.units[attacker.id];
+    const tgtM = this.metrics.units[target.id];
+    atkM.damageDealt += actualDamage;
+    tgtM.damageTaken += actualDamage;
+    if (isSkill) {
+      atkM.skillDamage += actualDamage;
+      if (rearBonus > 0 && actualDamage > 0) atkM.rearSkillHits++;
+      if (attacker.team === 'ally') {
+        this.metrics.alliedDamage += actualDamage;
+        this.metrics.alliedSkillDamage += actualDamage;
+      } else {
+        this.metrics.enemyDamage += actualDamage;
+      }
+    } else {
+      atkM.autoDamage += actualDamage;
+      if (attacker.team === 'ally') {
+        this.metrics.alliedDamage += actualDamage;
+        this.metrics.alliedAutoDamage += actualDamage;
+      } else {
+        this.metrics.enemyDamage += actualDamage;
+      }
+    }
+    if (preBroken) {
+      atkM.damageAgainstBroken += actualDamage;
+    }
+
+    const dmgDetail = isSkill
+      ? rearBonus > 0
+        ? preBroken
+          ? 'rear_broken'
+          : 'rear'
+        : 'skill'
+      : 'auto';
+
+    this.emit(
+      'damage',
+      attacker.id,
+      target.id,
+      skillId,
+      actualDamage,
+      { x: attacker.x, z: attacker.z },
+      { x: target.x, z: target.z },
+      dmgDetail,
+      calc.details
+    );
+
+    if (target.hp === 0) {
+      this.processDeath(target, attacker, t);
+      return;
+    }
+
+    let acceptedBreak = 0;
+    if (incomingBreak > 0 && !isBroken(target, t)) {
+      acceptedBreak = Math.min(incomingBreak, target.maxBreak - target.breakValue);
+      target.breakValue += acceptedBreak;
+      target.lastBreakAt = t;
+      atkM.breakDealt += acceptedBreak;
+      tgtM.breakTaken += acceptedBreak;
+      if (acceptedBreak > 0) {
+        this.emit('break_gain', attacker.id, target.id, skillId, acceptedBreak, null, null, null);
+      }
+      if (target.breakValue === target.maxBreak) {
+        this.enterBroken(target, attacker, skillId, t);
+      }
+    }
+
+    if (attacker.team === 'ally' && target.team === 'enemy') {
+      addAttackThreat(target, attacker.id as AllyId, actualDamage, acceptedBreak, this.tuning);
+    }
+  }
+
+  private enterBroken(victim: RuntimeUnit, attacker: RuntimeUnit, skillId: SkillId | null, t: number): void {
+    victim.breakValue = victim.maxBreak;
+    victim.brokenUntil = t + 1 + victim.breakDuration;
+    this.metrics.units[attacker.id].breaksCaused++;
+    this.metrics.units[victim.id].timesBroken++;
+    if (victim.team === 'enemy') this.metrics.enemyBreaks++;
+    else this.metrics.alliedBreaks++;
+
+    this.emit('broken', attacker.id, victim.id, skillId, victim.breakDuration, null, null, null);
+
+    // Cancel pending auto-attacks committed by victim this tick
+    for (const pa of this.pendingAutos) {
+      if (pa.actorId === victim.id) pa.cancelled = true;
+    }
+
+    // Interrupt active cast
+    if (victim.cast !== null) {
+      const castSkill = victim.cast.skillId;
+      victim.cast = null;
+      this.metrics.units[victim.id].skillsInterrupted++;
+      if (victim.team === 'enemy') this.metrics.enemyCastsInterruptedByBreak++;
+      this.emit('interrupt', attacker.id, victim.id, castSkill, null, null, null, 'break');
+    }
+  }
+
+  private processDeath(victim: RuntimeUnit, killer: RuntimeUnit, t: number): void {
+    if (victim.cast !== null) {
+      const castSkill = victim.cast.skillId;
+      victim.cast = null;
+      this.metrics.units[victim.id].skillsInterrupted++;
+      this.emit('interrupt', killer.id, victim.id, castSkill, null, null, null, 'death');
+    }
+    victim.hp = 0;
+    victim.alive = false;
+    victim.queue = [];
+    victim.statuses = [];
+    victim.breakValue = 0;
+    victim.brokenUntil = 0;
+    victim.lastBreakAt = null;
+    victim.blockedTicks = 0;
+
+    this.metrics.units[victim.id].deathAt = t;
+    this.metrics.units[killer.id].kills++;
+
+    for (const pa of this.pendingAutos) {
+      if (pa.actorId === victim.id) pa.cancelled = true;
+    }
+
+    // F-01: Remove taunts/threats/aggro referencing dead victim across ALL enemies (including dead enemies!)
+    for (const u of this.units) {
+      if (u.team === 'enemy') {
+        u.statuses = u.statuses.filter((s) => !(s.kind === 'taunt' && s.sourceId === victim.id));
+        if (victim.team === 'ally') {
+          delete u.threat[victim.id as AllyId];
+        }
+        if (u.aggroTargetId === victim.id) {
+          u.aggroTargetId = null;
+        }
+      }
+    }
+    if (victim.team === 'enemy') {
+      victim.threat = {};
+      victim.aggroTargetId = null;
+    }
+
+    this.emit('death', killer.id, victim.id, null, null, { x: victim.x, z: victim.z }, null, null);
+  }
+
+  public exportReplay(): Replay {
+    // F-02: Flush pending live ticks before exporting replay
+    this.flushLiveSegment();
+    return structuredClone({
+      format: 'robot-rpg-replay' as const,
+      version: 2 as const,
+      ruleset: 'tactical-v2' as const,
+      tuning: this.tuning,
+      scenario: this.scenario,
+      operations: this.operations,
+      finalSnapshot: normalizeCheckpointSnapshot(this.getSnapshot()),
+    });
+  }
+
+  public static verifyReplay(replay: unknown): VerificationResult {
+    return verifyReplayWithFactory(
+      replay,
+      (tuning, scenario) => new TacticalSimulation(tuning, scenario),
+      (tuning, scenario) => {
+        const tv = validateTuning(tuning);
+        if (!tv.ok || !tv.value) {
+          return { ok: false, tuning: null, scenario: null, message: tv.errors.map((e) => e.message).join('; ') };
+        }
+        const sv = validateScenario(scenario, tv.value);
+        if (!sv.ok || !sv.value) {
+          return { ok: false, tuning: null, scenario: null, message: sv.errors.map((e) => e.message).join('; ') };
+        }
+        return { ok: true, tuning: tv.value, scenario: sv.value, message: '' };
+      }
+    );
+  }
+
+  public assertInvariants(): void {
+    const seenCells = new Set<string>();
+    let allyDmg = 0;
+    let allyAuto = 0;
+    let allySkill = 0;
+
+    for (const u of this.units) {
+      const checkInt = (val: number, name: string) => {
+        if (!Number.isSafeInteger(val)) throw new Error(`I-01 failed: ${u.id}.${name} = ${String(val)}`);
+      };
+      checkInt(u.hp, 'hp');
+      checkInt(u.energy, 'energy');
+      checkInt(u.breakValue, 'breakValue');
+      checkInt(u.x, 'x');
+      checkInt(u.z, 'z');
+      checkInt(u.moveReadyAt, 'moveReadyAt');
+      checkInt(u.actionReadyAt, 'actionReadyAt');
+      checkInt(u.autoReadyAt, 'autoReadyAt');
+      checkInt(u.brokenUntil, 'brokenUntil');
+      checkInt(u.blockedTicks, 'blockedTicks');
+
+      // F-28: Validate exact cooldown key membership and safe integer values
+      const ownedSet = new Set<string>(u.skills);
+      const cdKeys = Object.keys(u.cooldowns);
+      if (cdKeys.length !== u.skills.length) {
+        throw new Error(`I-08 cooldown keys mismatch: ${u.id}`);
+      }
+      for (const ck of cdKeys) {
+        if (!ownedSet.has(ck)) throw new Error(`I-08 unowned cooldown key: ${u.id}.${ck}`);
+        const cv = u.cooldowns[ck as SkillId];
+        if (typeof cv !== 'number' || !Number.isSafeInteger(cv) || cv < 0) {
+          throw new Error(`I-01 invalid cooldown value: ${u.id}.${ck}=${String(cv)}`);
+        }
+      }
+
+      // F-28: Validate queued skill ownership and integer coordinates
+      for (const q of u.queue) {
+        if (q.kind === 'move') {
+          if (!Number.isSafeInteger(q.destination.x) || !Number.isSafeInteger(q.destination.z)) {
+            throw new Error(`I-01 invalid queued move destination: ${u.id}`);
+          }
+        } else if (q.kind === 'cast') {
+          if (!ownedSet.has(q.skillId)) {
+            throw new Error(`I-08 unowned queued skill: ${u.id}.${q.skillId}`);
+          }
+          if (q.center && (!Number.isSafeInteger(q.center.x) || !Number.isSafeInteger(q.center.z))) {
+            throw new Error(`I-01 invalid queued cast center: ${u.id}`);
+          }
+        } else if (q.kind === 'wait') {
+          if (!Number.isSafeInteger(q.remainingTicks) || q.remainingTicks < 1) {
+            throw new Error(`I-01 invalid queued wait ticks: ${u.id}`);
+          }
+        }
+      }
+
+      if (u.hp < 0 || u.hp > u.maxHp) throw new Error(`I-02 hp bounds: ${u.id} hp=${u.hp}`);
+      if (u.alive !== (u.hp > 0)) throw new Error(`I-02 alive mismatch: ${u.id}`);
+      if (u.energy < 0 || u.energy > u.maxEnergy) throw new Error(`I-03 energy bounds: ${u.id}`);
+      if (u.queue.length > MAX_QUEUE_LENGTH) throw new Error(`I-12 queue cap: ${u.id}`);
+
+      if (u.alive) {
+        const broken = u.brokenUntil > this.tick;
+        if (broken ? u.breakValue !== u.maxBreak : u.breakValue >= u.maxBreak) {
+          throw new Error(`I-04 break consistency: ${u.id} br=${u.breakValue} until=${u.brokenUntil} tick=${this.tick}`);
+        }
+        const ck = cellKey(u.x, u.z);
+        if (seenCells.has(ck)) throw new Error(`I-05 duplicate cell: ${ck}`);
+        seenCells.add(ck);
+        if (
+          u.x < this.scenario.arena.minX ||
+          u.x > this.scenario.arena.maxX ||
+          u.z < this.scenario.arena.minZ ||
+          u.z > this.scenario.arena.maxZ ||
+          this.obstacles.some((o) => !o.destroyed && u.x >= o.minX && u.x <= o.maxX && u.z >= o.minZ && u.z <= o.maxZ)
+        ) {
+          throw new Error(`I-06 illegal pos: ${u.id} (${u.x},${u.z})`);
+        }
+        if (u.cast) {
+          if (u.brokenUntil !== 0 || u.cast.resolveAt < this.tick || u.actionReadyAt < u.cast.resolveAt + 1) {
+            throw new Error(`I-07 cast consistency: ${u.id}`);
+          }
+          if (!u.skills.includes(u.cast.skillId)) throw new Error(`I-08 cast ownership: ${u.id}`);
+        }
+        const seenSt = new Set<string>();
+        for (const s of u.statuses) {
+          if (seenSt.has(s.kind)) throw new Error(`I-09 duplicate status: ${u.id}.${s.kind}`);
+          seenSt.add(s.kind);
+          if (s.until <= this.tick) throw new Error(`I-09 expired status: ${u.id}.${s.kind}`);
+        }
+      } else {
+        if (u.cast !== null || u.queue.length !== 0 || u.brokenUntil !== 0 || u.statuses.length !== 0) {
+          throw new Error(`I-10 dead unit inactivity: ${u.id}`);
+        }
+      }
+
+      if (u.team === 'enemy') {
+        for (const [aid, val] of Object.entries(u.threat)) {
+          if (val === undefined || !Number.isSafeInteger(val) || val < 0 || val > 1000000) {
+            throw new Error(`I-13 threat bounds: ${u.id}.${aid}=${String(val)}`);
+          }
+          const ally = this.getUnit(aid);
+          if (!ally || ally.team !== 'ally' || !ally.alive) {
+            throw new Error(`I-13 invalid/dead ally in threat: ${u.id}.${aid}`);
+          }
+        }
+      }
+
+      const um = this.metrics.units[u.id];
+      if (um.damageDealt !== um.autoDamage + um.skillDamage) {
+        throw new Error(`I-14 unit damage conservation: ${u.id}`);
+      }
+      if (u.team === 'ally') {
+        allyDmg += um.damageDealt;
+        allyAuto += um.autoDamage;
+        allySkill += um.skillDamage;
+      }
+    }
+
+    for (const o of this.obstacles) {
+      if (o.maxHp === null) {
+        if (o.hp !== null || o.destroyed) throw new Error(`I-11 indestructible obstacle mismatch: ${o.id}`);
+      } else {
+        if (o.hp === null || o.hp < 0 || o.hp > o.maxHp || o.destroyed !== (o.hp === 0)) {
+          throw new Error(`I-11 destructible obstacle mismatch: ${o.id}`);
+        }
+      }
+    }
+
+    if (
+      this.metrics.alliedDamage !== allyDmg ||
+      this.metrics.alliedAutoDamage !== allyAuto ||
+      this.metrics.alliedSkillDamage !== allySkill ||
+      this.metrics.alliedDamage !== this.metrics.alliedAutoDamage + this.metrics.alliedSkillDamage
+    ) {
+      throw new Error(`I-14 global damage conservation failed`);
+    }
+
+    if (this.outcome === null ? this.phase !== 'paused' && this.phase !== 'live' : this.phase !== this.outcome.result) {
+      throw new Error(`I-15 phase consistency failed`);
+    }
   }
 }

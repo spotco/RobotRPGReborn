@@ -448,11 +448,11 @@ body,
 /* Sleeker Bottom Squad Deck */
 .hud-bottom {
   position: fixed;
-  bottom: 12px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
-  width: min(1060px, calc(100vw - 24px));
+  width: min(1200px, calc(100vw - 20px));
   pointer-events: none;
 }
 
@@ -466,9 +466,11 @@ body,
 .squad-card {
   position: relative;
   display: flex;
+  align-items: stretch;
   gap: 8px;
   box-sizing: border-box;
-  height: 88px;
+  height: auto;
+  min-height: 132px;
   min-width: 0;
   background: rgba(11, 18, 34, 0.88);
   border: 1px solid rgba(130, 185, 245, 0.36);
@@ -514,12 +516,13 @@ body,
 
 .card-portrait-frame {
   position: relative;
-  width: 76px;
-  height: 84px;
+  width: 72px;
+  min-height: 84px;
   flex-shrink: 0;
   overflow: visible;
   border: none;
   background: transparent;
+  align-self: flex-end;
 }
 
 .card-portrait-frame img {
@@ -1083,4 +1086,78 @@ body,
 .deploy-btn:hover {
   transform: translateY(-2px);
   filter: brightness(1.08);
+}
+
+/* === Tactical Combat v2 HUD extensions === */
+.sector-clock {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #cfe0ff;
+}
+
+.bar-tag {
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #54ffbf;
+  width: 16px;
+  flex-shrink: 0;
+}
+
+.bar-tag.en { color: #54b8ff; }
+.bar-tag.br { color: #ffba47; }
+
+.bar-fill.en {
+  height: 100%;
+  background: linear-gradient(90deg, #2b8dff, #54d2ff);
+  transition: width 0.1s linear;
+}
+
+.bar-fill.br {
+  height: 100%;
+  background: linear-gradient(90deg, #ff992a, #ffe066);
+  transition: width 0.1s linear;
+}
+
+.bar-fill.br.broken {
+  background: linear-gradient(90deg, #ff345a, #ff7a9e);
+}
+
+.skill-row-3 {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 3px;
+}
+
+.skill-slot-btn {
+  height: 20px;
+  padding: 1px 5px;
+  font-size: 9px;
+  justify-content: flex-start;
+}
+
+.unit-sub-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  margin-top: 1px;
+}
+
+.unit-en-track,
+.unit-br-track {
+  width: 100%;
+  height: 3px;
+  background: rgba(6, 10, 20, 0.85);
+}
+
+.unit-en-fill {
+  height: 100%;
+  background: #40b8ff;
+}
+
+.unit-br-fill {
+  height: 100%;
+  background: #ffba47;
 }

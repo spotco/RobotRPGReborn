@@ -1,210 +1,116 @@
 import { expect, test } from '@playwright/test';
+import fs from 'node:fs';
+import path from 'node:path';
 
-test.describe('AEGIS LINE Sector 07 — Daytime Tokyo Tactical Combat', () => {
-  test('deploys with transparent returning pilot portraits, pauses time, queues coordinated orders, and executes with anime cut-in', async ({
+const SHOT_DIR = path.resolve('tmp/screenshots');
+
+test.describe('AEGIS LINE — Tactical Combat v2 (First Breach)', () => {
+  test.beforeAll(() => {
+    fs.mkdirSync(SHOT_DIR, { recursive: true });
+  });
+
+  test('boots Astra certified scenario, renders HP/EN/BR & Q/E/F skills, supports pause/order/advance, and captures screenshots', async ({
     page,
   }) => {
-    const errors: string[] = [];
-    page.on('pageerror', (err) => errors.push(err.message));
+    const pageErrors: string[] = [];
+    const consoleErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
 
     await page.goto('/');
     await expect(page.getByTestId('briefing-modal')).toBeVisible();
+    await page.evaluate(() => window.__ROBOT_RPG__!.waitForModels());
+    await page.screenshot({ path: path.join(SHOT_DIR, 'v2_01_briefing.png') });
 
-    // Verify all 4 pilot transparent portraits load cleanly on the briefing modal
-    const briefingPortraitWidths = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('#briefing-modal .tactic-portrait-stage img')).map((im) => ({
-        alt: (im as HTMLImageElement).alt,
-        w: (im as HTMLImageElement).naturalWidth,
-        h: (im as HTMLImageElement).naturalHeight,
-      }))
-    );
-    expect(briefingPortraitWidths.length).toBe(4);
-    expect(briefingPortraitWidths.map((p) => p.alt)).toContain('Simone');
-    for (const p of briefingPortraitWidths) {
-      expect(p.w).toBeGreaterThan(100);
-      expect(p.h).toBeGreaterThan(100);
-    }
-
-    // Verify all 4 role icons and 4 skill icons load on the briefing tactic cards
-    const briefingIconWidths = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('#briefing-modal .briefing-icon-row img')).map((im) => ({
-        src: (im as HTMLImageElement).src,
-        w: (im as HTMLImageElement).naturalWidth,
-        h: (im as HTMLImageElement).naturalHeight,
-      }))
-    );
-    expect(briefingIconWidths.length).toBe(8);
-    for (const icon of briefingIconWidths) {
-      expect(icon.w).toBeGreaterThan(0);
-      expect(icon.h).toBeGreaterThan(0);
-    }
-
+    // Deploy starts paused at tick 0 for deliberate opening orders
     await page.getByTestId('deploy-btn').click();
     await expect(page.getByTestId('briefing-modal')).toBeHidden();
 
-    // Verify HUD deck shows REN, KURUMI, MANAMI, and SIMONE (with role badges)
-    await expect(page.getByTestId('squad-card-ally_ren')).toContainText('REN');
-    await expect(page.getByTestId('squad-card-ally_kurumi')).toContainText('KURUMI');
-    await expect(page.getByTestId('squad-card-ally_manami')).toContainText('MANAMI');
-    await expect(page.getByTestId('squad-card-ally_simone')).toContainText('SIMONE');
-    await expect(page.getByTestId('squad-card-ally_ren')).toContainText('ATK');
-    await expect(page.getByTestId('squad-card-ally_kurumi')).toContainText('DEF');
-    await expect(page.getByTestId('squad-card-ally_manami')).toContainText('RNG');
-    await expect(page.getByTestId('squad-card-ally_simone')).toContainText('SUP');
+    const snap0 = await page.evaluate(() => window.__ROBOT_RPG__!.snapshot());
+    expect(snap0.tick).toBe(0);
+    expect(snap0.phase).toBe('paused');
+    expect(snap0.units.filter((u) => u.team === 'ally' && u.alive).length).toBe(4);
+    expect(snap0.units.filter((u) => u.team === 'enemy' && u.alive).length).toBe(2);
 
-    // Verify all 4 role icons and 4 skill icons load in the squad deck
-    const deckIconWidths = await page.evaluate(() =>
-      Array.from(document.querySelectorAll('#squad-deck img.role-badge-icon, #squad-deck img.ab-skill-icon')).map(
-        (im) => ({
-          src: (im as HTMLImageElement).src,
-          w: (im as HTMLImageElement).naturalWidth,
-          h: (im as HTMLImageElement).naturalHeight,
-        })
-      )
-    );
-    expect(deckIconWidths.length).toBe(8);
-    for (const icon of deckIconWidths) {
-      expect(icon.w).toBeGreaterThan(0);
-      expect(icon.h).toBeGreaterThan(0);
+    // Verify all 4 pilot cards show HP/EN/BR bars and 3 skill buttons (Q / E / F)
+    for (const id of ['ally_ren', 'ally_kurumi', 'ally_manami', 'ally_simone']) {
+      const card = page.getByTestId(`squad-card-${id}`);
+      await expect(card).toBeVisible();
+      await expect(card).toContainText('HP');
+      await expect(card).toContainText('EN');
+      await expect(card).toContainText('BR');
+      const cardBox = (await card.boundingBox())!;
+      for (const slot of ['Q', 'E', 'F']) {
+        const btn = page.getByTestId(`ab-btn-${id}-${slot}`);
+        await expect(btn).toBeVisible();
+        const btnBox = (await btn.boundingBox())!;
+        expect(btnBox.y + btnBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 1);
+      }
     }
 
-    // Live combat runs cleanly (wait on sim clock rather than fixed timeout for SwiftShader headroom)
-    await page.waitForFunction(
-      () => window.__ROBOT_RPG__!.getSnapshot().metrics.elapsedSec > 0.2,
-      { timeout: 6000 }
-    );
-    const liveSnap = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(liveSnap.phase).toBe('live');
-    expect(liveSnap.aliveAllies).toBe(4);
-    expect(liveSnap.aliveEnemies).toBe(4);
-    expect(liveSnap.metrics.elapsedSec).toBeGreaterThan(0.2);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'v2_02_initial_pause.png') });
 
-    // Pause time via Space and verify complete simulation freeze
+    // Test Space toggles live ↔ paused and advances fixed 10Hz ticks
     await page.keyboard.press('Space');
-    const p1 = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
+    await page.waitForFunction(() => window.__ROBOT_RPG__!.snapshot().tick >= 2, { timeout: 6000 });
+    await page.keyboard.press('Space');
+    const p1 = await page.evaluate(() => window.__ROBOT_RPG__!.snapshot());
     expect(p1.phase).toBe('paused');
-    await page.waitForTimeout(450);
-    const p2 = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(p2.metrics.elapsedSec).toBeCloseTo(p1.metrics.elapsedSec, 3);
+    await page.waitForTimeout(350);
+    const p2 = await page.evaluate(() => window.__ROBOT_RPG__!.snapshot());
+    expect(p2.tick).toBe(p1.tick);
 
-    // Select Ren (1), click ground to queue move, select Manami (3) and queue Starfall EMP on Goliath via [Q] + canvas click
-    await page.keyboard.press('1');
-    const flankPt = await page.evaluate(() => window.__ROBOT_RPG__!.screenPosForWorld(-9.5, 0, -4.5));
-    await page.mouse.click(flankPt.x, flankPt.y);
-
-    await page.getByTestId('ab-btn-ally_manami').click();
-    const goliathPt = await page.evaluate(() => {
-      const g = window.__ROBOT_RPG__!.getSnapshot().units.find((u) => u.id === 'enemy_goliath')!;
-      return window.__ROBOT_RPG__!.screenPosForWorld(g.x, 0.5, g.z);
+    // Reset cleanly and replay opening of Astra's certified strategy via window.__ROBOT_RPG__
+    await page.evaluate(() => window.__ROBOT_RPG__!.reset());
+    await page.evaluate(() => {
+      const api = window.__ROBOT_RPG__!;
+      api.executeBatch([
+        'plan kurumi draw enemy_guard',
+        'plan ren assault enemy_guard left',
+        'plan manami suppress enemy_guard',
+        'plan simone enable ren enemy_guard',
+        'then simone move @support',
+      ]);
+      api.advance(14);
     });
-    await page.mouse.click(goliathPt.x, goliathPt.y);
 
-    const queued = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(queued.units.find((u) => u.id === 'ally_ren')!.moveTarget).not.toBeNull();
-    expect(queued.units.find((u) => u.id === 'ally_manami')!.hasQueuedAbility).toBe(true);
+    const mid = await page.evaluate(() => window.__ROBOT_RPG__!.snapshot());
+    expect(mid.tick).toBe(14);
+    expect(mid.metrics.enemyBreaks).toBeGreaterThanOrEqual(1);
+    expect(mid.metrics.enemyCastsInterruptedByBreak).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: path.join(SHOT_DIR, 'v2_03_mid_combat_break.png') });
 
-    // Resume live execution — Ren moves and Manami fires Starfall EMP (triggering cut-in & shattering Goliath's shield!)
-    const startX = queued.units.find((u) => u.id === 'ally_ren')!.x;
-    const startZ = queued.units.find((u) => u.id === 'ally_ren')!.z;
-    await page.getByTestId('pause-toggle').click();
-
-    await expect(page.getByTestId('pilot-cutin')).toBeVisible({ timeout: 2500 });
-
-    await page.waitForFunction(
-      () => window.__ROBOT_RPG__!.getSnapshot().metrics.coreShatters >= 1,
-      { timeout: 6000 }
-    );
-
-    const after = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(after.phase).toBe('live');
-    const renAfter = after.units.find((u) => u.id === 'ally_ren')!;
-    expect(Math.hypot(renAfter.x - startX, renAfter.z - startZ)).toBeGreaterThan(1.4);
-    expect(after.metrics.abilitiesUsed).toBeGreaterThanOrEqual(1);
-    expect(after.metrics.coreShatters).toBeGreaterThanOrEqual(1);
-    expect(errors).toEqual([]);
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors).toEqual([]);
   });
 
-  test('tactical counterplay: Goliath telegraphs Siege Beam and Ren Booster Dash shatters its core', async ({
-    page,
-  }) => {
+  test('AT-70 browser and Node replay parity on certified win.replay.json', async ({ page }) => {
+    const winReplay = JSON.parse(fs.readFileSync(path.resolve('content/combat/replays/win.replay.json'), 'utf8'));
+    await page.goto('/');
+    const vr = await page.evaluate((rep) => window.__ROBOT_RPG__!.verifyReplay(rep), winReplay);
+    expect(vr.ok).toBe(true);
+    expect(vr.ticksVerified).toBe(166);
+    expect(vr.firstMismatch).toBeNull();
+  });
+
+  test('keyboard pilot selection (1-4), skill aim (Q/E/F), ESC cancel, and restart (R)', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('deploy-btn').click();
 
-    // Wait for Goliath's first Siege Beam telegraph to appear (~3.5s)
-    await page.waitForFunction(
-      () => window.__ROBOT_RPG__!.getSnapshot().activeTelegraphs.some((t) => t.kind === 'siege_beam'),
-      { timeout: 8000 }
-    );
+    await page.keyboard.press('2');
+    await expect(page.getByTestId('squad-card-ally_kurumi')).toHaveClass(/selected/);
+    await page.keyboard.press('e');
+    await expect(page.getByTestId('ab-btn-ally_kurumi-E')).toHaveClass(/aiming/);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('ab-btn-ally_kurumi-E')).not.toHaveClass(/aiming/);
 
-    // Pause, queue Ren Booster Dash directly behind Goliath's back core, and execute!
-    // First move Ren closer to Goliath so the 13.5-unit dash range actually reaches the back core.
-    await page.keyboard.press('Space');
-    await page.evaluate(() => {
-      const api = window.__ROBOT_RPG__!;
-      const g = api.getSnapshot().units.find((u) => u.id === 'enemy_goliath')!;
-      const h = api.getSnapshot().units.find((u) => u.id === 'ally_ren')!;
-      // Stage Ren ~12 units south of Goliath (inside dash range), then dash behind its core.
-      api.orderMove('ally_ren', g.x, g.z + 12);
-    });
-    await page.keyboard.press('Space');
-    await page.waitForFunction(
-      () => {
-        const s = window.__ROBOT_RPG__!.getSnapshot();
-        const g = s.units.find((u) => u.id === 'enemy_goliath')!;
-        const h = s.units.find((u) => u.id === 'ally_ren')!;
-        return Math.hypot(h.x - g.x, h.z - g.z) <= 13.5;
-      },
-      { timeout: 8000 }
-    );
-    await page.keyboard.press('Space');
-    await page.evaluate(() => {
-      const api = window.__ROBOT_RPG__!;
-      const g = api.getSnapshot().units.find((u) => u.id === 'enemy_goliath')!;
-      api.castAbility('ally_ren', g.x - 1.5, g.z - 2.6, null);
-    });
-    await page.keyboard.press('Space');
-    await page.waitForFunction(
-      () => window.__ROBOT_RPG__!.getSnapshot().metrics.coreShatters >= 1,
-      { timeout: 6000 }
-    );
-
-    const afterShatter = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    const goliath = afterShatter.units.find((u) => u.id === 'enemy_goliath')!;
-    expect(afterShatter.metrics.coreShatters).toBeGreaterThanOrEqual(1);
-    expect(goliath.shieldDown || !goliath.alive).toBe(true);
-
-    // Clean restart works
-    await page.getByTestId('restart-btn').click();
-    const resetSnap = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(resetSnap.aliveAllies).toBe(4);
-    expect(resetSnap.aliveEnemies).toBe(4);
-  });
-
-  test('Simone Grace Bloom can be cast and creates a repair field', async ({ page }) => {
-    await page.goto('/');
-    await page.getByTestId('deploy-btn').click();
-
-    // Pause, select Simone (4), and queue Grace Bloom on her own position.
-    await page.keyboard.press('Space');
-    await page.keyboard.press('4');
-    const castOk = await page.evaluate(() => {
-      const api = window.__ROBOT_RPG__!;
-      const s = api.getSnapshot().units.find((u) => u.id === 'ally_simone')!;
-      return api.castAbility('ally_simone', s.x, s.z, null);
-    });
-    expect(castOk).toBe(true);
-    const queued = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(queued.units.find((u) => u.id === 'ally_simone')!.hasQueuedAbility).toBe(true);
-
-    // Resume live execution — the field should appear and Simone's ability should be on cooldown.
-    await page.keyboard.press('Space');
-    await page.waitForFunction(
-      () => window.__ROBOT_RPG__!.getSnapshot().repairFields.length >= 1,
-      { timeout: 4000 }
-    );
-    const after = await page.evaluate(() => window.__ROBOT_RPG__!.getSnapshot());
-    expect(after.repairFields[0].radius).toBe(4.5);
-    expect(after.units.find((u) => u.id === 'ally_simone')!.abilityReady).toBe(false);
-    expect(after.metrics.abilitiesUsed).toBeGreaterThanOrEqual(1);
+    // Advance then restart with R
+    await page.evaluate(() => window.__ROBOT_RPG__!.advance(5));
+    expect((await page.evaluate(() => window.__ROBOT_RPG__!.snapshot())).tick).toBe(5);
+    await page.keyboard.press('r');
+    expect((await page.evaluate(() => window.__ROBOT_RPG__!.snapshot())).tick).toBe(0);
   });
 });

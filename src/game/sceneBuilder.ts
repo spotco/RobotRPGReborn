@@ -1,7 +1,12 @@
 import * as THREE from 'three';
 import { ARENA_HALF_D, ARENA_HALF_W } from './levelData';
 import { GameTextures, configureRetroPixelTexture } from './textures';
-import { CoverObstacle, CoverSpot, TelegraphState, Vec2 } from './types';
+import {
+  VisualCoverObstacle as CoverObstacle,
+  VisualCoverSpot as CoverSpot,
+  VisualTelegraphState as TelegraphState,
+  VisualVec2 as Vec2,
+} from './visualTypes';
 
 export interface TacticalPathVisual {
   group: THREE.Group;

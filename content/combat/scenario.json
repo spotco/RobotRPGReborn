@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 2,
+  "id": "first_breach",
+  "name": "First Breach",
+  "description": "Break the Sentinel's casts and get behind its plating, or send a strike team past it to silence the Mortar. Keep at least three pilots alive.",
+  "arena": {
+    "minX": -8,
+    "maxX": 8,
+    "minZ": -6,
+    "maxZ": 6
+  },
+  "obstacles": [
+    {
+      "id": "west_wall",
+      "minX": -4,
+      "maxX": -4,
+      "minZ": -1,
+      "maxZ": 2,
+      "kind": "high",
+      "maxHp": null
+    },
+    {
+      "id": "east_cover",
+      "minX": 3,
+      "maxX": 4,
+      "minZ": 0,
+      "maxZ": 0,
+      "kind": "low",
+      "maxHp": 60
+    }
+  ],
+  "anchors": {
+    "front": {
+      "x": 0,
+      "z": 0
+    },
+    "west_route": {
+      "x": -2,
+      "z": 3
+    },
+    "east_route": {
+      "x": 5,
+      "z": 2
+    },
+    "rear": {
+      "x": 0,
+      "z": 4
+    },
+    "support": {
+      "x": 1,
+      "z": -4
+    },
+    "vault": {
+      "x": -2,
+      "z": 1
+    },
+    "spotter": {
+      "x": 2,
+      "z": -3
+    }
+  },
+  "zones": [
+    {
+      "id": "west_lane",
+      "minX": -3,
+      "maxX": -1,
+      "minZ": 0,
+      "maxZ": 5
+    },
+    {
+      "id": "east_lane",
+      "minX": 5,
+      "maxX": 7,
+      "minZ": -1,
+      "maxZ": 5
+    }
+  ],
+  "allies": [
+    {
+      "id": "ally_ren",
+      "x": -2,
+      "z": -3,
+      "facing": "N"
+    },
+    {
+      "id": "ally_kurumi",
+      "x": 0,
+      "z": -2,
+      "facing": "N"
+    },
+    {
+      "id": "ally_manami",
+      "x": 2,
+      "z": -4,
+      "facing": "N"
+    },
+    {
+      "id": "ally_simone",
+      "x": 0,
+      "z": -4,
+      "facing": "N"
+    }
+  ],
+  "enemies": [
+    {
+      "id": "enemy_guard",
+      "archetype": "sentinel",
+      "x": 0,
+      "z": 2,
+      "facing": "S"
+    },
+    {
+      "id": "enemy_gun",
+      "archetype": "mortar",
+      "x": 3,
+      "z": 5,
+      "facing": "S"
+    }
+  ],
+  "objective": {
+    "type": "eliminate",
+    "timeLimitTicks": 450,
+    "minSurvivingAllies": 3,
+    "requiredSurvivors": []
+  }
+}

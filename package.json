@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --port 4173",
+    "build": "tsc --noEmit && vite build && npm run dsl:build",
+    "dsl:build": "node scripts/build-dsl.mjs",
+    "test:unit": "node scripts/build-test.mjs && node --test tmp/combat-v2-bundle.mjs",
+    "preview": "vite preview --port 4179",
     "test:e2e": "playwright test"
   },
   "dependencies": {
