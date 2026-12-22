@@ -74,6 +74,21 @@ export interface RenderedProjectileSnapshot {
   worldY: number;
 }
 
+export interface RenderedShockwaveSnapshot {
+  eventId: number;
+  projectileId: number | null;
+  radiusPx: number;
+  alpha: number;
+}
+
+export interface RenderedGroundLockSnapshot {
+  id: string;
+  x: number;
+  y: number;
+  occupied: boolean;
+  hasBadge: boolean;
+}
+
 export interface LayoutSnapshot {
   mode: 'aiming' | 'paused' | 'live';
   viewport: { width: number; height: number };
@@ -90,6 +105,8 @@ export interface LayoutSnapshot {
   lastAimTooltipLines?: string[];
   aimInvalidTarget?: boolean;
   renderedProjectiles?: RenderedProjectileSnapshot[];
+  renderedShockwaves?: RenderedShockwaveSnapshot[];
+  renderedGroundLocks?: RenderedGroundLockSnapshot[];
 }
 
 const VIEWPORT_MARGIN = 8;

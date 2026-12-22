@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { expect, Page, test } from '@playwright/test';
+import { createCombat } from '../src/combat/core';
+import type { ScenarioConfig, TuningConfig } from '../src/combat/core';
 
 const ROOT = process.cwd();
 const SCREENSHOT_DIR = path.join(ROOT, 'tmp', 'screenshots');
@@ -350,7 +352,7 @@ async function assertHudIntegrity(
       const hitsContour = (
         r: { x: number; y: number; w: number; h: number },
         c: (typeof contours)[number],
-        pad = 2.95
+        pad = 3
       ) => {
         if (c.kind === 'circle') {
           const outer = c.r + pad;
@@ -478,7 +480,7 @@ async function assertHudIntegrity(
           }
         }
         for (const ct of contours) {
-          if (hitsContour(a, ct, 2.95)) {
+          if (hitsContour(a, ct, 3)) {
             issues.push(`Canvas label crosses danger/projected contour: ${a.id}`);
           }
         }
@@ -778,7 +780,11 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
       const finalAt50 = l50Imp.renderedProjectiles.find((x: any) => x.id === projBefore?.id);
       const obsImp = api.observe();
       const impactEv = obsImp.events.find((e: any) => e.type === 'projectile_impact' && e.projectileId === projBefore?.id);
-      const shockwaves = obsImp.visualEvents.filter((v: any) => v.kind === 'area_impact' && v.projectileId === projBefore?.id);
+      const swBeforeImpact = (l50Imp.renderedShockwaves ?? []).filter((s: any) => s.projectileId === projBefore?.id);
+      clk.stepMs(60); // advance past impact boundary into [T_imp, T_imp+3) shockwave window
+      const lAfterImp = (window as any).__ROBOT_RPG_LAYOUT__();
+      const projAfterImp = (lAfterImp.renderedProjectiles ?? []).find((x: any) => x.id === projBefore?.id);
+      const renderedSw = (lAfterImp.renderedShockwaves ?? []).filter((s: any) => s.projectileId === projBefore?.id);
       let finalSegErrPx = 999;
       if (impactEv?.from && impactEv?.to && finalAt0 && finalAt50) {
         const exp0X = cw / 2 + (impactEv.from.x - l0Imp.camera.centerX) * l0Imp.camera.pxPerMm;
@@ -805,13 +811,15 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
       return {
         monotonicMove: d0 <= d25 && d25 <= d50 && d50 > d0,
         finalSegErrPx,
-        singleVisualShockwave: shockwaves.length === 1,
+        noPrematureSw: swBeforeImpact.length === 0,
+        singleRenderedShockwave: !projAfterImp && renderedSw.length === 1 && renderedSw[0].radiusPx > 0 && renderedSw[0].alpha > 0,
         hiddenFrozen: tickDuringHidden === tickBeforeHidden,
       };
     });
     expect(alphaZeroAndFinal.monotonicMove).toBe(true);
     expect(alphaZeroAndFinal.finalSegErrPx).toBeLessThan(1.0);
-    expect(alphaZeroAndFinal.singleVisualShockwave).toBe(true);
+    expect(alphaZeroAndFinal.noPrematureSw).toBe(true);
+    expect(alphaZeroAndFinal.singleRenderedShockwave).toBe(true);
     expect(alphaZeroAndFinal.hiddenFrozen).toBe(true);
 
     // 5-step cap + carry + half-interval speed switch + hidden freeze
@@ -894,6 +902,19 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(dashCapsCheck.hasCap).toBe(true);
     expect(dashCapsCheck.lenPx).toBeGreaterThan(80);
 
+    // Aimed Ren E dash registers full swept capsule contour (> 80px), not single-tick slice!
+    await page.evaluate(() => (window as any).__ROBOT_RPG__.reset());
+    const aimDashPt = await worldToCanvasClient(page, 7500, 6900);
+    await page.keyboard.press('1');
+    await page.keyboard.press('e');
+    await page.mouse.move(aimDashPt.x, aimDashPt.y);
+    const renECapLen = await page.evaluate(() => {
+      const cap = (window as any).__ROBOT_RPG_LAYOUT__().dangerContours.find((c: any) => c.kind === 'capsule');
+      return cap ? Math.hypot(cap.bx - cap.ax, cap.by - cap.ay) : 0;
+    });
+    expect(renECapLen).toBeGreaterThan(80);
+    await page.keyboard.press('Escape');
+
     // Aim Kurumi E at Hound at T=61 -> TOO LATE tooltip must separate finished-before-E checks from surviving released threats!
     const houndAt61 = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
@@ -911,29 +932,154 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(houndIntTip).not.toContain('released survive');
     await page.keyboard.press('Escape');
 
-    // Friendly interception (Manami Q intercepted by Kurumi), shared support splash (Simone Q -> 2 allies), & 3 simultaneous airborne shells!
-    const browserScenarioProbes = await page.evaluate(() => {
+    // Detached artillery LOCK persistence at Tactical A T=177 (both Mortar and Manami recovering with airborne shells!)
+    const detachedLockCheck = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi move 8 8\nmanami move 4 8\nadvance 45');
-      const friendlyPrev = api.preview('manami cast Q sentinel');
-      const friendlyIntercept = friendlyPrev.deliveries?.[0]?.contactId === 'ally_kurumi';
-
-      // Shared support splash: Ren & Kurumi within 1.25m of each other, Simone Q hits both allies!
-      api.reset();
-      api.exec('ren move 6 8\nkurumi move 6.5 8\nadvance 30');
-      const healPrev = api.preview('simone cast Q kurumi');
-      const sharedHealSplash = (healPrev.affectedIds ?? []).length >= 2;
-
-      // 3 simultaneous airborne projectiles (2 Manami Barrage shells + 1 Simone Vuln bullet at T=49)
-      api.reset();
-      api.exec('manami cast E 13.5 8\nadvance 28\nsimone cast E sentinel\nadvance 21');
-      const airborneCount = api.observe().projectiles.length;
-      return { friendlyIntercept, sharedHealSplash, airborneCount };
+      api.exec(
+        'kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nmanami move 5.5 7.5\nadvance 56\nsimone cast E hound\nmanami cast Q hound\nadvance 16\nkurumi cast E sentinel\nadvance 24\nren cast Q hound\nadvance 20\nmanami cast E 10.3 8\nsimone cast Q kurumi\nadvance 61'
+      );
+      const obs = api.observe();
+      const layout = (window as any).__ROBOT_RPG_LAYOUT__();
+      const locks = (layout.renderedGroundLocks ?? []).map((l: any) => l.id);
+      const lockBadges = layout.placed.filter((p: any) => p.kind === 'ground_lock_badge').map((p: any) => p.id);
+      return {
+        mortarPhase: obs.units.find((u: any) => u.id === 'enemy_mortar')?.actions.foreground?.phase,
+        manamiPhase: obs.units.find((u: any) => u.id === 'ally_manami')?.actions.foreground?.phase,
+        hasMortarLock: locks.some((id: string) => id.includes('enemy_mortar')),
+        hasManamiLock: locks.some((id: string) => id.includes('ally_manami')),
+        occupiedLockBadgesValid: (layout.renderedGroundLocks ?? []).every((l: any) => !l.occupied || lockBadges.includes(l.id)),
+      };
     });
+    expect(detachedLockCheck.mortarPhase).toBe('recover');
+    expect(detachedLockCheck.manamiPhase).toBe('recover');
+    expect(detachedLockCheck.hasMortarLock).toBe(true);
+    expect(detachedLockCheck.hasManamiLock).toBe(true);
+    expect(detachedLockCheck.occupiedLockBadgesValid).toBe(true);
+
+    // Build verified controlled fixtures in Node for: positive-HP shared heal splash, tall-wall arc intercept, and full dangerous-cast matrix (sentinel_slam, mortar_triple, no hound_bite)!
+    const baseT = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'combat', 'tuning.json'), 'utf8')) as TuningConfig;
+    const baseS = JSON.parse(fs.readFileSync(path.join(ROOT, 'content', 'combat', 'scenario.json'), 'utf8')) as ScenarioConfig;
+    const mkReplay = (mutT?: (t: TuningConfig) => void, mutS?: (s: ScenarioConfig) => void) => {
+      const t = JSON.parse(JSON.stringify(baseT)) as TuningConfig;
+      const s = JSON.parse(JSON.stringify(baseS)) as ScenarioConfig;
+      mutT?.(t);
+      mutS?.(s);
+      return createCombat(t, s).exportReplay();
+    };
+
+    const woundedHealReplay = mkReplay(undefined, (s) => {
+      s.allies.find((a) => a.id === 'ally_ren')!.x = 6000;
+      s.allies.find((a) => a.id === 'ally_ren')!.z = 8000;
+      s.allies.find((a) => a.id === 'ally_ren')!.startHp = 300;
+      s.allies.find((a) => a.id === 'ally_kurumi')!.x = 6500;
+      s.allies.find((a) => a.id === 'ally_kurumi')!.z = 8000;
+      s.allies.find((a) => a.id === 'ally_kurumi')!.startHp = 600;
+    });
+    const tallWallReplay = mkReplay(undefined, (s) => {
+      s.allies.find((a) => a.id === 'ally_manami')!.x = 8000;
+      s.allies.find((a) => a.id === 'ally_manami')!.z = 10200;
+      s.obstacles.find((o) => o.id === 'wall_south')!.height = 4000;
+    });
+    const slamReplay = mkReplay(
+      (t) => {
+        t.skills.sentinel_cleave.initialReadyTick = 900;
+        t.skills.sentinel_slam.initialReadyTick = 0;
+        t.skills.hound_dash.initialReadyTick = 900;
+        t.skills.hound_bite.initialReadyTick = 900;
+        t.skills.mortar_bomb.initialReadyTick = 900;
+        t.skills.mortar_triple.initialReadyTick = 900;
+      },
+      (s) => {
+        s.allies.find((a) => a.id === 'ally_ren')!.x = 10200;
+        s.allies.find((a) => a.id === 'ally_ren')!.z = 8000;
+        s.allies.find((a) => a.id === 'ally_kurumi')!.x = 10200;
+        s.allies.find((a) => a.id === 'ally_kurumi')!.z = 8900;
+      }
+    );
+    const tripleReplay = mkReplay((t) => {
+      t.skills.sentinel_cleave.initialReadyTick = 900;
+      t.skills.sentinel_slam.initialReadyTick = 900;
+      t.skills.hound_dash.initialReadyTick = 900;
+      t.skills.hound_bite.initialReadyTick = 900;
+      t.skills.mortar_bomb.initialReadyTick = 900;
+      t.skills.mortar_triple.initialReadyTick = 0;
+    });
+    const biteReplay = mkReplay(
+      (t) => {
+        t.skills.sentinel_cleave.initialReadyTick = 900;
+        t.skills.sentinel_slam.initialReadyTick = 900;
+        t.skills.hound_dash.initialReadyTick = 900;
+        t.skills.hound_bite.initialReadyTick = 0;
+        t.skills.mortar_bomb.initialReadyTick = 900;
+        t.skills.mortar_triple.initialReadyTick = 900;
+      },
+      (s) => {
+        s.allies.find((a) => a.id === 'ally_kurumi')!.x = 11500;
+        s.allies.find((a) => a.id === 'ally_kurumi')!.z = 5600;
+      }
+    );
+
+    // Friendly interception, positive-HP shared heal splash, 3 rendered airborne projectiles, tall-wall arc intercept & full dangerous-cast matrix!
+    const browserScenarioProbes = await page.evaluate(
+      ({ woundedHealRep, slamRep, tripleRep, biteRep }) => {
+        const api = (window as any).__ROBOT_RPG__;
+        const clk = (window as any).__TEST_CLOCK__;
+        api.reset();
+        api.exec('kurumi move 8 8\nmanami move 4 8\nadvance 45');
+        const friendlyPrev = api.preview('manami cast Q sentinel');
+        const friendlyIntercept = friendlyPrev.deliveries?.[0]?.contactId === 'ally_kurumi';
+
+        // Shared support splash with POSITIVE predicted healing for BOTH recipients!
+        api.loadReplay(woundedHealRep);
+        const healPrev = api.preview('simone cast Q kurumi');
+        const sharedHealPositive =
+          (healPrev.predictedHealing?.ally_ren ?? 0) > 0 && (healPrev.predictedHealing?.ally_kurumi ?? 0) > 0;
+
+        // 3 simultaneous RENDERED airborne projectiles on canvas
+        api.reset();
+        api.exec('manami cast E 13.5 8\nadvance 28\nsimone cast E sentinel\nadvance 21');
+        const renderedProjCount = ((window as any).__ROBOT_RPG_LAYOUT__().renderedProjectiles ?? []).length;
+
+        // Remaining dangerous casts autopause matrix: sentinel_slam & mortar_triple MUST pause; hound_bite MUST NOT pause!
+        const checkAp = (rep: any) => {
+          api.loadReplay(rep);
+          api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: false, criticalHp: false });
+          api.resume();
+          for (let i = 0; i < 6; i++) {
+            if (api.isPaused()) break;
+            clk.stepMs(100);
+          }
+          return api.getLastAutopauseEvent()?.causes?.[0]?.skillId ?? null;
+        };
+        const slamAp = checkAp(slamRep);
+        const tripleAp = checkAp(tripleRep);
+        const biteAp = checkAp(biteRep);
+
+        return { friendlyIntercept, sharedHealPositive, renderedProjCount, slamAp, tripleAp, biteAp };
+      },
+      { woundedHealRep: woundedHealReplay, slamRep: slamReplay, tripleRep: tripleReplay, biteRep: biteReplay }
+    );
     expect(browserScenarioProbes.friendlyIntercept).toBe(true);
-    expect(browserScenarioProbes.sharedHealSplash).toBe(true);
-    expect(browserScenarioProbes.airborneCount).toBeGreaterThanOrEqual(3);
+    expect(browserScenarioProbes.sharedHealPositive).toBe(true);
+    expect(browserScenarioProbes.renderedProjCount).toBeGreaterThanOrEqual(3);
+    expect(browserScenarioProbes.slamAp).toBe('sentinel_slam');
+    expect(browserScenarioProbes.tripleAp).toBe('mortar_triple');
+    expect(browserScenarioProbes.biteAp).toBeNull();
+
+    // Tall-wall arc interception in browser aiming UI (wall_south height 4000 intercepts Manami E!)
+    await page.evaluate((rep) => (window as any).__ROBOT_RPG__.loadReplay(rep), tallWallReplay);
+    const tallAimScr = await worldToCanvasClient(page, 17800, 8000);
+    await page.keyboard.press('3');
+    await page.keyboard.press('e');
+    await page.mouse.move(tallAimScr.x, tallAimScr.y);
+    const tallArcTip = await page.evaluate(() => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' '));
+    expect(tallArcTip).toContain('INTERCEPTED by wall_south');
+    expect(tallArcTip).toContain('blocker wall_south');
+    await page.keyboard.press('Escape');
+    // Restore canonical First Breach content for remaining Gate 1 assertions below
+    const canonicalInitReplay = mkReplay();
+    await page.evaluate((rep) => (window as any).__ROBOT_RPG__.loadReplay(rep), canonicalInitReplay);
 
     // Mid-flight replay load does NOT retro-trigger autopause AND preserves lastStepEvents for DSL assertions!
     const midFlightLoad = await page.evaluate(() => {

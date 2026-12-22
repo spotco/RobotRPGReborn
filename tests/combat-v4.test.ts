@@ -422,20 +422,7 @@ test('V4-03 — Sector tangency, 1mm misses, center-outside crossing, quarter-tu
 
 test('V4-04 — Ren Q lunge steps 13-16 to x=6400, release 16, hit 17, legal gap 3250/3251, facing tiers & 2 differently-facing victims', () => {
   const runFacingCase = (facing: { x: number; z: number }, expClass: 'rear' | 'front' | 'flank', expDmg: number, expBrk: number) => {
-    const { tuning, scenario } = makeFixture({
-      allies: { ally_ren: { x: 4000, z: 8000, facing: { x: 10000, z: 0 } } },
-      enemies: [{ id: 'enemy_hound', unit: 'hound', x: 8000, z: 8000, facing }],
-      tuningMut: (t) => {
-        quietEnemyTuning(t);
-        t.units.hound.speed = 1;
-        t.units.ren.auto.range = 0;
-      },
-    });
-    // Place an ally east/south/west? Even simpler: Hound is broken so it keeps exact facing!
-    const eng = createCombat(tuning, scenario);
-    // Use stationary hound: disable turning? Wait: hound only turns if moving or attacking; with speed 1, hold hound?
-    // Actually hound moves 1mm toward Ren and faces Ren unless broken! Wait: set startBreak=90? No, if Broken it gets 1.5x!
-    // To keep facing fixed without Broken, put an ally at the direction `facing` from Hound so Hound targets THAT ally!
+    // Park Kurumi along Hound's `facing` vector so Hound holds position and retains exact facing without Broken
     const tgtAllyX = 8000 + Math.round((facing.x * 1500) / 10000);
     const tgtAllyZ = 8000 + Math.round((facing.z * 1500) / 10000);
     const fix2 = makeFixture({
@@ -719,9 +706,9 @@ test('V4-06 — Kurumi E check T=13, enemy release 12/13 persist vs 14 prevented
       },
     });
     const eng = createCombat(tuning, scenario);
-    eng.step(); // T=1: Mortar starts Bomb at T=0? Wait: Phase 7 at T=1 starts Bomb with startedTick=1 -> L = 1 + enemyCastTicks + 2
-    // Start Kurumi E at T=1: C = 1+8=9, L = 9+4=13, first check = 14!
-    // So for enemy L=13 (enemyCastTicks=10) -> persists; L=14 (enemyCastTicks=11) -> persists (Phase 4 runs before Phase 6!); L=15 (enemyCastTicks=12) -> prevented!
+    eng.step(); // Phase 7 of step 0->1 starts Mortar Bomb stamped startedTick=0 -> L = enemyCastTicks + 2
+    // Issuing Kurumi E at T=1 gives C = 9, L = 13, first active zone check I = 14 (Phase 6 runs after Phase 4).
+    // Thus enemy release L=13 (cast=11) and L=14 (cast=12) persist, while L=15 (cast=13) is prevented.
     const prev = eng.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'E', target: { kind: 'unit', id: 'enemy_mortar' } });
     assert.equal(prev.interrupt?.hitTick, 14);
     assert.equal(prev.interrupt?.verdict, shouldPrevent ? 'interrupt' : 'tooLate');

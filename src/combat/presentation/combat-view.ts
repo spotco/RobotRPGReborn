@@ -35,7 +35,9 @@ import {
   OverflowEntry,
   PlacedLabel,
   rectsOverlap,
+  RenderedGroundLockSnapshot,
   RenderedProjectileSnapshot,
+  RenderedShockwaveSnapshot,
 } from './layout-solver';
 
 export interface CameraState {
@@ -1492,12 +1494,63 @@ export class TopDownCombatView {
       ctx.restore();
       dangerContours.push({ kind: 'circle', cx: c.x, cy: c.y, r });
 
-      // Emit telegraph deadline for detached skill flights (e.g. recovering/dead Mortar or Manami shell in air)
       const detKey = d.actionId !== null ? `act_${d.actionId}` : `proj_${d.projectileId}`;
       if (d.source === 'skill' && !detachedSeenActions.has(detKey)) {
         detachedSeenActions.add(detKey);
         const caster = byId.get(d.actorId);
         if (caster) {
+          // Preserve detached artillery LOCK reticle, badge, and early-contact connector until delivery resolves (§10)
+          if (d.type === 'arc') {
+            const mark = d.actionId !== null ? state.originalMarks.get(d.actionId) : undefined;
+            const liveProj = obs.projectiles.find((p) => p.id === d.projectileId);
+            const lockWorld = mark?.targetPos ?? liveProj?.aim ?? d.footprint.center;
+            const lockScr = this.worldToScreen(lockWorld.x, lockWorld.z);
+            const isShortIntercept =
+              lockWorld.x !== d.footprint.center.x || lockWorld.z !== d.footprint.center.z;
+
+            ctx.save();
+            if (caster.alive) {
+              const casterPt = this.worldToScreen(caster.body.x, caster.body.z);
+              ctx.strokeStyle = isEnemy ? 'rgba(255, 75, 85, 0.55)' : 'rgba(85, 223, 255, 0.55)';
+              ctx.lineWidth = 1.4;
+              ctx.setLineDash([5, 4]);
+              ctx.beginPath();
+              ctx.moveTo(casterPt.x, casterPt.y);
+              ctx.lineTo(c.x, c.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+            if (isShortIntercept) {
+              ctx.strokeStyle = 'rgba(255, 184, 77, 0.82)';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(c.x, c.y);
+              ctx.lineTo(lockScr.x, lockScr.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              ctx.strokeStyle = COLORS.breakBar;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(c.x - 5, c.y - 5);
+              ctx.lineTo(c.x + 5, c.y + 5);
+              ctx.moveTo(c.x + 5, c.y - 5);
+              ctx.lineTo(c.x - 5, c.y + 5);
+              ctx.stroke();
+            }
+            ctx.restore();
+
+            groundLockMarkers.push({
+              id: `lock_${d.actorId}_${d.actionId ?? d.projectileId}`,
+              x: lockScr.x,
+              y: lockScr.y,
+              color: stroke,
+              isEnemy,
+              summary: `${caster.displayName} (${formatMm(lockWorld.x)}, ${formatMm(lockWorld.z)})`,
+            });
+            telegraphMarkers.push({ x: lockScr.x, y: lockScr.y, r: 10 });
+          }
+
           const skName = (d.skillId && tuning.skills[d.skillId]?.displayName) || 'Incoming Shell';
           const sameGroup = obs.deliveries.filter(
             (x) => x.projectileId !== null && x.actionId === d.actionId && x.actorId === d.actorId
@@ -2253,7 +2306,7 @@ export class TopDownCombatView {
     // =========================================================================
     // LAYER 8: Combat visual effects & live moving projectiles (§10.2)
     // =========================================================================
-    this.drawVisualEvents(ctx, obs, activeVisualEvents, byId, displayTime);
+    const renderedShockwaves = this.drawVisualEvents(ctx, obs, activeVisualEvents, byId, displayTime);
 
     // Draw live moving projectiles (ground rounds, tracers, elevated arc shells, heal cross, vuln diamond)
     ctx.save();
@@ -2792,6 +2845,15 @@ export class TopDownCombatView {
       worldY: rp.pos.y,
     }));
 
+    const placedLockIds = new Set(placedGroundLockBadges.map((b) => b.gm.id));
+    const renderedGroundLocks: RenderedGroundLockSnapshot[] = groundLockMeta.map(({ gm, occupiedR }) => ({
+      id: gm.id,
+      x: gm.x,
+      y: gm.y,
+      occupied: occupiedR > 0,
+      hasBadge: placedLockIds.has(gm.id),
+    }));
+
     // Save read-only layout snapshot for Playwright overlap & tooltip verification
     this.lastLayoutSnapshot = {
       mode,
@@ -2811,6 +2873,8 @@ export class TopDownCombatView {
       overflowList: solver.overflowList.map((o) => ({ ...o })),
       overflowRenderTarget,
       renderedProjectiles,
+      renderedShockwaves,
+      renderedGroundLocks,
       ...(aimTooltipWrapped.length > 0 ? { lastAimTooltipLines: aimTooltipWrapped.map((l) => l.text) } : {}),
       ...(aimInvalidTarget ? { aimInvalidTarget: true } : {}),
     };
@@ -3716,7 +3780,8 @@ export class TopDownCombatView {
     visuals: ReadonlyArray<VisualEvent>,
     byId: Map<string, UnitObservation>,
     displayTime: number
-  ): void {
+  ): RenderedShockwaveSnapshot[] {
+    const renderedShockwaves: RenderedShockwaveSnapshot[] = [];
     for (const v of visuals) {
       const age = Math.max(0, displayTime - v.tick);
       const normAge = Math.max(0, Math.min(0.9999, age / Math.max(1, v.durationTicks)));
@@ -3816,6 +3881,12 @@ export class TopDownCombatView {
         ctx.arc(c.x, c.y, ringR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        renderedShockwaves.push({
+          eventId: v.eventId,
+          projectileId: v.projectileId,
+          radiusPx: ringR,
+          alpha,
+        });
       } else if (v.kind === 'cone_impact' && v.footprint?.kind === 'cone') {
         // Resolved cone impact flash: warm fading dashed outline distinct from active red cone
         const o = this.worldToScreen(v.footprint.origin.x, v.footprint.origin.z);
@@ -3858,6 +3929,7 @@ export class TopDownCombatView {
       }
       ctx.restore();
     }
+    return renderedShockwaves;
   }
 
   private drawUnitPlate(

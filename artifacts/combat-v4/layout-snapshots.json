@@ -216,7 +216,9 @@
     "suppressed": [],
     "overflowList": [],
     "overflowRenderTarget": "none",
-    "renderedProjectiles": []
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": []
   },
   "desktop_02_live_a_autopause.png": {
     "mode": "paused",
@@ -505,7 +507,9 @@
     "suppressed": [],
     "overflowList": [],
     "overflowRenderTarget": "none",
-    "renderedProjectiles": []
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": []
   },
   "desktop_03_paused_shells_lock.png": {
     "mode": "paused",
@@ -812,6 +816,23 @@
         "shadowY": 403.54509765625,
         "worldY": 2639
       }
+    ],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [
+      {
+        "id": "lock_enemy_mortar_8",
+        "x": 270.956220703125,
+        "y": 358.412119140625,
+        "occupied": true,
+        "hasBadge": true
+      },
+      {
+        "id": "lock_ally_manami_9",
+        "x": 513.979951171875,
+        "y": 396.6015625,
+        "occupied": true,
+        "hasBadge": true
+      }
     ]
   },
   "desktop_04_aim_manami_q_intercepted_wall.png": {
@@ -1078,6 +1099,8 @@
     "overflowList": [],
     "overflowRenderTarget": "none",
     "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
     "lastAimTooltipLines": [
       "[Q] Single Target Ranged Attack → Mortar",
       "INTERCEPTED by wall_south · No eligible hits",
@@ -1356,6 +1379,8 @@
     "overflowList": [],
     "overflowRenderTarget": "none",
     "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
     "lastAimTooltipLines": [
       "[E] Arcing Area Barrage → (17.5m, 7.58m)",
       "1ST ARRIVAL T=146 (in 50t / 5.0 sim s / 5.0 real s) · launch T=132",
@@ -1697,6 +1722,8 @@
     "overflowList": [],
     "overflowRenderTarget": "none",
     "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
     "lastAimTooltipLines": [
       "[E] Interrupt Melee Attack → Sentinel",
       "1ST ARRIVAL T=85 (in 13t / 1.3 sim s / 1.3 real s) · launch T=84 +",
@@ -2010,6 +2037,15 @@
     "overflowList": [],
     "overflowRenderTarget": "none",
     "renderedProjectiles": [],
+    "renderedShockwaves": [
+      {
+        "eventId": 398,
+        "projectileId": 20,
+        "radiusPx": 5.554828125,
+        "alpha": 0.65
+      }
+    ],
+    "renderedGroundLocks": [],
     "lastAimTooltipLines": [
       "[Q] Back Melee Attack → Sentinel",
       "1ST ARRIVAL T=373 (in 17t / 1.7 sim s / 1.7 real s) · launch T=372",
@@ -2360,6 +2396,8 @@
     "overflowList": [],
     "overflowRenderTarget": "none",
     "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
     "lastAimTooltipLines": [
       "[E] Interrupt Melee Attack → Sentinel",
       "1ST ARRIVAL T=74 (in 13t / 1.3 sim s / 1.3 real s) · launch T=73 +",
@@ -2593,7 +2631,9 @@
     "suppressed": [],
     "overflowList": [],
     "overflowRenderTarget": "none",
-    "renderedProjectiles": []
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": []
   },
   "laptop_02_live_a_autopause.png": {
     "mode": "paused",
@@ -2894,7 +2934,17 @@
     "suppressed": [],
     "overflowList": [],
     "overflowRenderTarget": "none",
-    "renderedProjectiles": []
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [
+      {
+        "id": "lock_enemy_mortar_4",
+        "x": 337.685107421875,
+        "y": 296.19272460937503,
+        "occupied": true,
+        "hasBadge": true
+      }
+    ]
   },
   "laptop_03_paused_crowded_vuln_heal.png": {
     "mode": "paused",
@@ -3199,7 +3249,31 @@
     "suppressed": [],
     "overflowList": [],
     "overflowRenderTarget": "none",
-    "renderedProjectiles": []
+    "renderedProjectiles": [],
+    "renderedShockwaves": [
+      {
+        "eventId": 179,
+        "projectileId": 6,
+        "radiusPx": 14.476977539062501,
+        "alpha": 0.4333333333333334
+      }
+    ],
+    "renderedGroundLocks": [
+      {
+        "id": "lock_enemy_mortar_8",
+        "x": 283.086220703125,
+        "y": 281.302119140625,
+        "occupied": true,
+        "hasBadge": true
+      },
+      {
+        "id": "lock_ally_manami_9",
+        "x": 456.809951171875,
+        "y": 308.6015625,
+        "occupied": true,
+        "hasBadge": true
+      }
+    ]
   },
   "laptop_04_aim_manami_q_cover.png": {
     "mode": "aiming",
@@ -3465,6 +3539,8 @@
     "overflowList": [],
     "overflowRenderTarget": "none",
     "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
     "lastAimTooltipLines": [
       "[Q] Single Target Ranged Attack → Mortar",
       "1ST ARRIVAL T=135 (in 39t / 3.9 sim s / 3.9 real s) · launch T=132",
@@ -3786,6 +3862,8 @@
     "suppressed": [],
     "overflowList": [],
     "overflowRenderTarget": "none",
-    "renderedProjectiles": []
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": []
   }
 }
