@@ -1,6 +1,6 @@
 # First Breach sensitivity study
 
-Build 91af03763612d7dc2da5dfe2a5d6ce8609959f29 · tactical-v3 · 145 verified cases. Run npm run build, node scripts/build-test.mjs and node scripts/certify-v31.mjs from the repository root. Each linked replay embeds exact content and accepted commands. See [the full dataset](sensitivity.json) for mutations, all rejected attempts, events and pilot metrics.
+Build 19732f17bff7cf86af5c214d63d53ecd1f961fe6 · tactical-v3 · 145 verified cases. Run npm run build, node scripts/build-test.mjs and node scripts/certify-v31.mjs from the repository root. Each linked replay embeds exact content and accepted commands. See [the full dataset](sensitivity.json) for mutations, all rejected attempts, events and pilot metrics.
 
 Parent sequences are one-based gameplay orders. Each edit starts from its parent. Later commands retain absolute ticks and ties use original sequence. An invalidated script reports the terminal result of continuing later attempts unchanged, even on victory. An accepted cast can subsequently be canceled. No parent assertions run on mutations. Spam fallback failures are expected policy attempts. All other rejections invalidate the schedule. 0 cases had unissued orders after terminal.
 

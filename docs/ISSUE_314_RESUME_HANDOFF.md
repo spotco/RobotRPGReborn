@@ -1,8 +1,8 @@
-# Issue #314 — Pause & Resume Handoff (First Breach v3.1)
+# Issue #314 — Completion Summary (First Breach v3.1)
 
 **Branch:** `feat/astra-tactical-v2-dsl` (base `bbbce10`)  
-**Status:** **Phase A (all AGY Helium Step 5 fixes + Neon verification) COMPLETE.** Only **Phase B** remains: one focused Codex `gpt-6.3-astra` High re-audit of the Phase A diff + regenerated screenshots, final certification report update (`NEEDS_FIXES` → `PASS`), and Comms/Issue #314 receipt publication.  
-**Owner playtest (`P4-17`):** Remains pending Shiny. No master merge, deployment, kit changes, extra encounters, or 3D restoration.
+**Status:** **PHASE A + PHASE B COMPLETE — CERTIFIED `PASS` (all technical gates).** Codex `gpt-6.3-astra` (High) signed off on code commit [`19732f1`](https://github.com/spotco/RobotRPGReborn/commit/19732f17bff7cf86af5c214d63d53ecd1f961fe6) across 4 focused re-audit rounds and 18/18 inspected screenshots. See [ASTRA_FINAL_VERDICT_V3_1.md](ASTRA_FINAL_VERDICT_V3_1.md) and [balance-report.md](../artifacts/combat-v3/balance-report.md).  
+**Owner playtest (`P4-17`):** Remains **PENDING** for Shiny. No master merge, deployment, kit changes, extra encounters, or 3D restoration.
 
 ---
 

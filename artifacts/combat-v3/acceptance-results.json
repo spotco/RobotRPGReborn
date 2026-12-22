@@ -1,12 +1,12 @@
 {
-  "commit": "58851859c9e8d53a619a96cb2f72b546d083d379",
+  "commit": "19732f17bff7cf86af5c214d63d53ecd1f961fe6",
   "ruleset": "tactical-v3",
   "owner": {
     "blob": "1e04596e5c9d4f8d44067120b5b79015c19ede53",
     "verified": true
   },
   "unit": {
-    "passed": 86,
+    "passed": 87,
     "failed": 0,
     "fixtures": [
       "V3.1-01 — Pure action timeline helper & unified time-unit formatters (§2.2)",
@@ -18,7 +18,8 @@
       "V3.1-07 — §5.3 Terrain-removal matched controls (M vs B, Demolition D, Wall/Arc)",
       "V3.1-08 — Stopped-dash sweep checks, post-stop entrant, hitIds exclusion & tie interrupt (MUST_FIX \\#3)",
       "V3.1-09 — Invalid cast geometry, arc blocker order, partial Triple, Break->lethal & support cover (Tests \\#3)",
-      "V3.1-10 — Clock redundant/hidden resume & autopause own-key atomic validation (Tests \\#4)"
+      "V3.1-10 — Clock redundant/hidden resume & autopause own-key atomic validation (Tests \\#4)",
+      "V3.1-11 — Aim tooltip durations, sweep terminology, partial-late mechanism & DSL preview JSON"
     ],
     "tests": [
       "T01 — Exact decimal coordinates (no grid snapping)",
@@ -106,7 +107,8 @@
       "V3.1-07 — §5.3 Terrain-removal matched controls (M vs B, Demolition D, Wall/Arc)",
       "V3.1-08 — Stopped-dash sweep checks, post-stop entrant, hitIds exclusion & tie interrupt (MUST_FIX \\#3)",
       "V3.1-09 — Invalid cast geometry, arc blocker order, partial Triple, Break->lethal & support cover (Tests \\#3)",
-      "V3.1-10 — Clock redundant/hidden resume & autopause own-key atomic validation (Tests \\#4)"
+      "V3.1-10 — Clock redundant/hidden resume & autopause own-key atomic validation (Tests \\#4)",
+      "V3.1-11 — Aim tooltip durations, sweep terminology, partial-late mechanism & DSL preview JSON"
     ]
   },
   "designated": "a",
@@ -144,8 +146,8 @@
     {
       "id": "P4-06",
       "criterion": "Node and browser replay verification",
-      "A": "PENDING",
-      "B": "PENDING"
+      "A": "PASS",
+      "B": "PASS"
     },
     {
       "id": "P4-07",
@@ -203,9 +205,9 @@
     },
     {
       "id": "P4-16",
-      "criterion": "Missing inspector, unclear headings and clipped monitor",
-      "A": "PENDING",
-      "B": "PENDING"
+      "criterion": "All required combat, timing, mark/exposure, and inspector info readable in ordinary UI",
+      "A": "PASS",
+      "B": "PASS"
     },
     {
       "id": "P4-17",
@@ -227,33 +229,33 @@
     },
     {
       "id": "Clock",
-      "criterion": "Frame pacing works. Repeated resume discards visible credit",
-      "A": "PENDING",
-      "B": "PENDING"
+      "criterion": "4-rate pacing, 5-step cap/carry, speed switch, redundant/hidden resume verified",
+      "A": "PASS",
+      "B": "PASS"
     },
     {
       "id": "Parity",
       "criterion": "All fixed speeds and mixed pause runs",
-      "A": "PENDING",
-      "B": "PENDING"
+      "A": "PASS",
+      "B": "PASS"
     },
     {
       "id": "Autopause",
-      "criterion": "DSL reset followed by trigger loses history",
-      "A": "PENDING",
-      "B": "PENDING"
+      "criterion": "Rules, edges, priority, DSL reset+trigger, zero-step pause, keyboard focus verified",
+      "A": "PASS",
+      "B": "PASS"
     },
     {
       "id": "Readability",
-      "criterion": "See visual audit and frames/measurements.json",
-      "A": "PENDING",
-      "B": "PENDING"
+      "criterion": "18/18 screenshots + 26/26 live frames (0 monitor overflow), strict contours, DOM hit-test & overflow fallback verified",
+      "A": "PASS",
+      "B": "PASS"
     },
     {
       "id": "Preview",
-      "criterion": "Stopped sweep and incomplete decision text",
-      "A": "PENDING",
-      "B": "PENDING"
+      "criterion": "Stopped sweeps, legacy Broken contract, terrain/expiry/interrupt verdicts verified",
+      "A": "PASS",
+      "B": "PASS"
     },
     {
       "id": "Terrain",
@@ -264,7 +266,7 @@
   ],
   "ownerReview": {
     "owner": "Shiny",
-    "build": "58851859c9e8d53a619a96cb2f72b546d083d379",
+    "build": "19732f17bff7cf86af5c214d63d53ecd1f961fe6",
     "frames": [],
     "response": null,
     "verdict": "PENDING"

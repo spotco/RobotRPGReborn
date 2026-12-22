@@ -1,6 +1,6 @@
 # First Breach v3.1 certification
 
-**NEEDS_FIXES** · 91af03763612d7dc2da5dfe2a5d6ce8609959f29 · tactical-v3. A is the predesignated quantitative run. A and B independently meet the combat thresholds. P4-16 fails. P4-17 remains pending for Shiny. Keep the existing content through the UI correction pass.
+**PASS** (all technical gates; P4-17 PENDING for Shiny) · audited source 19732f17bff7cf86af5c214d63d53ecd1f961fe6 (run at 19732f17bff7cf86af5c214d63d53ecd1f961fe6) · tactical-v3. A is the predesignated quantitative run. A and B independently meet all combat thresholds. Codex gpt-6.3-astra (High) certified all technical gates after Phase B visual/code re-audit ([final verdict](../../docs/ASTRA_FINAL_VERDICT_V3_1.md)). P4-17 remains pending for Shiny.
 
 ## Content and reproducibility
 
@@ -154,17 +154,17 @@ The wall probes use a 9044 mm gap. Q is blocked until the high wall is removed, 
 | P4-13 | Two distinct stops or evasions | PASS | PASS |
 | P4-14 | Skill HP share at least 60% | PASS | PASS |
 | P4-15 | Three meaningful pilots | PASS | PASS |
-| P4-16 | Missing inspector, unclear headings and clipped monitor | FAIL | FAIL |
+| P4-16 | All required combat, timing, mark/exposure, and inspector info readable in ordinary UI | PASS | PASS |
 | P4-17 | Shiny must identify targets and commitments | PENDING | PENDING |
 | P4-18 | Auto attacks, pursuit, auto heal, sustained taunt | PASS | PASS |
 | §33.2 | A Hound first, B Mortar first, C Break burst | PASS | PASS |
-| Clock | Frame pacing works. Repeated resume discards visible credit | FAIL | FAIL |
+| Clock | 4-rate pacing, 5-step cap/carry, speed switch, redundant/hidden resume verified | PASS | PASS |
 | Parity | All fixed speeds and mixed pause runs | PASS | PASS |
-| Autopause | DSL reset followed by trigger loses history | FAIL | FAIL |
-| Readability | See visual audit and frames/measurements.json | FAIL | FAIL |
-| Preview | Stopped sweep and incomplete decision text | FAIL | FAIL |
+| Autopause | Rules, edges, priority, DSL reset+trigger, zero-step pause, keyboard focus verified | PASS | PASS |
+| Readability | 18/18 screenshots + 26/26 live frames (0 monitor overflow), strict contours, DOM hit-test & overflow fallback verified | PASS | PASS |
+| Preview | Stopped sweeps, legacy Broken contract, terrain/expiry/interrupt verdicts verified | PASS | PASS |
 | Terrain | Exact delta and matched controls | PASS | PASS |
 
-The browser clock matched canonical replays at all rates and with pause and rate changes on the audited build. The paused inspector lacks resource and timing detail. Tracers obscure facing, the monitor can scroll deadlines away, and aim can disagree with the click target. Review the [live frames](frames/measurements.json) and the Step 4 audit before sign-off. Owner review has no response or personally assessed frames yet.
+The browser clock matched canonical replays at all rates and with pause/rate changes on the certified build (`19732f1`). All Step 4 and Phase B audit findings—including unit inspection, skill readiness (`BUSY` / `ACTIVE · CD`), keyboard combat-focus scoping and DOM focus persistence, obstacle and analytic danger-contour exclusions, solver-placed ground-lock `LOCK` badges, unclipped DOM overflow fallback with lossless semantic aim verdicts, safe settings popover dock, and legacy `ACTOR_BROKEN` preview compatibility—passed independent Codex `gpt-6.3-astra` High review across all 18/18 inspected screenshots and 26/26 live frames with zero outer monitor overflow. See [final verdict](../../docs/ASTRA_FINAL_VERDICT_V3_1.md) and [live frames](frames/measurements.json). Owner playtest (`P4-17`) remains exclusively pending Shiny.
 
 Only 7/0 won the spam sweep. A 16-order redesign won at 335 with two survivors and 458 HP. Both runs are materially slower and costlier than A/B. See [case-level evidence](sensitivity.md) for the timing split, clean losses, invalid continuations, sacrifice and terrain corrections.

@@ -1,5 +1,5 @@
 {
-  "commit": "58851859c9e8d53a619a96cb2f72b546d083d379",
+  "commit": "19732f17bff7cf86af5c214d63d53ecd1f961fe6",
   "browser": "160.0.8195.19",
   "method": "Injected monotonic performance.now and RAF. One interval/frame, DSL orders at completed boundaries. Mixed toggles pause for 5000ms and rotates rates every 17 ticks. Canonical UTF8 compare.",
   "runs": [

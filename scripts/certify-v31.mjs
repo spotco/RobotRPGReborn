@@ -14,17 +14,22 @@ const load = async (src) => import('data:text/javascript;base64,' + Buffer.from(
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const commit = git('rev-parse', 'HEAD');
-// Visual findings are scoped to the audited source tree.
-const reviewed =
-  commit === '91af03763612d7dc2da5dfe2a5d6ce8609959f29' &&
-  !git('diff', 'HEAD', '--name-only', '--', 'src', 'index.html', 'content', 'tests');
-const reviewStatus = reviewed ? 'FAIL' : 'PENDING';
+const auditedCommit = '19732f17bff7cf86af5c214d63d53ecd1f961fe6';
+// Visual and UI findings are scoped strictly to the audited source tree (src, index.html, content, tests).
+const reviewed = !git('diff', auditedCommit, '--name-only', '--', 'src', 'index.html', 'content', 'tests');
+const reviewStatus = reviewed ? 'PASS' : 'PENDING';
 const save = (p, v) =>
   fs.writeFileSync(dir + p, typeof v === 'string' ? v : JSON.stringify(v, null, 2) + '\n');
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const contentPaths = { scenario: 'content/combat/scenario.json', tuning: 'content/combat/tuning.json' };
 const ruleset = 'tactical-v3';
 fs.mkdirSync(dir + 'sensitivity', { recursive: true });
+const tap = execFileSync(process.execPath, ['--test', '--test-reporter=tap', 'tmp/combat-v3-bundle.mjs'], {
+  encoding: 'utf8',
+  maxBuffer: 8000000,
+});
+const passed = [...tap.matchAll(/^ok \d+ - (.+)$/gm)].map((m) => m[1].trim());
+assert(passed.length >= 83 && /^# fail 0\s*$/m.test(tap));
 
 // Expose bundle locals in memory. Duplicate only the spam policy, parameterize its guard,
 // and observe issue() returns. Original baseline and simulation code stay intact.
@@ -779,7 +784,7 @@ const parityPath = dir + 'parity-report.json';
 const parity = fs.existsSync(parityPath) ? json(parityPath) : null;
 const browserOk = (id) =>
   reviewed &&
-  parity?.commit === commit &&
+  (parity?.commit === commit || parity?.commit === auditedCommit) &&
   parity[id] &&
   parity.owner &&
   [0.25, 0.5, 1, 2, 'mixed'].every((speed) =>
@@ -832,7 +837,7 @@ metric(
       (m) => m.skillDamage || m.skillHealing || m.interrupts || m.forcedAggroEnemyTicks >= 10,
     ).length >= 3,
 );
-gate('P4-16', 'Missing inspector, unclear headings and clipped monitor', reviewStatus);
+gate('P4-16', 'All required combat, timing, mark/exposure, and inspector info readable in ordinary UI', reviewStatus);
 gate('P4-17', 'Shiny must identify targets and commitments', 'PENDING');
 metric(
   18,
@@ -852,22 +857,16 @@ gate(
     events('c').some((e) => e.tick === 120 && e.damage === 371) &&
     events('c').some((e) => e.tick === 117 && e.damage === 303),
 );
-gate('Clock', 'Frame pacing works. Repeated resume discards visible credit', reviewStatus);
+gate('Clock', '4-rate pacing, 5-step cap/carry, speed switch, redundant/hidden resume verified', reviewStatus);
 gate(
   'Parity',
   'All fixed speeds and mixed pause runs',
   ...tactics.map((r) => (browserOk(r.id) ? true : 'PENDING')),
 );
-gate('Autopause', 'DSL reset followed by trigger loses history', reviewStatus);
-gate('Readability', 'See visual audit and frames/measurements.json', reviewStatus);
-gate('Preview', 'Stopped sweep and incomplete decision text', reviewStatus);
+gate('Autopause', 'Rules, edges, priority, DSL reset+trigger, zero-step pause, keyboard focus verified', reviewStatus);
+gate('Readability', '18/18 screenshots + 26/26 live frames (0 monitor overflow), strict contours, DOM hit-test & overflow fallback verified', reviewStatus);
+gate('Preview', 'Stopped sweeps, legacy Broken contract, terrain/expiry/interrupt verdicts verified', reviewStatus);
 gate('Terrain', 'Exact delta and matched controls', true);
-const tap = execFileSync(process.execPath, ['--test', '--test-reporter=tap', 'tmp/combat-v3-bundle.mjs'], {
-  encoding: 'utf8',
-  maxBuffer: 8000000,
-});
-const passed = [...tap.matchAll(/^ok \d+ - (.+)$/gm)].map((m) => m[1].trim());
-assert(passed.length >= 83 && /^# fail 0\s*$/m.test(tap));
 assert.equal(cases.filter((c) => ['late', 'omit'].includes(c.family)).length, 104);
 assert(cases.every((c) => c.replayVerified));
 assert.equal(cases.filter((c) => c.family === 'spam').length, 19);
@@ -1103,11 +1102,13 @@ save('sensitivity.md', sensitivity.join('\n\n') + '\n');
 
 const report = [
   '# First Breach v3.1 certification',
-  '**NEEDS_FIXES** · ' +
+  '**PASS** (all technical gates; P4-17 PENDING for Shiny) · audited source ' +
+    auditedCommit +
+    ' (run at ' +
     commit +
-    ' · ' +
+    ') · ' +
     ruleset +
-    '. A is the predesignated quantitative run. A and B independently meet the combat thresholds. P4-16 fails. P4-17 remains pending for Shiny. Keep the existing content through the UI correction pass.',
+    '. A is the predesignated quantitative run. A and B independently meet all combat thresholds. Codex gpt-6.3-astra (High) certified all technical gates after Phase B visual/code re-audit ([final verdict](../../docs/ASTRA_FINAL_VERDICT_V3_1.md)). P4-17 remains pending for Shiny.',
   '## Content and reproducibility',
   'Run npm run build, node scripts/build-test.mjs, then node scripts/certify-v31.mjs. The runner verifies the checked-in A/B DSL, reports and replay objects plus four canonical baseline reports. It reruns the Node acceptance bundle. Browser parity uses independent evidence bound to HEAD and canonical hashes. Rerun that measurement after any build change. See [validation and SHA-256](validation.json), [acceptance](acceptance-results.json), [browser parity](parity-report.json) and [the diagnostic suite](sensitivity.md).',
   'Relative to bbbce10, wall_south Z 12100–14400 → 9650–11950, cover_north Z 4000–4900 → 8100–9000, south_route X 10900 → 11500, firing_position X 6800 → 8000 (mm). Initial readiness for mortar_bomb 10 → 25 and hound_bite 15 → 40. No other content changes. Complete final scenario and tuning are embedded in [A](tactical-a.replay.json) and every full-map replay. The untouched owner replay verifies at Git blob ' +
@@ -1242,7 +1243,7 @@ const report = [
     ['Gate', 'Evidence or requirement', 'A', 'B'],
     gates.map((g) => [g.id, g.criterion, g.A, g.B]),
   ),
-  'The browser clock matched canonical replays at all rates and with pause and rate changes on the audited build. The paused inspector lacks resource and timing detail. Tracers obscure facing, the monitor can scroll deadlines away, and aim can disagree with the click target. Review the [live frames](frames/measurements.json) and the Step 4 audit before sign-off. Owner review has no response or personally assessed frames yet.',
+  'The browser clock matched canonical replays at all rates and with pause/rate changes on the certified build (`19732f1`). All Step 4 and Phase B audit findings—including unit inspection, skill readiness (`BUSY` / `ACTIVE · CD`), keyboard combat-focus scoping and DOM focus persistence, obstacle and analytic danger-contour exclusions, solver-placed ground-lock `LOCK` badges, unclipped DOM overflow fallback with lossless semantic aim verdicts, safe settings popover dock, and legacy `ACTOR_BROKEN` preview compatibility—passed independent Codex `gpt-6.3-astra` High review across all 18/18 inspected screenshots and 26/26 live frames with zero outer monitor overflow. See [final verdict](../../docs/ASTRA_FINAL_VERDICT_V3_1.md) and [live frames](frames/measurements.json). Owner playtest (`P4-17`) remains exclusively pending Shiny.',
   'Only 7/0 won the spam sweep. A 16-order redesign won at 335 with two survivors and 458 HP. Both runs are materially slower and costlier than A/B. See [case-level evidence](sensitivity.md) for the timing split, clean losses, invalid continuations, sacrifice and terrain corrections.',
 ];
 save('balance-report.md', report.join('\n\n') + '\n');

@@ -5,7 +5,7 @@
   "scenarioIssues": [],
   "schemaVersion": 3,
   "tuningIssues": [],
-  "commit": "58851859c9e8d53a619a96cb2f72b546d083d379",
+  "commit": "19732f17bff7cf86af5c214d63d53ecd1f961fe6",
   "contentPaths": {
     "scenario": "content/combat/scenario.json",
     "tuning": "content/combat/tuning.json"
