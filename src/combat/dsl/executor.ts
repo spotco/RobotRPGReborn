@@ -212,7 +212,9 @@ export class DslController {
   private nextTriggerId = 1;
   private lastStepEvents: CombatEvent[] = [];
 
-  constructor(readonly engine: CombatEngine) {}
+  constructor(readonly engine: CombatEngine, initialLastStepEvents: ReadonlyArray<CombatEvent> = []) {
+    this.lastStepEvents = [...initialLastStepEvents];
+  }
 
   private context(): DslContext {
     return {

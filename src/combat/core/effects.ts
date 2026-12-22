@@ -1,27 +1,14 @@
-import {
-  evaluateTrajectory,
-  hasGroundLOS,
-  hasRationalGroundLOSFromSegment,
-  isIn90DegCone,
-  isInCircleEffect,
-  isUnitInRange,
-  pointCloserThanSegment,
-} from './geometry';
 import { floorDivBig, toSafeInt } from './math';
 import {
   ActionPhase,
-  ActionState,
   CombatEvent,
   CombatEventType,
   CombatState,
   ContactKind,
   Footprint,
-  ObstacleState,
   PositionClass,
-  SkillConfig,
   StatusId,
   TrajectoryResult,
-  TuningConfig,
   TuningConstants,
   UnitState,
   Vec3,
@@ -208,6 +195,14 @@ export function deriveVisualEvents(
         actorId: ev.actorId,
         targetId: ev.targetId,
         skillId: ev.skillId,
+        actionId: ev.actionId,
+        pulseIndex: ev.pulseIndex,
+        projectileId: ev.projectileId,
+        zoneId: ev.zoneId,
+        contact: ev.contact,
+        contactId: ev.contactId,
+        coveredBy: [...ev.coveredBy],
+        arcOverWalls: [...ev.arcOverWalls],
         from: ev.from ? { x: ev.from.x, y: ev.from.y, z: ev.from.z } : null,
         to: ev.to ? { x: ev.to.x, y: ev.to.y, z: ev.to.z } : null,
         footprint: ev.footprint ? cloneFootprint(ev.footprint) : null,
@@ -217,72 +212,6 @@ export function deriveVisualEvents(
     }
   }
   return visuals;
-}
-
-/**
- * Check whether a unit is threatened by a committed hostile action with remaining applicable effects (§19.7, F-09).
- */
-export function isUnitThreatenedByAction(
-  unit: UnitState,
-  source: UnitState,
-  action: ActionState,
-  skill: SkillConfig,
-  tuning: TuningConfig,
-  obstacles: ReadonlyArray<ObstacleState>
-): boolean {
-  if (!unit.alive || !source.alive || unit.team === source.team) return false;
-  if (action.phase !== 'cast' && action.phase !== 'channel') return false;
-
-  // Non-dash skills must still have at least one unresolved pulse remaining
-  if (skill.kind !== 'dash') {
-    const hasFuturePulse =
-      action.phase === 'cast'
-        ? skill.pulseTicks.length > 0
-        : skill.pulseTicks.some((p) => p > action.elapsedTicks);
-    if (!hasFuturePulse) return false;
-  } else {
-    // Dash cannot hit the same victim twice
-    if (action.hitIds.includes(unit.id)) return false;
-  }
-
-  const footprint = action.footprint;
-  switch (footprint.kind) {
-    case 'none':
-    case 'aura':
-      return false;
-    case 'unit': {
-      if (footprint.targetId !== unit.id) return false;
-      if (!isUnitInRange(source.body, unit.body, skill.range)) return false;
-      const traj = evaluateTrajectory(
-        skill.trajectory,
-        source.body,
-        unit.body,
-        true,
-        tuning.constants.directGroundHeight,
-        tuning.constants.arcHeight,
-        obstacles
-      );
-      return traj !== 'blocked';
-    }
-    case 'circle': {
-      const effectiveRadius = footprint.radius + footprint.originRadius;
-      if (!isInCircleEffect(footprint.center, effectiveRadius, unit.body)) return false;
-      return hasGroundLOS(footprint.center, unit.body, obstacles);
-    }
-    case 'cone': {
-      if (!isIn90DegCone(footprint.origin, footprint.heading, footprint.originRadius, footprint.range, unit.body)) {
-        return false;
-      }
-      return hasGroundLOS(footprint.origin, unit.body, obstacles);
-    }
-    case 'capsule': {
-      const hitDist = footprint.radius + unit.body.radius;
-      if (!pointCloserThanSegment(footprint.from, footprint.to, unit.body, hitDist, true)) {
-        return false;
-      }
-      return hasRationalGroundLOSFromSegment(footprint.from, footprint.to, unit.body, obstacles);
-    }
-  }
 }
 
 export function unitCenter3(u: UnitState): Vec3 {

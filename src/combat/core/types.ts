@@ -617,6 +617,14 @@ export interface VisualEvent {
   actorId: string | null;
   targetId: string | null;
   skillId: string | null;
+  actionId: number | null;
+  pulseIndex: number | null;
+  projectileId: number | null;
+  zoneId: number | null;
+  contact: ContactKind | null;
+  contactId: string | null;
+  coveredBy: string[];
+  arcOverWalls: string[];
 
   from: Vec3 | null;
   to: Vec3 | null;

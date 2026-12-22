@@ -1,7 +1,7 @@
 {
   "ruleset": "tactical-v4",
   "schemaVersion": 4,
-  "commit": "9a95bc18817a1516b308d2d6d3ef59fbee4c5ab0",
+  "commit": "fc2996b74d0d33753c9c42d88e7f086a0ee3983f",
   "contentHashes": {
     "tuning": "6da182761bc3cc64278d59c05f6c2170a6668ee51b7d3827ec42967cdb9e29ff",
     "scenario": "cd73ee3948e21b1e62992ffb1c95e8837881a6786a396138094a18cd1a71da60"
@@ -68,7 +68,7 @@
       "endTick": 689,
       "remainingEnemyHp": 2295,
       "totalSkillDamage": 0,
-      "replayHash": "0706660c32963c258da4c293540c57883e3092b8e445fc4556fbb411cd2955ae",
+      "replayHash": "166d783e9369cc94e8fb9d8a50fd6bba9cbfc999519e12366407c53017d4b566",
       "replayVerified": true
     },
     "rush": {
@@ -76,7 +76,7 @@
       "endTick": 654,
       "remainingEnemyHp": 2304,
       "totalSkillDamage": 0,
-      "replayHash": "9c98246c2c8069e6dcf88f20493e5a39e0d2950864869f154a0aaf96e70ccaa1",
+      "replayHash": "1085856f46459989139334bf5f7a247c0f271d43c509d60d8f6222e3564cdf95",
       "replayVerified": true
     },
     "spam": {
@@ -84,7 +84,7 @@
       "endTick": 1566,
       "remainingEnemyHp": 418,
       "totalSkillDamage": 1567,
-      "replayHash": "0171ef51c461a9ec2ce4c13b9ada34db56a0d35eaa7ac51e53535e37c2b603f9",
+      "replayHash": "64be72fb0c5e0777adddde09dde559f6a190480ae4e3fe7f7f33ab189a4117ab",
       "replayVerified": true
     },
     "no-skills": {
@@ -92,7 +92,7 @@
       "endTick": 673,
       "remainingEnemyHp": 2274,
       "totalSkillDamage": 0,
-      "replayHash": "0c6eed89a8bdcea174cf3df819b3bbc088efdb5a83c8e1e9206073000cdef4fe",
+      "replayHash": "c10c99b8dead894f3ebe1fd474e43c0dd71518abb173a142097d69fef874b91e",
       "replayVerified": true
     }
   },
@@ -135,19 +135,22 @@
           "actionId": 5,
           "targetId": "enemy_sentinel",
           "skillId": "sentinel_cleave",
-          "tick": 85
+          "tick": 85,
+          "zoneId": 4
         },
         {
           "actionId": 15,
           "targetId": "enemy_sentinel",
           "skillId": "sentinel_cleave",
-          "tick": 389
+          "tick": 389,
+          "zoneId": 24
         },
         {
           "actionId": 23,
           "targetId": "enemy_mortar",
           "skillId": "mortar_bomb",
-          "tick": 685
+          "tick": 685,
+          "zoneId": 34
         }
       ],
       "rearQs": [
@@ -180,11 +183,15 @@
       "breaks": [
         {
           "targetId": "enemy_sentinel",
-          "tick": 257
+          "tick": 257,
+          "zoneId": 17,
+          "projectileId": null
         },
         {
           "targetId": "enemy_mortar",
-          "tick": 689
+          "tick": 689,
+          "zoneId": 35,
+          "projectileId": null
         }
       ],
       "renLungeGaps": [
@@ -222,7 +229,8 @@
             "x": 17500,
             "y": 0,
             "z": 7600
-          }
+          },
+          "fromFiringPos": true
         },
         {
           "tick": 566,
@@ -231,7 +239,8 @@
             "x": 17500,
             "y": 0,
             "z": 7600
-          }
+          },
+          "fromFiringPos": true
         },
         {
           "tick": 578,
@@ -240,6 +249,88 @@
             "x": 17500,
             "y": 0,
             "z": 7600
+          },
+          "fromFiringPos": true
+        }
+      ],
+      "manamiMoves": [
+        {
+          "tick": 0,
+          "pos": {
+            "x": 5500,
+            "z": 7500
+          }
+        },
+        {
+          "tick": 376,
+          "pos": {
+            "x": 8000,
+            "z": 10200
+          }
+        },
+        {
+          "tick": 596,
+          "pos": {
+            "x": 10500,
+            "z": 5500
+          }
+        }
+      ],
+      "manamiQShotSegments": [
+        {
+          "tick": 92,
+          "projectileId": 4,
+          "from": {
+            "x": 5500,
+            "y": 1000,
+            "z": 7500
+          },
+          "to": {
+            "x": 9748,
+            "y": 1000,
+            "z": 6758
+          }
+        },
+        {
+          "tick": 292,
+          "projectileId": 15,
+          "from": {
+            "x": 5500,
+            "y": 1000,
+            "z": 7500
+          },
+          "to": {
+            "x": 10295,
+            "y": 1000,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 472,
+          "projectileId": 29,
+          "from": {
+            "x": 8000,
+            "y": 1000,
+            "z": 10200
+          },
+          "to": {
+            "x": 10295,
+            "y": 1000,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 724,
+          "projectileId": 42,
+          "from": {
+            "x": 10500,
+            "y": 1000,
+            "z": 5500
+          },
+          "to": {
+            "x": 16950,
+            "y": 1000,
+            "z": 8337
           }
         }
       ],
@@ -329,7 +420,7 @@
           ]
         }
       ],
-      "replayHash": "bdc2a7a33dbf30ccd0400baf88b03104cee907570c703e82f2488fc4770ecc6e",
+      "replayHash": "1c61f63a0b5dc6cacb08bb1a9a74809a6bcc0228d1a88ac9a2703b3bead8c7e9",
       "replayVerified": true
     },
     "tactical-b": {
@@ -370,13 +461,15 @@
           "actionId": 3,
           "targetId": "enemy_sentinel",
           "skillId": "sentinel_cleave",
-          "tick": 85
+          "tick": 85,
+          "zoneId": 4
         },
         {
           "actionId": 14,
           "targetId": "enemy_sentinel",
           "skillId": "sentinel_cleave",
-          "tick": 377
+          "tick": 377,
+          "zoneId": 29
         }
       ],
       "rearQs": [
@@ -409,15 +502,21 @@
       "breaks": [
         {
           "targetId": "enemy_hound",
-          "tick": 357
+          "tick": 357,
+          "zoneId": null,
+          "projectileId": 22
         },
         {
           "targetId": "enemy_sentinel",
-          "tick": 402
+          "tick": 402,
+          "zoneId": 32,
+          "projectileId": null
         },
         {
           "targetId": "enemy_sentinel",
-          "tick": 845
+          "tick": 845,
+          "zoneId": 63,
+          "projectileId": null
         }
       ],
       "renLungeGaps": [
@@ -453,6 +552,94 @@
         }
       ],
       "barrageOverWallSouth": [],
+      "manamiMoves": [
+        {
+          "tick": 0,
+          "pos": {
+            "x": 11500,
+            "z": 5300
+          }
+        },
+        {
+          "tick": 364,
+          "pos": {
+            "x": 6000,
+            "z": 10500
+          }
+        }
+      ],
+      "manamiQShotSegments": [
+        {
+          "tick": 152,
+          "projectileId": 9,
+          "from": {
+            "x": 11500,
+            "y": 1000,
+            "z": 5300
+          },
+          "to": {
+            "x": 16950,
+            "y": 1000,
+            "z": 8383
+          }
+        },
+        {
+          "tick": 464,
+          "projectileId": 27,
+          "from": {
+            "x": 6888,
+            "y": 1000,
+            "z": 7198
+          },
+          "to": {
+            "x": 7671,
+            "y": 1000,
+            "z": 7718
+          }
+        },
+        {
+          "tick": 708,
+          "projectileId": 39,
+          "from": {
+            "x": 6000,
+            "y": 1000,
+            "z": 10500
+          },
+          "to": {
+            "x": 9575,
+            "y": 1000,
+            "z": 8190
+          }
+        },
+        {
+          "tick": 868,
+          "projectileId": 43,
+          "from": {
+            "x": 6000,
+            "y": 1000,
+            "z": 10500
+          },
+          "to": {
+            "x": 9575,
+            "y": 1000,
+            "z": 8190
+          }
+        },
+        {
+          "tick": 1028,
+          "projectileId": 48,
+          "from": {
+            "x": 6000,
+            "y": 1000,
+            "z": 10500
+          },
+          "to": {
+            "x": 9575,
+            "y": 1000,
+            "z": 8190
+          }
+        }
+      ],
       "manamiQHits": [
         {
           "tick": 155,
@@ -543,7 +730,7 @@
         }
       ],
       "multiVulnBurst": [],
-      "replayHash": "78fc8ed16e2ac026505d3f3d608c0d61876faa899a744a0d4d96d7831e89965b",
+      "replayHash": "6ca00c07e055e557cf1579900ff95c7c6878b16dd467d375302c97f30d4b9f75",
       "replayVerified": true
     },
     "tactical-c": {
@@ -584,13 +771,15 @@
           "actionId": 4,
           "targetId": "enemy_sentinel",
           "skillId": "sentinel_cleave",
-          "tick": 85
+          "tick": 85,
+          "zoneId": 4
         },
         {
           "actionId": 22,
           "targetId": "enemy_sentinel",
           "skillId": "sentinel_slam",
-          "tick": 621
+          "tick": 621,
+          "zoneId": 38
         }
       ],
       "rearQs": [
@@ -623,15 +812,21 @@
       "breaks": [
         {
           "targetId": "enemy_hound",
-          "tick": 113
+          "tick": 113,
+          "zoneId": 8,
+          "projectileId": null
         },
         {
           "targetId": "enemy_sentinel",
-          "tick": 353
+          "tick": 353,
+          "zoneId": 19,
+          "projectileId": null
         },
         {
           "targetId": "enemy_mortar",
-          "tick": 1001
+          "tick": 1001,
+          "zoneId": 55,
+          "projectileId": null
         }
       ],
       "renLungeGaps": [
@@ -672,6 +867,80 @@
         }
       ],
       "barrageOverWallSouth": [],
+      "manamiMoves": [
+        {
+          "tick": 0,
+          "pos": {
+            "x": 5500,
+            "z": 5500
+          }
+        },
+        {
+          "tick": 704,
+          "pos": {
+            "x": 11500,
+            "z": 5300
+          }
+        }
+      ],
+      "manamiQShotSegments": [
+        {
+          "tick": 92,
+          "projectileId": 5,
+          "from": {
+            "x": 5500,
+            "y": 1000,
+            "z": 5500
+          },
+          "to": {
+            "x": 9748,
+            "y": 1000,
+            "z": 6758
+          }
+        },
+        {
+          "tick": 440,
+          "projectileId": 24,
+          "from": {
+            "x": 5500,
+            "y": 1000,
+            "z": 5500
+          },
+          "to": {
+            "x": 10295,
+            "y": 1000,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 604,
+          "projectileId": 35,
+          "from": {
+            "x": 5500,
+            "y": 1000,
+            "z": 5500
+          },
+          "to": {
+            "x": 10295,
+            "y": 1000,
+            "z": 8000
+          }
+        },
+        {
+          "tick": 1020,
+          "projectileId": 58,
+          "from": {
+            "x": 11500,
+            "y": 1000,
+            "z": 5300
+          },
+          "to": {
+            "x": 16950,
+            "y": 1000,
+            "z": 8337
+          }
+        }
+      ],
       "manamiQHits": [
         {
           "tick": 94,
@@ -689,10 +958,28 @@
       ],
       "amplifiedHits": [
         {
-          "tick": 373,
-          "skillId": "ren_back_melee",
+          "tick": 356,
           "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 22
+        },
+        {
+          "tick": 373,
+          "targetId": "enemy_sentinel",
+          "skillId": "ren_back_melee",
           "damage": 371
+        },
+        {
+          "tick": 378,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 20
+        },
+        {
+          "tick": 394,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 22
         }
       ],
       "multiMeleeAuto": [
@@ -725,7 +1012,7 @@
         }
       ],
       "multiVulnBurst": [],
-      "replayHash": "10dcfbc50e6d92d708e86b99b5b27630233fb973b16f3239fe3c6cb8bd04af31",
+      "replayHash": "35f5e1c2b98dfa0ca6cbd1360bb30f7f36fceec25878bb76ea6149f620053fc8",
       "replayVerified": true
     },
     "tactical-d": {
@@ -766,13 +1053,15 @@
           "actionId": 3,
           "targetId": "enemy_sentinel",
           "skillId": "sentinel_cleave",
-          "tick": 85
+          "tick": 85,
+          "zoneId": 4
         },
         {
           "actionId": 26,
           "targetId": "enemy_sentinel",
           "skillId": "sentinel_cleave",
-          "tick": 749
+          "tick": 749,
+          "zoneId": 61
         }
       ],
       "rearQs": [
@@ -795,15 +1084,21 @@
       "breaks": [
         {
           "targetId": "enemy_hound",
-          "tick": 449
+          "tick": 449,
+          "zoneId": 36,
+          "projectileId": null
         },
         {
           "targetId": "enemy_sentinel",
-          "tick": 474
+          "tick": 474,
+          "zoneId": 39,
+          "projectileId": null
         },
         {
           "targetId": "enemy_sentinel",
-          "tick": 794
+          "tick": 794,
+          "zoneId": null,
+          "projectileId": 43
         }
       ],
       "renLungeGaps": [
@@ -829,6 +1124,80 @@
         }
       ],
       "barrageOverWallSouth": [],
+      "manamiMoves": [
+        {
+          "tick": 0,
+          "pos": {
+            "x": 11200,
+            "z": 9300
+          }
+        },
+        {
+          "tick": 436,
+          "pos": {
+            "x": 4500,
+            "z": 11500
+          }
+        }
+      ],
+      "manamiQShotSegments": [
+        {
+          "tick": 228,
+          "projectileId": 17,
+          "from": {
+            "x": 11436,
+            "y": 1000,
+            "z": 7592
+          },
+          "to": {
+            "x": 16950,
+            "y": 1000,
+            "z": 8383
+          }
+        },
+        {
+          "tick": 520,
+          "projectileId": 27,
+          "from": {
+            "x": 10335,
+            "y": 1000,
+            "z": 12422
+          },
+          "to": {
+            "x": 7084,
+            "y": 1000,
+            "z": 7813
+          }
+        },
+        {
+          "tick": 792,
+          "projectileId": 43,
+          "from": {
+            "x": 4500,
+            "y": 1000,
+            "z": 11500
+          },
+          "to": {
+            "x": 8071,
+            "y": 1000,
+            "z": 8935
+          }
+        },
+        {
+          "tick": 952,
+          "projectileId": 50,
+          "from": {
+            "x": 4500,
+            "y": 1000,
+            "z": 11500
+          },
+          "to": {
+            "x": 8071,
+            "y": 1000,
+            "z": 8935
+          }
+        }
+      ],
       "manamiQHits": [
         {
           "tick": 230,
@@ -858,7 +1227,44 @@
           "tick": 170
         }
       ],
-      "amplifiedHits": [],
+      "amplifiedHits": [
+        {
+          "tick": 510,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 22
+        },
+        {
+          "tick": 522,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 20
+        },
+        {
+          "tick": 522,
+          "targetId": "enemy_hound",
+          "skillId": null,
+          "damage": 20
+        },
+        {
+          "tick": 543,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 24
+        },
+        {
+          "tick": 546,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 22
+        },
+        {
+          "tick": 570,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 20
+        }
+      ],
       "multiMeleeAuto": [
         {
           "route": "tactical-d",
@@ -963,7 +1369,7 @@
           ]
         }
       ],
-      "replayHash": "478ffe00a5f26da5aaaa0974870a319d8204a626035a61f50f638e64e31e4b62",
+      "replayHash": "7089ccd22484a99ed55a898156087474108a1912c9d0071382b519c6ee2cfaee",
       "replayVerified": true
     }
   },

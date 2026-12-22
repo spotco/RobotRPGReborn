@@ -1032,13 +1032,24 @@ export class CombatSimulation implements CombatEngine {
     uMetrics.skillStarts += 1;
     uMetrics.energySpent += skill.energy;
 
-    // F-06: Always lock heading for dashes (both Ren E and Hound Q) and cones
+    // F-06 & §5.1: Lock heading for dashes (both Ren E and Hound Q), cones, and zero-cast lunges (C = S)
     let effectiveLockedHeading = lockedHeading;
+    let effectiveTargetPos = targetPos;
     if (!effectiveLockedHeading && skill.kind === 'dash' && targetPos) {
       effectiveLockedHeading = normalize(
         { x: targetPos.x - actor.body.x, z: targetPos.z - actor.body.z },
         actor.heading
       );
+    }
+    if (skill.delivery.type === 'lunge' && skill.castTicks === 0) {
+      const lungePt = targetUnit ? { x: targetUnit.body.x, z: targetUnit.body.z } : targetPos;
+      if (lungePt) {
+        effectiveTargetPos = { x: lungePt.x, z: lungePt.z };
+        effectiveLockedHeading = normalize(
+          { x: lungePt.x - actor.body.x, z: lungePt.z - actor.body.z },
+          actor.heading
+        );
+      }
     }
 
     if (effectiveLockedHeading) {
@@ -1161,7 +1172,7 @@ export class CombatSimulation implements CombatEngine {
     const totalTicks = startPhase === 'cast' ? skill.castTicks : skill.channelTicks!;
     const nextPulseTick =
       startPhase === 'channel' && skill.pulseTicks.length > 0 ? skill.pulseTicks[0] : null;
-    const fp = this.buildInitialFootprint(actor, skill, targetUnit, targetPos, effectiveLockedHeading, false);
+    const fp = this.buildInitialFootprint(actor, skill, targetUnit, effectiveTargetPos, effectiveLockedHeading, false);
 
     const action: ActionState = {
       instanceId,
@@ -1174,7 +1185,7 @@ export class CombatSimulation implements CombatEngine {
       totalTicks,
       remainingTicks: totalTicks,
       targetId: targetUnit ? targetUnit.id : null,
-      targetPos: targetPos ? { x: targetPos.x, z: targetPos.z } : null,
+      targetPos: effectiveTargetPos ? { x: effectiveTargetPos.x, z: effectiveTargetPos.z } : null,
       lockedHeading: effectiveLockedHeading ? { x: effectiveLockedHeading.x, z: effectiveLockedHeading.z } : null,
       footprint: fp,
       nextPulseTick,
@@ -2730,7 +2741,14 @@ export class CombatSimulation implements CombatEngine {
     );
 
     if (victim.resources.hp <= 0) {
-      this.killUnit(victim, attacker.id, tick, collector);
+      this.killUnit(victim, attacker.id, tick, collector, {
+        skillId,
+        displayName,
+        actionId,
+        pulseIndex: deliveryMeta?.pulseIndex ?? null,
+        projectileId: deliveryMeta?.projectileId ?? null,
+        zoneId: deliveryMeta?.zoneId ?? null,
+      });
       return { appliedDamage, appliedBreak, killed: true, broke: false };
     }
 
@@ -2776,6 +2794,12 @@ export class CombatSimulation implements CombatEngine {
         {
           actorId: attacker.id,
           targetId: victim.id,
+          skillId,
+          displayName,
+          actionId,
+          pulseIndex: deliveryMeta?.pulseIndex ?? null,
+          projectileId: deliveryMeta?.projectileId ?? null,
+          zoneId: deliveryMeta?.zoneId ?? null,
           statusId: 'broken',
           untilTick,
           breakAfter: victim.resources.break,
@@ -2794,7 +2818,15 @@ export class CombatSimulation implements CombatEngine {
     victim: UnitState,
     killerId: string,
     tick: number,
-    collector: CombatEvent[] | null
+    collector: CombatEvent[] | null,
+    provenance?: {
+      skillId?: string | null;
+      displayName?: string | null;
+      actionId?: number | null;
+      pulseIndex?: number | null;
+      projectileId?: number | null;
+      zoneId?: number | null;
+    }
   ): void {
     if (!victim.alive) return;
     victim.alive = false;
@@ -2893,6 +2925,12 @@ export class CombatSimulation implements CombatEngine {
       {
         actorId: killerId,
         targetId: victim.id,
+        skillId: provenance?.skillId ?? null,
+        displayName: provenance?.displayName ?? null,
+        actionId: provenance?.actionId ?? null,
+        pulseIndex: provenance?.pulseIndex ?? null,
+        projectileId: provenance?.projectileId ?? null,
+        zoneId: provenance?.zoneId ?? null,
         to: unitCenter3(victim),
         hpAfter: 0,
         visual: 'death_burst',
@@ -3015,7 +3053,8 @@ export class CombatSimulation implements CombatEngine {
     skillId: string,
     actionId: number,
     tick: number,
-    collector: CombatEvent[] | null
+    collector: CombatEvent[] | null,
+    deliveryMeta?: { projectileId?: number | null; zoneId?: number | null; pulseIndex?: number | null }
   ): void {
     if (!victim.alive || isUnitBrokenAt(victim, tick)) return;
 
@@ -3033,6 +3072,9 @@ export class CombatSimulation implements CombatEngine {
           skillId: fg.skillId,
           displayName: fg.displayName,
           actionId: fg.instanceId,
+          pulseIndex: deliveryMeta?.pulseIndex ?? null,
+          projectileId: deliveryMeta?.projectileId ?? null,
+          zoneId: deliveryMeta?.zoneId ?? null,
           phase: fg.phase,
           to: unitCenter3(victim),
           visual: 'interrupt_flash',
@@ -3900,7 +3942,7 @@ export class CombatSimulation implements CombatEngine {
             meta
           );
           if (!res.killed && !res.broke) {
-            this.applyInterruptToTarget(attacker, v, zone.skillId!, zone.actionId!, nextTick, collector);
+            this.applyInterruptToTarget(attacker, v, zone.skillId!, zone.actionId!, nextTick, collector, meta);
           }
         } else {
           const dmg = zone.source === 'skill' && skill ? skill.damage! : uCfg.auto.damage;
@@ -4368,15 +4410,18 @@ export class CombatSimulation implements CombatEngine {
   }
 
   private expireStatusesAndRegenEnergy(newTick: number, collector: CombatEvent[] | null): void {
-    const regenDue = newTick % this.tuning.constants.energyRegenInterval === 0;
-    const regenAmt = this.tuning.constants.energyRegenAmount;
-
+    // §4 Phase 1: expire all due statuses across all living units BEFORE any energy regeneration
     for (const u of this.state.units) {
       if (!u.alive) continue;
-
       this.expireUnitStatusesAt(u, newTick, collector);
+    }
 
-      if (regenDue && u.resources.energy < u.resources.maxEnergy) {
+    const regenDue = newTick % this.tuning.constants.energyRegenInterval === 0;
+    if (!regenDue) return;
+    const regenAmt = this.tuning.constants.energyRegenAmount;
+    for (const u of this.state.units) {
+      if (!u.alive) continue;
+      if (u.resources.energy < u.resources.maxEnergy) {
         const gained = Math.min(u.resources.maxEnergy - u.resources.energy, regenAmt);
         u.resources.energy += gained;
         this.emit(

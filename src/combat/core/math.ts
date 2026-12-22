@@ -51,33 +51,47 @@ export function roundDiv(a: number, b: number): number {
   return toSafeInt(roundDivBig(BigInt(a), BigInt(b)));
 }
 
+function bitLengthBig(n: bigint): bigint {
+  let bits = 0n;
+  let v = n;
+  while (v >= 0x100000000n) {
+    v >>= 32n;
+    bits += 32n;
+  }
+  if (v >= 0x10000n) {
+    v >>= 16n;
+    bits += 16n;
+  }
+  if (v >= 0x100n) {
+    v >>= 8n;
+    bits += 8n;
+  }
+  if (v >= 0x10n) {
+    v >>= 4n;
+    bits += 4n;
+  }
+  if (v >= 0x4n) {
+    v >>= 2n;
+    bits += 2n;
+  }
+  if (v >= 0x2n) {
+    v >>= 1n;
+    bits += 1n;
+  }
+  if (v > 0n) {
+    bits += 1n;
+  }
+  return bits;
+}
+
 export function isqrtBig(n: bigint): bigint {
   if (n < 0n) throw new Error(`isqrtBig requires nonnegative input, got ${n}`);
   if (n < 2n) return n;
-  if (n <= 9007199254740991n) {
-    let r = BigInt(Math.floor(Math.sqrt(Number(n))));
-    while ((r + 1n) * (r + 1n) <= n) r += 1n;
-    while (r * r > n) r -= 1n;
-    return r;
-  }
-  const num = Number(n);
-  let x: bigint;
-  if (Number.isFinite(num) && num > 0) {
-    x = BigInt(Math.floor(Math.sqrt(num)));
-    if (x < 1n) x = 1n;
-    // Ensure x >= floor(sqrt(n)) for standard monotonically decreasing Newton loop, or converge from either side:
-    const x1 = (x + n / x) >> 1n;
-    x = x1;
-  } else {
-    x = 1n << (BigInt(n.toString(2).length + 1) >> 1n);
-  }
+  // Pure BigInt integer square root with exact bit-length upper bound (zero floating point, §6.2)
+  let x = 1n << ((bitLengthBig(n) + 1n) >> 1n);
   for (;;) {
     const y = (x + n / x) >> 1n;
-    if (y >= x) {
-      while ((x + 1n) * (x + 1n) <= n) x += 1n;
-      while (x * x > n) x -= 1n;
-      return x;
-    }
+    if (y >= x) return x;
     x = y;
   }
 }

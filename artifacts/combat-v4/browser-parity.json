@@ -1,5 +1,5 @@
 {
-  "commit": "9a95bc18817a1516b308d2d6d3ef59fbee4c5ab0",
+  "commit": "fc2996b74d0d33753c9c42d88e7f086a0ee3983f",
   "ruleset": "tactical-v4",
   "contentHashes": {
     "tuning": "6da182761bc3cc64278d59c05f6c2170a6668ee51b7d3827ec42967cdb9e29ff",
@@ -15,7 +15,7 @@
       "match": true,
       "endTick": 841,
       "autopauseResumes": 0,
-      "sha256": "bdc2a7a33dbf30ccd0400baf88b03104cee907570c703e82f2488fc4770ecc6e"
+      "sha256": "1c61f63a0b5dc6cacb08bb1a9a74809a6bcc0228d1a88ac9a2703b3bead8c7e9"
     },
     {
       "route": "tactical-a",
@@ -23,7 +23,7 @@
       "match": true,
       "endTick": 841,
       "autopauseResumes": 0,
-      "sha256": "bdc2a7a33dbf30ccd0400baf88b03104cee907570c703e82f2488fc4770ecc6e"
+      "sha256": "1c61f63a0b5dc6cacb08bb1a9a74809a6bcc0228d1a88ac9a2703b3bead8c7e9"
     },
     {
       "route": "tactical-a",
@@ -31,7 +31,7 @@
       "match": true,
       "endTick": 841,
       "autopauseResumes": 0,
-      "sha256": "bdc2a7a33dbf30ccd0400baf88b03104cee907570c703e82f2488fc4770ecc6e"
+      "sha256": "1c61f63a0b5dc6cacb08bb1a9a74809a6bcc0228d1a88ac9a2703b3bead8c7e9"
     },
     {
       "route": "tactical-a",
@@ -39,7 +39,7 @@
       "match": true,
       "endTick": 841,
       "autopauseResumes": 0,
-      "sha256": "bdc2a7a33dbf30ccd0400baf88b03104cee907570c703e82f2488fc4770ecc6e"
+      "sha256": "1c61f63a0b5dc6cacb08bb1a9a74809a6bcc0228d1a88ac9a2703b3bead8c7e9"
     },
     {
       "route": "tactical-a",
@@ -47,7 +47,7 @@
       "match": true,
       "endTick": 841,
       "autopauseResumes": 0,
-      "sha256": "bdc2a7a33dbf30ccd0400baf88b03104cee907570c703e82f2488fc4770ecc6e"
+      "sha256": "1c61f63a0b5dc6cacb08bb1a9a74809a6bcc0228d1a88ac9a2703b3bead8c7e9"
     },
     {
       "route": "tactical-a",
@@ -55,7 +55,7 @@
       "match": true,
       "endTick": 841,
       "autopauseResumes": 11,
-      "sha256": "bdc2a7a33dbf30ccd0400baf88b03104cee907570c703e82f2488fc4770ecc6e"
+      "sha256": "1c61f63a0b5dc6cacb08bb1a9a74809a6bcc0228d1a88ac9a2703b3bead8c7e9"
     },
     {
       "route": "tactical-b",
@@ -63,7 +63,7 @@
       "match": true,
       "endTick": 1109,
       "autopauseResumes": 0,
-      "sha256": "78fc8ed16e2ac026505d3f3d608c0d61876faa899a744a0d4d96d7831e89965b"
+      "sha256": "6ca00c07e055e557cf1579900ff95c7c6878b16dd467d375302c97f30d4b9f75"
     },
     {
       "route": "tactical-b",
@@ -71,7 +71,7 @@
       "match": true,
       "endTick": 1109,
       "autopauseResumes": 0,
-      "sha256": "78fc8ed16e2ac026505d3f3d608c0d61876faa899a744a0d4d96d7831e89965b"
+      "sha256": "6ca00c07e055e557cf1579900ff95c7c6878b16dd467d375302c97f30d4b9f75"
     },
     {
       "route": "tactical-b",
@@ -79,7 +79,7 @@
       "match": true,
       "endTick": 1109,
       "autopauseResumes": 0,
-      "sha256": "78fc8ed16e2ac026505d3f3d608c0d61876faa899a744a0d4d96d7831e89965b"
+      "sha256": "6ca00c07e055e557cf1579900ff95c7c6878b16dd467d375302c97f30d4b9f75"
     },
     {
       "route": "tactical-b",
@@ -87,7 +87,7 @@
       "match": true,
       "endTick": 1109,
       "autopauseResumes": 0,
-      "sha256": "78fc8ed16e2ac026505d3f3d608c0d61876faa899a744a0d4d96d7831e89965b"
+      "sha256": "6ca00c07e055e557cf1579900ff95c7c6878b16dd467d375302c97f30d4b9f75"
     },
     {
       "route": "tactical-b",
@@ -95,7 +95,7 @@
       "match": true,
       "endTick": 1109,
       "autopauseResumes": 0,
-      "sha256": "78fc8ed16e2ac026505d3f3d608c0d61876faa899a744a0d4d96d7831e89965b"
+      "sha256": "6ca00c07e055e557cf1579900ff95c7c6878b16dd467d375302c97f30d4b9f75"
     },
     {
       "route": "tactical-b",
@@ -103,7 +103,7 @@
       "match": true,
       "endTick": 1109,
       "autopauseResumes": 16,
-      "sha256": "78fc8ed16e2ac026505d3f3d608c0d61876faa899a744a0d4d96d7831e89965b"
+      "sha256": "6ca00c07e055e557cf1579900ff95c7c6878b16dd467d375302c97f30d4b9f75"
     },
     {
       "route": "tactical-c",
@@ -111,7 +111,7 @@
       "match": true,
       "endTick": 1161,
       "autopauseResumes": 0,
-      "sha256": "10dcfbc50e6d92d708e86b99b5b27630233fb973b16f3239fe3c6cb8bd04af31"
+      "sha256": "35f5e1c2b98dfa0ca6cbd1360bb30f7f36fceec25878bb76ea6149f620053fc8"
     },
     {
       "route": "tactical-c",
@@ -119,7 +119,7 @@
       "match": true,
       "endTick": 1161,
       "autopauseResumes": 0,
-      "sha256": "10dcfbc50e6d92d708e86b99b5b27630233fb973b16f3239fe3c6cb8bd04af31"
+      "sha256": "35f5e1c2b98dfa0ca6cbd1360bb30f7f36fceec25878bb76ea6149f620053fc8"
     },
     {
       "route": "tactical-c",
@@ -127,7 +127,7 @@
       "match": true,
       "endTick": 1161,
       "autopauseResumes": 0,
-      "sha256": "10dcfbc50e6d92d708e86b99b5b27630233fb973b16f3239fe3c6cb8bd04af31"
+      "sha256": "35f5e1c2b98dfa0ca6cbd1360bb30f7f36fceec25878bb76ea6149f620053fc8"
     },
     {
       "route": "tactical-c",
@@ -135,7 +135,7 @@
       "match": true,
       "endTick": 1161,
       "autopauseResumes": 0,
-      "sha256": "10dcfbc50e6d92d708e86b99b5b27630233fb973b16f3239fe3c6cb8bd04af31"
+      "sha256": "35f5e1c2b98dfa0ca6cbd1360bb30f7f36fceec25878bb76ea6149f620053fc8"
     },
     {
       "route": "tactical-c",
@@ -143,7 +143,7 @@
       "match": true,
       "endTick": 1161,
       "autopauseResumes": 0,
-      "sha256": "10dcfbc50e6d92d708e86b99b5b27630233fb973b16f3239fe3c6cb8bd04af31"
+      "sha256": "35f5e1c2b98dfa0ca6cbd1360bb30f7f36fceec25878bb76ea6149f620053fc8"
     },
     {
       "route": "tactical-c",
@@ -151,7 +151,7 @@
       "match": true,
       "endTick": 1161,
       "autopauseResumes": 16,
-      "sha256": "10dcfbc50e6d92d708e86b99b5b27630233fb973b16f3239fe3c6cb8bd04af31"
+      "sha256": "35f5e1c2b98dfa0ca6cbd1360bb30f7f36fceec25878bb76ea6149f620053fc8"
     },
     {
       "route": "tactical-d",
@@ -159,7 +159,7 @@
       "match": true,
       "endTick": 954,
       "autopauseResumes": 0,
-      "sha256": "478ffe00a5f26da5aaaa0974870a319d8204a626035a61f50f638e64e31e4b62"
+      "sha256": "7089ccd22484a99ed55a898156087474108a1912c9d0071382b519c6ee2cfaee"
     },
     {
       "route": "tactical-d",
@@ -167,7 +167,7 @@
       "match": true,
       "endTick": 954,
       "autopauseResumes": 0,
-      "sha256": "478ffe00a5f26da5aaaa0974870a319d8204a626035a61f50f638e64e31e4b62"
+      "sha256": "7089ccd22484a99ed55a898156087474108a1912c9d0071382b519c6ee2cfaee"
     },
     {
       "route": "tactical-d",
@@ -175,7 +175,7 @@
       "match": true,
       "endTick": 954,
       "autopauseResumes": 0,
-      "sha256": "478ffe00a5f26da5aaaa0974870a319d8204a626035a61f50f638e64e31e4b62"
+      "sha256": "7089ccd22484a99ed55a898156087474108a1912c9d0071382b519c6ee2cfaee"
     },
     {
       "route": "tactical-d",
@@ -183,7 +183,7 @@
       "match": true,
       "endTick": 954,
       "autopauseResumes": 0,
-      "sha256": "478ffe00a5f26da5aaaa0974870a319d8204a626035a61f50f638e64e31e4b62"
+      "sha256": "7089ccd22484a99ed55a898156087474108a1912c9d0071382b519c6ee2cfaee"
     },
     {
       "route": "tactical-d",
@@ -191,7 +191,7 @@
       "match": true,
       "endTick": 954,
       "autopauseResumes": 0,
-      "sha256": "478ffe00a5f26da5aaaa0974870a319d8204a626035a61f50f638e64e31e4b62"
+      "sha256": "7089ccd22484a99ed55a898156087474108a1912c9d0071382b519c6ee2cfaee"
     },
     {
       "route": "tactical-d",
@@ -199,7 +199,7 @@
       "match": true,
       "endTick": 954,
       "autopauseResumes": 13,
-      "sha256": "478ffe00a5f26da5aaaa0974870a319d8204a626035a61f50f638e64e31e4b62"
+      "sha256": "7089ccd22484a99ed55a898156087474108a1912c9d0071382b519c6ee2cfaee"
     }
   ]
 }

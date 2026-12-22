@@ -171,6 +171,17 @@ test('V4-01 — All 22 delivery rows, protected content equality vs 9a95bc1, str
   });
   assert.equal(validateContent(t, badMixedVer).ok, false);
 
+  // Invalid delivery filter reports exact pointer /skills/manami_ranged/delivery/filter (MF-3c)
+  const badRoleFilter = cloneTuning((x) => {
+    (x.skills.manami_ranged.delivery as any).filter = 'enemy_only';
+  });
+  const badRoleFilterRes = validateContent(badRoleFilter, s);
+  assert.equal(badRoleFilterRes.ok, false);
+  assert.ok(
+    badRoleFilterRes.tuningIssues.some((i) => i.path === '/skills/manami_ranged/delivery/filter'),
+    `Expected /skills/manami_ranged/delivery/filter, got ${JSON.stringify(badRoleFilterRes.tuningIssues)}`
+  );
+
   // Reset restores delivery counters & clears active projectiles/zones
   const eng = createCombat(t, s);
   eng.advance(5);
@@ -640,6 +651,55 @@ test('V4-05 — Lunge lock at C, lane blocker & grazing wall stop, death/cancel/
   eDeadBefore.issue({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_target' } });
   eDeadBefore.advance(10); // Manami auto kills target before T=12 lock -> Ren cancels!
   assert.equal(eDeadBefore.getAllEvents().filter((e) => e.type === 'zone_spawn' && e.skillId === 'ren_back_melee').length, 0);
+
+  // 5. Target death AFTER lock (at T=13, after C=12 lock) still completes lunge and spawns zone at T=16!
+  const fDeadAfter = makeFixture({
+    allies: {
+      ally_ren: { x: 4000, z: 8000 },
+      ally_manami: { x: 2000, z: 8000 },
+    },
+    enemies: [{ id: 'enemy_target', unit: 'hound', x: 6000, z: 8000, facing: { x: -10000, z: 0 }, startHp: 11 }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.ren.auto.range = 0;
+      t.units.manami.auto.range = 0;
+      t.skills.manami_ranged.castTicks = 9; // launches at T=11 (channel pulse 2? wait: pulse 8 -> cast 5 + 8 = 13 -> hits at T=14 after lock T=12!)
+      t.skills.manami_ranged.castTicks = 4;
+      t.skills.manami_ranged.pulseTicks = [7]; // L=11 -> hits T=13 (after T=12 lock!)
+      t.skills.manami_ranged.channelTicks = 8;
+    },
+  });
+  const eDeadAfter = createCombat(fDeadAfter.tuning, fDeadAfter.scenario);
+  eDeadAfter.issue({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_target' } });
+  eDeadAfter.issue({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_target' } });
+  eDeadAfter.advance(17);
+  assert.equal(eDeadAfter.observe().units.find((u) => u.id === 'enemy_target')!.alive, false);
+  assert.equal(eDeadAfter.getAllEvents().filter((e) => e.type === 'zone_spawn' && e.skillId === 'ren_back_melee').length, 1);
+
+  // 6. Zero-cast lunge (C=S) locks heading immediately on start so target movement does not rotate attacker!
+  const fZeroCast = makeFixture({
+    allies: {
+      ally_ren: { x: 4000, z: 8000 },
+      ally_kurumi: { x: 7000, z: 2000 },
+    },
+    enemies: [{ id: 'enemy_target', unit: 'hound', x: 7000, z: 8000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.ren.auto.range = 0;
+      t.units.kurumi.auto.range = 0;
+      t.units.hound.speed = 1000; // runs north away from z=8000 immediately!
+      t.skills.ren_back_melee.castTicks = 0;
+    },
+  });
+  const eZeroCast = createCombat(fZeroCast.tuning, fZeroCast.scenario);
+  eZeroCast.issue({ kind: 'hold', actorId: 'ally_kurumi' });
+  eZeroCast.issue({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_target' } });
+  const initLock = eZeroCast.observe().units.find((u) => u.id === 'ally_ren')!.actions.foreground!.lockedHeading;
+  assert.deepEqual(initLock, { x: 10000, z: 0 });
+  eZeroCast.advance(4);
+  const afterRen = eZeroCast.observe().units.find((u) => u.id === 'ally_ren')!;
+  assert.equal(afterRen.body.z, 8000, 'Zero-cast lunge stayed strictly along locked +X heading');
+  assert.deepEqual(afterRen.heading, { x: 10000, z: 0 });
 });
 
 // ==================== V4-06: Kurumi E, Hound E, Sentinel Waves, Dashes & Taunt ====================
@@ -758,7 +818,7 @@ test('V4-06 — Kurumi E check T=13, enemy release 12/13 persist vs 14 prevented
 
 // ==================== V4-07: Manami Q Direct Bullet, Splash, Cover Graze, Height 875 & High Wall ====================
 
-test('V4-07 — Manami Q exact x=8375 at T=39, 135/25 splash, low cover 94/25 (two grazes still 94), h=875 intercept & high wall x=4875 T=38', () => {
+test('V4-07 — Manami Q exact x=8425 at T=39, 135/25 splash, low cover 94/25 (two grazes still 94), h=875 intercept & high wall x=4875 T=38', () => {
   const runQ = (obstacles: ObstacleConfig[]) => {
     const { tuning, scenario } = makeFixture({
       allies: {
@@ -948,6 +1008,65 @@ test('V4-08 — 1mm box, tangent cylinder, nearer higher-ID victim, allied scree
   assert.equal(impRange[0].contact, 'range');
   assert.equal(impRange[0].to?.x, 12450); // 2000 + 450 + 10000 = 12450!
   assert.equal(impRange[0].to?.z, 6000);
+
+  // 4. Exact tangent cylinder (dz = r_unit 450 + r_proj 125 = 575) intercepts; +1mm (576) misses!
+  const runTangent = (dz: number) => {
+    const f = makeFixture({
+      allies: { ally_manami: { x: 2000, z: 6000 } },
+      enemies: [
+        { id: 'enemy_far', unit: 'hound', x: 9000, z: 6000, facing: { x: -10000, z: 0 } },
+        { id: 'enemy_side', unit: 'hound', x: 5000, z: 6000 + dz, facing: { x: -10000, z: 0 } },
+      ],
+      tuningMut: (t) => {
+        quietEnemyTuning(t);
+        t.units.manami.auto.range = 0;
+      },
+    });
+    const e = createCombat(f.tuning, f.scenario);
+    return e.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_far' } }).deliveries[0];
+  };
+  assert.equal(runTangent(575).contactId, 'enemy_side');
+  assert.equal(runTangent(576).contactId, 'enemy_far');
+
+  // 5. Nearer higher-ID victim beats farther lower-ID victim; exact unit/terrain tie prefers terrain; equal-t body tie uses canonical order
+  const fNearer = makeFixture({
+    allies: { ally_manami: { x: 2000, z: 6000 } },
+    enemies: [
+      { id: 'enemy_a_far', unit: 'hound', x: 9000, z: 6000, facing: { x: -10000, z: 0 } },
+      { id: 'enemy_z_near', unit: 'hound', x: 5000, z: 6000, facing: { x: -10000, z: 0 } },
+    ],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.manami.auto.range = 0;
+    },
+  });
+  const pNearer = createCombat(fNearer.tuning, fNearer.scenario).preview({
+    kind: 'cast',
+    actorId: 'ally_manami',
+    slot: 'Q',
+    target: { kind: 'unit', id: 'enemy_a_far' },
+  });
+  assert.equal(pNearer.deliveries[0].contactId, 'enemy_z_near');
+
+  // Exact terrain vs unit tie at x=4875: wall [5000,5001]x[6125,6500] expanded by r=125 touches z=6000 at x=4875,
+  // and hound r=450 at (5450,6000) is dist hypot(449,125)=466 > 450 from wall (no spawn overlap) & also enters at x=4875 -> terrain wins!
+  const fTie = makeFixture({
+    allies: { ally_manami: { x: 2000, z: 6000 } },
+    enemies: [{ id: 'enemy_h', unit: 'hound', x: 5450, z: 6000, facing: { x: -10000, z: 0 } }],
+    obstacles: [{ id: 'tie_wall', kind: 'high', minX: 5000, maxX: 5001, minZ: 6125, maxZ: 6500, height: 2600, maxHp: 0 }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.manami.auto.range = 0;
+    },
+  });
+  const pTie = createCombat(fTie.tuning, fTie.scenario).preview({
+    kind: 'cast',
+    actorId: 'ally_manami',
+    slot: 'Q',
+    target: { kind: 'unit', id: 'enemy_h' },
+  });
+  assert.equal(pTie.deliveries[0].contact, 'obstacle');
+  assert.equal(pTie.deliveries[0].contactId, 'tie_wall');
 });
 
 // ==================== V4-09: Artillery §7 Numeric Probes, Roof Entry, Quantization & Triple ====================
@@ -1100,6 +1219,42 @@ test('V4-09 — Every §7 numeric probe, roof entry vs rising exit, apex 4000 in
   const impacts = eTri.getAllEvents().filter((e) => e.type === 'projectile_impact' && e.skillId === 'mortar_triple');
   assert.deepEqual(launches.map((e) => e.tick), [sTick + 76, sTick + 92, sTick + 108]);
   assert.deepEqual(impacts.map((e) => e.tick), [sTick + 90, sTick + 106, sTick + 122]);
+
+  // 7. Descending chord whose XZ is already inside tall cylinder enters through its roof (y=1500), whereas rising exit misses!
+  const fRoof = makeFixture({
+    allies: { ally_manami: { x: 8000, z: 8000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 13600, z: 8000, facing: { x: -10000, z: 0 } }], // r=750, h=1500
+    tuningMut: (t) => quietEnemyTuning(t),
+  });
+  // Aim directly at Sentinel center (13600,8000), dx=5600 -> F=7! At k=6, x=12800 (dist 800 > 750? Use dx=5200 -> F=7: x_k=6 = 8000+5200*6/7=12457, dist to 13200 = 743 < 750, y_k=6 = 1000? Wait: k=5 y=2750, k=6 y=1562 > 1500 -> enters strictly through roof y=1500!)
+  const fRoofExact = makeFixture({
+    allies: { ally_manami: { x: 8000, z: 8000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 13200, z: 8000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => quietEnemyTuning(t),
+  });
+  const pRoof = createCombat(fRoofExact.tuning, fRoofExact.scenario).preview({
+    kind: 'cast',
+    actorId: 'ally_manami',
+    slot: 'E',
+    target: { kind: 'point', pos: { x: 13200, z: 8000 } },
+  });
+  assert.equal(pRoof.deliveries[0].contact, 'unit');
+  assert.equal(pRoof.deliveries[0].contactId, 'enemy_sentinel');
+  assert.equal(pRoof.deliveries[0].impactPos.y, 1500, 'Descending chord entered through Sentinel roof y=1500');
+  // Rising exit: place tall enemy near caster (dx=200 from caster? Start y=1750 > sentinel h=1500, rising to 4000 -> never enters!)
+  const fRise = makeFixture({
+    allies: { ally_manami: { x: 8000, z: 8000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 9250, z: 8000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => quietEnemyTuning(t),
+  });
+  const pRise = createCombat(fRise.tuning, fRise.scenario).preview({
+    kind: 'cast',
+    actorId: 'ally_manami',
+    slot: 'E',
+    target: { kind: 'point', pos: { x: 13600, z: 8000 } },
+  });
+  assert.equal(pRise.deliveries[0].contact, 'ground', 'Rising chord above roof clears tall body');
+  void fRoof;
 });
 
 // ==================== V4-10: Barrage Cover Demolition & Dynamic Unshielding ====================
@@ -1231,6 +1386,71 @@ test('V4-11 — Simone Q, autoHeal & E faction filters, multi-recipient splashes
   assert.ok(h1.statuses.some((s) => s.id === 'vulnerable' && s.magnitudeBps === 15000 && s.untilTick === vImp.tick + 140));
   assert.ok(h2.statuses.some((s) => s.id === 'vulnerable' && s.magnitudeBps === 15000 && s.untilTick === vImp.tick + 140));
   assert.equal(k.statuses.some((s) => s.id === 'vulnerable'), false);
+
+  // 5. Full-HP ally intercepts ally_only bullet; splash still heals wounded ally nearby; high wall stops Simone Q/E; autoHeal heals 12 each on 2 allies & shares 52t timer
+  const fFullInt = makeFixture({
+    allies: {
+      ally_simone: { x: 4000, z: 6000 },
+      ally_manami: { x: 6000, z: 6000 }, // full HP interceptor!
+      ally_ren: { x: 6500, z: 6000, startHp: 300 }, // wounded in splash of full-HP interceptor
+      ally_kurumi: { x: 8500, z: 6000, startHp: 500 }, // intended target beyond interceptor
+    },
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.simone.auto.range = 0;
+      t.units.simone.autoHeal!.range = 0;
+    },
+  });
+  const eFullInt = createCombat(fFullInt.tuning, fFullInt.scenario);
+  eFullInt.issue({ kind: 'hold', actorId: 'ally_manami' });
+  eFullInt.issue({ kind: 'hold', actorId: 'ally_ren' });
+  eFullInt.issue({ kind: 'hold', actorId: 'ally_kurumi' });
+  eFullInt.issue({ kind: 'cast', actorId: 'ally_simone', slot: 'Q', target: { kind: 'unit', id: 'ally_kurumi' } });
+  eFullInt.advance(20);
+  const fullImp = eFullInt.getAllEvents().find((e) => e.type === 'projectile_impact' && e.skillId === 'simone_heal')!;
+  assert.equal(fullImp.contactId, 'ally_manami', 'Full-HP ally intercepts ally_only heal bullet');
+  assert.equal(eFullInt.observe().units.find((u) => u.id === 'ally_ren')!.resources.hp, 385, 'Wounded neighbor in splash healed +85');
+  assert.equal(eFullInt.observe().units.find((u) => u.id === 'ally_kurumi')!.resources.hp, 500, 'Target beyond splash untouched');
+
+  // High wall stops Simone Q
+  const fHiSup = makeFixture({
+    allies: { ally_simone: { x: 4000, z: 6000 }, ally_ren: { x: 8000, z: 6000, startHp: 300 } },
+    obstacles: [{ id: 'hi_w', kind: 'high', minX: 6000, maxX: 6200, minZ: 5000, maxZ: 7000, height: 2600, maxHp: 0 }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.simone.auto.range = 0;
+      t.units.simone.autoHeal!.range = 0;
+    },
+  });
+  const pHiSup = createCombat(fHiSup.tuning, fHiSup.scenario).preview({
+    kind: 'cast',
+    actorId: 'ally_simone',
+    slot: 'Q',
+    target: { kind: 'unit', id: 'ally_ren' },
+  });
+  assert.equal(pHiSup.deliveries[0].contact, 'obstacle');
+  assert.equal(pHiSup.deliveries[0].contactId, 'hi_w');
+
+  // autoHeal shares 52t timer & splashes +12 to two wounded allies (<80% HP threshold)
+  const fAutoH = makeFixture({
+    allies: {
+      ally_simone: { x: 4000, z: 6000 },
+      ally_ren: { x: 6500, z: 6000, startHp: 250 },
+      ally_kurumi: { x: 6500, z: 6800, startHp: 500 },
+    },
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.simone.auto.range = 0;
+    },
+  });
+  const eAutoH = createCombat(fAutoH.tuning, fAutoH.scenario);
+  eAutoH.issue({ kind: 'hold', actorId: 'ally_ren' });
+  eAutoH.issue({ kind: 'hold', actorId: 'ally_kurumi' });
+  eAutoH.advance(55);
+  const autoHeals = eAutoH.getAllEvents().filter((e) => e.type === 'auto_heal');
+  assert.deepEqual(autoHeals.map((e) => e.tick), [1, 53]); // 52t basic timer!
+  assert.equal(eAutoH.observe().units.find((u) => u.id === 'ally_ren')!.resources.hp, 274);
+  assert.equal(eAutoH.observe().units.find((u) => u.id === 'ally_kurumi')!.resources.hp, 524);
 });
 
 // ==================== V4-12: Same-Tick Order, Multipliers, Dead Source & Terminal Freeze ====================
@@ -1324,6 +1544,57 @@ test('V4-12 — Same-tick vuln then Q (202) vs reverse ID order (135), Broken+vu
   assert.equal(deadHit.tick, 39);
   assert.equal(deadHit.damage, 135);
   assert.equal(eDeadSrc2.observe().metrics.units.ally_manami.skillDamage, 135);
+
+  // Phase 1 separation: status expiry on energy regen boundary (T=160) emits ALL status_expired BEFORE ANY energy_regen!
+  const fPhase1 = makeFixture({
+    allies: { ally_simone: { x: 4000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 6000, z: 5000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.simone.auto.range = 0;
+      t.skills.simone_vulnerability.castTicks = 0;
+      t.skills.simone_vulnerability.pulseTicks = [1]; // launches T=1 -> hits T=2 (untilTick = 142? Make durationTicks=18 -> untilTick = 20, exact regen boundary!)
+      t.skills.simone_vulnerability.channelTicks = 2;
+      t.skills.simone_vulnerability.durationTicks = 18;
+    },
+  });
+  const ePhase1 = createCombat(fPhase1.tuning, fPhase1.scenario);
+  ePhase1.issue({ kind: 'cast', actorId: 'ally_simone', slot: 'E', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  ePhase1.advance(20);
+  const t20Evs = ePhase1.getAllEvents().filter((e) => e.tick === 20);
+  const expIdx = t20Evs.findIndex((e) => e.type === 'status_expired');
+  const regIdx = t20Evs.findIndex((e) => e.type === 'energy_regen');
+  assert.ok(expIdx >= 0 && regIdx >= 0 && expIdx < regIdx, 'All status_expired events must precede energy_regen at T=20');
+
+  // Consequential provenance: break_start and skill_interrupt carry originating zoneId & VisualEvent includes delivery fields!
+  const fProv = makeFixture({
+    allies: { ally_kurumi: { x: 6000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 7500, z: 5000, facing: { x: -10000, z: 0 }, startBreak: 170 }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.kurumi.auto.range = 0;
+    },
+  });
+  const eProv = createCombat(fProv.tuning, fProv.scenario);
+  eProv.issue({ kind: 'cast', actorId: 'ally_kurumi', slot: 'E', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  eProv.advance(15);
+  const brkEv = eProv.getAllEvents().find((e) => e.type === 'break_start')!;
+  assert.ok(brkEv.zoneId !== null && brkEv.zoneId > 0, 'break_start must carry originating zoneId');
+  const vis = eProv.observe().visualEvents.find((v) => v.eventId === brkEv.id);
+  assert.equal(vis?.zoneId, brkEv.zoneId, 'VisualEvent must map originating zoneId');
+
+  // Terminal freeze: after mutual/last elimination, further step() freezes tick & objects
+  const fTerm = makeFixture({
+    allies: { ally_manami: { x: 4000, z: 5000 } },
+    enemies: [{ id: 'enemy_h', unit: 'hound', x: 8000, z: 5000, facing: { x: -10000, z: 0 }, startHp: 11 }],
+    tuningMut: (t) => quietEnemyTuning(t),
+  });
+  const eTerm = createCombat(fTerm.tuning, fTerm.scenario);
+  eTerm.advance(20);
+  assert.equal(eTerm.observe().result, 'victory');
+  const termSnap = canonicalStringify(eTerm.getState());
+  eTerm.step();
+  assert.equal(canonicalStringify(eTerm.getState()), termSnap, 'Terminal state must remain completely frozen');
 });
 
 // ==================== V4-13: Preview/Observe Purity & Live Forecast ====================
@@ -1363,6 +1634,33 @@ test('V4-13 — Deep purity of preview/observe and live forecast while airborne/
   assert.ok(obs.projectiles.length >= 1);
   assert.ok(obs.deliveries.some((d) => d.projectileId !== null && d.affectedIds.includes('enemy_sentinel')));
   assert.ok(obs.units.find((u) => u.id === 'enemy_sentinel')!.threatenedBy.includes('ally_manami'));
+
+  // Slow direct speed (10 mm/tick -> > 1000 flight ticks) forecasts completely without any 400-step ceiling!
+  const fSlow = makeFixture({
+    allies: { ally_manami: { x: 2000, z: 6000 } },
+    enemies: [{ id: 'enemy_h', unit: 'hound', x: 12000, z: 6000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.manami.auto.range = 0;
+      t.skills.manami_ranged.delivery = {
+        type: 'direct',
+        speedMmPerTick: 10,
+        radius: 125,
+        filter: 'all_bodies',
+        splashRadius: 1000,
+        obstacleDamage: 35,
+      };
+    },
+  });
+  const pSlow = createCombat(fSlow.tuning, fSlow.scenario).preview({
+    kind: 'cast',
+    actorId: 'ally_manami',
+    slot: 'Q',
+    target: { kind: 'unit', id: 'enemy_h' },
+  });
+  assert.equal(pSlow.ok, true);
+  assert.equal(pSlow.deliveries.length, 1);
+  assert.ok(pSlow.deliveries[0].impactTick > 900, 'Slow projectile must forecast beyond 400 steps');
 });
 
 // ==================== V4-14: Mid-Flight/Mid-Zone Save, Verify, Tamper & Legacy v3 Owner Gate ====================
@@ -1372,8 +1670,17 @@ test('V4-14 — Mid-flight/mid-zone save/verify/continue parity, tamper pointers
   const engFull = createCombat(cloneTuning(), cloneScenario());
   engFull.issue({ kind: 'cast', actorId: 'ally_kurumi', slot: 'Q', target: { kind: 'self' } });
   engFull.issue({ kind: 'cast', actorId: 'ally_manami', slot: 'E', target: { kind: 'point', pos: { x: 13800, z: 8000 } } });
-  engFull.advance(37); // T=37: Manami Barrage shell #1 is airborne AND melee/ranged basic deliveries exist!
-  assert.ok(engFull.getState().projectiles.length > 0);
+  // Advance to a tick that has BOTH an airborne projectile AND an active melee zone with recorded hitIds!
+  let saveTick = 0;
+  for (let t = 1; t <= 90; t++) {
+    engFull.step();
+    const st = engFull.getState();
+    if (st.projectiles.length > 0 && st.activeZones.some((z) => z.hitIds.length > 0)) {
+      saveTick = t;
+      break;
+    }
+  }
+  assert.ok(saveTick > 0, 'Expected a tick with both airborne projectile and active zone with hitIds');
 
   const midReplay = engFull.exportReplay();
   assert.equal(midReplay.schemaVersion, 4);
@@ -1381,12 +1688,20 @@ test('V4-14 — Mid-flight/mid-zone save/verify/continue parity, tamper pointers
   assert.equal(midReplay.replayVersion, 2);
   assert.equal(verifyReplay(midReplay).ok, true);
 
-  // Tamper pos, hitIds (via zone or unit), nextProjectileId, event order, embedded schema individually
+  // Tamper pos, activeZones hitIds, nextProjectileId, event order, embedded schema individually
   const tPos = JSON.parse(JSON.stringify(midReplay));
   tPos.expectedState.projectiles[0].pos.x += 1;
   const vPos = verifyReplay(tPos);
   assert.equal(vPos.ok, false);
   assert.equal(vPos.mismatchPath, '/expectedState/projectiles/0/pos/x');
+
+  const zoneWithHitIdx = midReplay.expectedState.activeZones.findIndex((z) => z.hitIds.length > 0);
+  assert.ok(zoneWithHitIdx >= 0);
+  const tZoneHit = JSON.parse(JSON.stringify(midReplay));
+  tZoneHit.expectedState.activeZones[zoneWithHitIdx].hitIds[0] = 'u:tampered_id';
+  const vZoneHit = verifyReplay(tZoneHit);
+  assert.equal(vZoneHit.ok, false);
+  assert.equal(vZoneHit.mismatchPath, `/expectedState/activeZones/${zoneWithHitIdx}/hitIds/0`);
 
   const tCounter = JSON.parse(JSON.stringify(midReplay));
   tCounter.expectedState.nextProjectileId += 1;
@@ -1408,13 +1723,13 @@ test('V4-14 — Mid-flight/mid-zone save/verify/continue parity, tamper pointers
   assert.equal(vSchema.ok, false);
   assert.equal(vSchema.mismatchPath, '/tuning/schemaVersion');
 
-  // Continue uninterrupted vs CLI session save/continue
+  // Continue uninterrupted vs CLI session save/continue (preserving both active projectiles & active zones!)
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'robotrpg-v4-mid-'));
   const stFile = path.join(tmpDir, 'sess.json');
   const repFile = path.join(tmpDir, 'cont.replay.json');
   const cli = (args: string[]) => spawnSync(process.execPath, ['dist/combat-cli.mjs', ...args], { encoding: 'utf8' });
   assert.equal(cli(['init', '--state', stFile]).status, 0);
-  assert.equal(cli(['exec', 'kurumi channel Q\nmanami cast E 13.8 8\nadvance 37', '--state', stFile]).status, 0);
+  assert.equal(cli(['exec', `kurumi channel Q\nmanami cast E 13.8 8\nadvance ${saveTick}`, '--state', stFile]).status, 0);
   assert.equal(cli(['advance', '20', '--state', stFile]).status, 0);
   assert.equal(cli(['export-replay', repFile, '--state', stFile]).status, 0);
   assert.equal(cli(['verify', repFile]).status, 0);

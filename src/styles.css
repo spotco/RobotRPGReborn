@@ -628,9 +628,9 @@ button:focus-visible {
 
 .mon-sub {
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 8.5px;
-  color: var(--muted);
-  line-height: 1.22;
+  font-size: 9px;
+  color: #b4c8df;
+  line-height: 1.28;
   overflow-wrap: break-word;
 }
 
@@ -689,10 +689,11 @@ button:focus-visible {
   justify-content: space-between;
   gap: 4px;
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 700;
   margin-bottom: 2px;
-  line-height: 1.18;
+  line-height: 1.24;
+  color: #ffffff;
 }
 
 .mon-skill-top span:first-child {
@@ -727,10 +728,10 @@ button:focus-visible {
 
 .mon-loc {
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 8.5px;
-  color: var(--text);
+  font-size: 8.8px;
+  color: #eef5ff;
   margin-top: 2px;
-  line-height: 1.2;
+  line-height: 1.26;
   overflow-wrap: break-word;
 }
 

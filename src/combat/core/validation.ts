@@ -1041,9 +1041,10 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
             }
             const sDel = sCfg.delivery;
             if (sDel) {
+              const skillDelPath = joinPointer(joinPointer('/skills', sid), 'delivery');
               if (sDel.type !== contract.delivery.type) {
                 issues.push({
-                  path: slotPtr,
+                  path: joinPointer(skillDelPath, 'type'),
                   code: 'ROLE_DELIVERY_MISMATCH',
                   message: `Role "${role}" slot ${slot} requires delivery.type="${contract.delivery.type}"`,
                 });
@@ -1053,7 +1054,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
                 sDel.filter !== contract.delivery.filter
               ) {
                 issues.push({
-                  path: slotPtr,
+                  path: joinPointer(skillDelPath, 'filter'),
                   code: 'ROLE_DELIVERY_MISMATCH',
                   message: `Role "${role}" slot ${slot} requires delivery.filter="${contract.delivery.filter}"`,
                 });

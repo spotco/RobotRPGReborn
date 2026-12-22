@@ -58,6 +58,10 @@ normS.ruleset = 'tactical-v3';
 normS.id = 'first_breach_v3';
 assert.equal(canon(normS), canon(baseS), 'Protected v3 scenario gameplay fields must be untouched');
 
+// Publish protected-content diff (§11.3)
+const protectedDiff = git('diff', '9a95bc1', '--', 'content/combat/tuning.json', 'content/combat/scenario.json');
+fs.writeFileSync(`${dir}protected-content.diff`, protectedDiff + '\n');
+
 // 2. Verify artifacts/combat-v3 untouched & archived owner replay rejected at /schemaVersion
 assert.equal(
   git('diff', '9a95bc1', '--name-only', '--', 'artifacts/combat-v3'),
@@ -124,35 +128,115 @@ function analyzeRoute(routeId) {
   assert.ok(rep.survivingAllies.length >= 1 && rep.endTick <= 1800);
 
   const evs = replay.expectedEvents;
+  assert.equal(replay.options?.disableSkills ?? false, false, `${routeId} must not disable skills`);
+  const failedOrders = evs.filter((e) => e.type === 'order_failed' || e.type === 'command_rejected');
+  assert.equal(failedOrders.length, 0, `${routeId} must have zero failed/rejected orders`);
+
   const deaths = evs
     .filter((e) => e.type === 'death' && e.targetId?.startsWith('enemy_'))
     .map((e) => ({ id: e.targetId, tick: e.tick }));
-  const interrupts = evs
-    .filter((e) => e.type === 'skill_interrupt' && e.targetId?.startsWith('enemy_'))
-    .map((e) => ({ actionId: e.actionId, targetId: e.targetId, skillId: e.skillId, tick: e.tick }));
+
+  // Distinct pre-release prevented enemy commitments (§11.3: verify interrupted action had unreleased future launch L > interruptTick)
+  const skillStartByAction = new Map();
+  const launchesByAction = new Map();
+  for (const e of evs) {
+    if (e.type === 'skill_start' && e.actionId !== null) {
+      skillStartByAction.set(e.actionId, e);
+    }
+    if ((e.type === 'projectile_launch' || e.type === 'zone_spawn') && e.actionId !== null) {
+      launchesByAction.set(e.actionId, (launchesByAction.get(e.actionId) ?? 0) + 1);
+    }
+  }
+  const interrupts = [];
+  const seenInterruptedActionIds = new Set();
+  for (const e of evs) {
+    if (e.type !== 'skill_interrupt' || !e.targetId?.startsWith('enemy_') || e.actionId === null) continue;
+    if (seenInterruptedActionIds.has(e.actionId)) continue;
+    const st = skillStartByAction.get(e.actionId);
+    const sk = st?.skillId ? T.skills[st.skillId] : null;
+    if (!st || !sk) continue;
+    const castEnd = st.tick + sk.castTicks;
+    const hasFutureRelease =
+      sk.delivery.type === 'dash'
+        ? castEnd + (sk.channelTicks ?? 0) > e.tick
+        : sk.pulseTicks.some((p) => castEnd + p > e.tick);
+    if (hasFutureRelease) {
+      seenInterruptedActionIds.add(e.actionId);
+      interrupts.push({
+        actionId: e.actionId,
+        targetId: e.targetId,
+        skillId: e.skillId,
+        tick: e.tick,
+        zoneId: e.zoneId ?? null,
+      });
+    }
+  }
+
   const rearQs = evs
     .filter((e) => e.type === 'hit' && e.skillId === 'ren_back_melee' && e.positionClass === 'rear')
     .map((e) => ({ targetId: e.targetId, damage: e.damage, tick: e.tick }));
   const breaks = evs
     .filter((e) => e.type === 'break_start' && e.targetId?.startsWith('enemy_'))
-    .map((e) => ({ targetId: e.targetId, tick: e.tick }));
+    .map((e) => ({ targetId: e.targetId, tick: e.tick, zoneId: e.zoneId ?? null, projectileId: e.projectileId ?? null }));
   const tauntStarts = evs.filter((e) => e.type === 'skill_start' && e.skillId === 'kurumi_taunt').length;
 
-  // Check Ren Q lunge gaps at cast time
+  // Replay step-by-step once to capture exact geometry proofs (Ren lunge gaps, Barrage launch pos, B reposition, D footprint crossing, C Break+Vuln window)
   const renLungeGaps = [];
+  const barrageLaunchPositions = [];
+  const manamiMoves = [];
+  const manamiQShotSegments = [];
+  const stackedBreakVulnHits = [];
+  const vulnAmplifiedHits = [];
   {
     const eng = createCombat(T, S);
+    const byCmdTick = new Map();
     for (const c of replay.commands) {
-      eng.advance(c.tick - eng.getState().tick);
-      if (c.command.kind === 'cast' && c.command.actorId === 'ally_ren' && c.command.slot === 'Q') {
-        const p = eng.preview(c.command);
-        renLungeGaps.push({ tick: c.tick, targetId: c.command.target.id, gapMm: p.currentGap });
+      const list = byCmdTick.get(c.tick) ?? [];
+      list.push(c.command);
+      byCmdTick.set(c.tick, list);
+    }
+    const maxTick = replay.endTick;
+    for (let t = 0; t <= maxTick; t++) {
+      for (const cmd of byCmdTick.get(t) ?? []) {
+        if (cmd.kind === 'cast' && cmd.actorId === 'ally_ren' && cmd.slot === 'Q') {
+          const p = eng.preview(cmd);
+          renLungeGaps.push({ tick: t, targetId: cmd.target.id, gapMm: p.currentGap });
+        }
+        if (cmd.kind === 'cast' && cmd.actorId === 'ally_manami' && cmd.slot === 'E') {
+          const m = eng.getState().units.find((u) => u.id === 'ally_manami');
+          barrageLaunchPositions.push({ tick: t, x: m.body.x, z: m.body.z });
+        }
+        if (cmd.kind === 'move' && cmd.actorId === 'ally_manami') {
+          manamiMoves.push({ tick: t, pos: cmd.pos });
+        }
+        const res = eng.issue(cmd);
+        assert.equal(res.ok, true, `${routeId} command at T=${t} must succeed`);
       }
-      assert.equal(eng.issue(c.command).ok, true, `${routeId} command at T=${c.tick} must succeed`);
+      if (t < maxTick) {
+        const prevUnits = new Map(eng.getState().units.map((u) => [u.id, JSON.parse(JSON.stringify(u))]));
+        const stepRes = eng.step();
+        for (const ev of stepRes.events) {
+          if (ev.type === 'hit' && ev.actorId?.startsWith('ally_') && ev.targetId?.startsWith('enemy_')) {
+            const tgtBefore = prevUnits.get(ev.targetId);
+            const hasBroken = tgtBefore?.statuses.some((s) => s.id === 'broken' && s.startTick <= ev.tick && ev.tick < s.untilTick);
+            const hasVuln = tgtBefore?.statuses.some((s) => s.id === 'vulnerable' && s.startTick <= ev.tick && ev.tick < s.untilTick);
+            if (hasVuln && (ev.damage ?? 0) > 0) {
+              vulnAmplifiedHits.push({ tick: ev.tick, targetId: ev.targetId, skillId: ev.skillId, damage: ev.damage });
+            }
+            if (hasBroken && hasVuln && (ev.damage ?? 0) > 0) {
+              stackedBreakVulnHits.push({ tick: ev.tick, targetId: ev.targetId, skillId: ev.skillId, damage: ev.damage });
+            }
+          }
+          if (ev.type === 'projectile_launch' && ev.skillId === 'manami_ranged' && ev.from && ev.to) {
+            manamiQShotSegments.push({ tick: ev.tick, projectileId: ev.projectileId, from: ev.from, to: ev.to });
+          }
+        }
+      }
     }
   }
 
-  // Barrage over wall_south hitting Mortar
+  // Barrage over wall_south from @firing_position hitting Mortar
+  const fpAnchor = S.anchors.firing_position;
   const barrageOverWallSouth = evs
     .filter(
       (e) =>
@@ -161,7 +245,13 @@ function analyzeRoute(routeId) {
         (e.arcOverWalls ?? []).includes('wall_south') &&
         evs.some((h) => h.type === 'hit' && h.projectileId === e.projectileId && h.targetId === 'enemy_mortar')
     )
-    .map((e) => ({ tick: e.tick, projectileId: e.projectileId, pos: e.to }));
+    .map((e) => {
+      const launchEv = evs.find((l) => l.type === 'projectile_launch' && l.projectileId === e.projectileId);
+      const fromFiringPos =
+        launchEv?.from != null &&
+        Math.hypot(launchEv.from.x - fpAnchor.x, launchEv.from.z - fpAnchor.z) <= 250;
+      return { tick: e.tick, projectileId: e.projectileId, pos: e.to, fromFiringPos };
+    });
 
   // Clear direct Manami Q hits & covered hits
   const manamiQHits = evs
@@ -172,11 +262,6 @@ function analyzeRoute(routeId) {
   const coverDestructions = evs
     .filter((e) => e.type === 'obstacle_destroyed')
     .map((e) => ({ id: e.obstacleId, tick: e.tick }));
-
-  // Amplified Break+Vuln hits (damage >= 300)
-  const amplifiedHits = evs
-    .filter((e) => e.type === 'hit' && e.actorId?.startsWith('ally_') && (e.damage ?? 0) >= 300)
-    .map((e) => ({ tick: e.tick, skillId: e.skillId, targetId: e.targetId, damage: e.damage }));
 
   // Shared-ID multi-target evidence
   const collectMulti = (filterFn) => {
@@ -217,11 +302,18 @@ function analyzeRoute(routeId) {
       : null
   );
 
-  // Meaningful pilots count
+  // Strict §11.3 meaningful skill effects per pilot:
+  // positive skill HP damage, positive skill healing (skillId !== null), pre-release interrupt, vuln amplifying a later hit, or >=10 enemy-ticks forced aggro
   const meaningfulPilots = new Set();
   for (const pid of ['ally_ren', 'ally_kurumi', 'ally_manami', 'ally_simone']) {
     const m = rep.metrics.units[pid];
-    if (m.skillDamage > 0 || m.healingDone > 0 || m.interrupts > 0 || m.tauntedEnemyTicks >= 10) {
+    const hasSkillHeal = evs.some((e) => e.type === 'heal' && e.actorId === pid && e.skillId !== null && (e.healing ?? 0) > 0);
+    const hasPreReleaseInt = interrupts.some((intr) => {
+      const ev = evs.find((x) => x.type === 'skill_interrupt' && x.actionId === intr.actionId);
+      return ev?.actorId === pid;
+    });
+    const hasVulnAmp = pid === 'ally_simone' && vulnAmplifiedHits.length > 0;
+    if (m.skillDamage > 0 || hasSkillHeal || hasPreReleaseInt || hasVulnAmp || m.tauntedEnemyTicks >= 10) {
       meaningfulPilots.add(pid);
     }
   }
@@ -244,9 +336,11 @@ function analyzeRoute(routeId) {
     breaks,
     renLungeGaps,
     barrageOverWallSouth,
+    manamiMoves,
+    manamiQShotSegments,
     manamiQHits,
     coverDestructions,
-    amplifiedHits,
+    amplifiedHits: stackedBreakVulnHits,
     multiMeleeAuto,
     multiDirectBurst,
     multiHealBurst,
@@ -273,36 +367,70 @@ const mCoveredHit = engM
 assert.equal(mCoveredHit?.trajectory, 'covered');
 assert.equal(mCoveredHit?.damage, 141);
 
+// Helper for exact 2D segment-vs-AABB crossing check (Route D former cover footprint proof)
+function segIntersectsBoxXZ(a, b, box) {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  for (const [p, q] of [
+    [-dx, a.x - box.minX],
+    [dx, box.maxX - a.x],
+    [-dz, a.z - box.minZ],
+    [dz, box.maxZ - a.z],
+  ]) {
+    if (p === 0) {
+      if (q < 0) return false;
+    } else {
+      const r = q / p;
+      if (p < 0) {
+        if (r > t1) return false;
+        if (r > t0) t0 = r;
+      } else {
+        if (r < t0) return false;
+        if (r < t1) t1 = r;
+      }
+    }
+  }
+  return t0 <= t1;
+}
+
 // Assert §11.3 route-specific & quality gates
 const A = routes['tactical-a'];
 assert.equal(A.deaths[0]?.id, 'enemy_hound', 'A: Hound must die first');
 assert.ok(A.renLungeGaps.some((g) => g.gapMm > 850), 'A: Ren Q lunge from beyond old 850mm gap');
 assert.ok(A.rearQs.length >= 2, 'A: >=2 rear Q hits');
-assert.ok(A.barrageOverWallSouth.length >= 1, 'A: Barrage over wall_south hitting Mortar');
+assert.ok(A.barrageOverWallSouth.some((b) => b.fromFiringPos), 'A: Barrage from @firing_position clearing wall_south to hit Mortar');
 assert.ok(A.endTick <= 1680, 'A: T <= 1680');
 assert.ok(A.survivingAllies.length >= 2, 'A: >=2 survivors');
 assert.ok(A.commands <= 36, 'A: <=36 manual commands');
 assert.ok(A.tauntStarts <= 2, 'A: <=2 taunt starts');
 assert.ok(A.breaks.length >= 1, 'A: >=1 Break');
-assert.ok(A.interrupts.length >= 2, 'A: >=2 interrupted enemy commitments');
+assert.ok(A.interrupts.length >= 2, 'A: >=2 distinct pre-release interrupted enemy commitments');
 assert.ok(A.skillSharePct >= 60, 'A: >=60% allied skill share');
 assert.ok(A.meaningfulPilots.length >= 3, 'A: >=3 meaningful pilots');
 
 const B = routes['tactical-b'];
 assert.equal(B.deaths[0]?.id, 'enemy_mortar', 'B: Mortar must die first');
-assert.ok(B.manamiQHits.some((h) => h.targetId === 'enemy_mortar' && h.trajectory === 'clear'), 'B: clear direct shot on Mortar');
+const bClearShot = B.manamiQHits.find(
+  (h) => h.targetId === 'enemy_mortar' && h.trajectory === 'clear' && B.manamiMoves.some((m) => m.tick < h.tick)
+);
+assert.ok(bClearShot, 'B: deliberate angle change followed by clear direct shot on Mortar');
 assert.ok(B.interrupts.length >= 1, 'B: prevented enemy release');
 
 const C = routes['tactical-c'];
-assert.ok(C.amplifiedHits.length >= 1, 'C: stacked Break + Vulnerability amplified hit');
+assert.ok(C.amplifiedHits.length >= 1, 'C: stacked active Break + Vulnerability window at impact');
 
 const D = routes['tactical-d'];
+const coverNorthCfg = S.obstacles.find((o) => o.id === 'cover_north');
 const coverNorthDest = D.coverDestructions.find((c) => c.id === 'cover_north');
-assert.ok(coverNorthDest, 'D: must destroy cover_north');
-assert.ok(
-  D.manamiQHits.some((h) => h.targetId === 'enemy_mortar' && h.trajectory === 'clear' && h.tick > coverNorthDest.tick),
-  'D: clear direct round through former cover_north footprint after destruction'
-);
+assert.ok(coverNorthDest && coverNorthCfg, 'D: must destroy cover_north');
+const dFootprintShot = D.manamiQHits.find((h) => {
+  if (h.targetId !== 'enemy_mortar' || h.trajectory !== 'clear' || h.tick <= coverNorthDest.tick) return false;
+  const seg = D.manamiQShotSegments.find((s) => s.projectileId === h.projectileId);
+  return seg ? segIntersectsBoxXZ(seg.from, seg.to, coverNorthCfg) : false;
+});
+assert.ok(dFootprintShot, 'D: clear direct round traversing former cover_north footprint after destruction');
 
 // Combined A-D shared-ID multi-target evidence
 const sharedEvidence = {
@@ -367,9 +495,9 @@ const md = [
   '| Route | Result | End Tick | Survivors | Cmds | Skill Share | Rear Q | Interrupts | Key v4 Proof |',
   '|---|---|---:|---:|---:|---:|---:|---:|---|',
   `| tactical-a | ${A.result} | T=${A.endTick} | ${A.survivingAllies.length}/4 | ${A.commands} | ${A.skillSharePct}% | ${A.rearQs.length} | ${A.interrupts.length} | Hound 1st (T=${A.deaths[0].tick}), lunge gap ${Math.max(...A.renLungeGaps.map((g) => g.gapMm))}mm, Barrage over wall_south (${A.barrageOverWallSouth.length} shells) |`,
-  `| tactical-b | ${B.result} | T=${B.endTick} | ${B.survivingAllies.length}/4 | ${B.commands} | ${B.skillSharePct}% | ${B.rearQs.length} | ${B.interrupts.length} | Mortar 1st (T=${B.deaths[0].tick}), clear angle shot (202), ${B.interrupts.length} interrupts |`,
+  `| tactical-b | ${B.result} | T=${B.endTick} | ${B.survivingAllies.length}/4 | ${B.commands} | ${B.skillSharePct}% | ${B.rearQs.length} | ${B.interrupts.length} | Mortar 1st (T=${B.deaths[0].tick}), repositioned clear shot (${bClearShot.damage}@T=${bClearShot.tick}), ${B.interrupts.length} interrupts |`,
   `| tactical-c | ${C.result} | T=${C.endTick} | ${C.survivingAllies.length}/4 | ${C.commands} | ${C.skillSharePct}% | ${C.rearQs.length} | ${C.interrupts.length} | Break+Vuln stack amplified hit: ${C.amplifiedHits.map((h) => `${h.damage}@T=${h.tick}`).join(', ')} |`,
-  `| tactical-d | ${D.result} | T=${D.endTick} | ${D.survivingAllies.length}/4 | ${D.commands} | ${D.skillSharePct}% | ${D.rearQs.length} | ${D.interrupts.length} | Destroyed cover_north@T=${coverNorthDest.tick}, then clear Q 202@T=230 |`,
+  `| tactical-d | ${D.result} | T=${D.endTick} | ${D.survivingAllies.length}/4 | ${D.commands} | ${D.skillSharePct}% | ${D.rearQs.length} | ${D.interrupts.length} | Destroyed cover_north@T=${coverNorthDest.tick}, then clear Q ${dFootprintShot.damage}@T=${dFootprintShot.tick} through former footprint |`,
   `| tactical-m | diagnostic | T=${mCoveredHit.tick} | 4/4 | 8 | — | — | 1 | Low-cover diagnostic: covered ${mCoveredHit.damage}@T=${mCoveredHit.tick} through intact cover_north |`,
   '',
   '## Shared-ID Multi-Target Delivery Evidence (A–D Combined)',

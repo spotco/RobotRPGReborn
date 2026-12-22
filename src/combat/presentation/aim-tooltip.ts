@@ -1,5 +1,4 @@
 import {
-  computeActionTimeline,
   formatRealSeconds,
   formatSimSeconds,
   formatTickBoundary,
@@ -71,9 +70,8 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
     firstDel !== null &&
     (firstDel.contact === 'obstacle' ||
       (firstDel.contact === 'unit' &&
-        preview.targetId !== null &&
-        firstDel.contactId !== null &&
-        firstDel.contactId !== preview.targetId));
+        (preview.targetId === null ||
+          (firstDel.contactId !== null && firstDel.contactId !== preview.targetId))));
 
   const accent = !preview.ok ? '#FF4B55' : isIntercepted ? '#FFB84D' : '#55DFFF';
 
@@ -109,25 +107,26 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
     } else {
       lines.push({ text: `REJECTED: ${code}`, tone: 'error' });
     }
-  } else if (isIntercepted && firstDel) {
-    const contactName =
-      firstDel.contact === 'unit' && firstDel.contactId
-        ? unitShortName(byId, firstDel.contactId)
-        : (firstDel.contactId ?? firstDel.contact ?? 'terrain');
-    const hitNote =
-      preview.affectedIds.length === 0
-        ? ' · No eligible hits'
-        : ` · splashes ${preview.affectedIds.map((id) => unitShortName(byId, id)).join(', ')}`;
-    lines.push({
-      text: `INTERCEPTED by ${contactName}${hitNote}`,
-      tone: 'warn',
-    });
   } else if (firstDel) {
+    if (isIntercepted) {
+      const contactName =
+        firstDel.contact === 'unit' && firstDel.contactId
+          ? unitShortName(byId, firstDel.contactId)
+          : (firstDel.contactId ?? firstDel.contact ?? 'terrain');
+      const hitNote =
+        preview.affectedIds.length === 0
+          ? ' · No eligible hits'
+          : ` · splashes ${preview.affectedIds.map((id) => unitShortName(byId, id)).join(', ')}`;
+      lines.push({
+        text: `INTERCEPTED by ${contactName}${hitNote}`,
+        tone: 'warn',
+      });
+    }
     const eta = Math.max(0, firstDel.impactTick - obs.tick);
     const flight = Math.max(0, firstDel.impactTick - firstDel.launchTick);
     lines.push({
       text: `1ST ARRIVAL ${formatTickBoundary(firstDel.impactTick)} (in ${formatTickDuration(eta)} / ${formatSimSeconds(eta)} / ${formatRealSeconds(eta, speed)}) · launch ${formatTickBoundary(firstDel.launchTick)} + ${formatTickDuration(flight)} flight`,
-      tone: 'accent',
+      tone: isIntercepted ? 'warn' : 'accent',
     });
   }
 
@@ -364,14 +363,30 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
             lines.push({ text: `${vName}: NO INTERRUPTIBLE CAST`, tone: 'muted' });
           } else {
             const skName = (intr.skillId && tuning.skills[intr.skillId]?.displayName) || intr.skillId || 'Cast';
+            const vSkill = intr.skillId ? tuning.skills[intr.skillId] : undefined;
             const tgtUnit = byId.get(vid);
             const vFg = tgtUnit?.actions.foreground ?? null;
-            const vTl = vFg ? computeActionTimeline(vFg, obs.tick, tuning, obs.deliveries) : null;
-            const releasedInFlight = vTl ? vTl.inFlightCount : 0;
+            const vRows = vFg
+              ? obs.deliveries.filter((d) => d.actionId === vFg.instanceId)
+              : [];
+            const survivingRows = vRows.filter(
+              (d) =>
+                d.projectileId !== null ||
+                d.zoneId !== null ||
+                (vSkill?.delivery.type === 'dash' ? d.impactTick <= intr.hitTick : d.launchTick <= intr.hitTick)
+            );
+            const survivingTicks = survivingRows.map((d) => formatTickBoundary(d.impactTick));
             const partialNote =
-              releasedInFlight > 0 ? ` · ${releasedInFlight} already released` : '';
+              survivingTicks.length > 0
+                ? ` · ${survivingTicks.length} released survive [${survivingTicks.join(', ')}]`
+                : '';
+            const totalPending = intr.preventedTicks.length + survivingTicks.length;
             const prevCount = intr.preventedTicks.length;
             const prevList = intr.preventedTicks.map((t) => formatTickBoundary(t)).join(', ');
+            const scopeNote =
+              prevCount > 0 && survivingTicks.length > 0
+                ? `stops ${prevCount}/${totalPending} [${prevList}]`
+                : `stops ${prevCount} [${prevList}]`;
 
             if (intr.verdict === 'tooLate') {
               lines.push({
@@ -386,7 +401,7 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
                     ? 'BREAK cancels'
                     : 'INTERRUPTS';
               lines.push({
-                text: `${vName}: ${verb} ${skName} · E hits ${eHitT} (${formatTickDuration(eIn)}) · stops ${prevCount} [${prevList}]${partialNote}`,
+                text: `${vName}: ${verb} ${skName} · E hits ${eHitT} (${formatTickDuration(eIn)}) · ${scopeNote}${partialNote}`,
                 tone: intr.verdict === 'break' ? 'warn' : 'accent',
               });
             }

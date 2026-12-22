@@ -681,8 +681,42 @@ export function simulateCommitmentForecast(
     });
   };
 
-  const MAX_SIM_STEPS = 400;
-  for (let stepIdx = 0; stepIdx < MAX_SIM_STEPS && hasRemainingWork(); stepIdx++) {
+  // Dynamic finite horizon bounded strictly by physics (zero arbitrary 400-step cap, §9.1)
+  const arenaDiag = Math.ceil(Math.hypot(arena.width, arena.depth)) + 2000;
+  let maxSimSteps = 64;
+  if (fg && fgSkill) {
+    const remCast = fg.phase === 'cast' ? Math.max(0, (fg.totalTicks ?? 0) - fg.elapsedTicks) : 0;
+    const remChan =
+      fg.phase === 'cast'
+        ? (fgSkill.channelTicks ?? 0)
+        : fg.phase === 'channel'
+          ? Math.max(0, (fg.totalTicks ?? 0) - fg.elapsedTicks)
+          : 0;
+    let delSpan = 16;
+    const dCfg = fgSkill.delivery;
+    if (dCfg.type === 'direct') {
+      const maxFlightDist = Math.max(arenaDiag, fgSkill.range + 4000);
+      delSpan = Math.ceil(maxFlightDist / Math.max(1, dCfg.speedMmPerTick)) + 8;
+    } else if (dCfg.type === 'arc') {
+      delSpan = Math.ceil(arenaDiag / Math.max(1, dCfg.speedMmPerTick)) * 7 + 16;
+    } else if (dCfg.type === 'swing' || dCfg.type === 'lunge' || dCfg.type === 'wave') {
+      delSpan = dCfg.travelTicks + dCfg.activeTicks + 4;
+    }
+    maxSimSteps = Math.max(maxSimSteps, remCast + remChan + delSpan);
+  }
+  for (const sp of simProjectiles) {
+    const p = sp.proj;
+    const span =
+      p.type === 'arc'
+        ? Math.max(0, p.remainingTicks) + 4
+        : Math.ceil(Math.max(arenaDiag, p.maxDistance + 4000) / Math.max(1, p.speedMmPerTick)) + 8;
+    maxSimSteps = Math.max(maxSimSteps, span);
+  }
+  for (const sz of simZones) {
+    maxSimSteps = Math.max(maxSimSteps, Math.max(0, sz.zone.endTick - T) + 4);
+  }
+
+  for (let stepIdx = 0; stepIdx < maxSimSteps && hasRemainingWork(); stepIdx++) {
     const n = T + stepIdx;
     const b = n + 1;
 

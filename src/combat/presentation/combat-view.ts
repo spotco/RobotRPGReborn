@@ -5,6 +5,7 @@ import {
   computeActionTimeline,
   DeliveryFilter,
   DeliveryForecast,
+  Footprint,
   formatRealSeconds,
   formatTickBoundary,
   formatTickDuration,
@@ -114,7 +115,8 @@ interface TelegraphJob {
   id: string;
   isEnemy: boolean;
   caster: UnitObservation;
-  fg: ActionState;
+  fg: ActionState | null;
+  actionId: number;
   nextImpactTick: number;
   anchorX: number;
   anchorY: number;
@@ -608,7 +610,7 @@ export class TopDownCombatView {
     prevObs: Observation | null | undefined,
     alpha: number
   ): Observation {
-    if (!prevObs || alpha <= 0) return obs;
+    if (!prevObs || alpha < 0) return obs;
     const prevById = new Map<string, UnitObservation>();
     for (const u of prevObs.units) {
       if (u.alive) prevById.set(u.id, u);
@@ -1084,7 +1086,9 @@ export class TopDownCombatView {
         const tl = computeActionTimeline(fg, obs.tick, tuning, obs.deliveries);
         if (tl.isRecovering || tl.remainingImpactCount <= 0 || tl.nextImpactTick === null) continue;
 
-        const fp = fg.footprint;
+        const actionDeliveries = obs.deliveries.filter((d) => d.actionId === fg.instanceId);
+        const firstDel = actionDeliveries.length > 0 ? actionDeliveries[0] : null;
+        const fp = firstDel ? firstDel.footprint : fg.footprint;
         if (fp.kind === 'none' || fp.kind === 'aura') continue;
 
         const stroke = isEnemy ? COLORS.danger : COLORS.allyArea;
@@ -1097,8 +1101,8 @@ export class TopDownCombatView {
           const mark = state.originalMarks.get(fg.instanceId);
           if (mark?.targetId) {
             const markName = byId.get(mark.targetId)?.displayName ?? mark.targetId;
-            if (fp.kind === 'circle' && fp.originRadius === 0) {
-              markLine = `Mark: ${markName} (${formatMm(fp.center.x)}, ${formatMm(fp.center.z)})`;
+            if (fg.footprint.kind === 'circle' && fg.footprint.originRadius === 0) {
+              markLine = `Mark: ${markName} (${formatMm(fg.footprint.center.x)}, ${formatMm(fg.footprint.center.z)})`;
             } else {
               markLine = `Mark: ${markName}`;
             }
@@ -1106,8 +1110,75 @@ export class TopDownCombatView {
         }
 
         ctx.save();
-        if (fp.kind === 'unit') {
-          // Render unit-target telegraph link & deadline (e.g. Hound Bite at B124!)
+        if (firstDel && firstDel.type === 'lunge') {
+          // Committed lunge: draw projected lunge path, stop disk, and projected 90° cone from delivery forecast
+          if (firstDel.path3.length >= 2) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            firstDel.path3.forEach((pt, idx) => {
+              const p = this.worldToScreen(pt.x, pt.z);
+              if (idx === 0) ctx.moveTo(p.x, p.y);
+              else ctx.lineTo(p.x, p.y);
+            });
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+          if (fp.kind === 'cone') {
+            const o = this.worldToScreen(fp.origin.x, fp.origin.z);
+            const r = (fp.range + fp.originRadius) * this.camera.pxPerMm;
+            const baseAngle = Math.atan2(fp.heading.z, fp.heading.x);
+            const half = Math.PI / 4;
+            ctx.fillStyle = fill;
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.moveTo(o.x, o.y);
+            ctx.arc(o.x, o.y, r, baseAngle - half, baseAngle + half);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            dangerContours.push({
+              kind: 'cone',
+              ox: o.x,
+              oy: o.y,
+              r,
+              startAngle: baseAngle - half,
+              endAngle: baseAngle + half,
+            });
+            labelAnchor = {
+              x: o.x + Math.cos(baseAngle) * r * 0.72,
+              y: o.y + Math.sin(baseAngle) * r * 0.72,
+            };
+            telegraphMarkers.push({ x: o.x, y: o.y, r: 8 });
+          } else {
+            const imp = this.worldToScreen(firstDel.impactPos.x, firstDel.impactPos.z);
+            labelAnchor = { x: imp.x, y: imp.y };
+          }
+        } else if (firstDel && firstDel.type === 'direct' && fp.kind === 'circle') {
+          // Committed direct shot: dashed flight lane + projected splash circle at forecast impact center
+          const c = this.worldToScreen(fp.center.x, fp.center.z);
+          const r = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 1.8;
+          ctx.setLineDash([4, 3]);
+          ctx.beginPath();
+          ctx.moveTo(casterPt.x, casterPt.y);
+          ctx.lineTo(c.x, c.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = fill;
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          dangerContours.push({ kind: 'circle', cx: c.x, cy: c.y, r });
+          telegraphMarkers.push({ x: c.x, y: c.y, r: 8 });
+          labelAnchor = { x: c.x, y: c.y };
+        } else if (fp.kind === 'unit') {
           const tgt = byId.get(fp.targetId);
           if (tgt && tgt.alive) {
             const tp = this.worldToScreen(tgt.body.x, tgt.body.z);
@@ -1145,7 +1216,7 @@ export class TopDownCombatView {
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Ground-lock marker: reticle ring painted before identity pass; LOCK badge placed by solver!
+            // Ground-lock marker at exact projected impact center from delivery forecast
             groundLockMarkers.push({
               id: `lock_${u.id}_${fg.instanceId}`,
               x: c.x,
@@ -1186,7 +1257,6 @@ export class TopDownCombatView {
           telegraphMarkers.push({ x: labelAnchor.x, y: labelAnchor.y, r: 8 });
         } else if (fp.kind === 'capsule') {
           if (fg.dashStopped) {
-            // Stopped dash collapses sweep footprint cleanly to stopped position (fp.from)
             const c = this.worldToScreen(fp.from.x, fp.from.z);
             const r = fp.radius * this.camera.pxPerMm;
             ctx.fillStyle = fill;
@@ -1266,6 +1336,7 @@ export class TopDownCombatView {
             isEnemy,
             caster: u,
             fg,
+            actionId: fg.instanceId,
             nextImpactTick: tl.nextImpactTick,
             anchorX: labelAnchor.x,
             anchorY: labelAnchor.y,
@@ -1354,15 +1425,16 @@ export class TopDownCombatView {
       ctx.restore();
     }
 
-    // Draw projected burst outlines for in-flight detached artillery/skill shells
+    // Draw projected burst outlines for ALL detached in-flight skill/basic shells (recovering or dead actors)
     const committedActionIds = new Set<number>();
     for (const u of living) {
       if (u.actions.foreground && (u.actions.foreground.phase === 'cast' || u.actions.foreground.phase === 'channel')) {
         committedActionIds.add(u.actions.foreground.instanceId);
       }
     }
+    const detachedSeenActions = new Set<string>();
     for (const d of obs.deliveries) {
-      if (d.projectileId === null || d.type !== 'arc') continue;
+      if (d.projectileId === null) continue;
       if (d.actionId !== null && committedActionIds.has(d.actionId)) continue;
       if (d.footprint.kind !== 'circle') continue;
       const isEnemy = d.team === 'enemy';
@@ -1381,6 +1453,63 @@ export class TopDownCombatView {
       ctx.setLineDash([]);
       ctx.restore();
       dangerContours.push({ kind: 'circle', cx: c.x, cy: c.y, r });
+
+      // Emit telegraph deadline for detached skill flights (e.g. recovering/dead Mortar or Manami shell in air)
+      const detKey = d.actionId !== null ? `act_${d.actionId}` : `proj_${d.projectileId}`;
+      if (d.source === 'skill' && !detachedSeenActions.has(detKey)) {
+        detachedSeenActions.add(detKey);
+        const caster = byId.get(d.actorId);
+        if (caster) {
+          const skName = (d.skillId && tuning.skills[d.skillId]?.displayName) || 'Incoming Shell';
+          const sameGroup = obs.deliveries.filter(
+            (x) => x.projectileId !== null && x.actionId === d.actionId && x.actorId === d.actorId
+          );
+          const eta = Math.max(0, d.impactTick - obs.tick);
+          const rawLines: Array<{ text: string; color: string; bold?: boolean }> = [
+            { text: `${caster.displayName}: ${skName}`, color: '#ffffff', bold: true },
+            {
+              text: `IN FLIGHT · HIT ${formatTickDuration(eta)} · ${formatRealSeconds(eta, speed)} · ${sameGroup.length} left`,
+              color: stroke,
+            },
+          ];
+          if (isEnemy && d.actionId !== null) {
+            const mark = state.originalMarks.get(d.actionId);
+            if (mark?.targetId) {
+              const mn = byId.get(mark.targetId)?.displayName ?? mark.targetId;
+              rawLines.push({
+                text: `Mark: ${mn} (${formatMm(d.footprint.center.x)}, ${formatMm(d.footprint.center.z)})`,
+                color: '#ffd166',
+              });
+            }
+          }
+          ctx.font = `700 9.5px ${FONT_MONO}`;
+          const maxTgW = Math.min(260, Math.max(170, safeBounds.w * 0.34));
+          const wrappedLines: Array<{ text: string; color: string; bold?: boolean }> = [];
+          let measuredW = 0;
+          for (const l of rawLines) {
+            const parts = wrapTextMeasured(ctx, l.text, maxTgW);
+            for (const p of parts) {
+              wrappedLines.push({ text: p, color: l.color, bold: l.bold });
+              measuredW = Math.max(measuredW, ctx.measureText(p).width);
+            }
+          }
+          telegraphJobs.push({
+            id: `tg_det_${d.actorId}_${d.actionId ?? d.projectileId}`,
+            isEnemy,
+            caster,
+            fg: null,
+            actionId: d.actionId ?? d.projectileId,
+            nextImpactTick: d.impactTick,
+            anchorX: c.x,
+            anchorY: c.y,
+            wrappedLines,
+            stroke,
+            w: Math.ceil(measuredW + 12),
+            h: wrappedLines.length * 13 + 8,
+          });
+          telegraphMarkers.push({ x: c.x, y: c.y, r: 10 });
+        }
+      }
     }
 
     // =========================================================================
@@ -1474,8 +1603,57 @@ export class TopDownCombatView {
       circleExclusions.push({ x: cp.x, y: cp.y, r: 10 });
     }
     for (const m of telegraphMarkers) circleExclusions.push(m);
+    const projectileExclusions: CircleExclusion[] = [];
     for (const rp of renderProjectiles) {
-      circleExclusions.push({ x: rp.screenX, y: rp.screenY, r: rp.type === 'arc' ? 7 : 6 });
+      const coreEx: CircleExclusion = { x: rp.screenX, y: rp.screenY, r: rp.type === 'arc' ? 8 : 7 };
+      circleExclusions.push(coreEx);
+      projectileExclusions.push(coreEx);
+      if (rp.type === 'arc') {
+        const shadEx: CircleExclusion = { x: rp.shadowX, y: rp.shadowY, r: 6 };
+        circleExclusions.push(shadEx);
+        projectileExclusions.push(shadEx);
+      }
+    }
+
+    // Register ALL projected aim contours BEFORE placement so no plate, obstacle tag, or tooltip crosses them (§10)
+    if (mode === 'aiming' && state.targetingMode?.preview?.ok) {
+      const prev = state.targetingMode.preview;
+      const registerFootprintContour = (fp: Footprint) => {
+        if (fp.kind === 'circle') {
+          const c = this.worldToScreen(fp.center.x, fp.center.z);
+          const r = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
+          dangerContours.push({ kind: 'circle', cx: c.x, cy: c.y, r });
+        } else if (fp.kind === 'cone') {
+          const o = this.worldToScreen(fp.origin.x, fp.origin.z);
+          const r = (fp.range + fp.originRadius) * this.camera.pxPerMm;
+          const baseAngle = Math.atan2(fp.heading.z, fp.heading.x);
+          const half = Math.PI / 4;
+          dangerContours.push({
+            kind: 'cone',
+            ox: o.x,
+            oy: o.y,
+            r,
+            startAngle: baseAngle - half,
+            endAngle: baseAngle + half,
+          });
+        } else if (fp.kind === 'capsule') {
+          const a = this.worldToScreen(fp.from.x, fp.from.z);
+          const b = this.worldToScreen(fp.to.x, fp.to.z);
+          dangerContours.push({
+            kind: 'capsule',
+            ax: a.x,
+            ay: a.y,
+            bx: b.x,
+            by: b.y,
+            r: fp.radius * this.camera.pxPerMm,
+          });
+        }
+      };
+      if (prev.deliveries.length > 0) {
+        registerFootprintContour(prev.deliveries[0].footprint);
+      } else {
+        registerFootprintContour(prev.footprint);
+      }
     }
 
     const solver = new OccupancySolver(
@@ -1688,7 +1866,7 @@ export class TopDownCombatView {
       .sort((a, b) =>
         a.nextImpactTick !== b.nextImpactTick
           ? a.nextImpactTick - b.nextImpactTick
-          : a.fg.instanceId - b.fg.instanceId
+          : a.actionId - b.actionId
       );
     const placedTelegraphs: Array<{ job: TelegraphJob; rect: PlacedLabel }> = [];
     for (const job of enemyTelegraphs) {
@@ -1702,7 +1880,7 @@ export class TopDownCombatView {
         strokeWidth: 2,
         allowGridFallback: true,
         recordOverflowOnFail: true,
-        summary: `${unitGlyph(job.caster)}: ${job.fg.displayName} ${job.wrappedLines[1]?.text ?? ''}`,
+        summary: job.wrappedLines.map((l) => l.text).join(' · '),
         color: job.stroke,
       });
       if (placed) placedTelegraphs.push({ job, rect: placed });
@@ -1714,7 +1892,7 @@ export class TopDownCombatView {
       .sort((a, b) =>
         a.nextImpactTick !== b.nextImpactTick
           ? a.nextImpactTick - b.nextImpactTick
-          : a.fg.instanceId - b.fg.instanceId
+          : a.actionId - b.actionId
       );
     for (const job of allyTelegraphs) {
       const placed = solver.place({
@@ -1727,7 +1905,7 @@ export class TopDownCombatView {
         strokeWidth: 2,
         allowGridFallback: true,
         recordOverflowOnFail: true,
-        summary: `${unitGlyph(job.caster)}: ${job.fg.displayName} ${job.wrappedLines[1]?.text ?? ''}`,
+        summary: job.wrappedLines.map((l) => l.text).join(' · '),
         color: job.stroke,
       });
       if (placed) placedTelegraphs.push({ job, rect: placed });
@@ -2059,19 +2237,24 @@ export class TopDownCombatView {
           ctx.setLineDash([]);
           ctx.restore();
         }
-        // Ground shadow ellipse
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+        // High-contrast ground shadow ellipse with subtle bright rim
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
+        ctx.strokeStyle = rp.team === 'ally' ? 'rgba(85, 223, 255, 0.65)' : 'rgba(255, 132, 120, 0.65)';
+        ctx.lineWidth = 1.2;
         ctx.beginPath();
-        ctx.ellipse(rp.shadowX, rp.shadowY, 5, 2.8, 0, 0, Math.PI * 2);
+        ctx.ellipse(rp.shadowX, rp.shadowY, 6, 3.4, 0, 0, Math.PI * 2);
         ctx.fill();
+        ctx.stroke();
 
-        // 1 px shadow-to-shell stem
-        ctx.strokeStyle = 'rgba(236, 244, 255, 0.45)';
-        ctx.lineWidth = 1;
+        // Crisp vertical shadow-to-shell stem
+        ctx.strokeStyle = 'rgba(236, 244, 255, 0.78)';
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([3, 2]);
         ctx.beginPath();
         ctx.moveTo(rp.shadowX, rp.shadowY);
         ctx.lineTo(rp.screenX, rp.screenY);
         ctx.stroke();
+        ctx.setLineDash([]);
 
         // 4 px elevated shell (or offscreen top edge indicator)
         if (rp.screenY < safeBounds.y + 4) {
@@ -2577,7 +2760,7 @@ export class TopDownCombatView {
         pxPerMm: this.camera.pxPerMm,
       },
       domExclusions: domExclusions.map((d) => ({ ...d })),
-      diskExclusions: bodyMasks.map((c) => ({ ...c })),
+      diskExclusions: [...bodyMasks, ...projectileExclusions].map((c) => ({ ...c })),
       obstacleExclusions: obstacleExclusions.map((o) => ({ ...o })),
       dangerContours: dangerContours.map((dc) => ({ ...dc })),
       placed: solver.placed.map((p) => ({ ...p })),
@@ -2703,9 +2886,8 @@ export class TopDownCombatView {
       firstDel !== null &&
       (firstDel.contact === 'obstacle' ||
         (firstDel.contact === 'unit' &&
-          prev.targetId !== null &&
-          firstDel.contactId !== null &&
-          firstDel.contactId !== prev.targetId));
+          (prev.targetId === null ||
+            (firstDel.contactId !== null && firstDel.contactId !== prev.targetId))));
     const isHeal = sCfg?.kind === 'heal';
     const isVuln = sCfg?.kind === 'vulnerability';
     const stroke = !ok

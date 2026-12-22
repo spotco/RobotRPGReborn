@@ -608,7 +608,7 @@ export class CombatBrowserController {
           throw new Error(`Replay verification failed at ${playback.verification.mismatchPath ?? ''}`);
         }
         self.engine = playback.engine;
-        self.dsl = new DslController(playback.engine);
+        self.dsl = new DslController(playback.engine, playback.lastStepEvents);
         self.clearTransientUiState();
         self.inspectedUnitId = null;
         self.flankEnemyId = null;
@@ -1862,7 +1862,7 @@ export class CombatBrowserController {
         tl.inFlightCount > 0
           ? `In flight (${tl.inFlightCount}) · `
           : tl.visibleZoneEndTick !== null
-            ? `Active through ${formatTickBoundary(tl.visibleZoneEndTick)} · `
+            ? `Last check ${formatTickBoundary(tl.visibleZoneEndTick - 1)} (ends ${formatTickBoundary(tl.visibleZoneEndTick)}) · `
             : '';
 
       if (hasLiveWork && tl.nextImpactTick !== null) {
@@ -1921,8 +1921,9 @@ export class CombatBrowserController {
               : 'Basic Attack';
         const dTicks = Math.max(0, soonest - obs.tick);
         const isZone = list.every((d) => d.zoneId !== null);
+        const maxLastCheck = Math.max(...list.map((d) => d.lastCheckTick));
         const stateTag = isZone
-          ? `Active through ${formatTickBoundary(Math.max(...list.map((d) => d.lastCheckTick + 1)))}`
+          ? `Checks ≤${formatTickBoundary(maxLastCheck)} (ends ${formatTickBoundary(maxLastCheck + 1)})`
           : `In flight (${list.length})`;
         blocks.push(`<div class="mon-skill ${isAlly ? 'ally-sk' : 'danger'}">
           <div class="mon-skill-top"><span>${escapeHtml(skName)}</span><span>${stateTag}</span></div>
@@ -2219,15 +2220,16 @@ export class CombatBrowserController {
           committedDesc = `Point (${formatMm(fg.targetPos.x)}, ${formatMm(fg.targetPos.z)})`;
         }
         const phRem = tl.phaseRemainingTicks ?? 0;
-        const nextImpactHtml =
-          !tl.isRecovering && tl.nextImpactTick !== null
-            ? (() => {
-                const d = Math.max(0, tl.nextImpactTick - obs.tick);
-                const list = tl.remainingImpactTicks.map((t) => formatTickBoundary(t)).join(', ');
-                return `<div class="insp-row danger">Next ${tl.isSweep ? 'sweep' : 'impact'}: ${formatTickBoundary(tl.nextImpactTick)} (${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})</div>
-                        <div class="insp-row">${tl.isSweep ? 'Checks' : 'Remaining'}: [${list}]</div>`;
-              })()
-            : `<div class="insp-row muted">No remaining threat</div>`;
+        const hasActionImpact = tl.nextImpactTick !== null && (tl.remainingImpactCount > 0 || tl.inFlightCount > 0);
+        const nextImpactHtml = hasActionImpact && tl.nextImpactTick !== null
+          ? (() => {
+              const d = Math.max(0, tl.nextImpactTick - obs.tick);
+              const list = tl.remainingImpactTicks.map((t) => formatTickBoundary(t)).join(', ');
+              const flightTag = tl.inFlightCount > 0 ? `In flight (${tl.inFlightCount}) · ` : '';
+              return `<div class="insp-row danger">${flightTag}Next ${tl.isSweep ? 'sweep' : 'impact'}: ${formatTickBoundary(tl.nextImpactTick)} (${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})</div>
+                      <div class="insp-row">${tl.isSweep ? 'Checks' : 'Remaining'}: [${list}]</div>`;
+            })()
+          : `<div class="insp-row muted">No remaining threat</div>`;
         const recHtml =
           tl.recoveryEndTick !== null
             ? `<div class="insp-row muted">Total through recovery: ${formatTickBoundary(tl.recoveryEndTick)} (${formatTickDuration(Math.max(0, tl.recoveryEndTick - obs.tick))} left)</div>`
@@ -2238,6 +2240,16 @@ export class CombatBrowserController {
           ${nextImpactHtml}
           ${recHtml}
         `;
+      }
+      const fgActionId = fg?.instanceId ?? null;
+      const detachedInspDeliveries = obs.deliveries.filter(
+        (d) => d.actorId === u.id && (d.actionId === null || d.actionId !== fgActionId)
+      );
+      if (detachedInspDeliveries.length > 0) {
+        const soonest = Math.min(...detachedInspDeliveries.map((d) => d.impactTick));
+        const dTicks = Math.max(0, soonest - obs.tick);
+        const ticksStr = detachedInspDeliveries.map((d) => formatTickBoundary(d.impactTick)).join(', ');
+        actionDetailHtml += `<div class="insp-row danger">Detached deliveries (${detachedInspDeliveries.length}): next ${formatTickBoundary(soonest)} (${formatTickDuration(dTicks)} / ${formatRealSeconds(dTicks, speed)}) [${ticksStr}]</div>`;
       }
 
       const auraHtml = u.actions.aura

@@ -280,6 +280,32 @@ async function assertHudIntegrity(
         return dx * dx + dy * dy < (c.r - 0.5) * (c.r - 0.5);
       };
 
+      const distSqPtRect = (px: number, py: number, r: { x: number; y: number; w: number; h: number }) => {
+        const cx = Math.max(r.x, Math.min(px, r.x + r.w));
+        const cy = Math.max(r.y, Math.min(py, r.y + r.h));
+        return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+      };
+      const maxDistSqPtRect = (px: number, py: number, r: { x: number; y: number; w: number; h: number }) => {
+        const dx = Math.max(Math.abs(px - r.x), Math.abs(px - (r.x + r.w)));
+        const dy = Math.max(Math.abs(py - r.y), Math.abs(py - (r.y + r.h)));
+        return dx * dx + dy * dy;
+      };
+      const hitsContour = (
+        r: { x: number; y: number; w: number; h: number },
+        c: (typeof contours)[number],
+        pad = 2.5
+      ) => {
+        if (c.kind === 'circle') {
+          const outer = c.r + pad;
+          const inner = Math.max(0, c.r - pad);
+          const minD2 = distSqPtRect(c.cx, c.cy, r);
+          if (minD2 > outer * outer) return false;
+          const maxD2 = maxDistSqPtRect(c.cx, c.cy, r);
+          return maxD2 >= inner * inner;
+        }
+        return false;
+      };
+
       const isTaOrAim = (k: string) =>
         k === 'aim_tooltip' || k === 'enemy_telegraph' || k === 'ally_telegraph';
 
@@ -309,6 +335,11 @@ async function assertHudIntegrity(
         for (const ob of obsEx) {
           if (overlaps(a, ob, 4 - 0.01)) {
             issues.push(`Canvas label overlaps intact obstacle: ${a.id}`);
+          }
+        }
+        for (const ct of contours) {
+          if (hitsContour(a, ct, 2.5)) {
+            issues.push(`Canvas label crosses danger/projected contour: ${a.id}`);
           }
         }
         if (a.relaxedContour) {
@@ -568,6 +599,49 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(interpResult.pausedFrozen).toBe(true);
     expect(interpResult.afterResetProjs).toBe(0);
 
+    // Alpha=0 movement continuity (no jump to end-of-tick + backward step at alpha=0.25!) & final-segment continuity
+    const alphaZeroAndFinal = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      const clk = (window as any).__TEST_CLOCK__;
+      api.reset();
+      api.setPlaybackSpeed(1);
+      api.exec('ren move 10 8');
+      api.resume();
+      clk.stepMs(100); // T=0 -> T=1 (alpha=0): prevObs=0, obs=1
+      const l0 = (window as any).__ROBOT_RPG_LAYOUT__();
+      const d0 = l0.diskExclusions[0].x; // Ren body disk screen X at alpha=0
+      clk.stepMs(25); // alpha=0.25
+      const l25 = (window as any).__ROBOT_RPG_LAYOUT__();
+      const d25 = l25.diskExclusions[0].x;
+      clk.stepMs(25); // alpha=0.50
+      const l50 = (window as any).__ROBOT_RPG_LAYOUT__();
+      const d50 = l50.diskExclusions[0].x;
+
+      // Final segment of a direct projectile retains moving core through impact fraction & produces exactly 1 shockwave
+      api.reset();
+      api.setPlaybackSpeed(1);
+      api.exec('manami cast Q sentinel\nadvance 36');
+      const qDel = api.observe().deliveries.find((d: any) => d.skillId === 'manami_ranged');
+      if (qDel && qDel.impactTick - 1 > 36) {
+        api.exec(`advance ${qDel.impactTick - 1 - 36}`);
+      }
+      const projBefore = api.observe().projectiles.find((p: any) => p.skillId === 'manami_ranged');
+      api.resume();
+      clk.stepMs(100); // crosses into impact tick (alpha=0)
+      const finalAt0 = (window as any).__ROBOT_RPG_LAYOUT__().renderedProjectiles.find((x: any) => x.id === projBefore?.id);
+      clk.stepMs(50); // alpha=0.5 on impact tick
+      const finalAt50 = (window as any).__ROBOT_RPG_LAYOUT__().renderedProjectiles.find((x: any) => x.id === projBefore?.id);
+      const impactEvents = api.observe().events.filter((e: any) => e.type === 'projectile_impact' && e.projectileId === projBefore?.id);
+      return {
+        monotonicMove: d0 <= d25 && d25 <= d50 && d50 > d0,
+        finalSegPresent: Boolean(projBefore && finalAt0 && finalAt50 && finalAt50.x >= finalAt0.x),
+        singleBurst: impactEvents.length === 1,
+      };
+    });
+    expect(alphaZeroAndFinal.monotonicMove).toBe(true);
+    expect(alphaZeroAndFinal.finalSegPresent).toBe(true);
+    expect(alphaZeroAndFinal.singleBurst).toBe(true);
+
     // 5-step cap + carry + half-interval speed switch + hidden freeze
     const clockChecks = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
@@ -635,26 +709,32 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(stops.map((s) => s.tick)).toEqual([21, 61, 101]);
     expect(stops.map((s) => s.eventTick)).toEqual([20, 60, 100]);
 
-    // Mid-flight replay load does NOT retro-trigger autopause
+    // Mid-flight replay load does NOT retro-trigger autopause AND preserves lastStepEvents for DSL assertions!
     const midFlightLoad = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
       api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: true, alliedBreak: true, criticalHp: true });
-      api.exec('kurumi channel Q\nmanami cast E 11.6 8\nadvance 38');
+      api.exec('kurumi channel Q\nmanami cast E 11.6 8\nadvance 36');
+      const assertBefore = api.exec('assert event projectile_launch manami').ok;
       const rep = api.exportReplay();
       api.reset();
       api.loadReplay(rep);
+      const assertAfter = api.exec('assert event projectile_launch manami').ok;
       return {
         paused: api.isPaused(),
         lastAp: api.getLastAutopauseEvent(),
         projs: api.observe().projectiles.length,
+        assertBefore,
+        assertAfter,
       };
     });
     expect(midFlightLoad.paused).toBe(true);
     expect(midFlightLoad.lastAp).toBeNull();
     expect(midFlightLoad.projs).toBeGreaterThanOrEqual(1);
+    expect(midFlightLoad.assertBefore).toBe(true);
+    expect(midFlightLoad.assertAfter).toBe(true);
 
-    // Gate 1 Aim checks: High-wall INTERCEPTED Manami Q (legal confirm!), Clear arc over wall_south, Support faction labels, Lunge aim badges, Detached incoming shell in monitor!
+    // Gate 1 Aim checks: High-wall INTERCEPTED Manami Q (with 1ST ARRIVAL & flight!), Clear arc over wall_south, Support faction labels, Detached incoming shell in BOTH Monitor & Inspector!
     const mortarPos = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
@@ -668,13 +748,23 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     const wallQTip = await page.evaluate(() => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' '));
     expect(wallQTip).toContain('INTERCEPTED');
     expect(wallQTip).toContain('wall_south');
+    expect(wallQTip).toContain('1ST ARRIVAL');
+    expect(wallQTip).toContain('flight');
 
-    // Clear arc over wall_south
+    // Clear arc over wall_south + point-aim body interception check when aiming at Sentinel
     const arcPt = await worldToCanvasClient(page, 17500, 7600);
     await page.keyboard.press('e');
     await page.mouse.move(arcPt.x, arcPt.y);
     const arcTip = await page.evaluate(() => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' '));
     expect(arcTip).toContain('wall_south');
+    const sentBody = await page.evaluate(() =>
+      (window as any).__ROBOT_RPG__.observe().units.find((u: any) => u.id === 'enemy_sentinel').body
+    );
+    const sentScr = await worldToCanvasClient(page, sentBody.x, sentBody.z);
+    await page.mouse.move(sentScr.x, sentScr.y);
+    const bodyArcTip = await page.evaluate(() => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' '));
+    expect(bodyArcTip).toContain('INTERCEPTED by Sentinel');
+    expect(bodyArcTip).toContain('1ST ARRIVAL');
     await page.keyboard.press('Escape');
 
     // Support faction labels (Simone Q = Allies only, Simone E = Enemies only)
@@ -693,12 +783,13 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(vulnTip).toContain('Enemies only');
     await page.keyboard.press('Escape');
 
-    // Detached incoming shell after Manami enters recovery (T=62 after cast E at T=0)
+    // Detached incoming shell after Manami enters recovery (T=62): BOTH Action Monitor AND Unit Inspector agree!
     await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
       api.exec('manami cast E 11.6 8\nadvance 62');
     });
+    await page.keyboard.press('3');
     const detCheck = await page.evaluate(() => {
       const obs = (window as any).__ROBOT_RPG__.observe();
       const m = obs.units.find((u: any) => u.id === 'ally_manami');
@@ -712,6 +803,8 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(detCheck.projs).toBeGreaterThanOrEqual(1);
     expect(detCheck.deliveries).toBeGreaterThanOrEqual(1);
     await expect(page.locator('#action-monitor')).toContainText('In flight');
+    await expect(page.getByTestId('unit-inspector')).toContainText('In flight');
+    await expect(page.getByTestId('unit-inspector')).not.toContainText('No remaining threat');
 
     expect(errors).toEqual([]);
   });
@@ -1077,6 +1170,8 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
       expect(overflowCheck.domVisible).toBe(true);
       expect(overflowCheck.domText).toContain('OVERFLOW DETAILS');
       expect(overflowCheck.domText).toContain('HP ');
+      expect(overflowCheck.domText).toContain('Frontal Cleave Attack');
+      expect(overflowCheck.domText).toContain('Mark: Kurumi');
     }
     await page.setViewportSize({ width: 1440, height: 900 });
 
