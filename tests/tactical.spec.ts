@@ -225,6 +225,42 @@ async function assertHudIntegrity(
         }
       }
 
+      // Browser hit-test occlusion check: verify pinned controls & EVERY visible enemy row are unobstructed!
+      const hitTestTestIds = [
+        'flank-button',
+        'pause-toggle',
+        'autopause-settings',
+        'playback-speed-0.25',
+        'playback-speed-0.5',
+        'playback-speed-1',
+        'playback-speed-2',
+      ];
+      for (const id of hitTestTestIds) {
+        const el = document.querySelector(`[data-testid="${id}"]`) as HTMLElement | null;
+        if (!el) continue;
+        const r = el.getBoundingClientRect();
+        const cx = r.left + r.width / 2;
+        const cy = r.top + r.height / 2;
+        const hit = document.elementFromPoint(cx, cy);
+        if (!hit || (hit !== el && !el.contains(hit))) {
+          issues.push(
+            `Control occluded at center (${cx.toFixed(0)},${cy.toFixed(0)}): ${id} covered by ${hit ? `${hit.tagName}#${hit.id}.${hit.className}` : 'null'}`
+          );
+        }
+      }
+      document.querySelectorAll<HTMLElement>('[data-enemy-monitor]').forEach((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return;
+        const cx = r.left + r.width / 2;
+        const cy = r.top + Math.min(r.height / 2, 16);
+        const hit = document.elementFromPoint(cx, cy);
+        if (!hit || (hit !== el && !el.contains(hit))) {
+          issues.push(
+            `Enemy monitor row occluded: ${el.getAttribute('data-enemy-monitor')} covered by ${hit ? `${hit.tagName}#${hit.id}.${hit.className}` : 'null'}`
+          );
+        }
+      });
+
       // Zero ellipsis on essential data
       const noEllipsisSelectors = ['.skill-name', '.skill-meta', '.card-action', '.mon-loc', '.mon-skill-top span'];
       for (const sel of noEllipsisSelectors) {
@@ -481,15 +517,13 @@ async function assertHudIntegrity(
             issues.push(`Canvas label overlaps intact obstacle: ${a.id}`);
           }
         }
-        // Check against ALL danger contours (only aim_tooltip may ever set relaxedContour!)
-        if (a.relaxedContour && a.kind !== 'aim_tooltip') {
-          issues.push(`Non-aim label illegally relaxed danger contour: ${a.id}`);
+        // Check against ALL danger contours — ZERO contour relaxation allowed for ANY label!
+        if (a.relaxedContour) {
+          issues.push(`Label illegally relaxed danger contour: ${a.id}`);
         }
-        if (!a.relaxedContour) {
-          for (const dc of contours) {
-            if (hitsContour(a, dc, 2)) {
-              issues.push(`Canvas label crosses ${dc.kind} danger contour: ${a.id}`);
-            }
+        for (const dc of contours) {
+          if (hitsContour(a, dc, 2)) {
+            issues.push(`Canvas label crosses ${dc.kind} danger contour: ${a.id}`);
           }
         }
       }
@@ -1409,6 +1443,22 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await expect(page.getByTestId('unit-inspector')).toContainText('Original mark: Ren');
     await expect(page.getByTestId('unit-inspector')).toContainText('Exposed allies: Simone');
     await assertHudIntegrity(page, 'desktop_03_paused_b41_mark_exposure', 'paused');
+    // Explicit B41 identity regression check at 1440×900: LOCK badge is solver-placed & clear of ALL unit disks!
+    const b41DesktopLockCheck = await page.evaluate(() => {
+      const layout = (window as any).__ROBOT_RPG_LAYOUT__();
+      const lockBadges = layout.placed.filter((p: any) => p.kind === 'ground_lock_badge');
+      const disks = layout.diskExclusions;
+      const overlaps = lockBadges.filter((b: any) =>
+        disks.some((d: any) => {
+          const cx = Math.max(b.x, Math.min(d.x, b.x + b.w));
+          const cy = Math.max(b.y, Math.min(d.y, b.y + b.h));
+          return (d.x - cx) ** 2 + (d.y - cy) ** 2 < (d.r - 0.5) ** 2;
+        })
+      );
+      return { lockCount: lockBadges.length, overlapCount: overlaps.length };
+    });
+    expect(b41DesktopLockCheck.lockCount).toBeGreaterThanOrEqual(1);
+    expect(b41DesktopLockCheck.overlapCount).toBe(0);
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_03_paused_b41_mark_exposure.png') });
 
     // 04: Aiming Manami Q from @firing_position at Mortar -> BLOCKED by wall_south
@@ -1568,6 +1618,58 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'desktop_08_settings_banner_aim_dense', 'aiming');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_08_settings_banner_aim_dense.png') });
 
+    // Forced overflow regression test (tiny viewport triggers real overflow with zero unsafe fallback!)
+    await page.setViewportSize({ width: 520, height: 340 });
+    await page.keyboard.press('Home');
+    await page.keyboard.press('2');
+    await page.keyboard.press('e');
+    const tinySent = await page.evaluate(() =>
+      (window as any).__ROBOT_RPG__.observe().units.find((u: any) => u.id === 'enemy_sentinel').body
+    );
+    const tinySentPt = await worldToCanvasClient(page, tinySent.x, tinySent.z);
+    await page.mouse.move(tinySentPt.x, tinySentPt.y);
+    const overflowCheck = await page.evaluate(() => {
+      const layout = (window as any).__ROBOT_RPG_LAYOUT__();
+      const domFallback = document.querySelector('[data-testid="overflow-fallback"]') as HTMLElement | null;
+      const domVisible = domFallback ? !domFallback.classList.contains('hidden') : false;
+      const domText = domFallback?.textContent ?? '';
+      const hasRelaxed = layout.placed.some((p: any) => Boolean(p.relaxedContour));
+      const plateSummaries = layout.overflowList
+        .filter((o: any) => o.kind === 'unit_plate' || o.kind === 'unit_plate_priority')
+        .map((o: any) => o.summary ?? '');
+      const aimSummaries = layout.overflowList
+        .filter((o: any) => o.kind === 'aim_tooltip')
+        .map((o: any) => o.summary ?? '');
+      const canvasPanel = layout.placed.find((p: any) => p.kind === 'overflow_panel') ?? null;
+      return {
+        overflowCount: layout.overflowList.length,
+        overflowRenderTarget: layout.overflowRenderTarget,
+        hasRelaxed,
+        hasCanvasPanel: canvasPanel !== null,
+        domVisible,
+        domText,
+        plateSummaries,
+        aimSummaries,
+      };
+    });
+    expect(overflowCheck.overflowCount).toBeGreaterThan(0);
+    expect(overflowCheck.hasRelaxed).toBe(false);
+    expect(overflowCheck.overflowRenderTarget === 'canvas' || overflowCheck.overflowRenderTarget === 'dom').toBe(true);
+    if (overflowCheck.overflowRenderTarget === 'canvas') {
+      expect(overflowCheck.hasCanvasPanel).toBe(true);
+    } else {
+      expect(overflowCheck.domVisible).toBe(true);
+      expect(overflowCheck.domText).toContain('OVERFLOW DETAILS');
+    }
+    for (const ps of overflowCheck.plateSummaries) {
+      expect(ps).toContain('HP ');
+      expect(ps).toContain('BR ');
+    }
+    for (const as of overflowCheck.aimSummaries) {
+      expect(as).toContain('|');
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     expect(errors).toEqual([]);
   });
 
@@ -1653,6 +1755,45 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     });
     await assertHudIntegrity(page, 'laptop_03_paused_b53_crowded', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'laptop_03_paused_b53_crowded.png') });
+
+    // Explicit B41 identity regression check at 1280×720: LOCK badge is solver-placed & clear of ALL unit disks!
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec([
+        'kurumi focus sentinel',
+        'kurumi channel Q',
+        'ren flank mortar',
+        'manami move 8 7.5',
+        'simone move 11.5 5.3',
+        'advance 18',
+        'kurumi cast E sentinel',
+        'advance 6',
+        'simone cast E mortar',
+        'manami cast Q mortar',
+        'advance 12',
+        'simone cast Q kurumi',
+        'advance 3',
+        'manami cast E 17.8 8',
+        'advance 2',
+      ].join('\n'));
+    });
+    await assertHudIntegrity(page, 'laptop_b41_mark_exposure', 'paused');
+    const b41LaptopLockCheck = await page.evaluate(() => {
+      const layout = (window as any).__ROBOT_RPG_LAYOUT__();
+      const lockBadges = layout.placed.filter((p: any) => p.kind === 'ground_lock_badge');
+      const disks = layout.diskExclusions;
+      const overlaps = lockBadges.filter((b: any) =>
+        disks.some((d: any) => {
+          const cx = Math.max(b.x, Math.min(d.x, b.x + b.w));
+          const cy = Math.max(b.y, Math.min(d.y, b.y + b.h));
+          return (d.x - cx) ** 2 + (d.y - cy) ** 2 < (d.r - 0.5) ** 2;
+        })
+      );
+      return { lockCount: lockBadges.length, overlapCount: overlaps.length };
+    });
+    expect(b41LaptopLockCheck.lockCount).toBeGreaterThanOrEqual(1);
+    expect(b41LaptopLockCheck.overlapCount).toBe(0);
 
     // Verify visible HITS tab scrolling when populated at 1280×720!
     await page.getByTestId('tab-hits').click();

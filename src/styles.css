@@ -266,9 +266,12 @@ button:focus-visible {
 .autopause-popover,
 .controls-popover {
   position: fixed;
-  top: 52px;
-  right: 8px;
+  top: auto;
+  right: 302px;
+  bottom: 224px;
   width: 286px;
+  max-height: calc(100vh - 280px);
+  overflow-y: auto;
   background: rgba(11, 19, 29, 0.98);
   border: 1px solid var(--ally);
   border-radius: 8px;
@@ -521,6 +524,33 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+.overflow-fallback {
+  flex: 0 0 auto;
+  max-height: 92px;
+  overflow-y: auto;
+  background: rgba(24, 18, 8, 0.96);
+  border: 1px solid var(--taunt);
+  border-radius: 5px;
+  padding: 4px 6px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 8.5px;
+  line-height: 1.28;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.overflow-fallback-title {
+  color: var(--taunt);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.overflow-fallback-row {
+  color: var(--text);
+  overflow-wrap: break-word;
 }
 
 .flank-btn {
@@ -1085,6 +1115,15 @@ button:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
+@media (max-width: 1360px) {
+  .autopause-popover,
+  .controls-popover {
+    right: 290px;
+    width: 274px;
+    padding: 8px 9px;
+  }
+}
+
 /* Laptop viewport (1280x720) fine-tuning */
 @media (max-width: 1340px) {
   .hud-top {
@@ -1128,11 +1167,6 @@ button:focus-visible {
   }
   .mon-skill {
     padding: 2px 4px;
-  }
-  .autopause-popover,
-  .controls-popover {
-    width: 274px;
-    padding: 8px 9px;
   }
   .pilot-frame {
     display: none;

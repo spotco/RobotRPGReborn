@@ -26,6 +26,7 @@ import {
   LayoutRect,
   LayoutSnapshot,
   OccupancySolver,
+  OverflowEntry,
   PlacedLabel,
   rectsOverlap,
 } from './layout-solver';
@@ -165,10 +166,12 @@ interface QueueMarkerJob {
 }
 
 interface GroundLockMarker {
+  id: string;
   x: number;
   y: number;
   color: string;
   isEnemy: boolean;
+  summary: string;
 }
 
 /**
@@ -291,6 +294,7 @@ export class TopDownCombatView {
   private dpr = 1;
   private hasFittedOnce = false;
   private lastLayoutSnapshot: LayoutSnapshot | null = null;
+  private lastDomOverflowItems: OverflowEntry[] = [];
 
   constructor(host: HTMLElement) {
     this.canvas = document.createElement('canvas');
@@ -312,6 +316,10 @@ export class TopDownCombatView {
 
   getLayoutSnapshot(): LayoutSnapshot | null {
     return this.lastLayoutSnapshot ? JSON.parse(JSON.stringify(this.lastLayoutSnapshot)) : null;
+  }
+
+  getDomOverflowItems(): OverflowEntry[] {
+    return this.lastDomOverflowItems.map((item) => ({ ...item }));
   }
 
   resize(): void {
@@ -943,8 +951,15 @@ export class TopDownCombatView {
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Ground-lock marker painted AFTER bodies/identity so it stays readable when occupied!
-            groundLockMarkers.push({ x: c.x, y: c.y, color: stroke, isEnemy });
+            // Ground-lock marker: reticle ring painted before identity pass; LOCK badge placed by solver!
+            groundLockMarkers.push({
+              id: `lock_${u.id}_${fg.instanceId}`,
+              x: c.x,
+              y: c.y,
+              color: stroke,
+              isEnemy,
+              summary: `${u.displayName} (${formatMm(fp.center.x)}, ${formatMm(fp.center.z)})`,
+            });
             telegraphMarkers.push({ x: c.x, y: c.y, r: 10 });
           }
           labelAnchor = { x: c.x, y: c.y };
@@ -1248,7 +1263,7 @@ export class TopDownCombatView {
           strokeWidth: 2,
           allowGridFallback: true,
           recordOverflowOnFail: true,
-          summary: aimTooltipWrapped[0]?.text ?? tm.displayName,
+          summary: aimTooltipWrapped.slice(0, 4).map((l) => l.text).join(' | '),
           color: aimTooltipAccent,
         });
       }
@@ -1294,7 +1309,7 @@ export class TopDownCombatView {
         strokeWidth: 2,
         allowGridFallback: true,
         recordOverflowOnFail: true,
-        summary: `INVALID TARGET: ${tm.displayName}`,
+        summary: aimTooltipWrapped.map((l) => l.text).join(' | '),
         color: COLORS.danger,
       });
     }
@@ -1390,7 +1405,7 @@ export class TopDownCombatView {
         strokeWidth: strokeW,
         allowGridFallback: true,
         recordOverflowOnFail: true,
-        summary: `${unitGlyph(job.u)}: ${job.u.displayName} ${job.u.resources.hp}/${job.u.resources.maxHp}`,
+        summary: `${unitGlyph(job.u)}: ${job.u.displayName} HP ${job.u.resources.hp}/${job.u.resources.maxHp} BR ${job.u.resources.break}/${job.u.resources.maxBreak}`,
         color: job.u.team === 'ally' ? COLORS.ally : COLORS.enemy,
       });
       if (compactPlaced) {
@@ -1424,6 +1439,44 @@ export class TopDownCombatView {
       });
       if (placed) {
         placedQueueBadges.push({ job, rect: placed });
+      }
+    }
+
+    // 5.6. Occupied ground-lock LOCK badges allocated through unified occupancy planning!
+    const groundLockMeta: Array<{ gm: GroundLockMarker; occupiedR: number; lockR: number }> = [];
+    const placedGroundLockBadges: Array<{ gm: GroundLockMarker; rect: PlacedLabel }> = [];
+    ctx.font = `800 7.5px ${FONT_MONO}`;
+    const lockBadgeW = Math.ceil(ctx.measureText('LOCK').width + 8);
+    const lockBadgeH = 13;
+    for (const gm of groundLockMarkers) {
+      let occupiedR = 0;
+      for (const u of living) {
+        const uc = this.worldToScreen(u.body.x, u.body.z);
+        const ur = Math.max(8, u.body.radius * this.camera.pxPerMm);
+        if (Math.hypot(uc.x - gm.x, uc.y - gm.y) <= ur + 6) {
+          occupiedR = Math.max(occupiedR, ur);
+        }
+      }
+      const lockR = occupiedR > 0 ? Math.max(20, occupiedR + 10) : 0;
+      groundLockMeta.push({ gm, occupiedR, lockR });
+      if (occupiedR > 0) {
+        const placed = solver.place({
+          kind: 'ground_lock_badge',
+          id: gm.id,
+          anchorX: gm.x,
+          anchorY: gm.y,
+          anchorRadius: lockR + 4,
+          w: lockBadgeW,
+          h: lockBadgeH,
+          strokeWidth: 2,
+          allowGridFallback: true,
+          recordOverflowOnFail: true,
+          summary: `LOCK ${gm.summary}`,
+          color: gm.color,
+        });
+        if (placed) {
+          placedGroundLockBadges.push({ gm, rect: placed });
+        }
       }
     }
 
@@ -1614,30 +1667,11 @@ export class TopDownCombatView {
     this.drawVisualEvents(ctx, obs, obs.visualEvents, byId);
 
     // =========================================================================
-    // LAYER 8.5: Protected inner unit identity badge & facing pointer pass
-    // Guarantees NO slash, tracer, flash, dot, or line ever obscures IDs/headings!
+    // LAYER 8.1: Ground-lock outer reticles & unoccupied crosshairs (BELOW identity!)
     // =========================================================================
-    for (const u of living) {
-      const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
-      this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
-    }
-
-    // =========================================================================
-    // LAYER 8.6: Ground-lock outer reticles & occupancy-planned FIFO queue badges
-    // =========================================================================
-    for (const gm of groundLockMarkers) {
-      let occupiedR = 0;
-      for (const u of living) {
-        const uc = this.worldToScreen(u.body.x, u.body.z);
-        const ur = Math.max(8, u.body.radius * this.camera.pxPerMm);
-        if (Math.hypot(uc.x - gm.x, uc.y - gm.y) <= ur + 6) {
-          occupiedR = Math.max(occupiedR, ur);
-        }
-      }
+    for (const { gm, occupiedR, lockR } of groundLockMeta) {
       ctx.save();
       if (occupiedR > 0) {
-        // High-contrast outer lock reticle around occupied ground point (never touches unit ID/facing!)
-        const lockR = Math.max(20, occupiedR + 10);
         ctx.strokeStyle = '#081018';
         ctx.lineWidth = 4;
         ctx.setLineDash([5, 4]);
@@ -1670,19 +1704,6 @@ export class TopDownCombatView {
           ctx.lineTo(x1, y1);
           ctx.stroke();
         }
-        const pipX = gm.x + Math.cos(-Math.PI / 4) * (lockR + 8);
-        const pipY = gm.y + Math.sin(-Math.PI / 4) * (lockR + 8);
-        ctx.font = `800 7.5px ${FONT_MONO}`;
-        const lw = Math.ceil(ctx.measureText('LOCK').width + 6);
-        ctx.fillStyle = 'rgba(8, 16, 24, 0.92)';
-        ctx.strokeStyle = gm.color;
-        ctx.lineWidth = 1;
-        ctx.fillRect(pipX, pipY - 6, lw, 11);
-        ctx.strokeRect(pipX, pipY - 6, lw, 11);
-        ctx.fillStyle = gm.color;
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('LOCK', pipX + 3, pipY);
       } else {
         ctx.strokeStyle = '#081018';
         ctx.lineWidth = 3.6;
@@ -1704,6 +1725,50 @@ export class TopDownCombatView {
         ctx.arc(gm.x, gm.y, 4.5, 0, Math.PI * 2);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // LAYER 8.5: Protected inner unit identity badge & facing pointer pass
+    // Guarantees NO slash, tracer, flash, dot, reticle, or line ever obscures IDs/headings!
+    // =========================================================================
+    for (const u of living) {
+      const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
+      this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
+    }
+
+    // =========================================================================
+    // LAYER 8.6: Occupancy-planned FIFO queue badges & ground-lock LOCK badges
+    // =========================================================================
+    for (const { gm, rect } of placedGroundLockBadges) {
+      if (rect.displaced) {
+        this.drawLeaderClipped(
+          ctx,
+          bodyMasks,
+          gm.x,
+          gm.y,
+          rect.x + rect.w / 2,
+          rect.y + rect.h / 2,
+          gm.color,
+          0.7
+        );
+      }
+      const p = rect.strokePad;
+      const ix = rect.x + p;
+      const iy = rect.y + p;
+      const iw = rect.w - p * 2;
+      const ih = rect.h - p * 2;
+      ctx.save();
+      ctx.fillStyle = 'rgba(8, 16, 24, 0.94)';
+      ctx.strokeStyle = gm.color;
+      ctx.lineWidth = 1.2;
+      ctx.fillRect(ix, iy, iw, ih);
+      ctx.strokeRect(ix, iy, iw, ih);
+      ctx.font = `800 7.5px ${FONT_MONO}`;
+      ctx.fillStyle = gm.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('LOCK', ix + iw / 2, iy + ih / 2 + 0.5);
       ctx.restore();
     }
 
@@ -1857,7 +1922,7 @@ export class TopDownCombatView {
     }
 
     // =========================================================================
-    // LAYER 12: Aim geometry (clipped around text & body masks), re-protected identity, tooltip LAST!
+    // LAYER 12: Aim geometry (clipped around text), final protected identity pass (ALL modes!), tooltip & collision-checked overflow!
     // =========================================================================
     if (mode === 'aiming' && state.targetingMode) {
       ctx.save();
@@ -1871,56 +1936,90 @@ export class TopDownCombatView {
       ctx.clip('evenodd');
       this.drawAimGeometry(ctx, obs, state.targetingMode, byId, { tl, arenaW, arenaH }, aimCrossing);
       ctx.restore();
-
-      // Re-protect ALL unit identity glyphs & facing pointers above any aim line/ring/splash!
-      for (const u of living) {
-        const dimmed = aimRelevant !== null && !aimRelevant.has(u.id);
-        this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
-      }
-
-      if (aimTooltipPlaced && aimTooltipWrapped.length > 0) {
-        if (aimTooltipAnchor && aimTooltipPlaced.displaced) {
-          this.drawLeaderClipped(
-            ctx,
-            bodyMasks,
-            aimTooltipAnchor.x,
-            aimTooltipAnchor.y,
-            aimTooltipPlaced.x + aimTooltipPlaced.w / 2,
-            aimTooltipPlaced.y + aimTooltipPlaced.h / 2,
-            aimTooltipAccent,
-            0.7
-          );
-        }
-        this.drawAimTooltipBox(ctx, aimTooltipPlaced, aimTooltipWrapped, aimTooltipAccent);
-      }
     }
 
-    // Docked linked OVERFLOW DETAILS panel whenever any essential label cannot fit!
+    // Final unit-identity & facing protection pass in ALL modes (live, paused, AND aiming)
+    // right before the aim tooltip box so NO badge, leader, ring, or line can obscure IDs/headings!
+    for (const u of living) {
+      const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
+      this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
+    }
+
+    if (mode === 'aiming' && state.targetingMode && aimTooltipPlaced && aimTooltipWrapped.length > 0) {
+      if (aimTooltipAnchor && aimTooltipPlaced.displaced) {
+        this.drawLeaderClipped(
+          ctx,
+          bodyMasks,
+          aimTooltipAnchor.x,
+          aimTooltipAnchor.y,
+          aimTooltipPlaced.x + aimTooltipPlaced.w / 2,
+          aimTooltipPlaced.y + aimTooltipPlaced.h / 2,
+          aimTooltipAccent,
+          0.7
+        );
+      }
+      this.drawAimTooltipBox(ctx, aimTooltipPlaced, aimTooltipWrapped, aimTooltipAccent);
+    }
+
+    // Collision-checked OVERFLOW DETAILS panel (NEVER painted at an unchecked coordinate!)
+    // Falls back to the reserved DOM strip (#overflow-fallback-list) if no legal canvas slot exists.
+    let overflowRenderTarget: 'none' | 'canvas' | 'dom' = 'none';
+    this.lastDomOverflowItems = [];
     if (solver.overflowList.length > 0) {
-      ctx.save();
       ctx.font = `700 9px ${FONT_MONO}`;
       const header = `OVERFLOW DETAILS (${solver.overflowList.length})`;
-      const rowTexts = solver.overflowList.map((o) => `• ${o.summary ?? o.id}`);
+      const maxInnerW = Math.max(160, Math.min(340, safeBounds.w - 22));
+      const rowEntries: Array<{ text: string; color: string }> = [];
       let maxW = ctx.measureText(header).width;
-      for (const rt of rowTexts) maxW = Math.max(maxW, ctx.measureText(rt).width);
-      const pw = Math.min(Math.max(170, Math.ceil(maxW + 14)), Math.max(170, safeBounds.w - 8));
-      const ph = 18 + rowTexts.length * 12;
-      const px = safeBounds.x + 4;
-      const py = safeBounds.y + safeBounds.h - ph - 4;
-      ctx.fillStyle = 'rgba(10, 16, 26, 0.94)';
-      ctx.strokeStyle = COLORS.taunt;
-      ctx.lineWidth = 1.4;
-      ctx.fillRect(px, py, pw, ph);
-      ctx.strokeRect(px, py, pw, ph);
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = COLORS.taunt;
-      ctx.fillText(header, px + 6, py + 4);
-      rowTexts.forEach((rt, idx) => {
-        ctx.fillStyle = solver.overflowList[idx].color ?? COLORS.textPrimary;
-        ctx.fillText(rt, px + 6, py + 16 + idx * 12);
+      for (const o of solver.overflowList) {
+        const parts = wrapTextMeasured(ctx, `• ${o.summary ?? o.id}`, maxInnerW);
+        for (const pt of parts) {
+          rowEntries.push({ text: pt, color: o.color ?? COLORS.textPrimary });
+          maxW = Math.max(maxW, ctx.measureText(pt).width);
+        }
+      }
+      const pw = Math.ceil(maxW + 14);
+      const ph = 18 + rowEntries.length * 12;
+      const overflowPlaced = solver.place({
+        kind: 'overflow_panel',
+        id: 'overflow_panel',
+        anchorX: Math.round(safeBounds.x + pw / 2 + 4),
+        anchorY: Math.round(safeBounds.y + safeBounds.h - ph / 2 - 4),
+        w: pw,
+        h: ph,
+        strokeWidth: 2,
+        allowGridFallback: true,
+        recordOverflowOnFail: false,
       });
-      ctx.restore();
+      if (overflowPlaced) {
+        overflowRenderTarget = 'canvas';
+        const p = overflowPlaced.strokePad;
+        const ix = overflowPlaced.x + p;
+        const iy = overflowPlaced.y + p;
+        const iw = overflowPlaced.w - p * 2;
+        const ih = overflowPlaced.h - p * 2;
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 16, 26, 0.96)';
+        ctx.strokeStyle = COLORS.taunt;
+        ctx.lineWidth = 1.4;
+        ctx.fillRect(ix, iy, iw, ih);
+        ctx.strokeRect(ix, iy, iw, ih);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = COLORS.taunt;
+        ctx.fillText(header, ix + 6, iy + 4);
+        rowEntries.forEach((row, idx) => {
+          ctx.fillStyle = row.color;
+          ctx.fillText(row.text, ix + 6, iy + 16 + idx * 12);
+        });
+        ctx.restore();
+      } else {
+        // Not suppressed — explicitly handed off to reserved DOM fallback strip!
+        const supIdx = solver.suppressed.findIndex((s) => s.id === 'overflow_panel');
+        if (supIdx >= 0) solver.suppressed.splice(supIdx, 1);
+        overflowRenderTarget = 'dom';
+        this.lastDomOverflowItems = solver.overflowList.map((o) => ({ ...o }));
+      }
     }
 
     ctx.restore();
@@ -1942,6 +2041,7 @@ export class TopDownCombatView {
       placed: solver.placed.map((p) => ({ ...p })),
       suppressed: solver.suppressed.map((s) => ({ ...s })),
       overflowList: solver.overflowList.map((o) => ({ ...o })),
+      overflowRenderTarget,
       ...(aimTooltipWrapped.length > 0 ? { lastAimTooltipLines: aimTooltipWrapped.map((l) => l.text) } : {}),
       ...(aimInvalidTarget ? { aimInvalidTarget: true } : {}),
     };

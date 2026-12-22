@@ -179,6 +179,8 @@ export class CombatBrowserController {
   private inspectorChipNodes = new Map<string, HTMLButtonElement>();
   private lastInspectorBodyHtml = '';
   private lastRecentHitsKey = '';
+  private elOverflowFallback: HTMLElement | null = null;
+  private lastDomOverflowKey = '';
 
   private rafId = 0;
 
@@ -1364,6 +1366,43 @@ export class CombatBrowserController {
       originalMarks: this.originalMarks,
       domExclusions: this.measureDomExclusions(),
     });
+    this.syncOverflowFallback();
+  }
+
+  private syncOverflowFallback(): void {
+    const items = this.view.getDomOverflowItems();
+    if (!this.elOverflowFallback) {
+      const existing = document.getElementById('overflow-fallback-list');
+      if (existing) {
+        this.elOverflowFallback = existing;
+      } else {
+        const el = document.createElement('div');
+        el.id = 'overflow-fallback-list';
+        el.className = 'overflow-fallback hidden';
+        el.setAttribute('data-testid', 'overflow-fallback');
+        el.setAttribute('role', 'status');
+        const tabs = this.elActionMonitorAside.querySelector('.monitor-tabs');
+        this.elActionMonitorAside.insertBefore(el, tabs ?? null);
+        this.elOverflowFallback = el;
+      }
+    }
+    const key = items.map((o) => `${o.id}:${o.summary ?? ''}:${o.color ?? ''}`).join('|');
+    if (key === this.lastDomOverflowKey) return;
+    this.lastDomOverflowKey = key;
+    if (items.length === 0) {
+      this.elOverflowFallback.classList.add('hidden');
+      this.elOverflowFallback.innerHTML = '';
+      return;
+    }
+    this.elOverflowFallback.classList.remove('hidden');
+    this.elOverflowFallback.innerHTML =
+      `<div class="overflow-fallback-title">OVERFLOW DETAILS (${items.length})</div>` +
+      items
+        .map(
+          (o) =>
+            `<div class="overflow-fallback-row"${o.color ? ` style="color:${escapeHtml(o.color)}"` : ''}>• ${escapeHtml(o.summary ?? o.id)}</div>`
+        )
+        .join('');
   }
 
   private syncSpeedControls(): void {
@@ -2178,9 +2217,12 @@ export class CombatBrowserController {
       this.elActionMonitorAside.style.top = `${topPx}px`;
       this.elActionMonitorAside.style.height = `${maxH}px`;
       this.elActionMonitorAside.style.maxHeight = `${maxH}px`;
+      const popoverBottomPx = Math.ceil(window.innerHeight - bottomRect.top + 38);
       this.elAutopauseBanner.style.top = `${topPx}px`;
-      this.elAutopausePopover.style.top = `${topPx}px`;
-      this.elControlsPopover.style.top = `${topPx}px`;
+      this.elAutopausePopover.style.top = 'auto';
+      this.elAutopausePopover.style.bottom = `${popoverBottomPx}px`;
+      this.elControlsPopover.style.top = 'auto';
+      this.elControlsPopover.style.bottom = `${popoverBottomPx}px`;
       this.elContextHint.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 6)}px`;
       this.elToast.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 34)}px`;
     }

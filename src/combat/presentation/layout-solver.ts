@@ -30,10 +30,12 @@ export type LabelKind =
   | 'unit_plate_priority'
   | 'unit_plate'
   | 'queue_badge'
+  | 'ground_lock_badge'
   | 'taunt_label'
   | 'terrain_label'
   | 'decisive_text'
-  | 'routine_float';
+  | 'routine_float'
+  | 'overflow_panel';
 
 export type DangerContour =
   | { kind: 'circle'; cx: number; cy: number; r: number }
@@ -55,7 +57,6 @@ export interface PlacedLabel extends LayoutRect {
   anchorY: number;
   displaced: boolean;
   strokePad: number;
-  relaxedContour?: boolean;
 }
 
 export interface DomExclusion extends LayoutRect {
@@ -74,6 +75,7 @@ export interface LayoutSnapshot {
   placed: PlacedLabel[];
   suppressed: Array<{ kind: LabelKind; id: string; reason: string }>;
   overflowList: OverflowEntry[];
+  overflowRenderTarget?: 'none' | 'canvas' | 'dom';
   lastAimTooltipLines?: string[];
   aimInvalidTarget?: boolean;
 }
@@ -451,7 +453,7 @@ export class OccupancySolver {
     );
   }
 
-  private isLegal(rect: LayoutRect, kind: LabelKind, ignoreContours = false): boolean {
+  private isLegal(rect: LayoutRect, kind: LabelKind): boolean {
     if (!this.isInsideViewport(rect)) return false;
 
     for (const d of this.domExclusions) {
@@ -477,11 +479,9 @@ export class OccupancySolver {
       if (rectsOverlap(rect, obsRect, BOX_GAP)) return false;
     }
 
-    // Reserve active danger perimeter contours (circle/cone/capsule)
-    if (!ignoreContours) {
-      for (const dc of this.dangerContours) {
-        if (rectIntersectsContour(rect, dc, CONTOUR_GAP)) return false;
-      }
+    // Reserve active danger perimeter contours (circle/cone/capsule) — NEVER relaxed!
+    for (const dc of this.dangerContours) {
+      if (rectIntersectsContour(rect, dc, CONTOUR_GAP)) return false;
     }
 
     return true;
@@ -492,9 +492,7 @@ export class OccupancySolver {
    * - Starting 8px beyond anchor bounds, try N, NE, E, SE, S, SW, W, NW at extra radii 0..72px
    * - First legal placement wins
    * - Safe-area 8px grid fallback ordered by (distSq, y, x)
-   * - For `aim_tooltip` only, if no contour-clear spot exists anywhere, retry grid ignoring danger contours
-   *   (still obeying viewport, DOM, placed boxes, disks, and obstacles) before falling back to overflow.
-   * - ZERO illegal fallbacks for plates, telegraphs, queue badges, terrain, or floats.
+   * - ZERO unsafe fallbacks ignoring disks, obstacles, DOM exclusions, or danger contours.
    */
   place(opts: {
     kind: LabelKind;
@@ -529,31 +527,6 @@ export class OccupancySolver {
     const outerW = w + strokePad * 2;
     const outerH = h + strokePad * 2;
 
-    const searchGrid = (ignoreContours: boolean): LayoutRect | null => {
-      let best: LayoutRect | null = null;
-      let bestDistSq = Infinity;
-      const step = 8;
-      const minX = VIEWPORT_MARGIN;
-      const maxX = this.width - VIEWPORT_MARGIN - outerW;
-      const minY = VIEWPORT_MARGIN;
-      const maxY = this.height - VIEWPORT_MARGIN - outerH;
-      for (let y = minY; y <= maxY; y += step) {
-        for (let x = minX; x <= maxX; x += step) {
-          const cand: LayoutRect = { x, y, w: outerW, h: outerH };
-          if (!this.isLegal(cand, kind, ignoreContours)) continue;
-          const dSq = rectCenterDistSq(cand, anchorX, anchorY);
-          if (
-            dSq < bestDistSq ||
-            (dSq === bestDistSq && best && (y < best.y || (y === best.y && x < best.x)))
-          ) {
-            bestDistSq = dSq;
-            best = cand;
-          }
-        }
-      }
-      return best;
-    };
-
     // 1. Strict N-first 8-direction ring search at extra radii 0..72 px
     for (const extra of EXTRA_RADII) {
       const dist = anchorRadius + ANCHOR_START_OFFSET + extra;
@@ -575,7 +548,7 @@ export class OccupancySolver {
           ry = anchorY - dist - outerH;
         }
         const cand: LayoutRect = { x: Math.round(rx), y: Math.round(ry), w: outerW, h: outerH };
-        if (this.isLegal(cand, kind, false)) {
+        if (this.isLegal(cand, kind)) {
           return this.commit(
             cand,
             kind,
@@ -583,8 +556,7 @@ export class OccupancySolver {
             anchorX,
             anchorY,
             extra > 0 || dir.dx !== 0 || dir.dy !== -1,
-            strokePad,
-            false
+            strokePad
           );
         }
       }
@@ -592,16 +564,29 @@ export class OccupancySolver {
 
     // 2. Safe-area 8px grid fallback ordered by (distSq, y, x)
     if (allowGridFallback) {
-      const best = searchGrid(false);
-      if (best) {
-        return this.commit(best, kind, id, anchorX, anchorY, true, strokePad, false);
-      }
-      // Aim tooltip contour-relax fallback (NEVER for plates or telegraphs!)
-      if (kind === 'aim_tooltip' && this.dangerContours.length > 0) {
-        const relaxed = searchGrid(true);
-        if (relaxed) {
-          return this.commit(relaxed, kind, id, anchorX, anchorY, true, strokePad, true);
+      let best: LayoutRect | null = null;
+      let bestDistSq = Infinity;
+      const step = 8;
+      const minX = VIEWPORT_MARGIN;
+      const maxX = this.width - VIEWPORT_MARGIN - outerW;
+      const minY = VIEWPORT_MARGIN;
+      const maxY = this.height - VIEWPORT_MARGIN - outerH;
+      for (let y = minY; y <= maxY; y += step) {
+        for (let x = minX; x <= maxX; x += step) {
+          const cand: LayoutRect = { x, y, w: outerW, h: outerH };
+          if (!this.isLegal(cand, kind)) continue;
+          const dSq = rectCenterDistSq(cand, anchorX, anchorY);
+          if (
+            dSq < bestDistSq ||
+            (dSq === bestDistSq && best && (y < best.y || (y === best.y && x < best.x)))
+          ) {
+            bestDistSq = dSq;
+            best = cand;
+          }
         }
+      }
+      if (best) {
+        return this.commit(best, kind, id, anchorX, anchorY, true, strokePad);
       }
     }
 
@@ -630,8 +615,7 @@ export class OccupancySolver {
     anchorX: number,
     anchorY: number,
     displaced: boolean,
-    strokePad: number,
-    relaxedContour: boolean
+    strokePad: number
   ): PlacedLabel {
     const label: PlacedLabel = {
       ...rect,
@@ -641,7 +625,6 @@ export class OccupancySolver {
       anchorY,
       displaced,
       strokePad,
-      ...(relaxedContour ? { relaxedContour: true } : {}),
     };
     this.placed.push(label);
     if (kind === 'aim_tooltip' || kind === 'enemy_telegraph' || kind === 'ally_telegraph') {
