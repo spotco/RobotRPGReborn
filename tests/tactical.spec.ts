@@ -276,9 +276,17 @@ async function assertHudIntegrity(
         y: number;
         w: number;
         h: number;
+        relaxedContour?: boolean;
       }>;
       const domEx = layout.domExclusions as Array<{ id: string; x: number; y: number; w: number; h: number }>;
       const disks = (layout.diskExclusions ?? []) as Array<{ x: number; y: number; r: number }>;
+      const obsEx = (layout.obstacleExclusions ?? []) as Array<{ x: number; y: number; w: number; h: number }>;
+      const contours = (layout.dangerContours ?? []) as Array<
+        | { kind: 'circle'; cx: number; cy: number; r: number }
+        | { kind: 'cone'; ox: number; oy: number; r: number; startAngle: number; endAngle: number }
+        | { kind: 'capsule'; ax: number; ay: number; bx: number; by: number; r: number }
+      >;
+      const suppressed = (layout.suppressed ?? []) as Array<{ kind: string; id: string; reason: string }>;
       const overflowList = (layout.overflowList ?? []) as Array<{ kind: string; id: string; reason: string }>;
 
       const overlaps = (
@@ -296,6 +304,146 @@ async function assertHudIntegrity(
         const dx = c.x - cx;
         const dy = c.y - cy;
         return dx * dx + dy * dy < (c.r - 0.5) * (c.r - 0.5);
+      };
+
+      const distSqPtRect = (px: number, py: number, r: { x: number; y: number; w: number; h: number }) => {
+        const cx = Math.max(r.x, Math.min(px, r.x + r.w));
+        const cy = Math.max(r.y, Math.min(py, r.y + r.h));
+        return (px - cx) ** 2 + (py - cy) ** 2;
+      };
+      const maxDistSqPtRect = (px: number, py: number, r: { x: number; y: number; w: number; h: number }) => {
+        const dx = Math.max(Math.abs(px - r.x), Math.abs(px - (r.x + r.w)));
+        const dy = Math.max(Math.abs(py - r.y), Math.abs(py - (r.y + r.h)));
+        return dx * dx + dy * dy;
+      };
+      const distSqPtSeg = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        if (lenSq <= 1e-9) return (px - ax) ** 2 + (py - ay) ** 2;
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+        return (px - (ax + t * dx)) ** 2 + (py - (ay + t * dy)) ** 2;
+      };
+      const segHitsRect = (
+        ax: number,
+        ay: number,
+        bx: number,
+        by: number,
+        r: { x: number; y: number; w: number; h: number },
+        pad: number
+      ) => {
+        const minX = r.x - pad;
+        const maxX = r.x + r.w + pad;
+        const minY = r.y - pad;
+        const maxY = r.y + r.h + pad;
+        const dx = bx - ax;
+        const dy = by - ay;
+        let t0 = 0;
+        let t1 = 1;
+        if (Math.abs(dx) <= 1e-9) {
+          if (ax < minX || ax > maxX) return false;
+        } else {
+          const tx1 = (minX - ax) / dx;
+          const tx2 = (maxX - ax) / dx;
+          t0 = Math.max(t0, Math.min(tx1, tx2));
+          t1 = Math.min(t1, Math.max(tx1, tx2));
+          if (t0 > t1) return false;
+        }
+        if (Math.abs(dy) <= 1e-9) {
+          if (ay < minY || ay > maxY) return false;
+        } else {
+          const ty1 = (minY - ay) / dy;
+          const ty2 = (maxY - ay) / dy;
+          t0 = Math.max(t0, Math.min(ty1, ty2));
+          t1 = Math.min(t1, Math.max(ty1, ty2));
+          if (t0 > t1) return false;
+        }
+        return true;
+      };
+      const inArc = (ang: number, start: number, end: number) => {
+        const twoPi = Math.PI * 2;
+        const diff = (((ang - start) % twoPi) + twoPi) % twoPi;
+        return diff <= end - start + 1e-9;
+      };
+      const hitsContour = (
+        r: { x: number; y: number; w: number; h: number },
+        c: (typeof contours)[number],
+        pad = 2
+      ) => {
+        if (c.kind === 'circle') {
+          const minD2 = distSqPtRect(c.cx, c.cy, r);
+          const maxD2 = maxDistSqPtRect(c.cx, c.cy, r);
+          const outer = c.r + pad;
+          const inner = Math.max(0, c.r - pad);
+          return minD2 <= outer * outer && maxD2 >= inner * inner;
+        }
+        if (c.kind === 'cone') {
+          const x1 = c.ox + Math.cos(c.startAngle) * c.r;
+          const y1 = c.oy + Math.sin(c.startAngle) * c.r;
+          const x2 = c.ox + Math.cos(c.endAngle) * c.r;
+          const y2 = c.oy + Math.sin(c.endAngle) * c.r;
+          if (segHitsRect(c.ox, c.oy, x1, y1, r, pad)) return true;
+          if (segHitsRect(c.ox, c.oy, x2, y2, r, pad)) return true;
+          const outer = c.r + pad;
+          const inner = Math.max(0, c.r - pad);
+          if (distSqPtRect(c.ox, c.oy, r) > outer * outer) return false;
+          if (maxDistSqPtRect(c.ox, c.oy, r) < inner * inner) return false;
+          const corners: Array<[number, number]> = [
+            [r.x, r.y],
+            [r.x + r.w, r.y],
+            [r.x, r.y + r.h],
+            [r.x + r.w, r.y + r.h],
+          ];
+          for (const [cx, cy] of corners) {
+            const d = Math.hypot(cx - c.ox, cy - c.oy);
+            if (d >= inner && d <= outer && inArc(Math.atan2(cy - c.oy, cx - c.ox), c.startAngle, c.endAngle)) return true;
+          }
+          const hEdges: Array<[number, number, number]> = [
+            [r.y, r.x, r.x + r.w],
+            [r.y + r.h, r.x, r.x + r.w],
+          ];
+          for (const [ey, xMin, xMax] of hEdges) {
+            const dy = ey - c.oy;
+            const disc = c.r * c.r - dy * dy;
+            if (disc < 0) continue;
+            const sq = Math.sqrt(disc);
+            for (const ix of [c.ox - sq, c.ox + sq]) {
+              if (ix >= xMin && ix <= xMax && inArc(Math.atan2(dy, ix - c.ox), c.startAngle, c.endAngle)) return true;
+            }
+          }
+          const vEdges: Array<[number, number, number]> = [
+            [r.x, r.y, r.y + r.h],
+            [r.x + r.w, r.y, r.y + r.h],
+          ];
+          for (const [ex, yMin, yMax] of vEdges) {
+            const dx = ex - c.ox;
+            const disc = c.r * c.r - dx * dx;
+            if (disc < 0) continue;
+            const sq = Math.sqrt(disc);
+            for (const iy of [c.oy - sq, c.oy + sq]) {
+              if (iy >= yMin && iy <= yMax && inArc(Math.atan2(iy - c.oy, dx), c.startAngle, c.endAngle)) return true;
+            }
+          }
+          return false;
+        }
+        const corners: Array<[number, number]> = [
+          [r.x, r.y],
+          [r.x + r.w, r.y],
+          [r.x, r.y + r.h],
+          [r.x + r.w, r.y + r.h],
+        ];
+        const minD2 = segHitsRect(c.ax, c.ay, c.bx, c.by, r, 0)
+          ? 0
+          : Math.min(
+              distSqPtRect(c.ax, c.ay, r),
+              distSqPtRect(c.bx, c.by, r),
+              ...corners.map(([cx, cy]) => distSqPtSeg(cx, cy, c.ax, c.ay, c.bx, c.by))
+            );
+        const outer = c.r + pad;
+        const inner = Math.max(0, c.r - pad);
+        if (minD2 > outer * outer) return false;
+        const maxD2 = Math.max(...corners.map(([cx, cy]) => distSqPtSeg(cx, cy, c.ax, c.ay, c.bx, c.by)));
+        return maxD2 >= inner * inner;
       };
 
       const isTaOrAim = (k: string) =>
@@ -327,10 +475,32 @@ async function assertHudIntegrity(
             issues.push(`Canvas label overlaps body/facing disk: ${a.id}`);
           }
         }
+        // Check against ALL intact obstacle exclusions (4 px gap!)
+        for (const ob of obsEx) {
+          if (overlaps(a, ob, 4 - 0.01)) {
+            issues.push(`Canvas label overlaps intact obstacle: ${a.id}`);
+          }
+        }
+        // Check against ALL danger contours (only aim_tooltip may ever set relaxedContour!)
+        if (a.relaxedContour && a.kind !== 'aim_tooltip') {
+          issues.push(`Non-aim label illegally relaxed danger contour: ${a.id}`);
+        }
+        if (!a.relaxedContour) {
+          for (const dc of contours) {
+            if (hitsContour(a, dc, 2)) {
+              issues.push(`Canvas label crosses ${dc.kind} danger contour: ${a.id}`);
+            }
+          }
+        }
       }
 
       if (overflowList.length > 0) {
         issues.push(`Unplaced overflow labels: ${overflowList.map((o) => o.id).join(', ')}`);
+      }
+      for (const s of suppressed) {
+        if (s.kind !== 'routine_float') {
+          issues.push(`Non-routine label suppressed: ${s.kind}:${s.id} (${s.reason})`);
+        }
       }
 
       return issues;
@@ -362,6 +532,12 @@ async function worldToCanvasClient(page: Page, xMm: number, zMm: number): Promis
       const api = (window as unknown as { __ROBOT_RPG__: any }).__ROBOT_RPG__;
       const obs = api.observe();
       const layout = (window as unknown as { __ROBOT_RPG_LAYOUT__: () => any }).__ROBOT_RPG_LAYOUT__();
+      if (layout.camera) {
+        return {
+          x: rect.left + rect.width / 2 + (x - layout.camera.centerX) * layout.camera.pxPerMm,
+          y: rect.top + rect.height / 2 + (z - layout.camera.centerZ) * layout.camera.pxPerMm,
+        };
+      }
       const safe = layout.safeBounds;
       const scale = Math.min((safe.w * 0.9) / obs.arena.width, (safe.h * 0.9) / obs.arena.depth);
       const viewCenterX = safe.x + safe.w / 2;
@@ -457,13 +633,43 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await expect(page.getByTestId('unit-inspector')).toBeVisible();
     await expect(page.getByTestId('pilot-card-ally_ren')).toContainText('100/100');
 
-    // Flank button mirrors F, Shift-queues, and Unit Inspector shows FIFO queued command
+    // Flank button mirrors F, Shift-queues, Unit Inspector shows FIFO queued command AND canvas renders queue_badge!
     await expect(page.getByTestId('flank-button')).toContainText('Flank Sentinel (F)');
     await page.getByTestId('flank-button').click();
     await page.keyboard.down('Shift');
     await page.getByTestId('flank-button').click();
     await page.keyboard.up('Shift');
     await expect(page.getByTestId('unit-inspector')).toContainText('1. FLANK Sentinel');
+    const hasQueueBadge = await page.evaluate(() => {
+      const layout = (window as any).__ROBOT_RPG_LAYOUT__();
+      return layout.placed.some((p: any) => p.kind === 'queue_badge');
+    });
+    expect(hasQueueBadge).toBe(true);
+
+    // Allied inspection MUST stay on ally AND MUST NOT break Flank enemy target!
+    await page.locator('[data-inspect-id="ally_kurumi"]').click();
+    await expect(page.getByTestId('unit-inspector')).toContainText('Kurumi (ALLY)');
+    await expect(page.getByTestId('flank-button')).toContainText('Flank Sentinel (F)');
+
+    // Keyboard-safe enemy monitor row: Space inspects without resuming; focus persists across ticks!
+    const sentRow = page.locator('[data-enemy-monitor="enemy_sentinel"]');
+    await sentRow.focus();
+    await page.keyboard.press('Space');
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.isPaused())).toBe(true);
+    await expect(page.getByTestId('unit-inspector')).toContainText('Sentinel (ENEMY)');
+    await page.evaluate(() => (window as any).__ROBOT_RPG__.exec('advance 2'));
+    const focusedAfterTick = await page.evaluate(
+      () => document.activeElement?.getAttribute('data-enemy-monitor') ?? null
+    );
+    expect(focusedAfterTick).toBe('enemy_sentinel');
+
+    // HITS tab focus & Tab traversal must NOT toggle combat pause!
+    await page.getByTestId('tab-hits').click();
+    await page.getByTestId('tab-hits').focus();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.isPaused())).toBe(true);
+    await expect(page.getByTestId('recent-hits')).toBeFocused();
+    await page.getByTestId('tab-inspect').click();
 
     // Select Kurumi (2), activate Q (aura), arm E then cancel with Esc
     await page.keyboard.press('2');
@@ -513,17 +719,27 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(prefsAfterLoad.speed).toBe(2);
     expect(prefsAfterLoad.ap.enemyBreak).toBe(true);
 
-    // Camera pan / wheel zoom / refit cleanly without error
+    // Camera pan / wheel zoom / Home refit MUST measurably change and restore projection!
     await page.getByTestId('play-again-btn').click();
+    const camInit = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__().camera);
+    const pInit = await worldToCanvasClient(page, 12000, 8000);
     await page.keyboard.down('d');
-    await page.waitForTimeout(80);
+    await page.waitForTimeout(120);
     await page.keyboard.up('d');
+    const pAfterPan = await worldToCanvasClient(page, 12000, 8000);
+    expect(pAfterPan.x).toBeLessThan(pInit.x - 5);
     const canvasBox = await page.getByTestId('combat-canvas').boundingBox();
-    if (canvasBox) {
-      await page.mouse.move(canvasBox.x + canvasBox.width / 2, canvasBox.y + canvasBox.height / 2);
-      await page.mouse.wheel(0, -120);
-    }
+    expect(canvasBox).not.toBeNull();
+    await page.mouse.move(canvasBox!.x + canvasBox!.width / 2, canvasBox!.y + canvasBox!.height / 2);
+    await page.mouse.wheel(0, -240);
+    const camAfterZoom = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__().camera);
+    expect(camAfterZoom.pxPerMm).toBeGreaterThan(camInit.pxPerMm * 1.05);
     await page.keyboard.press('Home');
+    const camAfterHome = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__().camera);
+    const pAfterHome = await worldToCanvasClient(page, 12000, 8000);
+    expect(Math.abs(camAfterHome.pxPerMm - camInit.pxPerMm)).toBeLessThan(1e-4);
+    expect(Math.abs(pAfterHome.x - pInit.x)).toBeLessThan(1.5);
+    expect(Math.abs(pAfterHome.y - pInit.y)).toBeLessThan(1.5);
 
     expect(errors).toEqual([]);
   });
@@ -692,11 +908,127 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(stops[1].text).toContain('Frontal Cleave Attack');
     expect(stops[2].text).toContain('Arcing Area Bomb');
 
-    // Combat-focused Tab resumes cleanly
-    await page.evaluate(() => (window as any).__ROBOT_RPG__.pause());
-    await page.locator('canvas').focus().catch(() => {});
+    // Combat-focused Tab dismisses VISIBLY shown autopause banner and resumes cleanly (NO pre-clear!)
+    await expect(page.getByTestId('autopause-banner')).toBeVisible();
+    await page.locator('canvas').focus();
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.isPaused())).toBe(false);
+    await expect(page.getByTestId('autopause-banner')).toBeHidden();
+
+    // 5-step clock frame stops at FIRST trigger tick (T=6) and discards remaining accumulator!
+    const firstTriggerStop = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      const clk = (window as any).__TEST_CLOCK__;
+      api.reset();
+      api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: false, criticalHp: false });
+      api.setPlaybackSpeed(1);
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 3');
+      api.resume();
+      clk.stepMs(500); // 5 ticks budget: T=3..8, MUST stop at T=6!
+      const stopTick = api.observe().tick;
+      const stoppedPaused = api.isPaused();
+      api.resume();
+      clk.stepMs(0); // leftover accumulator must be discarded
+      const afterResumeTick = api.observe().tick;
+      return { stopTick, stoppedPaused, afterResumeTick };
+    });
+    expect(firstTriggerStop).toEqual({ stopTick: 6, stoppedPaused: true, afterResumeTick: 6 });
+
+    // Second instance of same dangerous cast triggers autopause again!
+    const repeatedCastCheck = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      const clk = (window as any).__TEST_CLOCK__;
+      api.reset();
+      api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: false, criticalHp: false });
+      api.setPlaybackSpeed(0.25);
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel');
+      const seenBySkill = new Map<string, number[]>();
+      api.resume();
+      for (let i = 0; i < 120; i++) {
+        if (api.observe().result !== 'running') break;
+        clk.stepMs(400);
+        if (api.isPaused()) {
+          const ev = api.getLastAutopauseEvent();
+          if (ev) {
+            for (const c of ev.causes) {
+              if (c.rule === 'dangerousCasts' && c.skillId && c.actionId !== null) {
+                const list = seenBySkill.get(c.skillId) ?? [];
+                if (!list.includes(c.actionId)) list.push(c.actionId);
+                seenBySkill.set(c.skillId, list);
+              }
+            }
+          }
+          api.resume();
+        }
+      }
+      return Array.from(seenBySkill.entries()).filter(([, ids]) => ids.length >= 2);
+    });
+    expect(repeatedCastCheck.length).toBeGreaterThanOrEqual(1);
+
+    // Prior-boundary mark retention: at A25 `exec("advance 1")` retains Ren's original mark in the monitor!
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec([
+        'kurumi channel Q',
+        'kurumi focus sentinel',
+        'ren flank sentinel',
+        'advance 3',
+        'simone cast E hound',
+        'manami cast Q hound',
+        'advance 15',
+        'kurumi cast E sentinel',
+        'manami cast E 9.6 7.6',
+        'advance 7',
+      ].join('\n'));
+      api.exec('advance 1');
+    });
+    await expect(page.locator('[data-enemy-monitor="enemy_mortar"]')).toContainText('Marked: Ren');
+
+    // Loading a replay mid-cast does NOT retro-trigger autopause!
+    const midCastLoad = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: true, alliedBreak: true, criticalHp: true });
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 16');
+      const midCastReplay = api.exportReplay();
+      api.reset();
+      api.loadReplay(midCastReplay);
+      return {
+        paused: api.isPaused(),
+        lastAp: api.getLastAutopauseEvent(),
+        bannerHidden: document.getElementById('autopause-banner')?.classList.contains('hidden') ?? false,
+      };
+    });
+    expect(midCastLoad).toEqual({ paused: true, lastAp: null, bannerHidden: true });
+
+    // Simultaneous causes show +N button and clicking it expands secondary causes!
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      const clk = (window as any).__TEST_CLOCK__;
+      api.reset();
+      api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: false, criticalHp: false });
+      api.setPlaybackSpeed(0.25);
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nautopause add casting hound');
+      api.resume();
+      for (let i = 0; i < 8; i++) {
+        if (api.isPaused()) break;
+        clk.stepMs(400);
+      }
+    });
+    const moreBtn = page.locator('[data-ap-toggle-more]');
+    await expect(moreBtn).toBeVisible();
+    await expect(moreBtn).toContainText('+1');
+    await moreBtn.click();
+    await expect(page.locator('.ap-banner-list')).toBeVisible();
+    await expect(moreBtn).toContainText('HIDE');
+    // Space while focused on banner toggle button MUST NOT resume combat (just collapses list!)
+    await moreBtn.focus();
+    await page.keyboard.press('Space');
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.isPaused())).toBe(true);
+    await expect(moreBtn).toContainText('+1');
+    await page.getByTestId('autopause-resume').click();
+    await expect(page.getByTestId('autopause-banner')).toBeHidden();
 
     // Zero-step `advance until alive ren max 5` pauses running combat!
     await page.evaluate(() => {
@@ -720,7 +1052,30 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     expect(dslAp.ev).not.toBeNull();
     expect(dslAp.ev.causes[0].rule).toBe('dsl');
 
-    // Stationary cursor moving/dying target aim test (NO extra mousemove!)
+    // Invalid target feedback (empty ground & wrong-team unit) during unit-targeted aim!
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+    });
+    const emptyGround = await worldToCanvasClient(page, 2000, 2000);
+    await page.keyboard.press('3');
+    await page.keyboard.press('q');
+    await page.mouse.move(emptyGround.x, emptyGround.y);
+    const emptyTip = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__());
+    expect(emptyTip.aimInvalidTarget).toBe(true);
+    expect((emptyTip.lastAimTooltipLines ?? []).join(' ')).toContain('INVALID TARGET');
+
+    const kurumiPos = await page.evaluate(() =>
+      (window as any).__ROBOT_RPG__.observe().units.find((u: any) => u.id === 'ally_kurumi').body
+    );
+    const kurumiPt = await worldToCanvasClient(page, kurumiPos.x, kurumiPos.z);
+    await page.mouse.move(kurumiPt.x, kurumiPt.y);
+    const wrongTeamTip = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__());
+    expect(wrongTeamTip.aimInvalidTarget).toBe(true);
+    expect((wrongTeamTip.lastAimTooltipLines ?? []).join(' ')).toContain('Kurumi is ally');
+    await page.keyboard.press('Escape');
+
+    // Stationary cursor: displayed target matches click confirmation & handles moving target (NO extra mousemove!)
     const stationaryAim = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
@@ -731,8 +1086,11 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await page.keyboard.press('3');
     await page.keyboard.press('q');
     await page.mouse.move(sentScreen.x, sentScreen.y);
-    // Advance without moving mouse — preview must remain consistent and click confirms only valid displayed target
     await page.evaluate(() => (window as any).__ROBOT_RPG__.exec('advance 2'));
+    const preClickLines = await page.evaluate(
+      () => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' ')
+    );
+    expect(preClickLines).toContain('Sentinel');
     await page.mouse.click(sentScreen.x, sentScreen.y);
     const manamiAfter = await page.evaluate(() => {
       const u = (window as any).__ROBOT_RPG__.observe().units.find((x: any) => x.id === 'ally_manami');
@@ -740,6 +1098,126 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     });
     expect(manamiAfter.fg).toBe('manami_ranged');
     expect(manamiAfter.target).toBe('enemy_sentinel');
+
+    // Stationary cursor dying target -> clears to INVALID TARGET without moving mouse!
+    const houndLow = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 3\nsimone cast E hound\nmanami cast Q hound\nadvance 15\nkurumi cast E sentinel\nmanami cast E 9.6 7.6\nadvance 12');
+      const h = api.observe().units.find((u: any) => u.id === 'enemy_hound');
+      return { alive: h.alive, hp: h.resources.hp, body: h.body };
+    });
+    if (houndLow.alive) {
+      const houndPt = await worldToCanvasClient(page, houndLow.body.x, houndLow.body.z);
+      await page.keyboard.press('3');
+      await page.keyboard.press('q');
+      await page.mouse.move(houndPt.x, houndPt.y);
+      const aliveLines = await page.evaluate(
+        () => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' ')
+      );
+      expect(aliveLines).toContain('Hound');
+      const houndDead = await page.evaluate(() => {
+        const api = (window as any).__ROBOT_RPG__;
+        // Do NOT cancel Manami's Barrage; let its T=33 pulse kill Hound while cursor stays stationary!
+        api.exec('advance 4');
+        return !api.observe().units.find((u: any) => u.id === 'enemy_hound').alive;
+      });
+      expect(houndDead).toBe(true);
+      const deadTip = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__());
+      expect(deadTip.aimInvalidTarget).toBe(true);
+      await page.keyboard.press('Escape');
+    }
+
+    // Mixed-team overlap: enemy-targeted aim picks Sentinel even when cursor is inside BOTH
+    // Kurumi's and Sentinel's pick disks AND closer to Kurumi than Sentinel!
+    const mixedPos = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 10');
+      const s0 = api.observe().units.find((u: any) => u.id === 'enemy_sentinel').body;
+      // Move Kurumi right up to Sentinel's edge so pick disks genuinely overlap!
+      const destX = ((s0.x - 1350) / 1000).toFixed(2);
+      const destZ = (s0.z / 1000).toFixed(2);
+      api.exec(`kurumi move ${destX} ${destZ}\nadvance 6`);
+      const obs = api.observe();
+      const s = obs.units.find((u: any) => u.id === 'enemy_sentinel').body;
+      const k = obs.units.find((u: any) => u.id === 'ally_kurumi').body;
+      const pxPerMm = (window as any).__ROBOT_RPG_LAYOUT__().camera.pxPerMm;
+      return { s, k, pxPerMm };
+    });
+    const kPt = await worldToCanvasClient(page, mixedPos.k.x, mixedPos.k.z);
+    const sPt = await worldToCanvasClient(page, mixedPos.s.x, mixedPos.s.z);
+    const rSent = Math.max(14, mixedPos.s.radius * mixedPos.pxPerMm + 4);
+    const rKur = Math.max(14, mixedPos.k.radius * mixedPos.pxPerMm + 4);
+    const ksDx = kPt.x - sPt.x;
+    const ksDy = kPt.y - sPt.y;
+    const ksDist = Math.hypot(ksDx, ksDy);
+    // Point strictly inside Sentinel's pick disk (rSent - 3), biased toward Kurumi!
+    const stepFromSent = Math.min(rSent - 3, ksDist * 0.65);
+    const mixedProbe =
+      ksDist > 1
+        ? { x: sPt.x + (ksDx / ksDist) * stepFromSent, y: sPt.y + (ksDy / ksDist) * stepFromSent }
+        : { x: sPt.x, y: sPt.y };
+    expect(Math.hypot(mixedProbe.x - sPt.x, mixedProbe.y - sPt.y)).toBeLessThanOrEqual(rSent);
+    expect(Math.hypot(mixedProbe.x - kPt.x, mixedProbe.y - kPt.y)).toBeLessThanOrEqual(rKur);
+    await page.keyboard.press('3');
+    await page.keyboard.press('q');
+    await page.mouse.move(mixedProbe.x, mixedProbe.y);
+    const mixedLines = await page.evaluate(
+      () => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' ')
+    );
+    expect(mixedLines).toContain('Sentinel');
+    await page.mouse.click(mixedProbe.x, mixedProbe.y);
+    const mixedPicked = await page.evaluate(
+      () => (window as any).__ROBOT_RPG__.observe().units.find((x: any) => x.id === 'ally_manami').actions.foreground?.targetId ?? null
+    );
+    expect(mixedPicked).toBe('enemy_sentinel');
+
+    // Same-team enemy overlap: displayed enemy target BEFORE click MUST match confirmed target!
+    const sameTeamPos = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 22');
+      const obs = api.observe();
+      const s = obs.units.find((u: any) => u.id === 'enemy_sentinel');
+      const h = obs.units.find((u: any) => u.id === 'enemy_hound');
+      const pxPerMm = (window as any).__ROBOT_RPG_LAYOUT__().camera.pxPerMm;
+      return { s: s?.alive ? s.body : null, h: h?.alive ? h.body : null, pxPerMm };
+    });
+    expect(sameTeamPos.s).not.toBeNull();
+    expect(sameTeamPos.h).not.toBeNull();
+    {
+      const sp = await worldToCanvasClient(page, sameTeamPos.s.x, sameTeamPos.s.z);
+      const hp = await worldToCanvasClient(page, sameTeamPos.h.x, sameTeamPos.h.z);
+      const rH = Math.max(14, sameTeamPos.h.radius * sameTeamPos.pxPerMm + 4);
+      const shDx = sp.x - hp.x;
+      const shDy = sp.y - hp.y;
+      const shDist = Math.hypot(shDx, shDy);
+      // Probe inside Hound's disk biased toward Sentinel
+      const stepFromHound = Math.min(rH - 3, shDist * 0.45);
+      const probe =
+        shDist > 1
+          ? { x: hp.x + (shDx / shDist) * stepFromHound, y: hp.y + (shDy / shDist) * stepFromHound }
+          : { x: hp.x, y: hp.y };
+      await page.keyboard.press('3');
+      await page.keyboard.press('q');
+      await page.mouse.move(probe.x, probe.y);
+      const tipText = await page.evaluate(
+        () => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' ')
+      );
+      expect(tipText).not.toContain('INVALID TARGET');
+      const expectedId = tipText.includes('Hound')
+        ? 'enemy_hound'
+        : tipText.includes('Sentinel')
+          ? 'enemy_sentinel'
+          : null;
+      expect(expectedId).not.toBeNull();
+      await page.mouse.click(probe.x, probe.y);
+      const confirmedId = await page.evaluate(
+        () => (window as any).__ROBOT_RPG__.observe().units.find((x: any) => x.id === 'ally_manami').actions.foreground?.targetId ?? null
+      );
+      expect(confirmedId).toBe(expectedId);
+    }
 
     expect(errors).toEqual([]);
   });
@@ -894,6 +1372,9 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     });
     await expect(page.getByTestId('autopause-banner')).toBeVisible();
     await expect(page.getByTestId('autopause-banner')).toContainText('Frontal Cleave Attack');
+    // Manami E MUST show BUSY (NOT READY!) during Q recovery at A16!
+    await expect(page.getByTestId('skill-ally_manami-E')).toContainText('BUSY');
+    await expect(page.getByTestId('skill-ally_manami-E')).not.toContainText('READY');
     await assertHudIntegrity(page, 'desktop_02_live_a16_autopause', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_02_live_a16_autopause.png') });
 
@@ -982,20 +1463,32 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'desktop_07_aim_ren_q_expiry_b124_base', 'aiming');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop_07_aim_ren_q_expiry_b124_base.png') });
 
-    // Base B126 equality check (247 HP · 32 BR, Broken expires at T=130 == impact T=130!)
+    // Base B126 equality check (247 HP · 32 BR, Broken expires at T=130 == impact T=130!) — assert RENDERED tooltip!
     const b126Replay = buildBaseBReplayAtTick(126);
-    const b126Prev = await page.evaluate((r) => {
+    const sentPosB126 = await page.evaluate((r) => {
       const api = (window as any).__ROBOT_RPG__;
       api.loadReplay(r);
-      return api.preview('ren cast Q sentinel');
+      return api.observe().units.find((u: any) => u.id === 'enemy_sentinel').body;
     }, b126Replay);
+    const b126Prev = await page.evaluate(() => (window as any).__ROBOT_RPG__.preview('ren cast Q sentinel'));
     expect(b126Prev.predictedDamage.enemy_sentinel).toBe(247);
     expect(b126Prev.predictedBreak.enemy_sentinel).toBe(32);
+    const b126SentScreen = await worldToCanvasClient(page, sentPosB126.x, sentPosB126.z);
+    await page.keyboard.press('1');
+    await page.keyboard.press('q');
+    await page.mouse.move(b126SentScreen.x, b126SentScreen.y);
+    const b126TipText = await page.evaluate(
+      () => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' ').replace(/\s+/g, ' ')
+    );
+    expect(b126TipText).toContain('247');
+    expect(b126TipText).toContain('32');
+    expect(b126TipText).toContain('BROKEN EXPIRES BEFORE IMPACT');
+    expect(b126TipText).toContain('same tick · expires first');
 
     // Reload REVISED content cleanly via page.goto('/') before revised B124 & desktop_08!
     await page.goto('/');
     await waitForBoot(page);
-    const revB124Prev = await page.evaluate(() => {
+    const revSentB124 = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.exec([
         'kurumi focus sentinel',
@@ -1037,10 +1530,22 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
         'advance 16',
         'manami cast E 8 8',
       ].join('\n'));
-      return api.preview('ren cast Q sentinel');
+      return {
+        prev: api.preview('ren cast Q sentinel'),
+        body: api.observe().units.find((u: any) => u.id === 'enemy_sentinel').body,
+      };
     });
-    expect(revB124Prev.predictedDamage.enemy_sentinel).toBe(247);
-    expect(revB124Prev.predictedBreak.enemy_sentinel).toBe(32);
+    expect(revSentB124.prev.predictedDamage.enemy_sentinel).toBe(247);
+    expect(revSentB124.prev.predictedBreak.enemy_sentinel).toBe(32);
+    const revB124Screen = await worldToCanvasClient(page, revSentB124.body.x, revSentB124.body.z);
+    await page.keyboard.press('1');
+    await page.keyboard.press('q');
+    await page.mouse.move(revB124Screen.x, revB124Screen.y);
+    const revB124TipText = await page.evaluate(
+      () => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' ')
+    );
+    expect(revB124TipText).toContain('247');
+    expect(revB124TipText).toContain('32');
 
     // 08: Revised content! Autopause popover open + autopause banner + aiming in crowded melee (A16)
     await page.evaluate(() => {
@@ -1084,20 +1589,38 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     await assertHudIntegrity(page, 'laptop_01_start_paused', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'laptop_01_start_paused.png') });
 
-    // Laptop 02: A at T=26 auto-paused on Mortar Bomb
-    await page.evaluate(() => {
+    // Laptop 02: A at T=26 auto-paused on Mortar Bomb using CANONICAL A schedule (orders at T=0, T=3, T=18!)
+    const a26State = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
+      const clk = (window as any).__TEST_CLOCK__;
       api.reset();
+      api.setAutopauseConfig({ dangerousCasts: true, enemyBreak: false, alliedBreak: true, criticalHp: true });
+      api.setPlaybackSpeed(0.25);
       api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel');
       api.resume();
-      for (let i = 0; i < 6; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(400);
+      // Step to T=3
+      for (let i = 0; i < 3; i++) if (!api.isPaused()) clk.stepMs(400);
+      if (api.observe().tick !== 3) throw new Error(`Expected T=3, got ${api.observe().tick}`);
       api.exec('simone cast E hound\nmanami cast Q hound');
+      // Step through T=6 (Hound Bite autopause) and T=16 (Sentinel Cleave autopause)
+      for (let i = 0; i < 4; i++) if (!api.isPaused()) clk.stepMs(400);
+      if (!api.isPaused() || api.observe().tick !== 6) throw new Error(`Expected T=6 autopause, got T=${api.observe().tick}`);
       api.resume();
-      for (let i = 0; i < 12; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(400);
+      for (let i = 0; i < 12; i++) if (!api.isPaused()) clk.stepMs(400);
+      if (!api.isPaused() || api.observe().tick !== 16) throw new Error(`Expected T=16 autopause, got T=${api.observe().tick}`);
+      api.resume();
+      // Step 2 ticks to T=18
+      for (let i = 0; i < 2; i++) if (!api.isPaused()) clk.stepMs(400);
+      if (api.observe().tick !== 18) throw new Error(`Expected T=18, got ${api.observe().tick}`);
       api.exec('kurumi cast E sentinel\nmanami cast E 9.6 7.6');
-      api.resume();
-      for (let i = 0; i < 12; i++) if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(400);
+      // Step to T=26 (Mortar Bomb autopause)
+      for (let i = 0; i < 12; i++) if (!api.isPaused()) clk.stepMs(400);
+      const obs = api.observe();
+      const manami = obs.units.find((u: any) => u.id === 'ally_manami');
+      return { tick: obs.tick, manamiSkill: manami.actions.foreground?.skillId ?? null };
     });
+    expect(a26State.tick).toBe(26);
+    expect(a26State.manamiSkill).toBe('manami_barrage');
     await expect(page.getByTestId('autopause-banner')).toContainText('Arcing Area Bomb');
     await assertHudIntegrity(page, 'laptop_02_live_a26_autopause', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'laptop_02_live_a26_autopause.png') });
@@ -1130,6 +1653,19 @@ test.describe('Tactical Combat v3.1 — Clock, Autopause, Parity, Readability & 
     });
     await assertHudIntegrity(page, 'laptop_03_paused_b53_crowded', 'paused');
     await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'laptop_03_paused_b53_crowded.png') });
+
+    // Verify visible HITS tab scrolling when populated at 1280×720!
+    await page.getByTestId('tab-hits').click();
+    const hitsScroll = await page.evaluate(() => {
+      const scroller = document.getElementById('monitor-secondary-scroll')!;
+      const before = scroller.scrollTop;
+      scroller.scrollTop = 120;
+      const after = scroller.scrollTop;
+      return { sh: scroller.scrollHeight, ch: scroller.clientHeight, before, after };
+    });
+    expect(hitsScroll.sh).toBeGreaterThan(hitsScroll.ch);
+    expect(hitsScroll.after).toBeGreaterThan(hitsScroll.before);
+    await page.getByTestId('tab-inspect').click();
 
     // Laptop 04: M at T=24 aiming Manami Q through cover_north -> COVERED -30% DMG
     const mMortar = await page.evaluate(() => {

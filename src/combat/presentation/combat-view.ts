@@ -18,7 +18,9 @@ import { formatMm } from '../core/math';
 import { buildAimTooltipContent } from './aim-tooltip';
 import {
   CircleExclusion,
+  computeArenaFitBounds,
   computeSafeBounds,
+  DangerContour,
   DomExclusion,
   edgePriorityRank,
   LayoutRect,
@@ -150,11 +152,23 @@ interface FloatJob {
   h: number;
 }
 
-interface QueueMarker {
+interface QueueMarkerJob {
+  id: string;
+  anchorX: number;
+  anchorY: number;
+  anchorRadius: number;
+  color: string;
+  label: string;
+  summary: string;
+  w: number;
+  h: number;
+}
+
+interface GroundLockMarker {
   x: number;
   y: number;
   color: string;
-  label: string;
+  isEnemy: boolean;
 }
 
 /**
@@ -281,7 +295,9 @@ export class TopDownCombatView {
   constructor(host: HTMLElement) {
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'combat-canvas';
+    this.canvas.tabIndex = 0;
     this.canvas.setAttribute('data-testid', 'combat-canvas');
+    this.canvas.setAttribute('aria-label', 'Combat arena canvas');
     host.innerHTML = '';
     host.appendChild(this.canvas);
     const ctx = this.canvas.getContext('2d');
@@ -319,12 +335,12 @@ export class TopDownCombatView {
   ): void {
     const safe =
       domExclusions && domExclusions.length > 0
-        ? computeSafeBounds(this.width, this.height, domExclusions)
+        ? computeArenaFitBounds(this.width, this.height, domExclusions)
         : {
             x: 16,
-            y: 62,
+            y: 94,
             w: Math.max(240, this.width - 304),
-            h: Math.max(180, this.height - 252),
+            h: Math.max(180, this.height - 312),
           };
 
     // 5% padding around arena inside unobstructed measured safe area (§27.1, §4.4)
@@ -669,9 +685,8 @@ export class TopDownCombatView {
       const isArcOver = aimTerrain?.arcOverWalls.includes(o.id) ?? false;
       const isDamaged = aimTerrain?.obstacles.some((d) => d.id === o.id) ?? false;
 
-      if (isBlocked || isCovered || isArcOver || isDamaged) {
-        obstacleExclusions.push({ x: p0.x - 2, y: p0.y - 2, w: w + 4, h: h + 4 });
-      }
+      // Reserve ALL intact obstacles across ALL modes so plates/labels never mask walls or cover!
+      obstacleExclusions.push({ x: p0.x - 2, y: p0.y - 2, w: w + 4, h: h + 4 });
 
       ctx.fillStyle = o.kind === 'high' ? COLORS.highObstacle : COLORS.lowObstacle;
       ctx.fillRect(p0.x, p0.y, w, h);
@@ -730,23 +745,9 @@ export class TopDownCombatView {
     }
 
     // =========================================================================
-    // LAYER 3: Planned movement paths & queued dotted lines (FIFO markers drawn after bodies!)
+    // LAYER 3: Planned movement paths & queued dotted lines (FIFO badges placed by solver!)
     // =========================================================================
-    const queueMarkers: QueueMarker[] = [];
-    const markerCounts = new Map<string, number>();
-    const addQueueMarker = (x: number, y: number, color: string, label: string) => {
-      const bucket = `${Math.round(x / 16)},${Math.round(y / 16)}`;
-      const count = markerCounts.get(bucket) ?? 0;
-      markerCounts.set(bucket, count + 1);
-      const angle = (count * Math.PI) / 3 - Math.PI / 4;
-      const rad = count === 0 ? 0 : 14 + Math.floor(count / 6) * 12;
-      queueMarkers.push({
-        x: x + Math.cos(angle) * rad,
-        y: y + Math.sin(angle) * rad,
-        color,
-        label,
-      });
-    };
+    const queueJobs: QueueMarkerJob[] = [];
 
     for (const u of living) {
       const isSelected = u.id === state.selectedActorId;
@@ -786,32 +787,41 @@ export class TopDownCombatView {
           let color = COLORS.ally;
           let isUnitOrSelf = false;
           let targetBodyR = 0;
+          let linkedGlyph = '';
+          let summaryAction: string = raw.kind.toUpperCase();
 
           if (raw.kind === 'move') {
             dest = raw.pos;
+            summaryAction = `MOVE (${formatMm(raw.pos.x)},${formatMm(raw.pos.z)})`;
           } else if (raw.kind === 'focus' || raw.kind === 'flank' || raw.kind === 'kite') {
             const tgt = byId.get(raw.targetId);
             if (tgt) {
               dest = { x: tgt.body.x, z: tgt.body.z };
               isUnitOrSelf = true;
               targetBodyR = Math.max(8, tgt.body.radius * this.camera.pxPerMm);
+              linkedGlyph = unitGlyph(tgt);
+              summaryAction = `${raw.kind.toUpperCase()} ${tgt.displayName}`;
             }
             color = '#ffd166';
           } else if (raw.kind === 'cast') {
             color = COLORS.allyArea;
             if (raw.target.kind === 'point') {
               dest = raw.target.pos;
+              summaryAction = `CAST ${raw.slot} (${formatMm(raw.target.pos.x)},${formatMm(raw.target.pos.z)})`;
             } else if (raw.target.kind === 'unit') {
               const tgt = byId.get(raw.target.id);
               if (tgt) {
                 dest = { x: tgt.body.x, z: tgt.body.z };
                 isUnitOrSelf = true;
                 targetBodyR = Math.max(8, tgt.body.radius * this.camera.pxPerMm);
+                linkedGlyph = unitGlyph(tgt);
+                summaryAction = `CAST ${raw.slot} ${tgt.displayName}`;
               }
             } else {
               dest = { x: u.body.x, z: u.body.z };
               isUnitOrSelf = true;
               targetBodyR = Math.max(8, u.body.radius * this.camera.pxPerMm);
+              summaryAction = `CAST ${raw.slot} self`;
             }
           } else if (raw.kind === 'hold' || raw.kind === 'stop') {
             dest = { x: prevPt.x, z: prevPt.z };
@@ -836,8 +846,21 @@ export class TopDownCombatView {
             ctx.setLineDash([]);
             ctx.restore();
           }
-          const offsetY = isUnitOrSelf ? -(targetBodyR + 12) : 0;
-          addQueueMarker(b.x, b.y + offsetY, color, `#${qIdx + 1}`);
+          const label = linkedGlyph ? `#${qIdx + 1}→${linkedGlyph}` : `#${qIdx + 1}`;
+          ctx.font = `800 8px ${FONT_MONO}`;
+          const bw = Math.max(17, Math.ceil(ctx.measureText(label).width + 6));
+          const bh = 13;
+          queueJobs.push({
+            id: `q_${u.id}_${qIdx + 1}`,
+            anchorX: b.x,
+            anchorY: b.y,
+            anchorRadius: isUnitOrSelf ? targetBodyR + 10 : 6,
+            color,
+            label,
+            summary: `${unitGlyph(u)} #${qIdx + 1}: ${summaryAction}`,
+            w: bw,
+            h: bh,
+          });
           prevPt = dest;
         });
       }
@@ -848,6 +871,8 @@ export class TopDownCombatView {
     // =========================================================================
     const telegraphJobs: TelegraphJob[] = [];
     const telegraphMarkers: CircleExclusion[] = [];
+    const dangerContours: DangerContour[] = [];
+    const groundLockMarkers: GroundLockMarker[] = [];
 
     const processCommitted = (isEnemy: boolean) => {
       for (const u of living) {
@@ -906,6 +931,7 @@ export class TopDownCombatView {
           ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
+          dangerContours.push({ kind: 'circle', cx: c.x, cy: c.y, r });
 
           if (fp.originRadius === 0) {
             ctx.strokeStyle = isEnemy ? 'rgba(255, 75, 85, 0.72)' : 'rgba(85, 223, 255, 0.72)';
@@ -917,18 +943,8 @@ export class TopDownCombatView {
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Crisp locked-point crosshair (NOT obscuring solid dot)
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = 1.8;
-            ctx.beginPath();
-            ctx.moveTo(c.x - 8, c.y);
-            ctx.lineTo(c.x + 8, c.y);
-            ctx.moveTo(c.x, c.y - 8);
-            ctx.lineTo(c.x, c.y + 8);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.arc(c.x, c.y, 4.5, 0, Math.PI * 2);
-            ctx.stroke();
+            // Ground-lock marker painted AFTER bodies/identity so it stays readable when occupied!
+            groundLockMarkers.push({ x: c.x, y: c.y, color: stroke, isEnemy });
             telegraphMarkers.push({ x: c.x, y: c.y, r: 10 });
           }
           labelAnchor = { x: c.x, y: c.y };
@@ -946,6 +962,14 @@ export class TopDownCombatView {
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+          dangerContours.push({
+            kind: 'cone',
+            ox: o.x,
+            oy: o.y,
+            r,
+            startAngle: baseAngle - half,
+            endAngle: baseAngle + half,
+          });
           labelAnchor = {
             x: o.x + Math.cos(baseAngle) * r * 0.78,
             y: o.y + Math.sin(baseAngle) * r * 0.78,
@@ -965,12 +989,21 @@ export class TopDownCombatView {
             ctx.fill();
             ctx.stroke();
             ctx.setLineDash([]);
+            dangerContours.push({ kind: 'circle', cx: c.x, cy: c.y, r });
             labelAnchor = { x: c.x, y: c.y };
             telegraphMarkers.push({ x: c.x, y: c.y, r: 10 });
           } else {
             this.drawCapsule(ctx, fp.from, fp.to, fp.radius, fill, stroke);
             const a = this.worldToScreen(fp.from.x, fp.from.z);
             const b = this.worldToScreen(fp.to.x, fp.to.z);
+            dangerContours.push({
+              kind: 'capsule',
+              ax: a.x,
+              ay: a.y,
+              bx: b.x,
+              by: b.y,
+              r: fp.radius * this.camera.pxPerMm,
+            });
             labelAnchor = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
             telegraphMarkers.push({ x: b.x, y: b.y, r: 8 });
           }
@@ -1135,14 +1168,39 @@ export class TopDownCombatView {
       this.height,
       domExclusions,
       circleExclusions,
-      obstacleExclusions
+      obstacleExclusions,
+      dangerContours
     );
 
-    // 1. Aim tooltip (TRUE measured glyph-width wrapping!)
+    // 1. Aim tooltip (TRUE measured glyph-width wrapping + explicit invalid unit-target feedback!)
     let aimTooltipPlaced: PlacedLabel | null = null;
     let aimTooltipWrapped: Array<{ text: string; tone: ReturnType<typeof buildAimTooltipContent>['lines'][number]['tone'] }> = [];
     let aimTooltipAccent = '#55DFFF';
     let aimTooltipAnchor: { x: number; y: number } | null = null;
+    let aimInvalidTarget = false;
+    let wrongTeamHoverUnit: UnitObservation | null = null;
+    if (
+      mode === 'aiming' &&
+      state.targetingMode &&
+      !state.targetingMode.preview &&
+      state.targetingMode.targetMode !== 'point' &&
+      state.targetingMode.hoverWorld
+    ) {
+      aimInvalidTarget = true;
+      const probe = state.cursorScreen ?? this.worldToScreen(state.targetingMode.hoverWorld.x, state.targetingMode.hoverWorld.z);
+      const wantTeam = state.targetingMode.targetMode === 'ally' ? 'ally' : 'enemy';
+      const candidates = living
+        .map((u, idx) => {
+          const sp = this.worldToScreen(u.body.x, u.body.z);
+          const rPx = Math.max(14, u.body.radius * this.camera.pxPerMm + 4);
+          const d = Math.hypot(probe.x - sp.x, probe.y - sp.y);
+          return { u, d, rPx, idx };
+        })
+        .filter((item) => item.d <= item.rPx && item.u.team !== wantTeam)
+        .sort((a, b) => (a.d !== b.d ? a.d - b.d : a.idx - b.idx));
+      wrongTeamHoverUnit = candidates.length > 0 ? candidates[0].u : null;
+    }
+
     if (mode === 'aiming' && state.targetingMode?.preview) {
       const tm = state.targetingMode;
       const tmPreview = tm.preview!;
@@ -1190,8 +1248,55 @@ export class TopDownCombatView {
           strokeWidth: 2,
           allowGridFallback: true,
           recordOverflowOnFail: true,
+          summary: aimTooltipWrapped[0]?.text ?? tm.displayName,
+          color: aimTooltipAccent,
         });
       }
+    } else if (aimInvalidTarget && state.targetingMode?.hoverWorld) {
+      const tm = state.targetingMode;
+      const hw = tm.hoverWorld!;
+      aimTooltipAccent = COLORS.danger;
+      aimTooltipAnchor = this.worldToScreen(hw.x, hw.z);
+      const rawLines: Array<{ text: string; tone: ReturnType<typeof buildAimTooltipContent>['lines'][number]['tone'] }> = [
+        { text: `[${tm.slot}] ${tm.displayName}`, tone: 'title' },
+        { text: 'INVALID TARGET', tone: 'error' },
+        wrongTeamHoverUnit
+          ? {
+              text: `${wrongTeamHoverUnit.displayName} is ${wrongTeamHoverUnit.team} · select a living ${tm.targetMode}`,
+              tone: 'warn',
+            }
+          : {
+              text: `No living ${tm.targetMode} under cursor · click a living ${tm.targetMode}`,
+              tone: 'muted',
+            },
+      ];
+      ctx.font = `700 10px ${FONT_MONO}`;
+      const maxInnerW = Math.min(400, Math.max(240, Math.floor(safeBounds.w * 0.48)));
+      let measuredMaxW = 0;
+      aimTooltipWrapped = [];
+      for (const l of rawLines) {
+        const parts = wrapTextMeasured(ctx, l.text, maxInnerW);
+        for (const p of parts) {
+          aimTooltipWrapped.push({ text: p, tone: l.tone });
+          measuredMaxW = Math.max(measuredMaxW, ctx.measureText(p).width);
+        }
+      }
+      const tw = Math.ceil(measuredMaxW + 16);
+      const th = aimTooltipWrapped.length * 14 + 12;
+      aimTooltipPlaced = solver.place({
+        kind: 'aim_tooltip',
+        id: 'aim_tooltip',
+        anchorX: aimTooltipAnchor.x,
+        anchorY: aimTooltipAnchor.y,
+        anchorRadius: 14,
+        w: tw,
+        h: th,
+        strokeWidth: 2,
+        allowGridFallback: true,
+        recordOverflowOnFail: true,
+        summary: `INVALID TARGET: ${tm.displayName}`,
+        color: COLORS.danger,
+      });
     }
 
     // 2. Enemy deadlines sorted by next impact ascending, then actionId
@@ -1214,6 +1319,8 @@ export class TopDownCombatView {
         strokeWidth: 2,
         allowGridFallback: true,
         recordOverflowOnFail: true,
+        summary: `${unitGlyph(job.caster)}: ${job.fg.displayName} ${job.wrappedLines[1]?.text ?? ''}`,
+        color: job.stroke,
       });
       if (placed) placedTelegraphs.push({ job, rect: placed });
     }
@@ -1237,6 +1344,8 @@ export class TopDownCombatView {
         strokeWidth: 2,
         allowGridFallback: true,
         recordOverflowOnFail: true,
+        summary: `${unitGlyph(job.caster)}: ${job.fg.displayName} ${job.wrappedLines[1]?.text ?? ''}`,
+        color: job.stroke,
       });
       if (placed) placedTelegraphs.push({ job, rect: placed });
     }
@@ -1281,6 +1390,8 @@ export class TopDownCombatView {
         strokeWidth: strokeW,
         allowGridFallback: true,
         recordOverflowOnFail: true,
+        summary: `${unitGlyph(job.u)}: ${job.u.displayName} ${job.u.resources.hp}/${job.u.resources.maxHp}`,
+        color: job.u.team === 'ally' ? COLORS.ally : COLORS.enemy,
       });
       if (compactPlaced) {
         placedPlates.push({ job: compactJob, rect: compactPlaced });
@@ -1292,6 +1403,28 @@ export class TopDownCombatView {
     }
     for (const job of plateJobsFull.filter((p) => !p.priority)) {
       placePlateWithCompactFallback(job, 'unit_plate');
+    }
+
+    // 5.5. FIFO Queue badges allocated through unified occupancy planning!
+    const placedQueueBadges: Array<{ job: QueueMarkerJob; rect: PlacedLabel }> = [];
+    for (const job of queueJobs) {
+      const placed = solver.place({
+        kind: 'queue_badge',
+        id: job.id,
+        anchorX: job.anchorX,
+        anchorY: job.anchorY,
+        anchorRadius: job.anchorRadius,
+        w: job.w,
+        h: job.h,
+        strokeWidth: 2,
+        allowGridFallback: true,
+        recordOverflowOnFail: true,
+        summary: job.summary,
+        color: job.color,
+      });
+      if (placed) {
+        placedQueueBadges.push({ job, rect: placed });
+      }
     }
 
     // 6. Taunt / terrain labels (with displaced leader lines!)
@@ -1315,7 +1448,7 @@ export class TopDownCombatView {
         w,
         h,
         strokeWidth: 1,
-        allowGridFallback: false,
+        allowGridFallback: true,
       });
       if (placed) {
         placedMisc.push({ text: t.text, color: COLORS.taunt, rect: placed, kind: 'taunt', anchorX: t.anchorX, anchorY: t.anchorY });
@@ -1333,7 +1466,7 @@ export class TopDownCombatView {
         w,
         h,
         strokeWidth: 1,
-        allowGridFallback: false,
+        allowGridFallback: true,
       });
       if (placed) {
         placedMisc.push({ text: t.text, color: t.color, rect: placed, kind: 'terrain', anchorX: t.x, anchorY: t.y });
@@ -1411,6 +1544,8 @@ export class TopDownCombatView {
         h: job.h,
         allowGridFallback: true,
         recordOverflowOnFail: true,
+        summary: job.text,
+        color: job.color,
       });
       if (placed) placedFloats.push({ job, rect: placed });
     }
@@ -1443,11 +1578,11 @@ export class TopDownCombatView {
           solver.placed.some((p) => rectsOverlap(rect, p, 2)) ||
           obstacleExclusions.some((o) => rectsOverlap(rect, o, 2));
         if (overlapsAny) continue;
-        ctx.fillStyle = 'rgba(140, 180, 220, 0.28)';
+        ctx.fillStyle = 'rgba(190, 214, 240, 0.42)';
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, 2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(140, 180, 220, 0.48)';
+        ctx.fillStyle = 'rgba(190, 214, 240, 0.56)';
         ctx.fillText(label, sp.x, sp.y + 4);
       }
     }
@@ -1488,24 +1623,119 @@ export class TopDownCombatView {
     }
 
     // =========================================================================
-    // LAYER 8.6: FIFO Queue markers painted AFTER bodies so never covered!
+    // LAYER 8.6: Ground-lock outer reticles & occupancy-planned FIFO queue badges
     // =========================================================================
-    for (const m of queueMarkers) {
+    for (const gm of groundLockMarkers) {
+      let occupiedR = 0;
+      for (const u of living) {
+        const uc = this.worldToScreen(u.body.x, u.body.z);
+        const ur = Math.max(8, u.body.radius * this.camera.pxPerMm);
+        if (Math.hypot(uc.x - gm.x, uc.y - gm.y) <= ur + 6) {
+          occupiedR = Math.max(occupiedR, ur);
+        }
+      }
       ctx.save();
-      ctx.font = `800 8px ${FONT_MONO}`;
-      const bw = Math.max(15, Math.ceil(ctx.measureText(m.label).width + 6));
-      const bh = 13;
-      const bx = m.x - bw / 2;
-      const by = m.y - bh / 2;
-      ctx.fillStyle = m.color;
+      if (occupiedR > 0) {
+        // High-contrast outer lock reticle around occupied ground point (never touches unit ID/facing!)
+        const lockR = Math.max(20, occupiedR + 10);
+        ctx.strokeStyle = '#081018';
+        ctx.lineWidth = 4;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(gm.x, gm.y, lockR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = gm.color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(gm.x, gm.y, lockR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        for (let k = 0; k < 4; k++) {
+          const ang = k * (Math.PI / 2);
+          const x0 = gm.x + Math.cos(ang) * (lockR - 2);
+          const y0 = gm.y + Math.sin(ang) * (lockR - 2);
+          const x1 = gm.x + Math.cos(ang) * (lockR + 7);
+          const y1 = gm.y + Math.sin(ang) * (lockR + 7);
+          ctx.strokeStyle = '#081018';
+          ctx.lineWidth = 3.6;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+          ctx.strokeStyle = gm.color;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+        const pipX = gm.x + Math.cos(-Math.PI / 4) * (lockR + 8);
+        const pipY = gm.y + Math.sin(-Math.PI / 4) * (lockR + 8);
+        ctx.font = `800 7.5px ${FONT_MONO}`;
+        const lw = Math.ceil(ctx.measureText('LOCK').width + 6);
+        ctx.fillStyle = 'rgba(8, 16, 24, 0.92)';
+        ctx.strokeStyle = gm.color;
+        ctx.lineWidth = 1;
+        ctx.fillRect(pipX, pipY - 6, lw, 11);
+        ctx.strokeRect(pipX, pipY - 6, lw, 11);
+        ctx.fillStyle = gm.color;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('LOCK', pipX + 3, pipY);
+      } else {
+        ctx.strokeStyle = '#081018';
+        ctx.lineWidth = 3.6;
+        ctx.beginPath();
+        ctx.moveTo(gm.x - 9, gm.y);
+        ctx.lineTo(gm.x + 9, gm.y);
+        ctx.moveTo(gm.x, gm.y - 9);
+        ctx.lineTo(gm.x, gm.y + 9);
+        ctx.stroke();
+        ctx.strokeStyle = gm.color;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(gm.x - 9, gm.y);
+        ctx.lineTo(gm.x + 9, gm.y);
+        ctx.moveTo(gm.x, gm.y - 9);
+        ctx.lineTo(gm.x, gm.y + 9);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(gm.x, gm.y, 4.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    for (const { job, rect } of placedQueueBadges) {
+      if (rect.displaced) {
+        this.drawLeaderClipped(
+          ctx,
+          bodyMasks,
+          job.anchorX,
+          job.anchorY,
+          rect.x + rect.w / 2,
+          rect.y + rect.h / 2,
+          job.color,
+          0.7
+        );
+      }
+      const p = rect.strokePad;
+      const ix = rect.x + p;
+      const iy = rect.y + p;
+      const iw = rect.w - p * 2;
+      const ih = rect.h - p * 2;
+      ctx.save();
+      ctx.fillStyle = job.color;
       ctx.strokeStyle = '#081018';
       ctx.lineWidth = 1.4;
-      ctx.fillRect(bx, by, bw, bh);
-      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillRect(ix, iy, iw, ih);
+      ctx.strokeRect(ix, iy, iw, ih);
+      ctx.font = `800 8px ${FONT_MONO}`;
       ctx.fillStyle = '#081018';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(m.label, m.x, m.y + 0.5);
+      ctx.fillText(job.label, ix + iw / 2, iy + ih / 2 + 0.5);
       ctx.restore();
     }
 
@@ -1598,7 +1828,7 @@ export class TopDownCombatView {
     }
 
     // =========================================================================
-    // LAYER 11: Reserved combat text (decisive & routine floats with leaders!)
+    // LAYER 11: Reserved combat text (dimmed during aiming so active aim dominates!)
     // =========================================================================
     for (const { job, rect } of placedFloats) {
       if (rect.displaced && job.decisive) {
@@ -1610,10 +1840,11 @@ export class TopDownCombatView {
           rect.x + rect.w / 2,
           rect.y + rect.h / 2,
           job.color,
-          0.6
+          mode === 'aiming' ? 0.25 : 0.6
         );
       }
       ctx.save();
+      if (mode === 'aiming') ctx.globalAlpha = 0.42;
       ctx.font = job.font;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
@@ -1626,7 +1857,7 @@ export class TopDownCombatView {
     }
 
     // =========================================================================
-    // LAYER 12: Aim geometry (clipped to arena/text!) & tooltip LAST on canvas!
+    // LAYER 12: Aim geometry (clipped around text & body masks), re-protected identity, tooltip LAST!
     // =========================================================================
     if (mode === 'aiming' && state.targetingMode) {
       ctx.save();
@@ -1640,6 +1871,12 @@ export class TopDownCombatView {
       ctx.clip('evenodd');
       this.drawAimGeometry(ctx, obs, state.targetingMode, byId, { tl, arenaW, arenaH }, aimCrossing);
       ctx.restore();
+
+      // Re-protect ALL unit identity glyphs & facing pointers above any aim line/ring/splash!
+      for (const u of living) {
+        const dimmed = aimRelevant !== null && !aimRelevant.has(u.id);
+        this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
+      }
 
       if (aimTooltipPlaced && aimTooltipWrapped.length > 0) {
         if (aimTooltipAnchor && aimTooltipPlaced.displaced) {
@@ -1658,18 +1895,55 @@ export class TopDownCombatView {
       }
     }
 
+    // Docked linked OVERFLOW DETAILS panel whenever any essential label cannot fit!
+    if (solver.overflowList.length > 0) {
+      ctx.save();
+      ctx.font = `700 9px ${FONT_MONO}`;
+      const header = `OVERFLOW DETAILS (${solver.overflowList.length})`;
+      const rowTexts = solver.overflowList.map((o) => `• ${o.summary ?? o.id}`);
+      let maxW = ctx.measureText(header).width;
+      for (const rt of rowTexts) maxW = Math.max(maxW, ctx.measureText(rt).width);
+      const pw = Math.min(Math.max(170, Math.ceil(maxW + 14)), Math.max(170, safeBounds.w - 8));
+      const ph = 18 + rowTexts.length * 12;
+      const px = safeBounds.x + 4;
+      const py = safeBounds.y + safeBounds.h - ph - 4;
+      ctx.fillStyle = 'rgba(10, 16, 26, 0.94)';
+      ctx.strokeStyle = COLORS.taunt;
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(px, py, pw, ph);
+      ctx.strokeRect(px, py, pw, ph);
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = COLORS.taunt;
+      ctx.fillText(header, px + 6, py + 4);
+      rowTexts.forEach((rt, idx) => {
+        ctx.fillStyle = solver.overflowList[idx].color ?? COLORS.textPrimary;
+        ctx.fillText(rt, px + 6, py + 16 + idx * 12);
+      });
+      ctx.restore();
+    }
+
     ctx.restore();
 
-    // Save read-only layout snapshot for Playwright overlap verification
+    // Save read-only layout snapshot for Playwright overlap & tooltip verification
     this.lastLayoutSnapshot = {
       mode,
       viewport: { width: this.width, height: this.height },
       safeBounds,
+      camera: {
+        centerX: this.camera.centerX,
+        centerZ: this.camera.centerZ,
+        pxPerMm: this.camera.pxPerMm,
+      },
       domExclusions: domExclusions.map((d) => ({ ...d })),
       diskExclusions: bodyMasks.map((c) => ({ ...c })),
+      obstacleExclusions: obstacleExclusions.map((o) => ({ ...o })),
+      dangerContours: dangerContours.map((dc) => ({ ...dc })),
       placed: solver.placed.map((p) => ({ ...p })),
       suppressed: solver.suppressed.map((s) => ({ ...s })),
       overflowList: solver.overflowList.map((o) => ({ ...o })),
+      ...(aimTooltipWrapped.length > 0 ? { lastAimTooltipLines: aimTooltipWrapped.map((l) => l.text) } : {}),
+      ...(aimInvalidTarget ? { aimInvalidTarget: true } : {}),
     };
   }
 
@@ -1702,46 +1976,106 @@ export class TopDownCombatView {
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
+
+    // Range ring label clamped inside visible arena floor so clipped arcs remain self-explanatory
+    const rangeLabel = `RANGE ${(tm.range / 1000).toFixed(1)}m`;
+    ctx.font = `700 8.5px ${FONT_MONO}`;
+    const rlw = Math.ceil(ctx.measureText(rangeLabel).width + 8);
+    const rlh = 13;
+    const minLx = arenaBounds.tl.x + 6;
+    const maxLx = arenaBounds.tl.x + arenaBounds.arenaW - rlw - 6;
+    const minLy = arenaBounds.tl.y + 6;
+    const maxLy = arenaBounds.tl.y + arenaBounds.arenaH - rlh - 6;
+    const candAngles = [-Math.PI / 4, -3 * Math.PI / 4, Math.PI / 4, 3 * Math.PI / 4, 0, Math.PI, -Math.PI / 2, Math.PI / 2];
+    let bestLabelPos: { x: number; y: number } | null = null;
+    for (const a of candAngles) {
+      const px = ac.x + Math.cos(a) * rangePx - rlw / 2;
+      const py = ac.y + Math.sin(a) * rangePx - rlh / 2;
+      if (px >= minLx && px <= maxLx && py >= minLy && py <= maxLy) {
+        bestLabelPos = { x: px, y: py };
+        break;
+      }
+    }
+    if (!bestLabelPos) {
+      bestLabelPos = {
+        x: Math.max(minLx, Math.min(maxLx, ac.x + rangePx * 0.5 - rlw / 2)),
+        y: Math.max(minLy, Math.min(maxLy, ac.y - rangePx * 0.5 - rlh / 2)),
+      };
+    }
+    ctx.fillStyle = 'rgba(8, 16, 26, 0.86)';
+    ctx.strokeStyle = 'rgba(85, 223, 255, 0.65)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(bestLabelPos.x, bestLabelPos.y, rlw, rlh);
+    ctx.strokeRect(bestLabelPos.x, bestLabelPos.y, rlw, rlh);
+    ctx.fillStyle = 'rgba(130, 232, 255, 0.94)';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(rangeLabel, bestLabelPos.x + 4, bestLabelPos.y + rlh / 2 + 0.5);
     ctx.restore();
 
+    const rStart = Math.max(8, actor.body.radius * this.camera.pxPerMm) + 4;
     const prev = tm.preview;
     const targetPt = prev?.targetPos ?? tm.hoverWorld;
     if (targetPt) {
       const sp = this.worldToScreen(targetPt.x, targetPt.z);
       ctx.save();
       if (!prev) {
-        if (tm.targetMode === 'point') {
+        // Explicit invalid unit-target or invalid point feedback (dashed red ray from rim + red X reticle!)
+        const dx = sp.x - ac.x;
+        const dy = sp.y - ac.y;
+        const dist = Math.hypot(dx, dy);
+        if (tm.targetMode !== 'point' && dist > rStart + 10) {
           ctx.strokeStyle = COLORS.danger;
           ctx.lineWidth = 1.8;
+          ctx.setLineDash([4, 4]);
           ctx.beginPath();
-          ctx.arc(sp.x, sp.y, 7, 0, Math.PI * 2);
+          ctx.moveTo(ac.x + (dx / dist) * rStart, ac.y + (dy / dist) * rStart);
+          ctx.lineTo(sp.x - (dx / dist) * 12, sp.y - (dy / dist) * 12);
           ctx.stroke();
+          ctx.setLineDash([]);
         }
+        ctx.strokeStyle = COLORS.danger;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, tm.targetMode !== 'point' ? 11 : 8, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(sp.x - 6, sp.y - 6);
+        ctx.lineTo(sp.x + 6, sp.y + 6);
+        ctx.moveTo(sp.x + 6, sp.y - 6);
+        ctx.lineTo(sp.x - 6, sp.y + 6);
+        ctx.stroke();
       } else {
         const ok = prev.ok;
         const stroke = ok ? COLORS.allyArea : COLORS.danger;
 
-        // Connecting trajectory line (stops at outer edge of target body if unit-targeted)
+        // Connecting trajectory line (starts at caster outer rim & stops at target body outer rim!)
         const endUnit = prev.targetId ? byId.get(prev.targetId) : undefined;
         const rEnd = endUnit ? Math.max(8, endUnit.body.radius * this.camera.pxPerMm) + 2 : 0;
         const dx = sp.x - ac.x;
         const dy = sp.y - ac.y;
         const dist = Math.hypot(dx, dy);
-        const lineEndX = dist > rEnd + 2 ? sp.x - (dx / dist) * rEnd : sp.x;
-        const lineEndY = dist > rEnd + 2 ? sp.y - (dy / dist) * rEnd : sp.y;
+        if (dist > rStart + rEnd + 2) {
+          const lineStartX = ac.x + (dx / dist) * rStart;
+          const lineStartY = ac.y + (dy / dist) * rStart;
+          const lineEndX = sp.x - (dx / dist) * rEnd;
+          const lineEndY = sp.y - (dy / dist) * rEnd;
 
-        ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2.2;
-        if (prev.terrain?.trajectoryKind === 'arc') {
-          ctx.setLineDash([6, 4]);
-        } else if (!ok) {
-          ctx.setLineDash([4, 4]);
+          ctx.strokeStyle = stroke;
+          ctx.lineWidth = 2.2;
+          if (prev.terrain?.trajectoryKind === 'arc') {
+            ctx.setLineDash([6, 4]);
+          } else if (!ok) {
+            ctx.setLineDash([4, 4]);
+          }
+          ctx.beginPath();
+          ctx.moveTo(lineStartX, lineStartY);
+          ctx.lineTo(lineEndX, lineEndY);
+          ctx.stroke();
+          ctx.setLineDash([]);
         }
-        ctx.beginPath();
-        ctx.moveTo(ac.x, ac.y);
-        ctx.lineTo(lineEndX, lineEndY);
-        ctx.stroke();
-        ctx.setLineDash([]);
 
         // HOLLOW target ring (NEVER filled opaque dot covering M / S / H!)
         const ringR = endUnit ? Math.max(10, endUnit.body.radius * this.camera.pxPerMm + 4) : 7;
@@ -2070,9 +2404,13 @@ export class TopDownCombatView {
       return true;
     };
 
+    // Canonical DESCENDING priority order (§4.1):
+    // skill > forcedAggro > taunt > focus > heal > aggro > auto,
+    // then ascending source index, destination index, action ID.
+    // Offsets use THIS canonical index i; paint order reverses so i=0 (highest priority) paints LAST!
     for (const group of pairGroups.values()) {
       group.edges.sort((a, b) => {
-        const pr = edgePriorityRank(a.kind) - edgePriorityRank(b.kind);
+        const pr = edgePriorityRank(b.kind) - edgePriorityRank(a.kind);
         if (pr !== 0) return pr;
         const sa = (canonIndex.get(a.fromId) ?? 0) - (canonIndex.get(b.fromId) ?? 0);
         if (sa !== 0) return sa;
@@ -2109,13 +2447,14 @@ export class TopDownCombatView {
       const nx = gdist >= 1 ? -gdy / gdist : 0;
       const ny = gdist >= 1 ? gdx / gdist : 1;
 
-      // Paint in canonical ascending order so highest priority paints LAST
+      // Paint in reverse canonical order so idx=0 (highest priority) paints LAST on top
       const total = group.edges.length;
-      group.edges.forEach((edge, idx) => {
-        if (!isEdgeVisible(edge)) return;
+      for (let idx = total - 1; idx >= 0; idx--) {
+        const edge = group.edges[idx];
+        if (!isEdgeVisible(edge)) continue;
         const fromU = byId.get(edge.fromId);
         const toU = byId.get(edge.toId);
-        if (!fromU || !toU || !fromU.alive || !toU.alive) return;
+        if (!fromU || !toU || !fromU.alive || !toU.alive) continue;
 
         const involved =
           edge.fromId === state.selectedActorId ||
@@ -2132,7 +2471,7 @@ export class TopDownCombatView {
         const dy = p2.y - p1.y;
         const dist = Math.hypot(dx, dy);
 
-        // Coincident center offset loop with directional arrowhead + concise label!
+        // Coincident center offset loop with directional arrowhead + concise source→dest label!
         if (dist < 4) {
           ctx.save();
           ctx.globalAlpha = alpha;
@@ -2166,9 +2505,9 @@ export class TopDownCombatView {
           ctx.textAlign = 'left';
           ctx.textBaseline = 'middle';
           ctx.fillStyle = loopColor;
-          ctx.fillText(edge.kind.toUpperCase(), cx + rLoop + 4, cy);
+          ctx.fillText(`${edge.kind.toUpperCase()} ${unitGlyph(fromU)}→${unitGlyph(toU)}`, cx + rLoop + 4, cy);
           ctx.restore();
-          return;
+          continue;
         }
 
         const offset = 5 * (idx - (total - 1) / 2);
@@ -2251,7 +2590,7 @@ export class TopDownCombatView {
         ctx.fill();
 
         ctx.restore();
-      });
+      }
     }
   }
 
@@ -2333,29 +2672,48 @@ export class TopDownCombatView {
         ctx.lineTo(b.x, b.y);
         ctx.stroke();
       } else if (v.kind === 'area_impact' && v.footprint?.kind === 'circle') {
+        // Resolved impact flash: cool fading white/amber dashed shockwave + rays (distinct from pending red hazard!)
         const c = this.worldToScreen(v.footprint.center.x, v.footprint.center.z);
         const r = (v.footprint.radius + v.footprint.originRadius) * this.camera.pxPerMm;
         const isEnemy = v.actorId?.startsWith('enemy_');
-        ctx.fillStyle = isEnemy ? 'rgba(255, 75, 85, 0.28)' : 'rgba(85, 223, 255, 0.26)';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.2;
+        ctx.fillStyle = isEnemy ? 'rgba(255, 235, 190, 0.14)' : 'rgba(155, 240, 255, 0.14)';
+        ctx.strokeStyle = isEnemy ? 'rgba(255, 232, 175, 0.85)' : 'rgba(170, 245, 255, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
+        ctx.setLineDash([]);
+        // Inner expanding shockwave ring + starburst ticks
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, r * (0.45 + 0.48 * (1 - frac)), 0, Math.PI * 2);
+        ctx.stroke();
+        for (let k = 0; k < 8; k++) {
+          const ang = k * (Math.PI / 4);
+          ctx.beginPath();
+          ctx.moveTo(c.x + Math.cos(ang) * (r - 6), c.y + Math.sin(ang) * (r - 6));
+          ctx.lineTo(c.x + Math.cos(ang) * (r + 5), c.y + Math.sin(ang) * (r + 5));
+          ctx.stroke();
+        }
       } else if (v.kind === 'cone_impact' && v.footprint?.kind === 'cone') {
+        // Resolved cone impact flash: warm fading dashed outline distinct from active red cone
         const o = this.worldToScreen(v.footprint.origin.x, v.footprint.origin.z);
         const r = (v.footprint.range + v.footprint.originRadius) * this.camera.pxPerMm;
         const ang = Math.atan2(v.footprint.heading.z, v.footprint.heading.x);
-        ctx.fillStyle = 'rgba(255, 90, 90, 0.32)';
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.2;
+        ctx.fillStyle = 'rgba(255, 235, 190, 0.14)';
+        ctx.strokeStyle = 'rgba(255, 232, 175, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([7, 5]);
         ctx.beginPath();
         ctx.moveTo(o.x, o.y);
         ctx.arc(o.x, o.y, r, ang - Math.PI / 4, ang + Math.PI / 4);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
+        ctx.setLineDash([]);
       } else if (v.kind === 'taunt_ring' && v.from) {
         const c = this.worldToScreen(v.from.x, v.from.z);
         const expand = 16 + (1 - frac) * 90;
@@ -2470,12 +2828,21 @@ export class TopDownCombatView {
         if (separateStatusRow) {
           y += 10;
           ctx.textAlign = 'left';
-          ctx.fillStyle = lines.statusTags[0].color;
-          ctx.fillText(tagText, x, y);
+          let tx = x;
+          for (const t of lines.statusTags) {
+            ctx.fillStyle = t.color;
+            ctx.fillText(t.text, tx, y);
+            tx += ctx.measureText(t.text + ' ').width;
+          }
         } else {
           ctx.textAlign = 'right';
-          ctx.fillStyle = lines.statusTags[0].color;
-          ctx.fillText(tagText, ix + iw - 5, y);
+          let tx = ix + iw - 5;
+          for (let i = lines.statusTags.length - 1; i >= 0; i--) {
+            const t = lines.statusTags[i];
+            ctx.fillStyle = t.color;
+            ctx.fillText(t.text, tx, y);
+            tx -= ctx.measureText(t.text + ' ').width;
+          }
         }
       }
     }

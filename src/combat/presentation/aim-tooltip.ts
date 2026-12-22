@@ -63,9 +63,14 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
   const headerBadge = shiftQueue ? 'IF CAST NOW' : null;
   const accent = preview.ok ? '#55DFFF' : '#FF4B55';
 
-  // Header: Skill name + IF CAST NOW badge when Shift-queueing
+  // Header: Skill name (+ hovered target name when present) + IF CAST NOW badge when Shift-queueing
+  const targetSuffix = preview.targetId
+    ? ` → ${byId.get(preview.targetId)?.displayName ?? preview.targetId}`
+    : '';
   lines.push({
-    text: shiftQueue ? `[${ctx.slot}] ${ctx.displayName} · IF CAST NOW` : `[${ctx.slot}] ${ctx.displayName}`,
+    text: shiftQueue
+      ? `[${ctx.slot}] ${ctx.displayName}${targetSuffix} · IF CAST NOW`
+      : `[${ctx.slot}] ${ctx.displayName}${targetSuffix}`,
     tone: 'title',
   });
 
@@ -283,7 +288,9 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
           for (const w of imp.windows) {
             const label = w.id === 'broken' ? 'BROKEN' : 'VULN';
             const expT = formatTickBoundary(w.untilTick);
+            const expIn = formatTickDuration(Math.max(0, w.untilTick - obs.tick));
             const hitT = formatTickBoundary(imp.firstImpactTick);
+            const hitIn = formatTickDuration(Math.max(0, imp.firstImpactTick - obs.tick));
             const statusBps =
               w.id === 'broken'
                 ? tuning.constants.brokenDamageBps
@@ -295,19 +302,19 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
                 const qualList = w.activeEffectTicks.map((t) => formatTickBoundary(t)).join(', ');
                 const allList = imp.effectTicks.map((t) => formatTickBoundary(t)).join(', ');
                 lines.push({
-                  text: `  ${label} (${multStr}) ends ${expT} vs ${hitT}: HITS DURING ${label} · applies to [${qualList}] of [${allList}]`,
+                  text: `  ${label} (${multStr}) ends ${expT} (${expIn}) vs ${hitT} (${hitIn}): HITS DURING ${label} · applies to [${qualList}] of [${allList}]`,
                   tone: 'accent',
                 });
               } else {
                 lines.push({
-                  text: `  ${label} (${multStr}) ends ${expT} vs ${hitT}: HITS DURING ${label}`,
+                  text: `  ${label} (${multStr}) ends ${expT} (${expIn}) vs ${hitT} (${hitIn}): HITS DURING ${label}`,
                   tone: 'accent',
                 });
               }
             } else {
               const eqNote = w.untilTick === imp.firstImpactTick ? ' · same tick · expires first' : '';
               lines.push({
-                text: `  ${label} (${multStr}) ends ${expT} vs ${hitT}: ${label} EXPIRES BEFORE IMPACT${eqNote}`,
+                text: `  ${label} (${multStr}) ends ${expT} (${expIn}) vs ${hitT} (${hitIn}): ${label} EXPIRES BEFORE IMPACT${eqNote}`,
                 tone: 'warn',
               });
               if (w.activeEffectTicks.length > 0) {
@@ -343,7 +350,12 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
             ? `${enemyLabel} ${formatTickBoundary(intr.nextEnemyImpactTick)} (in ${formatTickDuration(enemyIn)})`
             : 'no pending impact';
         const chEndStr =
-          intr.channelEndTick !== null ? ` · channel ends ${formatTickBoundary(intr.channelEndTick)}` : '';
+          intr.channelEndTick !== null
+            ? ` · channel ends ${formatTickBoundary(intr.channelEndTick)} (in ${formatTickDuration(Math.max(0, intr.channelEndTick - obs.tick))})`
+            : '';
+        const isSweep = Boolean(enemyTl?.isSweep);
+        const unitWord = isSweep ? 'sweep check(s)' : 'impact(s)';
+        const laterUnitWord = isSweep ? 'sweep check(s)' : 'pulse(s)';
         const prevCount = intr.preventedTicks.length;
         const prevList = intr.preventedTicks.map((t) => formatTickBoundary(t)).join(', ');
         const isPartialLate =
@@ -353,13 +365,25 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
 
         if (isPartialLate) {
           lines.push({
-            text: `TOO LATE for next impact ${formatTickBoundary(intr.nextEnemyImpactTick!)} (${skName}) · E hits ${eHitT} (${formatTickDuration(eIn)}) vs ${enemyStr}`,
+            text: `TOO LATE for next ${enemyLabel} ${formatTickBoundary(intr.nextEnemyImpactTick!)} (${skName}) · E hits ${eHitT} (in ${formatTickDuration(eIn)}) vs ${enemyStr}`,
             tone: 'error',
           });
-          lines.push({
-            text: `  Stops ${prevCount} later pulse(s): [${prevList}]${chEndStr}`,
-            tone: 'warn',
-          });
+          if (intr.verdict === 'break') {
+            lines.push({
+              text: `  BREAK CANCELS ${prevCount} later ${laterUnitWord} (not interrupt): [${prevList}]${chEndStr}`,
+              tone: 'warn',
+            });
+          } else if (intr.verdict === 'kill') {
+            lines.push({
+              text: `  LETHAL cancels ${prevCount} later ${laterUnitWord} (not interrupt): [${prevList}]${chEndStr}`,
+              tone: 'accent',
+            });
+          } else {
+            lines.push({
+              text: `  Interrupts ${prevCount} later ${laterUnitWord}: [${prevList}]${chEndStr}`,
+              tone: 'warn',
+            });
+          }
         } else if (intr.verdict === 'interrupt') {
           lines.push({
             text: `INTERRUPTS ${skName} · E hits ${eHitT} (in ${formatTickDuration(eIn)}) · ${enemyStr}`,
@@ -367,13 +391,17 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
           });
           if (prevCount > 0) {
             lines.push({
-              text: `  Stops ${prevCount} impact(s): [${prevList}]${chEndStr}`,
+              text: `  Stops ${prevCount} ${unitWord}: [${prevList}]${chEndStr}`,
               tone: 'muted',
             });
           }
         } else if (intr.verdict === 'tooLate') {
           const tailNote =
-            prevCount > 0 ? `Stops ${prevCount} later pulse(s): [${prevList}]` : 'no preventable impact';
+            prevCount > 0
+              ? `Stops ${prevCount} later ${laterUnitWord}: [${prevList}]`
+              : isSweep
+                ? 'no preventable sweep check'
+                : 'no preventable impact';
           lines.push({
             text: `TOO LATE for ${skName} · E hits ${eHitT} (in ${formatTickDuration(eIn)}) · ${enemyStr} · ${tailNote}${chEndStr}`,
             tone: 'error',
@@ -385,7 +413,7 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
           });
           if (prevCount > 0) {
             lines.push({
-              text: `  Prevents ${prevCount} impact(s): [${prevList}]${chEndStr}`,
+              text: `  Prevents ${prevCount} ${unitWord}: [${prevList}]${chEndStr}`,
               tone: 'muted',
             });
           }
@@ -396,7 +424,7 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
           });
           if (prevCount > 0) {
             lines.push({
-              text: `  Prevents ${prevCount} impact(s): [${prevList}]${chEndStr}`,
+              text: `  Prevents ${prevCount} ${unitWord}: [${prevList}]${chEndStr}`,
               tone: 'muted',
             });
           }

@@ -3835,9 +3835,86 @@ export class CombatSimulation implements CombatEngine {
       return baseFail('SYNTAX_ERROR');
     }
 
-    const v = this.validateCast(actor, cmd.slot, cmd.target, false);
     const skillId = Object.hasOwn(uCfg.skills, cmd.slot) ? uCfg.skills[cmd.slot] : null;
     const skill = skillId && Object.hasOwn(this.tuning.skills, skillId) ? this.tuning.skills[skillId] : undefined;
+
+    // Build intact runtime obstacles in EXACT scenario order (§4.2)
+    const runtimeObsById = new Map<string, ObstacleState>();
+    for (const o of this.state.obstacles) runtimeObsById.set(o.id, o);
+    const scenarioOrderedObstacles: ObstacleState[] = [];
+    for (const cfgObs of this.scenario.obstacles) {
+      const rt = runtimeObsById.get(cfgObs.id);
+      if (rt) scenarioOrderedObstacles.push(rt);
+    }
+
+    const evaluatePreviewTerrain = (
+      sk: SkillConfig,
+      targetPoint: Vec2 | null,
+      targetUnit: UnitState | null,
+      obstacleImpacts: PreviewTerrainObstacle[]
+    ): PreviewTerrain => {
+      let blockedBy: string | null = null;
+      let coveredBy: string[] = [];
+      let arcOverWalls: string[] = [];
+
+      if (sk.trajectory !== 'none' && targetPoint !== null) {
+        const evidence = evaluateTrajectoryEvidence(
+          sk.trajectory,
+          actor.body,
+          targetUnit !== null ? targetUnit.body : targetPoint,
+          targetUnit !== null,
+          this.tuning.constants.directGroundHeight,
+          this.tuning.constants.arcHeight,
+          scenarioOrderedObstacles
+        );
+        blockedBy = evidence.blockedBy;
+        coveredBy = evidence.coveredBy;
+        arcOverWalls = evidence.arcOverWalls;
+      }
+
+      return {
+        trajectoryKind: sk.trajectory,
+        blockedBy,
+        coveredBy,
+        arcOverWalls,
+        coverDamageBps: this.tuning.constants.coverDamageBps,
+        obstacles: obstacleImpacts,
+      };
+    };
+
+    // Determine whether cast geometry can be evaluated even on invalid casts (§4.2)
+    // Keep diagnostic self endpoint strictly local so legacy targetPos stays null for invalid self casts.
+    let diagTargetUnit: UnitState | null = null;
+    let geomTargetPos: Vec2 | null = null;
+    let canEvalGeometry = false;
+    if (skill) {
+      if (cmd.target.kind === 'self') {
+        geomTargetPos = { x: actor.body.x, z: actor.body.z };
+        canEvalGeometry = true;
+      } else if (cmd.target.kind === 'unit') {
+        diagTargetUnit = this.unitById(cmd.target.id) ?? null;
+        if (diagTargetUnit) {
+          geomTargetPos = { x: diagTargetUnit.body.x, z: diagTargetUnit.body.z };
+          canEvalGeometry = true;
+        }
+      } else if (cmd.target.kind === 'point') {
+        if (Number.isSafeInteger(cmd.target.pos.x) && Number.isSafeInteger(cmd.target.pos.z)) {
+          geomTargetPos = { x: cmd.target.pos.x, z: cmd.target.pos.z };
+          canEvalGeometry = true;
+        }
+      }
+    }
+
+    // Preserve legacy baseFail('ACTOR_BROKEN') fields identically; attach only optional terrain (§4.2).
+    if (isUnitBrokenAt(actor, this.state.tick)) {
+      const extra: Partial<PreviewResult> = {};
+      if (skill && canEvalGeometry) {
+        extra.terrain = evaluatePreviewTerrain(skill, geomTargetPos, diagTargetUnit, []);
+      }
+      return baseFail('ACTOR_BROKEN', actor.id, extra);
+    }
+
+    const v = this.validateCast(actor, cmd.slot, cmd.target, false);
 
     let diagTargetId: string | null = null;
     let diagTargetPos: Vec2 | null = null;
@@ -3888,73 +3965,6 @@ export class CombatSimulation implements CombatEngine {
 
     const effectiveRange =
       skill ? (skill.kind === 'dash' ? (skill.maxDisplacement ?? skill.range) : skill.range) : null;
-
-    // Build intact runtime obstacles in EXACT scenario order (§4.2)
-    const runtimeObsById = new Map<string, ObstacleState>();
-    for (const o of this.state.obstacles) runtimeObsById.set(o.id, o);
-    const scenarioOrderedObstacles: ObstacleState[] = [];
-    for (const cfgObs of this.scenario.obstacles) {
-      const rt = runtimeObsById.get(cfgObs.id);
-      if (rt) scenarioOrderedObstacles.push(rt);
-    }
-
-    const evaluatePreviewTerrain = (
-      sk: SkillConfig,
-      targetPoint: Vec2 | null,
-      targetUnit: UnitState | null,
-      obstacleImpacts: PreviewTerrainObstacle[]
-    ): PreviewTerrain => {
-      let blockedBy: string | null = null;
-      let coveredBy: string[] = [];
-      let arcOverWalls: string[] = [];
-
-      if (sk.trajectory !== 'none' && targetPoint !== null) {
-        const evidence = evaluateTrajectoryEvidence(
-          sk.trajectory,
-          actor.body,
-          targetUnit !== null ? targetUnit.body : targetPoint,
-          targetUnit !== null,
-          this.tuning.constants.directGroundHeight,
-          this.tuning.constants.arcHeight,
-          scenarioOrderedObstacles
-        );
-        blockedBy = evidence.blockedBy;
-        coveredBy = evidence.coveredBy;
-        arcOverWalls = evidence.arcOverWalls;
-      }
-
-      return {
-        trajectoryKind: sk.trajectory,
-        blockedBy,
-        coveredBy,
-        arcOverWalls,
-        coverDamageBps: this.tuning.constants.coverDamageBps,
-        obstacles: obstacleImpacts,
-      };
-    };
-
-    // Determine whether cast geometry can be evaluated even on invalid casts (§4.2)
-    // Keep diagnostic self endpoint strictly local so legacy targetPos stays null for invalid self casts.
-    let diagTargetUnit: UnitState | null = null;
-    let geomTargetPos: Vec2 | null = diagTargetPos;
-    let canEvalGeometry = false;
-    if (skill) {
-      if (cmd.target.kind === 'self') {
-        geomTargetPos = { x: actor.body.x, z: actor.body.z };
-        canEvalGeometry = true;
-      } else if (cmd.target.kind === 'unit') {
-        diagTargetUnit = this.unitById(cmd.target.id) ?? null;
-        if (diagTargetUnit) {
-          geomTargetPos = { x: diagTargetUnit.body.x, z: diagTargetUnit.body.z };
-          canEvalGeometry = true;
-        }
-      } else if (cmd.target.kind === 'point') {
-        if (Number.isSafeInteger(cmd.target.pos.x) && Number.isSafeInteger(cmd.target.pos.z)) {
-          geomTargetPos = { x: cmd.target.pos.x, z: cmd.target.pos.z };
-          canEvalGeometry = true;
-        }
-      }
-    }
 
     if (!v.ok || !skill) {
       const extra: Partial<PreviewResult> = {

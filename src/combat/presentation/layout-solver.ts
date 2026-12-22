@@ -29,10 +29,24 @@ export type LabelKind =
   | 'ally_telegraph'
   | 'unit_plate_priority'
   | 'unit_plate'
+  | 'queue_badge'
   | 'taunt_label'
   | 'terrain_label'
   | 'decisive_text'
   | 'routine_float';
+
+export type DangerContour =
+  | { kind: 'circle'; cx: number; cy: number; r: number }
+  | { kind: 'cone'; ox: number; oy: number; r: number; startAngle: number; endAngle: number }
+  | { kind: 'capsule'; ax: number; ay: number; bx: number; by: number; r: number };
+
+export interface OverflowEntry {
+  kind: LabelKind;
+  id: string;
+  reason: string;
+  summary?: string;
+  color?: string;
+}
 
 export interface PlacedLabel extends LayoutRect {
   kind: LabelKind;
@@ -41,6 +55,7 @@ export interface PlacedLabel extends LayoutRect {
   anchorY: number;
   displaced: boolean;
   strokePad: number;
+  relaxedContour?: boolean;
 }
 
 export interface DomExclusion extends LayoutRect {
@@ -51,15 +66,21 @@ export interface LayoutSnapshot {
   mode: 'aiming' | 'paused' | 'live';
   viewport: { width: number; height: number };
   safeBounds: LayoutRect;
+  camera: { centerX: number; centerZ: number; pxPerMm: number };
   domExclusions: DomExclusion[];
   diskExclusions: CircleExclusion[];
+  obstacleExclusions: LayoutRect[];
+  dangerContours: DangerContour[];
   placed: PlacedLabel[];
   suppressed: Array<{ kind: LabelKind; id: string; reason: string }>;
-  overflowList: Array<{ kind: LabelKind; id: string; reason: string }>;
+  overflowList: OverflowEntry[];
+  lastAimTooltipLines?: string[];
+  aimInvalidTarget?: boolean;
 }
 
 const VIEWPORT_MARGIN = 8;
 const BOX_GAP = 4;
+const CONTOUR_GAP = 3;
 const ROUTINE_TELEGRAPH_GAP = 12;
 const ANCHOR_START_OFFSET = 8;
 const EXTRA_RADII = [0, 12, 24, 36, 48, 60, 72] as const;
@@ -94,6 +115,223 @@ export function rectIntersectsCircle(rect: LayoutRect, circle: CircleExclusion, 
   return dx * dx + dy * dy < rr * rr;
 }
 
+function distSqPointToRect(px: number, py: number, rect: LayoutRect): number {
+  const cx = Math.max(rect.x, Math.min(px, rect.x + rect.w));
+  const cy = Math.max(rect.y, Math.min(py, rect.y + rect.h));
+  const dx = px - cx;
+  const dy = py - cy;
+  return dx * dx + dy * dy;
+}
+
+function maxDistSqPointToRect(px: number, py: number, rect: LayoutRect): number {
+  const dx = Math.max(Math.abs(px - rect.x), Math.abs(px - (rect.x + rect.w)));
+  const dy = Math.max(Math.abs(py - rect.y), Math.abs(py - (rect.y + rect.h)));
+  return dx * dx + dy * dy;
+}
+
+function distSqPointToSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-9) {
+    const ex = px - ax;
+    const ey = py - ay;
+    return ex * ex + ey * ey;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const cx = ax + t * dx;
+  const cy = ay + t * dy;
+  const ex = px - cx;
+  const ey = py - cy;
+  return ex * ex + ey * ey;
+}
+
+function segmentIntersectsRect(
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  rect: LayoutRect,
+  pad = 0
+): boolean {
+  const minX = rect.x - pad;
+  const maxX = rect.x + rect.w + pad;
+  const minY = rect.y - pad;
+  const maxY = rect.y + rect.h + pad;
+  const dx = bx - ax;
+  const dy = by - ay;
+  let t0 = 0;
+  let t1 = 1;
+
+  if (Math.abs(dx) <= 1e-9) {
+    if (ax < minX || ax > maxX) return false;
+  } else {
+    const tx1 = (minX - ax) / dx;
+    const tx2 = (maxX - ax) / dx;
+    t0 = Math.max(t0, Math.min(tx1, tx2));
+    t1 = Math.min(t1, Math.max(tx1, tx2));
+    if (t0 > t1) return false;
+  }
+
+  if (Math.abs(dy) <= 1e-9) {
+    if (ay < minY || ay > maxY) return false;
+  } else {
+    const ty1 = (minY - ay) / dy;
+    const ty2 = (maxY - ay) / dy;
+    t0 = Math.max(t0, Math.min(ty1, ty2));
+    t1 = Math.min(t1, Math.max(ty1, ty2));
+    if (t0 > t1) return false;
+  }
+
+  return true;
+}
+
+function angleInArc(angle: number, startAngle: number, endAngle: number): boolean {
+  const twoPi = Math.PI * 2;
+  const span = Math.min(twoPi, Math.max(0, endAngle - startAngle));
+  const diff = (((angle - startAngle) % twoPi) + twoPi) % twoPi;
+  return diff <= span + 1e-9;
+}
+
+function pointInRect(px: number, py: number, rect: LayoutRect, pad = 0): boolean {
+  return (
+    px >= rect.x - pad &&
+    px <= rect.x + rect.w + pad &&
+    py >= rect.y - pad &&
+    py <= rect.y + rect.h + pad
+  );
+}
+
+/**
+ * Exact analytic test: returns true if `rect` touches or crosses a danger contour's
+ * perimeter stroke within `pad` CSS px. Allows placing well clear outside OR strictly
+ * inside a large shape clear of the ring, while forbidding any boundary crossing.
+ */
+export function rectIntersectsContour(
+  rect: LayoutRect,
+  contour: DangerContour,
+  pad = CONTOUR_GAP
+): boolean {
+  if (contour.kind === 'circle') {
+    const outer = contour.r + pad;
+    const inner = Math.max(0, contour.r - pad);
+    const minD2 = distSqPointToRect(contour.cx, contour.cy, rect);
+    if (minD2 > outer * outer) return false;
+    const maxD2 = maxDistSqPointToRect(contour.cx, contour.cy, rect);
+    return maxD2 >= inner * inner;
+  }
+
+  if (contour.kind === 'cone') {
+    const { ox, oy, r, startAngle, endAngle } = contour;
+    const x1 = ox + Math.cos(startAngle) * r;
+    const y1 = oy + Math.sin(startAngle) * r;
+    const x2 = ox + Math.cos(endAngle) * r;
+    const y2 = oy + Math.sin(endAngle) * r;
+    if (segmentIntersectsRect(ox, oy, x1, y1, rect, pad)) return true;
+    if (segmentIntersectsRect(ox, oy, x2, y2, rect, pad)) return true;
+
+    const outer = r + pad;
+    const inner = Math.max(0, r - pad);
+    const minD2 = distSqPointToRect(ox, oy, rect);
+    if (minD2 > outer * outer) return false;
+    const maxD2 = maxDistSqPointToRect(ox, oy, rect);
+    if (maxD2 < inner * inner) return false;
+
+    // Check cardinal extrema on the arc inside padded rect
+    const cardinals = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
+    for (const ca of cardinals) {
+      if (angleInArc(ca, startAngle, endAngle)) {
+        const px = ox + Math.cos(ca) * r;
+        const py = oy + Math.sin(ca) * r;
+        if (pointInRect(px, py, rect, pad)) return true;
+      }
+    }
+
+    // Check rect corners inside thickened arc annulus
+    const corners: Array<[number, number]> = [
+      [rect.x, rect.y],
+      [rect.x + rect.w, rect.y],
+      [rect.x, rect.y + rect.h],
+      [rect.x + rect.w, rect.y + rect.h],
+    ];
+    for (const [cx, cy] of corners) {
+      const d = Math.hypot(cx - ox, cy - oy);
+      if (d >= inner && d <= outer && angleInArc(Math.atan2(cy - oy, cx - ox), startAngle, endAngle)) {
+        return true;
+      }
+    }
+
+    // Check intersections of the 4 rect edges against radii r, outer, inner
+    const radii = inner > 0 ? [r, outer, inner] : [r, outer];
+    const hEdges: Array<[number, number, number]> = [
+      [rect.y, rect.x, rect.x + rect.w],
+      [rect.y + rect.h, rect.x, rect.x + rect.w],
+    ];
+    for (const [ey, xMin, xMax] of hEdges) {
+      const dy = ey - oy;
+      for (const rad of radii) {
+        const disc = rad * rad - dy * dy;
+        if (disc < 0) continue;
+        const sq = Math.sqrt(disc);
+        for (const ix of [ox - sq, ox + sq]) {
+          if (ix >= xMin && ix <= xMax && angleInArc(Math.atan2(dy, ix - ox), startAngle, endAngle)) {
+            return true;
+          }
+        }
+      }
+    }
+    const vEdges: Array<[number, number, number]> = [
+      [rect.x, rect.y, rect.y + rect.h],
+      [rect.x + rect.w, rect.y, rect.y + rect.h],
+    ];
+    for (const [ex, yMin, yMax] of vEdges) {
+      const dx = ex - ox;
+      for (const rad of radii) {
+        const disc = rad * rad - dx * dx;
+        if (disc < 0) continue;
+        const sq = Math.sqrt(disc);
+        for (const iy of [oy - sq, oy + sq]) {
+          if (iy >= yMin && iy <= yMax && angleInArc(Math.atan2(iy - oy, dx), startAngle, endAngle)) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  // Capsule contour: distance from rect to segment AB crosses [r - pad, r + pad]
+  const { ax, ay, bx, by, r } = contour;
+  const outer = r + pad;
+  const inner = Math.max(0, r - pad);
+  const corners: Array<[number, number]> = [
+    [rect.x, rect.y],
+    [rect.x + rect.w, rect.y],
+    [rect.x, rect.y + rect.h],
+    [rect.x + rect.w, rect.y + rect.h],
+  ];
+  let minD2: number;
+  if (segmentIntersectsRect(ax, ay, bx, by, rect, 0)) {
+    minD2 = 0;
+  } else {
+    minD2 = Math.min(
+      distSqPointToRect(ax, ay, rect),
+      distSqPointToRect(bx, by, rect),
+      ...corners.map(([cx, cy]) => distSqPointToSegment(cx, cy, ax, ay, bx, by))
+    );
+  }
+  if (minD2 > outer * outer) return false;
+  const maxD2 = Math.max(...corners.map(([cx, cy]) => distSqPointToSegment(cx, cy, ax, ay, bx, by)));
+  return maxD2 >= inner * inner;
+}
+
 export function rectCenterDistSq(rect: LayoutRect, ax: number, ay: number): number {
   const cx = rect.x + rect.w / 2;
   const cy = rect.y + rect.h / 2;
@@ -101,6 +339,9 @@ export function rectCenterDistSq(rect: LayoutRect, ax: number, ay: number): numb
   const dy = cy - ay;
   return dx * dx + dy * dy;
 }
+
+export const RESERVED_BANNER_LANE_PX = 32;
+export const RESERVED_HINT_LANE_PX = 28;
 
 /**
  * Compute unobstructed safe viewport bounds given measured DOM HUD rectangles.
@@ -137,29 +378,68 @@ export function computeSafeBounds(
   };
 }
 
+/**
+ * Compute stable camera-fit safe bounds reserving top autopause banner and bottom aim-hint lanes
+ * so the arena rulers and grid edges never jump or sit under transient banners/hints.
+ */
+export function computeArenaFitBounds(
+  width: number,
+  height: number,
+  domRects: ReadonlyArray<DomExclusion>
+): LayoutRect {
+  let left = VIEWPORT_MARGIN;
+  let top = VIEWPORT_MARGIN + RESERVED_BANNER_LANE_PX;
+  let right = width - VIEWPORT_MARGIN;
+  let bottom = height - VIEWPORT_MARGIN - RESERVED_HINT_LANE_PX;
+
+  for (const r of domRects) {
+    if (r.id === 'hud-top') {
+      top = Math.max(top, r.y + r.h + 8 + RESERVED_BANNER_LANE_PX);
+    } else if (r.id === 'hud-bottom') {
+      bottom = Math.min(bottom, r.y - 8 - RESERVED_HINT_LANE_PX);
+    } else if (r.id === 'action-monitor') {
+      right = Math.min(right, r.x - 8);
+    }
+  }
+
+  return {
+    x: left,
+    y: top,
+    w: Math.max(180, right - left),
+    h: Math.max(140, bottom - top),
+  };
+}
+
 export class OccupancySolver {
   private readonly width: number;
   private readonly height: number;
   private readonly domExclusions: DomExclusion[];
   private readonly circleExclusions: CircleExclusion[];
   private readonly obstacleExclusions: LayoutRect[];
+  private readonly dangerContours: DangerContour[];
   private readonly reservedTelegraphAndAim: LayoutRect[] = [];
   readonly placed: PlacedLabel[] = [];
   readonly suppressed: Array<{ kind: LabelKind; id: string; reason: string }> = [];
-  readonly overflowList: Array<{ kind: LabelKind; id: string; reason: string }> = [];
+  readonly overflowList: OverflowEntry[] = [];
 
   constructor(
     width: number,
     height: number,
     domExclusions: ReadonlyArray<DomExclusion>,
     circleExclusions: ReadonlyArray<CircleExclusion>,
-    obstacleExclusions: ReadonlyArray<LayoutRect> = []
+    obstacleExclusions: ReadonlyArray<LayoutRect> = [],
+    dangerContours: ReadonlyArray<DangerContour> = []
   ) {
     this.width = width;
     this.height = height;
     this.domExclusions = domExclusions.map((r) => ({ ...r }));
     this.circleExclusions = circleExclusions.map((c) => ({ ...c }));
     this.obstacleExclusions = obstacleExclusions.map((o) => ({ ...o }));
+    this.dangerContours = dangerContours.map((dc) => ({ ...dc }));
+  }
+
+  addDangerContour(contour: DangerContour): void {
+    this.dangerContours.push({ ...contour });
   }
 
   private isInsideViewport(rect: LayoutRect): boolean {
@@ -171,7 +451,7 @@ export class OccupancySolver {
     );
   }
 
-  private isLegal(rect: LayoutRect, kind: LabelKind): boolean {
+  private isLegal(rect: LayoutRect, kind: LabelKind, ignoreContours = false): boolean {
     if (!this.isInsideViewport(rect)) return false;
 
     for (const d of this.domExclusions) {
@@ -192,9 +472,16 @@ export class OccupancySolver {
       if (rectIntersectsCircle(rect, c, 0)) return false;
     }
 
-    // Reserve highlighted obstacle silhouettes (e.g. intersected wall/cover during aim)
+    // Reserve ALL intact obstacle silhouettes across all modes
     for (const obsRect of this.obstacleExclusions) {
       if (rectsOverlap(rect, obsRect, BOX_GAP)) return false;
+    }
+
+    // Reserve active danger perimeter contours (circle/cone/capsule)
+    if (!ignoreContours) {
+      for (const dc of this.dangerContours) {
+        if (rectIntersectsContour(rect, dc, CONTOUR_GAP)) return false;
+      }
     }
 
     return true;
@@ -205,8 +492,9 @@ export class OccupancySolver {
    * - Starting 8px beyond anchor bounds, try N, NE, E, SE, S, SW, W, NW at extra radii 0..72px
    * - First legal placement wins
    * - Safe-area 8px grid fallback ordered by (distSq, y, x)
-   * - ZERO illegal fallbacks: if no legal spot exists, return null and record in overflowList (or suppressed for optional text).
-   * - Stored rect coordinates are the EXACT painted outer bounds including strokePad.
+   * - For `aim_tooltip` only, if no contour-clear spot exists anywhere, retry grid ignoring danger contours
+   *   (still obeying viewport, DOM, placed boxes, disks, and obstacles) before falling back to overflow.
+   * - ZERO illegal fallbacks for plates, telegraphs, queue badges, terrain, or floats.
    */
   place(opts: {
     kind: LabelKind;
@@ -219,6 +507,8 @@ export class OccupancySolver {
     strokeWidth?: number;
     allowGridFallback?: boolean;
     recordOverflowOnFail?: boolean;
+    summary?: string;
+    color?: string;
   }): PlacedLabel | null {
     const {
       kind,
@@ -231,11 +521,38 @@ export class OccupancySolver {
       strokeWidth = 0,
       allowGridFallback = kind !== 'routine_float',
       recordOverflowOnFail = kind !== 'routine_float' && kind !== 'terrain_label' && kind !== 'taunt_label',
+      summary,
+      color,
     } = opts;
 
     const strokePad = Math.ceil(strokeWidth / 2);
     const outerW = w + strokePad * 2;
     const outerH = h + strokePad * 2;
+
+    const searchGrid = (ignoreContours: boolean): LayoutRect | null => {
+      let best: LayoutRect | null = null;
+      let bestDistSq = Infinity;
+      const step = 8;
+      const minX = VIEWPORT_MARGIN;
+      const maxX = this.width - VIEWPORT_MARGIN - outerW;
+      const minY = VIEWPORT_MARGIN;
+      const maxY = this.height - VIEWPORT_MARGIN - outerH;
+      for (let y = minY; y <= maxY; y += step) {
+        for (let x = minX; x <= maxX; x += step) {
+          const cand: LayoutRect = { x, y, w: outerW, h: outerH };
+          if (!this.isLegal(cand, kind, ignoreContours)) continue;
+          const dSq = rectCenterDistSq(cand, anchorX, anchorY);
+          if (
+            dSq < bestDistSq ||
+            (dSq === bestDistSq && best && (y < best.y || (y === best.y && x < best.x)))
+          ) {
+            bestDistSq = dSq;
+            best = cand;
+          }
+        }
+      }
+      return best;
+    };
 
     // 1. Strict N-first 8-direction ring search at extra radii 0..72 px
     for (const extra of EXTRA_RADII) {
@@ -258,37 +575,33 @@ export class OccupancySolver {
           ry = anchorY - dist - outerH;
         }
         const cand: LayoutRect = { x: Math.round(rx), y: Math.round(ry), w: outerW, h: outerH };
-        if (this.isLegal(cand, kind)) {
-          return this.commit(cand, kind, id, anchorX, anchorY, extra > 0 || dir.dx !== 0 || dir.dy !== -1, strokePad);
+        if (this.isLegal(cand, kind, false)) {
+          return this.commit(
+            cand,
+            kind,
+            id,
+            anchorX,
+            anchorY,
+            extra > 0 || dir.dx !== 0 || dir.dy !== -1,
+            strokePad,
+            false
+          );
         }
       }
     }
 
     // 2. Safe-area 8px grid fallback ordered by (distSq, y, x)
     if (allowGridFallback) {
-      let best: LayoutRect | null = null;
-      let bestDistSq = Infinity;
-      const step = 8;
-      const minX = VIEWPORT_MARGIN;
-      const maxX = this.width - VIEWPORT_MARGIN - outerW;
-      const minY = VIEWPORT_MARGIN;
-      const maxY = this.height - VIEWPORT_MARGIN - outerH;
-      for (let y = minY; y <= maxY; y += step) {
-        for (let x = minX; x <= maxX; x += step) {
-          const cand: LayoutRect = { x, y, w: outerW, h: outerH };
-          if (!this.isLegal(cand, kind)) continue;
-          const dSq = rectCenterDistSq(cand, anchorX, anchorY);
-          if (
-            dSq < bestDistSq ||
-            (dSq === bestDistSq && best && (y < best.y || (y === best.y && x < best.x)))
-          ) {
-            bestDistSq = dSq;
-            best = cand;
-          }
-        }
-      }
+      const best = searchGrid(false);
       if (best) {
-        return this.commit(best, kind, id, anchorX, anchorY, true, strokePad);
+        return this.commit(best, kind, id, anchorX, anchorY, true, strokePad, false);
+      }
+      // Aim tooltip contour-relax fallback (NEVER for plates or telegraphs!)
+      if (kind === 'aim_tooltip' && this.dangerContours.length > 0) {
+        const relaxed = searchGrid(true);
+        if (relaxed) {
+          return this.commit(relaxed, kind, id, anchorX, anchorY, true, strokePad, true);
+        }
       }
     }
 
@@ -297,6 +610,8 @@ export class OccupancySolver {
         kind,
         id,
         reason: 'no_legal_space',
+        ...(summary !== undefined ? { summary } : {}),
+        ...(color !== undefined ? { color } : {}),
       });
     } else {
       this.suppressed.push({
@@ -315,7 +630,8 @@ export class OccupancySolver {
     anchorX: number,
     anchorY: number,
     displaced: boolean,
-    strokePad: number
+    strokePad: number,
+    relaxedContour: boolean
   ): PlacedLabel {
     const label: PlacedLabel = {
       ...rect,
@@ -325,6 +641,7 @@ export class OccupancySolver {
       anchorY,
       displaced,
       strokePad,
+      ...(relaxedContour ? { relaxedContour: true } : {}),
     };
     this.placed.push(label);
     if (kind === 'aim_tooltip' || kind === 'enemy_telegraph' || kind === 'ally_telegraph') {
