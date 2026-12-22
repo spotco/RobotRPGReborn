@@ -3,123 +3,70 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AEGIS LINE // TACTICAL COMBAT v2</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800;900&family=Rajdhani:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <title>ROBOT RPG // TACTICAL COMBAT v3</title>
   </head>
   <body>
     <div id="app">
       <div id="canvas-host"></div>
 
-      <div id="pause-frame" class="pause-frame" aria-hidden="true">
-        <div class="pause-corner tl"></div>
-        <div class="pause-corner tr"></div>
-        <div class="pause-corner bl"></div>
-        <div class="pause-corner br"></div>
-      </div>
-
-      <div id="world-overlay" class="world-overlay"></div>
-
       <header class="hud-top">
-        <div class="sector-pill">
-          <span class="sector-code">V2</span>
-          <span class="sector-sep">//</span>
-          <span id="scenario-name" class="sector-name">FIRST BREACH</span>
-          <span class="sector-sep">//</span>
-          <span id="tick-clock" class="sector-clock">T=0 (0.0s)</span>
+        <div class="hud-top-left">
+          <span class="version-badge">V3</span>
+          <span id="scenario-name" class="scenario-title">FIRST BREACH</span>
+          <span class="sep">|</span>
+          <span id="tick-clock" class="mono-dim">T=0 (0.0s)</span>
         </div>
 
-        <div class="phase-center">
+        <div class="hud-top-center">
           <button id="btn-pause-toggle" class="phase-pill paused" type="button" data-testid="pause-toggle">
             <span class="phase-dot"></span>
-            <span id="phase-label">TACTICAL PAUSE</span>
+            <span id="phase-label">PAUSED</span>
             <kbd>SPACE</kbd>
           </button>
-          <div id="context-hint" class="context-hint hidden"></div>
+          <span id="remaining-time" class="time-left">45.0s LEFT</span>
         </div>
 
-        <div class="top-controls">
-          <div class="threat-pill" data-testid="threat-counter">
-            <span class="threat-lbl">HOSTILES</span>
-            <span class="threat-val" id="hostiles-count">2</span>
-          </div>
-          <button id="btn-audio" class="icon-btn" type="button" title="Toggle Audio (M)">SFX</button>
-          <button id="btn-bgm" class="icon-btn" type="button" data-testid="bgm-btn" title="Toggle Background Music">BGM</button>
-          <button id="btn-restart" class="icon-btn" type="button" data-testid="restart-btn" title="Restart (R)">RETRY</button>
+        <div class="hud-top-right">
+          <span id="objective-text" class="objective-pill" data-testid="objective-text">Eliminate all enemies · 3 remaining</span>
+          <button id="btn-refit" class="top-btn" type="button" title="Refit Arena (Home)">REFIT</button>
+          <button id="btn-restart" class="top-btn" type="button" data-testid="restart-btn" title="Restart Encounter (R)">RESTART</button>
         </div>
       </header>
+
+      <div id="context-hint" class="context-hint hidden"></div>
+      <div id="error-toast" class="error-toast hidden"></div>
+
+      <aside id="action-monitor" class="action-monitor" data-testid="action-monitor">
+        <div id="action-monitor-body" class="action-monitor-body"></div>
+        <div class="controls-legend">
+          <div class="mon-section-title">CONTROLS</div>
+          <div class="ctrl-grid">
+            <span><kbd>1-4</kbd> Select pilot</span>
+            <span><kbd>Q / E</kbd> Cast skill</span>
+            <span><kbd>R-Click</kbd> Move / Focus</span>
+            <span><kbd>SHIFT</kbd> Queue order</span>
+            <span><kbd>F</kbd> Flank enemy</span>
+            <span><kbd>H / X</kbd> Hold / Stop</span>
+            <span><kbd>C</kbd> Cancel aura</span>
+            <span><kbd>SPACE</kbd> Pause / Play</span>
+            <span><kbd>WASD</kbd> Pan · <kbd>Wheel</kbd> Zoom</span>
+            <span><kbd>Home</kbd> Refit · <kbd>R</kbd> Reset</span>
+          </div>
+        </div>
+      </aside>
 
       <footer class="hud-bottom">
         <div id="squad-deck" class="squad-deck" data-testid="squad-deck"></div>
       </footer>
 
-      <div id="briefing-modal" class="modal-backdrop" data-testid="briefing-modal">
-        <div class="briefing-card">
-          <div class="briefing-eyebrow">TACTICAL COMBAT V2 // 10 HZ DETERMINISTIC GRID</div>
-          <h1 class="briefing-title">AEGIS LINE: <span>FIRST BREACH</span></h1>
-          <p class="briefing-lead">
-            Coordinate <b>Health</b>, <b>Energy</b>, and <b>Break</b> across four specialized pilots.
-            Select <b>1–4</b>, cast skills with <b>Q / E / F</b>, right-click to move/engage (<b>SHIFT</b> chains orders), and toggle pause with <b>SPACE / TAB</b>.
-          </p>
-          <div class="briefing-tactics">
-            <div class="tactic-pill" style="--pilot-accent: #ff644a">
-              <div class="tactic-portrait-stage">
-                <img src="./assets/pilots/ren.png" alt="Ren" />
-              </div>
-              <div class="tactic-k">1 · REN · ATTACKER (MELEE)</div>
-              <div class="tactic-v"><b>Q</b> Arc Cut · <b>E</b> Vault · <b>F</b> Sever. Massive rear-arc payoff against Broken targets.</div>
-            </div>
-            <div class="tactic-pill" style="--pilot-accent: #38e6d0">
-              <div class="tactic-portrait-stage">
-                <img src="./assets/pilots/kurumi.png" alt="Kurumi" />
-              </div>
-              <div class="tactic-k">2 · KURUMI · DEFENDER (MELEE)</div>
-              <div class="tactic-v"><b>Q</b> Challenge · <b>E</b> Breaker Ram · <b>F</b> Bulwark. Controls facing, applies heavy Break &amp; Brace.</div>
-            </div>
-            <div class="tactic-pill" style="--pilot-accent: #ff6ca8">
-              <div class="tactic-portrait-stage">
-                <img src="./assets/pilots/manami.png" alt="Manami" />
-              </div>
-              <div class="tactic-k">3 · MANAMI · RANGED</div>
-              <div class="tactic-v"><b>Q</b> Rail Lance · <b>E</b> Disruption Spike · <b>F</b> Saturation Salvo. Cover piercing, Break &amp; blast.</div>
-            </div>
-            <div class="tactic-pill" style="--pilot-accent: #cdb4ff">
-              <div class="tactic-portrait-stage">
-                <img src="./assets/pilots/simone.png" alt="Simone" />
-              </div>
-              <div class="tactic-k">4 · SIMONE · SUPPORT</div>
-              <div class="tactic-v"><b>Q</b> Mend · <b>E</b> Relay · <b>F</b> Expose. Healing, instant Break recovery + EN, and +25% dmg amp.</div>
-            </div>
-          </div>
-          <div class="briefing-actions">
-            <button id="btn-deploy" class="deploy-btn" type="button" data-testid="deploy-btn">
-              DEPLOY SQUAD <span>▶</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <div id="outcome-modal" class="modal-backdrop hidden" data-testid="outcome-modal">
-        <div class="briefing-card outcome-card">
-          <div class="outcome-top">
-            <div>
-              <div id="outcome-eyebrow" class="briefing-eyebrow">COMPLETE</div>
-              <h2 id="outcome-title" class="briefing-title">SECTOR <span>CLEARED</span></h2>
-              <p id="outcome-summary" class="briefing-lead"></p>
-            </div>
-            <div id="outcome-rank" class="rank-badge">S</div>
-          </div>
-          <div id="outcome-pilots" class="outcome-pilots"></div>
+      <div id="outcome-modal" class="outcome-backdrop hidden" data-testid="outcome-modal">
+        <div class="outcome-card">
+          <h2 id="outcome-title" class="outcome-title">VICTORY</h2>
+          <p id="outcome-summary" class="outcome-summary"></p>
           <div id="outcome-stats" class="outcome-stats"></div>
-          <div class="briefing-actions">
-            <button id="btn-play-again" class="deploy-btn" type="button" data-testid="play-again-btn">
-              PLAY AGAIN ↻
-            </button>
-          </div>
+          <button id="btn-play-again" class="play-again-btn" type="button" data-testid="play-again-btn">
+            PLAY AGAIN (R)
+          </button>
         </div>
       </div>
     </div>

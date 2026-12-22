@@ -1,4 +1,6 @@
 import './styles.css';
-import { GameController } from './game/gameController';
+import { CombatBrowserController } from './combat/presentation/combat-controller';
 
-new GameController();
+CombatBrowserController.boot().catch((err) => {
+  console.error('Failed to boot Tactical Combat v3:', err);
+});

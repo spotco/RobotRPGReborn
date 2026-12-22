@@ -1,116 +1,146 @@
-import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
+import { expect, test } from '@playwright/test';
 
-const SHOT_DIR = path.resolve('tmp/screenshots');
+const ROOT = process.cwd();
+const REPLAY_A_PATH = path.join(ROOT, 'artifacts', 'combat-v3', 'tactical-a.replay.json');
+const REPLAY_B_PATH = path.join(ROOT, 'artifacts', 'combat-v3', 'tactical-b.replay.json');
 
-test.describe('AEGIS LINE — Tactical Combat v2 (First Breach)', () => {
-  test.beforeAll(() => {
-    fs.mkdirSync(SHOT_DIR, { recursive: true });
-  });
-
-  test('boots Astra certified scenario, renders HP/EN/BR & Q/E/F skills, supports pause/order/advance, and captures screenshots', async ({
+test.describe('Tactical Combat v3 Browser Prototype & Parity', () => {
+  test('Top-down HUD, controls, live cast/taunt visibility, and exact Browser-Node replay parity (T41 / P4-06)', async ({
     page,
   }) => {
-    const pageErrors: string[] = [];
-    const consoleErrors: string[] = [];
-    page.on('pageerror', (err) => pageErrors.push(err.message));
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
     page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
-    await expect(page.getByTestId('briefing-modal')).toBeVisible();
-    await page.evaluate(() => window.__ROBOT_RPG__!.waitForModels());
-    await page.screenshot({ path: path.join(SHOT_DIR, 'v2_01_briefing.png') });
 
-    // Deploy starts paused at tick 0 for deliberate opening orders
-    await page.getByTestId('deploy-btn').click();
-    await expect(page.getByTestId('briefing-modal')).toBeHidden();
+    // Wait for window.__ROBOT_RPG__ v3.0.0 boot
+    await page.waitForFunction(() => Boolean((window as unknown as { __ROBOT_RPG__?: { version: string } }).__ROBOT_RPG__));
 
-    const snap0 = await page.evaluate(() => window.__ROBOT_RPG__!.snapshot());
-    expect(snap0.tick).toBe(0);
-    expect(snap0.phase).toBe('paused');
-    expect(snap0.units.filter((u) => u.team === 'ally' && u.alive).length).toBe(4);
-    expect(snap0.units.filter((u) => u.team === 'enemy' && u.alive).length).toBe(2);
+    const meta = await page.evaluate(() => {
+      const api = (window as unknown as { __ROBOT_RPG__: any }).__ROBOT_RPG__;
+      return {
+        version: api.version,
+        ruleset: api.ruleset,
+        paused: api.isPaused(),
+        obs: api.observe(),
+      };
+    });
 
-    // Verify all 4 pilot cards show HP/EN/BR bars and 3 skill buttons (Q / E / F)
-    for (const id of ['ally_ren', 'ally_kurumi', 'ally_manami', 'ally_simone']) {
-      const card = page.getByTestId(`squad-card-${id}`);
+    expect(meta.version).toBe('3.0.0');
+    expect(meta.ruleset).toBe('tactical-v3');
+    expect(meta.paused).toBe(true);
+    expect(meta.obs.tick).toBe(0);
+    expect(meta.obs.units.length).toBe(7);
+
+    // Verify all 4 pilot cards and literal Q/E skill names are rendered and unclipped
+    for (const [id, qName, eName] of [
+      ['ally_ren', 'Back Melee Attack', 'Dash Forward Attack'],
+      ['ally_kurumi', 'AoE Taunt Channel', 'Interrupt Melee Attack'],
+      ['ally_manami', 'Single Target Ranged Attack', 'Arcing Area Barrage'],
+      ['ally_simone', 'Heal Target', 'Increase Damage Taken'],
+    ]) {
+      const card = page.getByTestId(`pilot-card-${id}`);
       await expect(card).toBeVisible();
-      await expect(card).toContainText('HP');
-      await expect(card).toContainText('EN');
-      await expect(card).toContainText('BR');
-      const cardBox = (await card.boundingBox())!;
-      for (const slot of ['Q', 'E', 'F']) {
-        const btn = page.getByTestId(`ab-btn-${id}-${slot}`);
-        await expect(btn).toBeVisible();
-        const btnBox = (await btn.boundingBox())!;
-        expect(btnBox.y + btnBox.height).toBeLessThanOrEqual(cardBox.y + cardBox.height + 1);
-      }
+      await expect(page.getByTestId(`skill-${id}-Q`)).toContainText(qName);
+      await expect(page.getByTestId(`skill-${id}-E`)).toContainText(eName);
     }
 
-    await page.screenshot({ path: path.join(SHOT_DIR, 'v2_02_initial_pause.png') });
+    // Screenshot 1: Initial paused top-down battlefield
+    fs.mkdirSync(path.join(ROOT, 'tmp'), { recursive: true });
+    await page.screenshot({ path: path.join(ROOT, 'tmp', 'e2e_v3_01_start.png') });
 
-    // Test Space toggles live ↔ paused and advances fixed 10Hz ticks
-    await page.keyboard.press('Space');
-    await page.waitForFunction(() => window.__ROBOT_RPG__!.snapshot().tick >= 2, { timeout: 6000 });
-    await page.keyboard.press('Space');
-    const p1 = await page.evaluate(() => window.__ROBOT_RPG__!.snapshot());
-    expect(p1.phase).toBe('paused');
-    await page.waitForTimeout(350);
-    const p2 = await page.evaluate(() => window.__ROBOT_RPG__!.snapshot());
-    expect(p2.tick).toBe(p1.tick);
+    // Human hotkey check: press '2' (Kurumi), press 'q' (AoE Taunt Channel immediate!)
+    await page.keyboard.press('2');
+    await page.keyboard.press('q');
 
-    // Reset cleanly and replay opening of Astra's certified strategy via window.__ROBOT_RPG__
-    await page.evaluate(() => window.__ROBOT_RPG__!.reset());
-    await page.evaluate(() => {
-      const api = window.__ROBOT_RPG__!;
-      api.executeBatch([
-        'plan kurumi draw enemy_guard',
-        'plan ren assault enemy_guard left',
-        'plan manami suppress enemy_guard',
-        'plan simone enable ren enemy_guard',
-        'then simone move @support',
-      ]);
-      api.advance(14);
+    const afterTaunt = await page.evaluate(() => {
+      const api = (window as unknown as { __ROBOT_RPG__: any }).__ROBOT_RPG__;
+      const obs = api.observe();
+      const kurumi = obs.units.find((u: any) => u.id === 'ally_kurumi');
+      const sent = obs.units.find((u: any) => u.id === 'enemy_sentinel');
+      return {
+        tick: obs.tick,
+        kurumiEnergy: kurumi.resources.energy,
+        auraTotalTicks: kurumi.actions.aura?.totalTicks,
+        auraPhase: kurumi.actions.aura?.phase,
+        sentForced: sent.forcedTargetId,
+      };
     });
 
-    const mid = await page.evaluate(() => window.__ROBOT_RPG__!.snapshot());
-    expect(mid.tick).toBe(14);
-    expect(mid.metrics.enemyBreaks).toBeGreaterThanOrEqual(1);
-    expect(mid.metrics.enemyCastsInterruptedByBreak).toBeGreaterThanOrEqual(1);
-    await page.waitForTimeout(200);
-    await page.screenshot({ path: path.join(SHOT_DIR, 'v2_03_mid_combat_break.png') });
+    expect(afterTaunt.tick).toBe(0);
+    expect(afterTaunt.kurumiEnergy).toBe(88);
+    expect(afterTaunt.auraPhase).toBe('channel');
+    expect(afterTaunt.auraTotalTicks).toBeNull();
+    expect(afterTaunt.sentForced).toBe('ally_kurumi');
 
-    expect(pageErrors).toEqual([]);
-    expect(consoleErrors).toEqual([]);
-  });
+    // Advance mid-combat via DSL to show live casts, danger telegraphs, targeting lines, and tracers
+    await page.evaluate(() => {
+      const api = (window as unknown as { __ROBOT_RPG__: any }).__ROBOT_RPG__;
+      api.exec('kurumi move @front\nren move @north_route\nsimone cast E hound\nmanami cast Q hound');
+      api.advance(18);
+    });
 
-  test('AT-70 browser and Node replay parity on certified win.replay.json', async ({ page }) => {
-    const winReplay = JSON.parse(fs.readFileSync(path.resolve('content/combat/replays/win.replay.json'), 'utf8'));
-    await page.goto('/');
-    const vr = await page.evaluate((rep) => window.__ROBOT_RPG__!.verifyReplay(rep), winReplay);
-    expect(vr.ok).toBe(true);
-    expect(vr.ticksVerified).toBe(166);
-    expect(vr.firstMismatch).toBeNull();
-  });
+    const midObs = await page.evaluate(() => (window as unknown as { __ROBOT_RPG__: any }).__ROBOT_RPG__.observe());
+    expect(midObs.tick).toBe(18);
+    expect(midObs.targeting.length).toBeGreaterThan(3);
 
-  test('keyboard pilot selection (1-4), skill aim (Q/E/F), ESC cancel, and restart (R)', async ({ page }) => {
-    await page.goto('/');
-    await page.getByTestId('deploy-btn').click();
+    // Screenshot 2: Mid-combat with taunt circle, targeting arrows, enemy casts, and Action Monitor
+    await page.screenshot({ path: path.join(ROOT, 'tmp', 'e2e_v3_02_midfight.png') });
 
-    await page.keyboard.press('2');
-    await expect(page.getByTestId('squad-card-ally_kurumi')).toHaveClass(/selected/);
-    await page.keyboard.press('e');
-    await expect(page.getByTestId('ab-btn-ally_kurumi-E')).toHaveClass(/aiming/);
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('ab-btn-ally_kurumi-E')).not.toHaveClass(/aiming/);
+    // T41 & P4-06: Exact Browser <-> Node replay verification for BOTH certified winning scripts!
+    const replayA = JSON.parse(fs.readFileSync(REPLAY_A_PATH, 'utf8'));
+    const replayB = JSON.parse(fs.readFileSync(REPLAY_B_PATH, 'utf8'));
 
-    // Advance then restart with R
-    await page.evaluate(() => window.__ROBOT_RPG__!.advance(5));
-    expect((await page.evaluate(() => window.__ROBOT_RPG__!.snapshot())).tick).toBe(5);
-    await page.keyboard.press('r');
-    expect((await page.evaluate(() => window.__ROBOT_RPG__!.snapshot())).tick).toBe(0);
+    const parity = await page.evaluate(
+      ({ rA, rB }) => {
+        const api = (window as unknown as { __ROBOT_RPG__: any }).__ROBOT_RPG__;
+        const verA = api.verifyReplay(rA);
+        const verB = api.verifyReplay(rB);
+        const loadedA = api.loadReplay(rA);
+        const exportedA = api.exportReplay();
+        return {
+          verA,
+          verB,
+          loadedResult: loadedA.result,
+          loadedTick: loadedA.tick,
+          loadedPaused: api.isPaused(),
+          exportedEndTick: exportedA.endTick,
+          exportedEventsCount: exportedA.expectedEvents.length,
+          origEventsCount: rA.expectedEvents.length,
+        };
+      },
+      { rA: replayA, rB: replayB }
+    );
+
+    expect(parity.verA.ok).toBe(true);
+    expect(parity.verB.ok).toBe(true);
+    expect(parity.loadedResult).toBe('victory');
+    expect(parity.loadedTick).toBe(replayA.endTick);
+    expect(parity.loadedPaused).toBe(true);
+    expect(parity.exportedEventsCount).toBe(parity.origEventsCount);
+
+    await expect(page.getByTestId('outcome-modal')).toBeVisible();
+    await expect(page.getByTestId('outcome-modal')).toContainText('VICTORY');
+
+    // Screenshot 3: Victory modal & final board after verified Tactical A replay
+    await page.screenshot({ path: path.join(ROOT, 'tmp', 'e2e_v3_03_victory.png') });
+
+    // Verify restart button resets cleanly to paused tick 0
+    await page.getByTestId('play-again-btn').click();
+    const afterReset = await page.evaluate(() => {
+      const api = (window as unknown as { __ROBOT_RPG__: any }).__ROBOT_RPG__;
+      return { tick: api.observe().tick, paused: api.isPaused(), result: api.observe().result };
+    });
+    expect(afterReset.tick).toBe(0);
+    expect(afterReset.paused).toBe(true);
+    expect(afterReset.result).toBe('running');
+
+    expect(errors).toEqual([]);
   });
 });

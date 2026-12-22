@@ -1,0 +1,4179 @@
+import {
+  calculateDamage,
+  cloneFootprint,
+  createCombatEvent,
+  deriveVisualEvents,
+  isUnitThreatenedByAction,
+  unitCenter3,
+} from './effects';
+import {
+  ArenaDims,
+  circleIntersectsObstacleXZ,
+  classifyPosition,
+  evaluateTrajectory,
+  hasGroundLOS,
+  hasRationalGroundLOSFromSegment,
+  isIn90DegCone,
+  isInCircleEffect,
+  isPointInArena,
+  isPointInRange,
+  isPositionStaticLegal,
+  isUnitInRange,
+  pointCloserThanSegment,
+  surfaceGap,
+} from './geometry';
+import { asciiCompare, ceilDiv, ceilSqrt, deepFreeze, distSqBig, normalize, roundDiv } from './math';
+import {
+  advanceAlongPath,
+  computeDashStep,
+  computeFlankDestination,
+  computeIdealStepTowardPoint,
+  findContinuousPath,
+  generateRingCandidates,
+  getSolidBodiesForActor,
+  predictDashEndpoint,
+  predictDashSegments,
+  stepTowardPoint,
+} from './navigation';
+import {
+  executeAndVerifyReplay,
+  ReplayExecutionResult,
+  validateCombatCommandShape,
+  verifyReplayWithFactory,
+} from './replay';
+import {
+  buildTargetingEdges,
+  checkBasicAttackEligibility,
+  getPotentialTauntAffectedEnemyIds,
+  getTauntAffectedEnemyIds,
+  getVulnerabilityBpsAt,
+  isStatusActiveAt,
+  isUnitBrokenAt,
+  selectAllyAutonomousAction,
+  selectEnemyAggroTarget,
+  selectMortarGroundCandidate,
+} from './targeting';
+import {
+  ActionState,
+  AdvanceResult,
+  CombatCommand,
+  CombatEngine,
+  CombatEvent,
+  CombatMetrics,
+  CombatReplay,
+  CombatState,
+  CommandError,
+  CommandResult,
+  CommandTarget,
+  Footprint,
+  Heading,
+  MovementIntent,
+  Observation,
+  ObstacleState,
+  PositionClass,
+  PreviewResult,
+  QueuableCommand,
+  ReplayCommand,
+  ScenarioConfig,
+  SimulationOptions,
+  SkillConfig,
+  SkillObservation,
+  Slot,
+  StatusState,
+  StepResult,
+  TrajectoryResult,
+  TuningConfig,
+  UnitMetrics,
+  UnitObservation,
+  UnitState,
+  Vec2,
+  VerificationResult,
+} from './types';
+import { validateContent } from './validation';
+
+function cloneCommand(cmd: CombatCommand): CombatCommand {
+  switch (cmd.kind) {
+    case 'move':
+      return { kind: 'move', actorId: cmd.actorId, pos: { x: cmd.pos.x, z: cmd.pos.z } };
+    case 'focus':
+    case 'flank':
+      return { kind: cmd.kind, actorId: cmd.actorId, targetId: cmd.targetId };
+    case 'kite':
+      return { kind: 'kite', actorId: cmd.actorId, targetId: cmd.targetId, gap: cmd.gap };
+    case 'hold':
+    case 'stop':
+      return { kind: cmd.kind, actorId: cmd.actorId };
+    case 'cast':
+      return {
+        kind: 'cast',
+        actorId: cmd.actorId,
+        slot: cmd.slot,
+        target:
+          cmd.target.kind === 'point'
+            ? { kind: 'point', pos: { x: cmd.target.pos.x, z: cmd.target.pos.z } }
+            : cmd.target.kind === 'unit'
+              ? { kind: 'unit', id: cmd.target.id }
+              : { kind: 'self' },
+      };
+    case 'cancel':
+      return { kind: 'cancel', actorId: cmd.actorId, lane: cmd.lane };
+    case 'queue':
+      return {
+        kind: 'queue',
+        actorId: cmd.actorId,
+        command: cloneCommand(cmd.command) as QueuableCommand,
+      };
+  }
+}
+
+function cloneAction(a: ActionState | null): ActionState | null {
+  if (!a) return null;
+  return {
+    instanceId: a.instanceId,
+    skillId: a.skillId,
+    displayName: a.displayName,
+    phase: a.phase,
+    startedTick: a.startedTick,
+    phaseStartedTick: a.phaseStartedTick,
+    elapsedTicks: a.elapsedTicks,
+    totalTicks: a.totalTicks,
+    remainingTicks: a.remainingTicks,
+    targetId: a.targetId,
+    targetPos: a.targetPos ? { x: a.targetPos.x, z: a.targetPos.z } : null,
+    lockedHeading: a.lockedHeading ? { x: a.lockedHeading.x, z: a.lockedHeading.z } : null,
+    footprint: cloneFootprint(a.footprint),
+    nextPulseTick: a.nextPulseTick,
+    pulsesCompleted: a.pulsesCompleted,
+    hitIds: [...a.hitIds],
+    dashStopped: a.dashStopped,
+  };
+}
+
+function cloneMovement(m: MovementIntent): MovementIntent {
+  switch (m.kind) {
+    case 'guard':
+      return { kind: 'guard', post: { x: m.post.x, z: m.post.z } };
+    case 'hold':
+      return { kind: 'hold' };
+    case 'move':
+      return { kind: 'move', destination: { x: m.destination.x, z: m.destination.z } };
+    case 'focus':
+      return { kind: 'focus', targetId: m.targetId };
+    case 'flank':
+      return { kind: 'flank', targetId: m.targetId, destination: { x: m.destination.x, z: m.destination.z } };
+    case 'kite':
+      return { kind: 'kite', targetId: m.targetId, gap: m.gap };
+  }
+}
+
+function cloneUnitState(u: UnitState): UnitState {
+  const threat: Record<string, number> = {};
+  for (const [k, v] of Object.entries(u.threat)) threat[k] = v;
+  return {
+    id: u.id,
+    unit: u.unit,
+    team: u.team,
+    role: u.role,
+    alive: u.alive,
+    body: { ...u.body },
+    heading: { ...u.heading },
+    resources: { ...u.resources },
+    movement: cloneMovement(u.movement),
+    velocity: { ...u.velocity },
+    blockedTicks: u.blockedTicks,
+    targetId: u.targetId,
+    forcedTargetId: u.forcedTargetId,
+    basicAction: u.basicAction,
+    nextAutoTick: u.nextAutoTick,
+    readyTicks: { Q: u.readyTicks.Q, E: u.readyTicks.E },
+    actions: {
+      foreground: cloneAction(u.actions.foreground),
+      aura: cloneAction(u.actions.aura),
+    },
+    statuses: u.statuses.map((s) => ({ ...s })),
+    threat,
+    queue: u.queue.map(cloneCommand),
+  };
+}
+
+function cloneMetrics(m: CombatMetrics): CombatMetrics {
+  const units: Record<string, UnitMetrics> = {};
+  for (const [k, v] of Object.entries(m.units)) {
+    units[k] = { ...v };
+  }
+  return {
+    units,
+    acceptedCommands: m.acceptedCommands,
+    manualMovementCommands: m.manualMovementCommands,
+    manualSkillCommands: m.manualSkillCommands,
+    obstaclesDestroyed: m.obstaclesDestroyed,
+  };
+}
+
+function cloneCombatState(s: CombatState): CombatState {
+  return {
+    tick: s.tick,
+    result: s.result,
+    units: s.units.map(cloneUnitState),
+    obstacles: s.obstacles.map((o) => ({ ...o })),
+    nextActionId: s.nextActionId,
+    nextEventId: s.nextEventId,
+    nextCommandSequence: s.nextCommandSequence,
+    options: { disableSkills: Boolean(s.options.disableSkills) },
+    metrics: cloneMetrics(s.metrics),
+  };
+}
+
+function cloneEvent(e: CombatEvent): CombatEvent {
+  return {
+    ...e,
+    from: e.from ? { ...e.from } : null,
+    to: e.to ? { ...e.to } : null,
+    footprint: e.footprint ? cloneFootprint(e.footprint) : null,
+    relatedIds: [...e.relatedIds],
+  };
+}
+
+function emptyUnitMetrics(): UnitMetrics {
+  return {
+    damageDealt: 0,
+    autoDamage: 0,
+    skillDamage: 0,
+    damageTaken: 0,
+    healingDone: 0,
+    autoHealing: 0,
+    skillHealing: 0,
+    breakDealt: 0,
+    breaksCaused: 0,
+    interrupts: 0,
+    skillStarts: 0,
+    autoAttacks: 0,
+    rearHits: 0,
+    flankHits: 0,
+    distanceMoved: 0,
+    tauntActiveTicks: 0,
+    forcedAggroEnemyTicks: 0,
+    energySpent: 0,
+    deaths: 0,
+  };
+}
+
+function toPlainRecord<T>(map: Map<string, T>): Record<string, T> {
+  const out: Record<string, T> = Object.create(null);
+  for (const [k, v] of map.entries()) {
+    out[k] = v;
+  }
+  return Object.assign({}, out);
+}
+
+interface PendingDashHits {
+  actionId: number;
+  from: Vec2;
+  to: Vec2;
+  victimIds: string[];
+}
+
+interface MovementPlan {
+  holding: boolean;
+  path: Vec2[] | null;
+  pathLength: number | null;
+  fallbackTarget: Vec2 | null;
+  isFiniteOrder: boolean;
+  alreadyAtGoal: boolean;
+}
+
+export class CombatValidationError extends Error {
+  readonly tuningIssues;
+  readonly scenarioIssues;
+  constructor(
+    message: string,
+    tuningIssues: ReturnType<typeof validateContent>['tuningIssues'],
+    scenarioIssues: ReturnType<typeof validateContent>['scenarioIssues']
+  ) {
+    super(message);
+    this.name = 'CombatValidationError';
+    this.tuningIssues = tuningIssues;
+    this.scenarioIssues = scenarioIssues;
+  }
+}
+
+export class CombatSimulation implements CombatEngine {
+  readonly tuning: Readonly<TuningConfig>;
+  readonly scenario: Readonly<ScenarioConfig>;
+
+  private readonly initialOptions: SimulationOptions;
+  private state!: CombatState;
+  private allEvents!: CombatEvent[];
+  private recordedCommands!: ReplayCommand[];
+
+  constructor(
+    tuning: TuningConfig,
+    scenario: ScenarioConfig,
+    options: SimulationOptions = {}
+  ) {
+    const check = validateContent(tuning, scenario);
+    if (!check.ok) {
+      throw new CombatValidationError(
+        'Invalid combat content configuration',
+        check.tuningIssues,
+        check.scenarioIssues
+      );
+    }
+    this.tuning = deepFreeze(JSON.parse(JSON.stringify(tuning)) as TuningConfig);
+    this.scenario = deepFreeze(JSON.parse(JSON.stringify(scenario)) as ScenarioConfig);
+    this.initialOptions = { disableSkills: Boolean(options.disableSkills) };
+    this.reset();
+  }
+
+  private get arena(): ArenaDims {
+    return this.scenario.arena;
+  }
+
+  reset(): void {
+    const allyIds = this.scenario.allies.map((a) => a.id);
+    const units: UnitState[] = [];
+    const unitMetrics: Record<string, UnitMetrics> = Object.create(null);
+
+    const spawnList = [...this.scenario.allies, ...this.scenario.enemies];
+    for (const sp of spawnList) {
+      const uCfg = this.tuning.units[sp.unit];
+      const qSkill = this.tuning.skills[uCfg.skills.Q];
+      const eSkill = this.tuning.skills[uCfg.skills.E];
+      const threat: Record<string, number> = Object.create(null);
+      if (uCfg.team === 'enemy') {
+        for (const aid of allyIds) threat[aid] = 0;
+      }
+      units.push({
+        id: sp.id,
+        unit: sp.unit,
+        team: uCfg.team,
+        role: uCfg.role,
+        alive: true,
+        body: {
+          x: sp.x,
+          z: sp.z,
+          y: uCfg.radius,
+          radius: uCfg.radius,
+          height: uCfg.height,
+        },
+        heading: normalize(sp.facing, { x: uCfg.team === 'ally' ? 10000 : -10000, z: 0 }),
+        resources: {
+          hp: sp.startHp ?? uCfg.maxHp,
+          maxHp: uCfg.maxHp,
+          energy: sp.startEnergy ?? uCfg.maxEnergy,
+          maxEnergy: uCfg.maxEnergy,
+          break: sp.startBreak ?? 0,
+          maxBreak: uCfg.maxBreak,
+        },
+        movement: { kind: 'guard', post: { x: sp.x, z: sp.z } },
+        velocity: { x: 0, z: 0 },
+        blockedTicks: 0,
+        targetId: null,
+        forcedTargetId: null,
+        basicAction: null,
+        nextAutoTick: 0,
+        readyTicks: {
+          Q: qSkill.initialReadyTick,
+          E: eSkill.initialReadyTick,
+        },
+        actions: { foreground: null, aura: null },
+        statuses: [],
+        threat: Object.assign({}, threat),
+        queue: [],
+      });
+      unitMetrics[sp.id] = emptyUnitMetrics();
+    }
+
+    // F-08: Sort runtime obstacles by ascending ASCII ID once at initialization
+    const obstacles: ObstacleState[] = this.scenario.obstacles
+      .map((o) => ({
+        ...o,
+        hp: o.maxHp,
+        destroyed: false,
+      }))
+      .sort((a, b) => asciiCompare(a.id, b.id));
+
+    this.state = {
+      tick: 0,
+      result: 'running',
+      units,
+      obstacles,
+      nextActionId: 1,
+      nextEventId: 1,
+      nextCommandSequence: 1,
+      options: { disableSkills: Boolean(this.initialOptions.disableSkills) },
+      metrics: {
+        units: Object.assign({}, unitMetrics),
+        acceptedCommands: 0,
+        manualMovementCommands: 0,
+        manualSkillCommands: 0,
+        obstaclesDestroyed: 0,
+      },
+    };
+    this.allEvents = [];
+    this.recordedCommands = [];
+
+    // Establish initial target readouts cleanly without emitting target_changed events
+    this.refreshTargetsAndAggro(0, null, false);
+  }
+
+  getState(): Readonly<CombatState> {
+    // F-43: Deep-freeze returned detached snapshot
+    return deepFreeze(cloneCombatState(this.state));
+  }
+
+  getAllEvents(): ReadonlyArray<CombatEvent> {
+    return this.allEvents.map(cloneEvent);
+  }
+
+  private unitById(id: string): UnitState | undefined {
+    return this.state.units.find((u) => u.id === id);
+  }
+
+  private emit(
+    tick: number,
+    type: CombatEvent['type'],
+    draft: Parameters<typeof createCombatEvent>[3],
+    collector: CombatEvent[] | null
+  ): CombatEvent {
+    const ev = createCombatEvent(this.state, tick, type, draft);
+    this.allEvents.push(ev);
+    if (collector) collector.push(cloneEvent(ev));
+    return ev;
+  }
+
+  private reject(code: CommandError, message: string): CommandResult {
+    return {
+      ok: false,
+      tick: this.state.tick,
+      sequence: null,
+      code,
+      message,
+      events: [],
+    };
+  }
+
+  // ==================== COMMAND VALIDATION & ISSUE ====================
+
+  private validateCast(
+    actor: UnitState,
+    slot: Slot,
+    target: CommandTarget,
+    isEnemy: boolean
+  ):
+    | {
+        ok: true;
+        skillId: string;
+        skill: SkillConfig;
+        idempotentAura: boolean;
+        targetUnit: UnitState | null;
+        targetPos: Vec2 | null;
+        trajectory: TrajectoryResult;
+      }
+    | { ok: false; code: CommandError; message: string } {
+    if (this.state.result !== 'running') {
+      return { ok: false, code: 'BATTLE_ENDED', message: 'Battle has already ended' };
+    }
+    if (!actor.alive) {
+      return { ok: false, code: 'ACTOR_DEAD', message: `Actor "${actor.id}" is dead` };
+    }
+    if (isUnitBrokenAt(actor, this.state.tick)) {
+      return { ok: false, code: 'ACTOR_BROKEN', message: `Actor "${actor.id}" is broken` };
+    }
+    if (!isEnemy && this.state.options.disableSkills) {
+      return { ok: false, code: 'SKILLS_DISABLED', message: 'Allied skills are disabled' };
+    }
+    const uCfg = this.tuning.units[actor.unit];
+    const skillId = Object.hasOwn(uCfg.skills, slot) ? uCfg.skills[slot] : undefined;
+    const skill = skillId && Object.hasOwn(this.tuning.skills, skillId) ? this.tuning.skills[skillId] : undefined;
+    if (!skillId || !skill) {
+      return { ok: false, code: 'UNKNOWN_SKILL', message: `Unknown skill slot "${slot}"` };
+    }
+
+    // 6. Persistent aura idempotence
+    if (skill.kind === 'taunt' && actor.actions.aura !== null) {
+      if (target.kind !== 'self') {
+        return { ok: false, code: 'INVALID_TARGET', message: 'Taunt requires self target' };
+      }
+      return {
+        ok: true,
+        skillId,
+        skill,
+        idempotentAura: true,
+        targetUnit: null,
+        targetPos: { x: actor.body.x, z: actor.body.z },
+        trajectory: 'none',
+      };
+    }
+
+    // 7. Required lane is free
+    const laneOccupied = skill.kind === 'taunt' ? actor.actions.aura !== null : actor.actions.foreground !== null;
+    if (laneOccupied) {
+      return { ok: false, code: 'BUSY', message: `Actor "${actor.id}" is busy in that action lane` };
+    }
+
+    // 8. Cooldown ready
+    if (this.state.tick < actor.readyTicks[slot]) {
+      return {
+        ok: false,
+        code: 'COOLDOWN',
+        message: `Skill "${skill.displayName}" is on cooldown (${actor.readyTicks[slot] - this.state.tick} ticks remaining)`,
+      };
+    }
+
+    // 9. Sufficient Energy
+    if (actor.resources.energy < skill.energy) {
+      return {
+        ok: false,
+        code: 'NO_ENERGY',
+        message: `Insufficient Energy (${actor.resources.energy}/${skill.energy})`,
+      };
+    }
+
+    // 10–14. Target legality, alive, range, trajectory, dash direction
+    if (skill.target === 'self') {
+      if (target.kind !== 'self') {
+        return { ok: false, code: 'INVALID_TARGET', message: `Skill "${skill.displayName}" requires self target` };
+      }
+      return {
+        ok: true,
+        skillId,
+        skill,
+        idempotentAura: false,
+        targetUnit: null,
+        targetPos: { x: actor.body.x, z: actor.body.z },
+        trajectory: 'none',
+      };
+    }
+
+    if (skill.target === 'enemy' || skill.target === 'ally') {
+      if (target.kind !== 'unit') {
+        return { ok: false, code: 'INVALID_TARGET', message: `Skill "${skill.displayName}" requires a unit target` };
+      }
+      const tgt = this.unitById(target.id);
+      if (!tgt) {
+        return { ok: false, code: 'INVALID_TARGET', message: `Unknown target "${target.id}"` };
+      }
+      const expectedTeam = skill.target === 'ally' ? actor.team : actor.team === 'ally' ? 'enemy' : 'ally';
+      if (tgt.team !== expectedTeam) {
+        return { ok: false, code: 'INVALID_TARGET', message: `Target "${tgt.id}" has invalid faction` };
+      }
+      if (!tgt.alive) {
+        return { ok: false, code: 'TARGET_DEAD', message: `Target "${tgt.id}" is dead` };
+      }
+      if (!isUnitInRange(actor.body, tgt.body, skill.range)) {
+        return { ok: false, code: 'OUT_OF_RANGE', message: `Target "${tgt.id}" is out of range` };
+      }
+      const traj = evaluateTrajectory(
+        skill.trajectory,
+        actor.body,
+        tgt.body,
+        true,
+        this.tuning.constants.directGroundHeight,
+        this.tuning.constants.arcHeight,
+        this.state.obstacles
+      );
+      if (traj === 'blocked') {
+        return { ok: false, code: 'BLOCKED', message: `Trajectory to "${tgt.id}" is blocked` };
+      }
+      return {
+        ok: true,
+        skillId,
+        skill,
+        idempotentAura: false,
+        targetUnit: tgt,
+        targetPos: { x: tgt.body.x, z: tgt.body.z },
+        trajectory: traj,
+      };
+    }
+
+    if (skill.target === 'point') {
+      if (target.kind !== 'point') {
+        return { ok: false, code: 'INVALID_TARGET', message: `Skill "${skill.displayName}" requires a ground point` };
+      }
+      const pt = target.pos;
+      if (!Number.isSafeInteger(pt.x) || !Number.isSafeInteger(pt.z) || !isPointInArena(pt, this.arena)) {
+        return { ok: false, code: 'INVALID_POINT', message: 'Target point is outside arena bounds' };
+      }
+      if (skill.kind === 'dash') {
+        const maxDisp = skill.maxDisplacement ?? skill.range;
+        if (distSqBig(actor.body, pt) > BigInt(maxDisp) * BigInt(maxDisp)) {
+          return { ok: false, code: 'OUT_OF_RANGE', message: 'Dash destination exceeds maximum displacement' };
+        }
+        const traj = evaluateTrajectory(
+          skill.trajectory,
+          actor.body,
+          pt,
+          false,
+          this.tuning.constants.directGroundHeight,
+          this.tuning.constants.arcHeight,
+          this.state.obstacles
+        );
+        if (traj === 'blocked') {
+          return { ok: false, code: 'BLOCKED', message: 'Dash trajectory is blocked' };
+        }
+        if (pt.x === actor.body.x && pt.z === actor.body.z) {
+          return { ok: false, code: 'ZERO_DIRECTION', message: 'Dash target must differ from caster position' };
+        }
+        return {
+          ok: true,
+          skillId,
+          skill,
+          idempotentAura: false,
+          targetUnit: null,
+          targetPos: { x: pt.x, z: pt.z },
+          trajectory: traj,
+        };
+      } else {
+        if (!isPointInRange(actor.body, pt, skill.range)) {
+          return { ok: false, code: 'OUT_OF_RANGE', message: 'Target point is out of range' };
+        }
+        const traj = evaluateTrajectory(
+          skill.trajectory,
+          actor.body,
+          pt,
+          false,
+          this.tuning.constants.directGroundHeight,
+          this.tuning.constants.arcHeight,
+          this.state.obstacles
+        );
+        if (traj === 'blocked') {
+          return { ok: false, code: 'BLOCKED', message: 'Trajectory to ground point is blocked' };
+        }
+        return {
+          ok: true,
+          skillId,
+          skill,
+          idempotentAura: false,
+          targetUnit: null,
+          targetPos: { x: pt.x, z: pt.z },
+          trajectory: traj,
+        };
+      }
+    }
+
+    return { ok: false, code: 'INVALID_TARGET', message: 'Unsupported target mode for manual cast' };
+  }
+
+  private validateQueuedCommandStatic(
+    actor: UnitState,
+    cmd: QueuableCommand
+  ): { ok: true } | { ok: false; code: CommandError; message: string } {
+    if (cmd.actorId !== actor.id) {
+      return { ok: false, code: 'UNKNOWN_ACTOR', message: 'Queued command actor mismatch' };
+    }
+    if (cmd.kind === 'move') {
+      if (
+        !Number.isSafeInteger(cmd.pos.x) ||
+        !Number.isSafeInteger(cmd.pos.z) ||
+        !isPositionStaticLegal(cmd.pos, actor.body.radius, this.arena, this.state.obstacles)
+      ) {
+        return { ok: false, code: 'INVALID_POINT', message: 'Destination is outside bounds or inside an obstacle' };
+      }
+      return { ok: true };
+    }
+    if (cmd.kind === 'focus' || cmd.kind === 'flank' || cmd.kind === 'kite') {
+      const tgt = this.unitById(cmd.targetId);
+      if (!tgt || tgt.team === actor.team) {
+        return { ok: false, code: 'INVALID_TARGET', message: `Invalid enemy target "${cmd.targetId}"` };
+      }
+      if (cmd.kind === 'kite' && (!Number.isSafeInteger(cmd.gap) || cmd.gap < 0 || cmd.gap > 100000)) {
+        return { ok: false, code: 'INVALID_POINT', message: 'Invalid kite distance' };
+      }
+      return { ok: true };
+    }
+    if (cmd.kind === 'hold' || cmd.kind === 'stop') {
+      return { ok: true };
+    }
+    if (cmd.kind === 'cast') {
+      if (this.state.options.disableSkills) {
+        return { ok: false, code: 'SKILLS_DISABLED', message: 'Allied skills are disabled' };
+      }
+      const uCfg = this.tuning.units[actor.unit];
+      const skillId = Object.hasOwn(uCfg.skills, cmd.slot) ? uCfg.skills[cmd.slot] : undefined;
+      const skill = skillId && Object.hasOwn(this.tuning.skills, skillId) ? this.tuning.skills[skillId] : undefined;
+      if (!skill) {
+        return { ok: false, code: 'UNKNOWN_SKILL', message: `Unknown skill slot "${cmd.slot}"` };
+      }
+      if (skill.target === 'self') {
+        if (cmd.target.kind !== 'self') {
+          return { ok: false, code: 'INVALID_TARGET', message: 'Skill requires self target' };
+        }
+      } else if (skill.target === 'enemy' || skill.target === 'ally') {
+        if (cmd.target.kind !== 'unit') {
+          return { ok: false, code: 'INVALID_TARGET', message: 'Skill requires unit target' };
+        }
+        const tgt = this.unitById(cmd.target.id);
+        const expectedTeam = skill.target === 'ally' ? actor.team : 'enemy';
+        if (!tgt || tgt.team !== expectedTeam) {
+          return { ok: false, code: 'INVALID_TARGET', message: `Invalid target "${cmd.target.id}"` };
+        }
+      } else if (skill.target === 'point') {
+        if (cmd.target.kind !== 'point') {
+          return { ok: false, code: 'INVALID_TARGET', message: 'Skill requires point target' };
+        }
+        if (
+          !Number.isSafeInteger(cmd.target.pos.x) ||
+          !Number.isSafeInteger(cmd.target.pos.z) ||
+          !isPointInArena(cmd.target.pos, this.arena)
+        ) {
+          return { ok: false, code: 'INVALID_POINT', message: 'Target point outside arena' };
+        }
+      } else {
+        return { ok: false, code: 'INVALID_TARGET', message: 'Unsupported target mode' };
+      }
+      return { ok: true };
+    }
+    return { ok: false, code: 'SYNTAX_ERROR', message: 'Unknown command kind' };
+  }
+
+  private cancelForegroundForOrder(
+    actor: UnitState,
+    tick: number,
+    reason: string,
+    collector: CombatEvent[] | null
+  ): void {
+    const fg = actor.actions.foreground;
+    if (!fg || fg.phase === 'recover') return;
+    const skill = this.tuning.skills[fg.skillId];
+    this.emit(
+      tick,
+      'skill_cancel',
+      {
+        actorId: actor.id,
+        skillId: fg.skillId,
+        displayName: fg.displayName,
+        actionId: fg.instanceId,
+        phase: fg.phase,
+        reason,
+      },
+      collector
+    );
+    if (skill.recoverTicks > 0) {
+      fg.phase = 'recover';
+      fg.phaseStartedTick = tick;
+      fg.elapsedTicks = 0;
+      fg.totalTicks = skill.recoverTicks;
+      fg.remainingTicks = skill.recoverTicks;
+      fg.footprint = { kind: 'none' };
+      fg.nextPulseTick = null;
+      this.emit(
+        tick,
+        'phase_changed',
+        {
+          actorId: actor.id,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          phase: 'recover',
+        },
+        collector
+      );
+    } else {
+      actor.actions.foreground = null;
+      this.emit(
+        tick,
+        'skill_end',
+        {
+          actorId: actor.id,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          reason,
+        },
+        collector
+      );
+    }
+  }
+
+  private cancelAura(
+    actor: UnitState,
+    tick: number,
+    eventType: 'skill_cancel' | 'skill_interrupt' | 'skill_end',
+    reason: string,
+    collector: CombatEvent[] | null
+  ): void {
+    const aura = actor.actions.aura;
+    if (!aura) return;
+    const prevAffected = aura.footprint.kind === 'aura' ? [...aura.footprint.affectedIds] : [];
+    actor.actions.aura = null;
+
+    for (const eid of prevAffected) {
+      const enemy = this.unitById(eid);
+      if (enemy && enemy.forcedTargetId === actor.id) {
+        enemy.forcedTargetId = null;
+      }
+      this.emit(
+        tick,
+        'taunt_exit',
+        {
+          actorId: actor.id,
+          targetId: eid,
+          skillId: aura.skillId,
+          displayName: aura.displayName,
+          actionId: aura.instanceId,
+          reason,
+        },
+        collector
+      );
+    }
+
+    this.emit(
+      tick,
+      eventType,
+      {
+        actorId: actor.id,
+        skillId: aura.skillId,
+        displayName: aura.displayName,
+        actionId: aura.instanceId,
+        phase: aura.phase,
+        reason,
+        visual: eventType === 'skill_interrupt' ? 'interrupt_flash' : null,
+      },
+      collector
+    );
+  }
+
+  private buildInitialFootprint(
+    actor: UnitState,
+    skill: SkillConfig,
+    targetUnit: UnitState | null,
+    targetPos: Vec2 | null,
+    lockedHeading: Heading | null,
+    isPreview = false
+  ): Footprint {
+    switch (skill.kind) {
+      case 'positionalMelee':
+      case 'interrupt':
+      case 'damage':
+      case 'heal':
+      case 'vulnerability':
+        return { kind: 'unit', targetId: targetUnit!.id, range: skill.range };
+      case 'area':
+        return {
+          kind: 'circle',
+          center: { x: targetPos!.x, z: targetPos!.z },
+          radius: skill.radius!,
+          originRadius: 0,
+        };
+      case 'selfArea':
+        return {
+          kind: 'circle',
+          center: { x: actor.body.x, z: actor.body.z },
+          radius: skill.radius!,
+          originRadius: actor.body.radius,
+        };
+      case 'cone':
+        return {
+          kind: 'cone',
+          origin: { x: actor.body.x, z: actor.body.z },
+          heading: { x: lockedHeading!.x, z: lockedHeading!.z },
+          range: skill.effectRange!,
+          originRadius: actor.body.radius,
+          degrees: 90,
+        };
+      case 'dash': {
+        const solid = getSolidBodiesForActor(actor, this.state.units);
+        const end = predictDashEndpoint(
+          actor.body,
+          targetPos!,
+          actor.body.radius,
+          skill.dashStep!,
+          skill.channelTicks!,
+          this.arena,
+          this.state.obstacles,
+          solid
+        );
+        return {
+          kind: 'capsule',
+          from: { x: actor.body.x, z: actor.body.z },
+          to: end,
+          radius: actor.body.radius + (skill.hitRadius ?? 0),
+        };
+      }
+      case 'taunt': {
+        // F-10: Use pure geometric predicate when previewing fresh activation
+        const affected = isPreview
+          ? getPotentialTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles)
+          : getTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles);
+        return {
+          kind: 'aura',
+          center: { x: actor.body.x, z: actor.body.z },
+          radius: skill.range,
+          originRadius: actor.body.radius,
+          affectedIds: affected,
+        };
+      }
+    }
+  }
+
+  private startSkillAction(
+    actor: UnitState,
+    slot: Slot,
+    skillId: string,
+    skill: SkillConfig,
+    targetUnit: UnitState | null,
+    targetPos: Vec2 | null,
+    lockedHeading: Heading | null,
+    tick: number,
+    collector: CombatEvent[] | null
+  ): ActionState {
+    const instanceId = this.state.nextActionId++;
+    actor.resources.energy -= skill.energy;
+    actor.readyTicks[slot] = tick + skill.cooldownTicks;
+
+    const uMetrics = this.state.metrics.units[actor.id];
+    uMetrics.skillStarts += 1;
+    uMetrics.energySpent += skill.energy;
+
+    // F-06: Always lock heading for dashes (both Ren E and Hound Q) and cones
+    let effectiveLockedHeading = lockedHeading;
+    if (!effectiveLockedHeading && skill.kind === 'dash' && targetPos) {
+      effectiveLockedHeading = normalize(
+        { x: targetPos.x - actor.body.x, z: targetPos.z - actor.body.z },
+        actor.heading
+      );
+    }
+
+    if (effectiveLockedHeading) {
+      actor.heading = { x: effectiveLockedHeading.x, z: effectiveLockedHeading.z };
+    } else if (
+      (skill.target === 'enemy' || skill.target === 'ally') &&
+      targetUnit &&
+      targetUnit.id !== actor.id
+    ) {
+      actor.heading = normalize(
+        { x: targetUnit.body.x - actor.body.x, z: targetUnit.body.z - actor.body.z },
+        actor.heading
+      );
+    } else if (targetPos && (targetPos.x !== actor.body.x || targetPos.z !== actor.body.z)) {
+      actor.heading = normalize(
+        { x: targetPos.x - actor.body.x, z: targetPos.z - actor.body.z },
+        actor.heading
+      );
+    }
+
+    if (skill.kind === 'taunt') {
+      const action: ActionState = {
+        instanceId,
+        skillId,
+        displayName: skill.displayName,
+        phase: 'channel',
+        startedTick: tick,
+        phaseStartedTick: tick,
+        elapsedTicks: 0,
+        totalTicks: null,
+        remainingTicks: null,
+        targetId: null,
+        targetPos: { x: actor.body.x, z: actor.body.z },
+        lockedHeading: null,
+        footprint: {
+          kind: 'aura',
+          center: { x: actor.body.x, z: actor.body.z },
+          radius: skill.range,
+          originRadius: actor.body.radius,
+          affectedIds: [],
+        },
+        nextPulseTick: tick + (skill.pulseIntervalTicks ?? 10),
+        pulsesCompleted: 0,
+        hitIds: [],
+        dashStopped: false,
+      };
+      actor.actions.aura = action;
+
+      const affected = getTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles);
+      action.footprint = {
+        kind: 'aura',
+        center: { x: actor.body.x, z: actor.body.z },
+        radius: skill.range,
+        originRadius: actor.body.radius,
+        affectedIds: affected,
+      };
+
+      this.emit(
+        tick,
+        'energy_spent',
+        {
+          actorId: actor.id,
+          skillId,
+          displayName: skill.displayName,
+          actionId: instanceId,
+          amount: skill.energy,
+          energyAfter: actor.resources.energy,
+        },
+        collector
+      );
+      this.emit(
+        tick,
+        'skill_start',
+        {
+          actorId: actor.id,
+          skillId,
+          displayName: skill.displayName,
+          actionId: instanceId,
+          phase: 'channel',
+          from: unitCenter3(actor),
+          footprint: action.footprint,
+          visual: 'taunt_ring',
+          relatedIds: affected,
+        },
+        collector
+      );
+
+      for (const eid of affected) {
+        const enemy = this.unitById(eid)!;
+        enemy.threat[actor.id] = (enemy.threat[actor.id] ?? 0) + (skill.activationThreat ?? 100);
+        enemy.forcedTargetId = actor.id;
+        const prevTarget = enemy.targetId;
+        enemy.targetId = actor.id;
+        this.emit(
+          tick,
+          'taunt_enter',
+          {
+            actorId: actor.id,
+            targetId: eid,
+            skillId,
+            displayName: skill.displayName,
+            actionId: instanceId,
+            amount: skill.activationThreat ?? 100,
+          },
+          collector
+        );
+        if (prevTarget !== actor.id) {
+          this.emit(
+            tick,
+            'target_changed',
+            { actorId: enemy.id, targetId: actor.id, reason: 'taunt' },
+            collector
+          );
+        }
+      }
+      return action;
+    }
+
+    const startPhase: 'cast' | 'channel' = skill.castTicks > 0 ? 'cast' : 'channel';
+    const totalTicks = startPhase === 'cast' ? skill.castTicks : skill.channelTicks!;
+    const nextPulseTick =
+      startPhase === 'channel' && skill.pulseTicks.length > 0 ? skill.pulseTicks[0] : null;
+    const fp = this.buildInitialFootprint(actor, skill, targetUnit, targetPos, effectiveLockedHeading, false);
+
+    const action: ActionState = {
+      instanceId,
+      skillId,
+      displayName: skill.displayName,
+      phase: startPhase,
+      startedTick: tick,
+      phaseStartedTick: tick,
+      elapsedTicks: 0,
+      totalTicks,
+      remainingTicks: totalTicks,
+      targetId: targetUnit ? targetUnit.id : null,
+      targetPos: targetPos ? { x: targetPos.x, z: targetPos.z } : null,
+      lockedHeading: effectiveLockedHeading ? { x: effectiveLockedHeading.x, z: effectiveLockedHeading.z } : null,
+      footprint: fp,
+      nextPulseTick,
+      pulsesCompleted: 0,
+      hitIds: [],
+      dashStopped: false,
+    };
+    actor.actions.foreground = action;
+
+    this.emit(
+      tick,
+      'energy_spent',
+      {
+        actorId: actor.id,
+        skillId,
+        displayName: skill.displayName,
+        actionId: instanceId,
+        amount: skill.energy,
+        energyAfter: actor.resources.energy,
+      },
+      collector
+    );
+    this.emit(
+      tick,
+      'skill_start',
+      {
+        actorId: actor.id,
+        targetId: action.targetId,
+        skillId,
+        displayName: skill.displayName,
+        actionId: instanceId,
+        phase: startPhase,
+        from: unitCenter3(actor),
+        to: targetPos ? { x: targetPos.x, y: targetUnit ? targetUnit.body.height : 0, z: targetPos.z } : null,
+        footprint: fp,
+      },
+      collector
+    );
+    return action;
+  }
+
+  private executeImmediateQueuable(
+    actor: UnitState,
+    cmd: QueuableCommand,
+    tick: number,
+    isFromQueue: boolean,
+    collector: CombatEvent[] | null
+  ): { ok: true } | { ok: false; code: CommandError; message: string } {
+    if (cmd.kind === 'move') {
+      if (
+        !Number.isSafeInteger(cmd.pos.x) ||
+        !Number.isSafeInteger(cmd.pos.z) ||
+        !isPositionStaticLegal(cmd.pos, actor.body.radius, this.arena, this.state.obstacles)
+      ) {
+        return { ok: false, code: 'INVALID_POINT', message: 'Destination is outside bounds or inside an obstacle' };
+      }
+      if (!isFromQueue) actor.queue = [];
+      this.cancelForegroundForOrder(actor, tick, 'manual_move', collector);
+      actor.movement = { kind: 'move', destination: { x: cmd.pos.x, z: cmd.pos.z } };
+      actor.blockedTicks = 0;
+      this.emit(
+        tick,
+        'order_started',
+        { actorId: actor.id, to: { x: cmd.pos.x, y: 0, z: cmd.pos.z }, reason: 'move' },
+        collector
+      );
+      return { ok: true };
+    }
+
+    if (cmd.kind === 'focus') {
+      const tgt = this.unitById(cmd.targetId);
+      if (!tgt || tgt.team === actor.team) {
+        return { ok: false, code: 'INVALID_TARGET', message: `Invalid enemy target "${cmd.targetId}"` };
+      }
+      if (!tgt.alive) {
+        return { ok: false, code: 'TARGET_DEAD', message: `Target "${cmd.targetId}" is dead` };
+      }
+      if (!isFromQueue) actor.queue = [];
+      this.cancelForegroundForOrder(actor, tick, 'manual_focus', collector);
+      actor.movement = { kind: 'focus', targetId: tgt.id };
+      actor.blockedTicks = 0;
+      this.emit(
+        tick,
+        'order_started',
+        { actorId: actor.id, targetId: tgt.id, reason: 'focus' },
+        collector
+      );
+      return { ok: true };
+    }
+
+    if (cmd.kind === 'flank') {
+      const tgt = this.unitById(cmd.targetId);
+      if (!tgt || tgt.team === actor.team) {
+        return { ok: false, code: 'INVALID_TARGET', message: `Invalid enemy target "${cmd.targetId}"` };
+      }
+      if (!tgt.alive) {
+        return { ok: false, code: 'TARGET_DEAD', message: `Target "${cmd.targetId}" is dead` };
+      }
+      const solid = getSolidBodiesForActor(actor, this.state.units);
+      const flankRes = computeFlankDestination(
+        actor,
+        tgt,
+        this.arena,
+        this.state.obstacles,
+        solid,
+        this.tuning.constants.navigationClearance
+      );
+      if (!flankRes) {
+        return { ok: false, code: 'NO_FLANK_POSITION', message: `No legal reachable flank position behind "${tgt.id}"` };
+      }
+      if (!isFromQueue) actor.queue = [];
+      this.cancelForegroundForOrder(actor, tick, 'manual_flank', collector);
+      actor.movement = { kind: 'flank', targetId: tgt.id, destination: flankRes.destination };
+      actor.blockedTicks = 0;
+      this.emit(
+        tick,
+        'order_started',
+        {
+          actorId: actor.id,
+          targetId: tgt.id,
+          to: { x: flankRes.destination.x, y: 0, z: flankRes.destination.z },
+          reason: 'flank',
+        },
+        collector
+      );
+      return { ok: true };
+    }
+
+    if (cmd.kind === 'kite') {
+      const tgt = this.unitById(cmd.targetId);
+      if (!tgt || tgt.team === actor.team) {
+        return { ok: false, code: 'INVALID_TARGET', message: `Invalid enemy target "${cmd.targetId}"` };
+      }
+      if (!tgt.alive) {
+        return { ok: false, code: 'TARGET_DEAD', message: `Target "${cmd.targetId}" is dead` };
+      }
+      if (!Number.isSafeInteger(cmd.gap) || cmd.gap < 0 || cmd.gap > 100000) {
+        return { ok: false, code: 'INVALID_POINT', message: 'Invalid kite distance' };
+      }
+      if (!isFromQueue) actor.queue = [];
+      this.cancelForegroundForOrder(actor, tick, 'manual_kite', collector);
+      actor.movement = { kind: 'kite', targetId: tgt.id, gap: cmd.gap };
+      actor.blockedTicks = 0;
+      this.emit(
+        tick,
+        'order_started',
+        { actorId: actor.id, targetId: tgt.id, amount: cmd.gap, reason: 'kite' },
+        collector
+      );
+      return { ok: true };
+    }
+
+    if (cmd.kind === 'hold') {
+      if (!isFromQueue) actor.queue = [];
+      this.cancelForegroundForOrder(actor, tick, 'manual_hold', collector);
+      actor.movement = { kind: 'hold' };
+      actor.blockedTicks = 0;
+      this.emit(tick, 'order_started', { actorId: actor.id, reason: 'hold' }, collector);
+      return { ok: true };
+    }
+
+    if (cmd.kind === 'stop') {
+      actor.queue = [];
+      this.cancelForegroundForOrder(actor, tick, 'stop', collector);
+      if (actor.actions.aura) {
+        this.cancelAura(actor, tick, 'skill_cancel', 'stop', collector);
+      }
+      actor.movement = { kind: 'hold' };
+      actor.blockedTicks = 0;
+      this.emit(tick, 'order_started', { actorId: actor.id, reason: 'stop' }, collector);
+      return { ok: true };
+    }
+
+    if (cmd.kind === 'cast') {
+      const v = this.validateCast(actor, cmd.slot, cmd.target, false);
+      if (!v.ok) return v;
+      if (v.idempotentAura) {
+        return { ok: true };
+      }
+      if (!isFromQueue && v.skill.kind !== 'taunt') {
+        actor.queue = [];
+      }
+      this.startSkillAction(
+        actor,
+        cmd.slot,
+        v.skillId,
+        v.skill,
+        v.targetUnit,
+        v.targetPos,
+        null,
+        tick,
+        collector
+      );
+      return { ok: true };
+    }
+
+    return { ok: false, code: 'SYNTAX_ERROR', message: 'Unsupported command' };
+  }
+
+  issue(rawCommand: CombatCommand): CommandResult {
+    // F-13: Defensive runtime validation before cloning/accessing nested fields
+    const shapeErr = validateCombatCommandShape(rawCommand, '', this.state.tick, true);
+    if (shapeErr) {
+      return this.reject('SYNTAX_ERROR', `Malformed command at ${shapeErr.mismatchPath}`);
+    }
+
+    const cmd = cloneCommand(rawCommand);
+    if (this.state.result !== 'running') {
+      return this.reject('BATTLE_ENDED', 'Battle has already ended');
+    }
+    const actor = this.unitById(cmd.actorId);
+    if (!actor) {
+      return this.reject('UNKNOWN_ACTOR', `Unknown actor "${cmd.actorId}"`);
+    }
+    if (actor.team !== 'ally') {
+      return this.reject('NOT_CONTROLLABLE', `Actor "${cmd.actorId}" is not player-controllable`);
+    }
+    if (!actor.alive) {
+      return this.reject('ACTOR_DEAD', `Actor "${cmd.actorId}" is dead`);
+    }
+
+    const tick = this.state.tick;
+    const events: CombatEvent[] = [];
+
+    if (cmd.kind === 'cancel') {
+      if (cmd.lane === 'foreground') {
+        if (!actor.actions.foreground || actor.actions.foreground.phase === 'recover') {
+          return this.reject('NOT_ACTIVE', 'No cancelable foreground cast or channel is active');
+        }
+        const seq = this.state.nextCommandSequence++;
+        this.recordedCommands.push({ tick, sequence: seq, command: cmd });
+        this.state.metrics.acceptedCommands += 1;
+        this.emit(tick, 'command', { actorId: actor.id, reason: 'cancel_foreground' }, events);
+        this.cancelForegroundForOrder(actor, tick, 'manual_cancel', events);
+        this.refreshTargetsAndAggro(tick, events, true);
+        return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
+      }
+      if (cmd.lane === 'aura') {
+        if (!actor.actions.aura) {
+          return this.reject('NOT_ACTIVE', 'No active aura channel to cancel');
+        }
+        const seq = this.state.nextCommandSequence++;
+        this.recordedCommands.push({ tick, sequence: seq, command: cmd });
+        this.state.metrics.acceptedCommands += 1;
+        this.emit(tick, 'command', { actorId: actor.id, reason: 'cancel_aura' }, events);
+        this.cancelAura(actor, tick, 'skill_cancel', 'manual_cancel', events);
+        this.refreshTargetsAndAggro(tick, events, true);
+        return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
+      }
+      if (cmd.lane === 'queue') {
+        if (actor.queue.length === 0) {
+          return this.reject('NOT_ACTIVE', 'Queue is already empty');
+        }
+        const seq = this.state.nextCommandSequence++;
+        this.recordedCommands.push({ tick, sequence: seq, command: cmd });
+        this.state.metrics.acceptedCommands += 1;
+        this.emit(tick, 'command', { actorId: actor.id, reason: 'cancel_queue' }, events);
+        actor.queue = [];
+        return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
+      }
+      return this.reject('SYNTAX_ERROR', 'Invalid cancel lane');
+    }
+
+    if (isUnitBrokenAt(actor, tick)) {
+      return this.reject('ACTOR_BROKEN', `Actor "${actor.id}" is broken`);
+    }
+
+    if (cmd.kind === 'queue') {
+      if (actor.queue.length >= this.tuning.constants.maxQueue) {
+        return this.reject('QUEUE_FULL', `Queue limit (${this.tuning.constants.maxQueue}) reached`);
+      }
+      const st = this.validateQueuedCommandStatic(actor, cmd.command);
+      if (!st.ok) return this.reject(st.code, st.message);
+
+      const seq = this.state.nextCommandSequence++;
+      this.recordedCommands.push({ tick, sequence: seq, command: cmd });
+      this.state.metrics.acceptedCommands += 1;
+      if (cmd.command.kind === 'cast') {
+        this.state.metrics.manualSkillCommands += 1;
+      } else {
+        this.state.metrics.manualMovementCommands += 1;
+      }
+      this.emit(tick, 'command', { actorId: actor.id, reason: `queue_${cmd.command.kind}` }, events);
+      actor.queue.push(cloneCommand(cmd.command));
+      return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
+    }
+
+    // Immediate queuable command: pre-validate before mutating any counter/event
+    if (cmd.kind === 'cast') {
+      const v = this.validateCast(actor, cmd.slot, cmd.target, false);
+      if (!v.ok) return this.reject(v.code, v.message);
+    } else if (cmd.kind === 'move') {
+      if (
+        !Number.isSafeInteger(cmd.pos.x) ||
+        !Number.isSafeInteger(cmd.pos.z) ||
+        !isPositionStaticLegal(cmd.pos, actor.body.radius, this.arena, this.state.obstacles)
+      ) {
+        return this.reject('INVALID_POINT', 'Destination is outside bounds or inside an obstacle');
+      }
+    } else if (cmd.kind === 'focus' || cmd.kind === 'flank' || cmd.kind === 'kite') {
+      const tgt = this.unitById(cmd.targetId);
+      if (!tgt || tgt.team === actor.team) {
+        return this.reject('INVALID_TARGET', `Invalid enemy target "${cmd.targetId}"`);
+      }
+      if (!tgt.alive) {
+        return this.reject('TARGET_DEAD', `Target "${cmd.targetId}" is dead`);
+      }
+      if (cmd.kind === 'kite' && (!Number.isSafeInteger(cmd.gap) || cmd.gap < 0 || cmd.gap > 100000)) {
+        return this.reject('INVALID_POINT', 'Invalid kite distance');
+      }
+      if (cmd.kind === 'flank') {
+        const solid = getSolidBodiesForActor(actor, this.state.units);
+        const flankRes = computeFlankDestination(
+          actor,
+          tgt,
+          this.arena,
+          this.state.obstacles,
+          solid,
+          this.tuning.constants.navigationClearance
+        );
+        if (!flankRes) {
+          return this.reject('NO_FLANK_POSITION', `No legal reachable flank position behind "${tgt.id}"`);
+        }
+      }
+    }
+
+    const seq = this.state.nextCommandSequence++;
+    this.recordedCommands.push({ tick, sequence: seq, command: cmd });
+    this.state.metrics.acceptedCommands += 1;
+    if (cmd.kind === 'cast') {
+      this.state.metrics.manualSkillCommands += 1;
+    } else {
+      this.state.metrics.manualMovementCommands += 1;
+    }
+    this.emit(tick, 'command', { actorId: actor.id, reason: cmd.kind }, events);
+
+    const execRes = this.executeImmediateQueuable(actor, cmd, tick, false, events);
+    if (!execRes.ok) {
+      return this.reject(execRes.code, execRes.message);
+    }
+
+    this.refreshTargetsAndAggro(tick, events, true);
+    return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
+  }
+
+  // ==================== EXACT 14-STEP TICK LOOP (§15) ====================
+
+  step(): StepResult {
+    if (this.state.result !== 'running') {
+      return { tick: this.state.tick, result: this.state.result, events: [] };
+    }
+
+    const n = this.state.tick;
+    const nextTick = n + 1;
+    const stepEvents: CombatEvent[] = [];
+
+    // Reset per-tick velocities
+    for (const u of this.state.units) {
+      u.velocity = { x: 0, z: 0 };
+    }
+
+    // 1. Process eligible queued player commands
+    for (const u of this.state.units) {
+      if (u.team !== 'ally' || !u.alive || isUnitBrokenAt(u, n)) continue;
+      if (u.queue.length === 0) continue;
+      if (u.actions.foreground !== null) continue;
+      if (u.movement.kind === 'move' || u.movement.kind === 'flank') continue;
+
+      const head = u.queue.shift() as QueuableCommand;
+      const res = this.executeImmediateQueuable(u, head, n, true, stepEvents);
+      if (!res.ok) {
+        this.emit(nextTick, 'order_failed', { actorId: u.id, reason: res.code }, stepEvents);
+      }
+    }
+
+    // 2. Refresh aggro and autonomous target selection
+    this.refreshTargetsAndAggro(nextTick, stepEvents, true);
+
+    // 3. Start eligible enemy skills (activation events carry timestamp n)
+    this.startEligibleEnemySkills(n, stepEvents);
+
+    // Snapshot basic attack suppression: action lanes existing at step start (including newly started enemy skills)
+    const foregroundActiveAtStepStart = new Set<string>();
+    const brokenAtStepStart = new Set<string>();
+    for (const u of this.state.units) {
+      if (u.actions.foreground !== null) foregroundActiveAtStepStart.add(u.id);
+      if (isUnitBrokenAt(u, n)) brokenAtStepStart.add(u.id);
+    }
+
+    // 4. Capture movement intentions & 5. Resolve normal movement and dash movement (collecting dash hits immediately per F-03!)
+    const pendingDashHits = new Map<string, PendingDashHits>();
+    const moveIntents = new Map<string, MovementIntent>();
+    for (const u of this.state.units) {
+      moveIntents.set(u.id, cloneMovement(u.movement));
+    }
+
+    for (const u of this.state.units) {
+      if (!u.alive || brokenAtStepStart.has(u.id)) continue;
+      const fg = u.actions.foreground;
+      if (fg && fg.phase === 'channel') {
+        const sCfg = this.tuning.skills[fg.skillId];
+        if (sCfg.kind === 'dash') {
+          this.resolveDashMovement(u, fg, sCfg, nextTick, pendingDashHits, stepEvents);
+          continue;
+        }
+        continue;
+      }
+      if (fg && fg.phase === 'cast') continue;
+      this.resolveNormalMovement(u, moveIntents.get(u.id)!, nextTick, stepEvents);
+    }
+
+    // 6. Refresh taunt membership, targets, and facing
+    this.refreshTauntMembership(nextTick, stepEvents);
+    this.refreshTargetsAndAggro(nextTick, stepEvents, true);
+    this.updateFacings(n);
+    this.refreshDynamicFootprints();
+
+    // 7. Resolve active skill effects (pulses + collected dash hits)
+    this.resolveActiveSkillEffects(n, nextTick, pendingDashHits, stepEvents);
+
+    // 8. Resolve automatic basic attacks and automatic healing
+    this.resolveBasicActions(n, nextTick, foregroundActiveAtStepStart, brokenAtStepStart, stepEvents);
+
+    // 9. Advance action phases and process aura pulses
+    this.advanceActionPhasesAndAuras(nextTick, stepEvents);
+
+    // 10. Advance clock to n+1
+    this.state.tick = nextTick;
+
+    // 11. Expire statuses and regenerate Energy
+    this.expireStatusesAndRegenEnergy(nextTick, stepEvents);
+
+    // 12. Evaluate victory, defeat, and deadline
+    this.evaluateBattleOutcome(nextTick, stepEvents);
+
+    // 13. Rebuild authoritative targeting and footprints ALWAYS (even on terminal boundary per F-18 & F-25!)
+    this.refreshTauntMembership(nextTick, stepEvents);
+    this.refreshTargetsAndAggro(nextTick, stepEvents, true);
+    this.updateFacings(nextTick);
+    this.refreshDynamicFootprints();
+
+    return {
+      tick: this.state.tick,
+      result: this.state.result,
+      events: stepEvents,
+    };
+  }
+
+  advance(ticks: number): AdvanceResult {
+    const startTick = this.state.tick;
+    const collected: CombatEvent[] = [];
+    if (!Number.isSafeInteger(ticks) || ticks < 0) {
+      throw new Error(`advance() requires a nonnegative safe integer, got ${ticks}`);
+    }
+    if (this.state.result !== 'running') {
+      return {
+        startTick,
+        endTick: this.state.tick,
+        advancedTicks: 0,
+        reason: 'terminal',
+        triggerIds: [],
+        events: [],
+      };
+    }
+
+    let advanced = 0;
+    for (let i = 0; i < ticks; i++) {
+      const res = this.step();
+      advanced++;
+      for (const e of res.events) collected.push(e);
+      if (res.result !== 'running') {
+        return {
+          startTick,
+          endTick: this.state.tick,
+          advancedTicks: advanced,
+          reason: 'terminal',
+          triggerIds: [],
+          events: collected,
+        };
+      }
+    }
+    return {
+      startTick,
+      endTick: this.state.tick,
+      advancedTicks: advanced,
+      reason: 'budget',
+      triggerIds: [],
+      events: collected,
+    };
+  }
+
+  // ==================== SHARED PURE MOVEMENT PLANNER (F-20, F-21, F-22, F-28, F-31) ====================
+
+  private planMovement(actor: UnitState, intent: MovementIntent): MovementPlan {
+    if (intent.kind === 'hold') {
+      return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+    }
+
+    const uCfg = this.tuning.units[actor.unit];
+    const clearance = this.tuning.constants.navigationClearance;
+    const solid = getSolidBodiesForActor(actor, this.state.units);
+    const startPos: Vec2 = { x: actor.body.x, z: actor.body.z };
+
+    if (intent.kind === 'move' || intent.kind === 'flank') {
+      if (startPos.x === intent.destination.x && startPos.z === intent.destination.z) {
+        return {
+          holding: true,
+          path: [startPos],
+          pathLength: 0,
+          fallbackTarget: intent.destination,
+          isFiniteOrder: true,
+          alreadyAtGoal: true,
+        };
+      }
+      const res = findContinuousPath(
+        startPos,
+        actor.body.radius,
+        [intent.destination],
+        this.arena,
+        this.state.obstacles,
+        solid,
+        clearance
+      );
+      return {
+        holding: false,
+        path: res.reachable ? res.path : null,
+        pathLength: res.reachable ? res.length : null,
+        fallbackTarget: intent.destination,
+        isFiniteOrder: true,
+        alreadyAtGoal: false,
+      };
+    }
+
+    if (intent.kind === 'focus') {
+      const tgt = this.unitById(intent.targetId);
+      if (!tgt || !tgt.alive) {
+        return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+      }
+      const chk = checkBasicAttackEligibility(actor, tgt, uCfg, this.tuning, this.state.obstacles);
+      if (chk.eligible) {
+        return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+      }
+      const desiredGap = Math.max(50, uCfg.auto.range - 150);
+      const cands = generateRingCandidates(
+        actor,
+        tgt,
+        desiredGap,
+        uCfg.auto.trajectory,
+        uCfg.auto.range,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        solid
+      );
+      if (cands.length > 0) {
+        const res = findContinuousPath(
+          startPos,
+          actor.body.radius,
+          cands,
+          this.arena,
+          this.state.obstacles,
+          solid,
+          clearance
+        );
+        if (res.reachable) {
+          return {
+            holding: false,
+            path: res.path,
+            pathLength: res.length,
+            fallbackTarget: { x: tgt.body.x, z: tgt.body.z },
+            isFiniteOrder: false,
+            alreadyAtGoal: false,
+          };
+        }
+      }
+      return {
+        holding: false,
+        path: null,
+        pathLength: null,
+        fallbackTarget: { x: tgt.body.x, z: tgt.body.z },
+        isFiniteOrder: false,
+        alreadyAtGoal: false,
+      };
+    }
+
+    if (intent.kind === 'kite') {
+      const tgt = this.unitById(intent.targetId);
+      if (!tgt || !tgt.alive) {
+        return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+      }
+      const gap = surfaceGap(actor.body, tgt.body);
+      const traj = evaluateTrajectory(
+        uCfg.auto.trajectory,
+        actor.body,
+        tgt.body,
+        true,
+        this.tuning.constants.directGroundHeight,
+        this.tuning.constants.arcHeight,
+        this.state.obstacles
+      );
+      if (Math.abs(gap - intent.gap) <= this.tuning.constants.kiteTolerance && traj !== 'blocked') {
+        return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+      }
+      const cands = generateRingCandidates(
+        actor,
+        tgt,
+        intent.gap,
+        uCfg.auto.trajectory,
+        null,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        solid
+      );
+      // F-20: Kite fallback moves toward desired ring projection (not toward enemy center!)
+      const ringRadius = actor.body.radius + tgt.body.radius + intent.gap;
+      const awayDir = normalize(
+        { x: actor.body.x - tgt.body.x, z: actor.body.z - tgt.body.z },
+        { x: -10000, z: 0 }
+      );
+      const ringProjection: Vec2 = {
+        x: tgt.body.x + roundDiv(awayDir.x * ringRadius, 10000),
+        z: tgt.body.z + roundDiv(awayDir.z * ringRadius, 10000),
+      };
+
+      if (cands.length > 0) {
+        const res = findContinuousPath(
+          startPos,
+          actor.body.radius,
+          cands,
+          this.arena,
+          this.state.obstacles,
+          solid,
+          clearance
+        );
+        if (res.reachable) {
+          return {
+            holding: false,
+            path: res.path,
+            pathLength: res.length,
+            fallbackTarget: ringProjection,
+            isFiniteOrder: false,
+            alreadyAtGoal: false,
+          };
+        }
+      }
+      return {
+        holding: false,
+        path: null,
+        pathLength: null,
+        fallbackTarget: ringProjection,
+        isFiniteOrder: false,
+        alreadyAtGoal: false,
+      };
+    }
+
+    // guard
+    if (actor.team === 'enemy') {
+      const tgt = actor.targetId ? this.unitById(actor.targetId) : undefined;
+      if (!tgt || !tgt.alive) {
+        return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+      }
+      const chk = checkBasicAttackEligibility(actor, tgt, uCfg, this.tuning, this.state.obstacles);
+      if (chk.eligible) {
+        return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+      }
+      const desiredGap = Math.max(50, uCfg.auto.range - 150);
+      const cands = generateRingCandidates(
+        actor,
+        tgt,
+        desiredGap,
+        uCfg.auto.trajectory,
+        uCfg.auto.range,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        solid
+      );
+      if (cands.length > 0) {
+        const res = findContinuousPath(
+          startPos,
+          actor.body.radius,
+          cands,
+          this.arena,
+          this.state.obstacles,
+          solid,
+          clearance
+        );
+        if (res.reachable) {
+          return {
+            holding: false,
+            path: res.path,
+            pathLength: res.length,
+            fallbackTarget: { x: tgt.body.x, z: tgt.body.z },
+            isFiniteOrder: false,
+            alreadyAtGoal: false,
+          };
+        }
+      }
+      return {
+        holding: false,
+        path: null,
+        pathLength: null,
+        fallbackTarget: { x: tgt.body.x, z: tgt.body.z },
+        isFiniteOrder: false,
+        alreadyAtGoal: false,
+      };
+    }
+
+    // Allied guard (§11.2, F-21, F-22): Only attacker & defender may pursue within leash
+    const canPursue = (actor.role === 'attacker' || actor.role === 'defender') && uCfg.leash > 0;
+    if (!canPursue) {
+      return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+    }
+    if (actor.basicAction !== null) {
+      return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+    }
+
+    const leash = { post: intent.post, radius: uCfg.leash };
+    const desiredGap = Math.max(50, uCfg.auto.range - 150);
+    let bestPath: Vec2[] | null = null;
+    let bestLen = Number.MAX_SAFE_INTEGER;
+    for (const enemy of this.state.units) {
+      if (enemy.team !== 'enemy' || !enemy.alive) continue;
+      const cands = generateRingCandidates(
+        actor,
+        enemy,
+        desiredGap,
+        uCfg.auto.trajectory,
+        uCfg.auto.range,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        solid,
+        leash
+      );
+      if (cands.length === 0) continue;
+      // F-22: Constrain intermediate pursuit waypoints to stay inside the leash disk
+      const res = findContinuousPath(
+        startPos,
+        actor.body.radius,
+        cands,
+        this.arena,
+        this.state.obstacles,
+        solid,
+        clearance,
+        leash
+      );
+      if (res.reachable && res.length < bestLen) {
+        bestLen = res.length;
+        bestPath = res.path;
+      }
+    }
+    if (bestPath) {
+      return {
+        holding: false,
+        path: bestPath,
+        pathLength: bestLen,
+        fallbackTarget: null,
+        isFiniteOrder: false,
+        alreadyAtGoal: false,
+      };
+    }
+
+    // Outside leash with no eligible pursuit: return toward post
+    const leashSq = BigInt(uCfg.leash) * BigInt(uCfg.leash);
+    if (distSqBig(startPos, intent.post) > leashSq) {
+      const res = findContinuousPath(
+        startPos,
+        actor.body.radius,
+        [intent.post],
+        this.arena,
+        this.state.obstacles,
+        solid,
+        clearance
+      );
+      return {
+        holding: false,
+        path: res.reachable ? res.path : null,
+        pathLength: res.reachable ? res.length : null,
+        fallbackTarget: intent.post,
+        isFiniteOrder: false,
+        alreadyAtGoal: false,
+      };
+    }
+
+    return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+  }
+
+  // ==================== INTERNAL STEP HELPERS ====================
+
+  private refreshTauntMembership(tick: number, collector: CombatEvent[] | null): void {
+    for (const u of this.state.units) {
+      if (!u.alive || !u.actions.aura) continue;
+      const aura = u.actions.aura;
+      const skill = this.tuning.skills[aura.skillId];
+      if (!skill || skill.kind !== 'taunt') continue;
+      const prevSet = new Set(aura.footprint.kind === 'aura' ? aura.footprint.affectedIds : []);
+      const nextAffected = getTauntAffectedEnemyIds(u, this.state.units, skill, this.state.obstacles);
+      const nextSet = new Set(nextAffected);
+
+      for (const eid of prevSet) {
+        if (!nextSet.has(eid)) {
+          const enemy = this.unitById(eid);
+          if (enemy && enemy.forcedTargetId === u.id) enemy.forcedTargetId = null;
+          this.emit(
+            tick,
+            'taunt_exit',
+            {
+              actorId: u.id,
+              targetId: eid,
+              skillId: aura.skillId,
+              displayName: aura.displayName,
+              actionId: aura.instanceId,
+            },
+            collector
+          );
+        }
+      }
+
+      for (const eid of nextAffected) {
+        if (!prevSet.has(eid)) {
+          this.emit(
+            tick,
+            'taunt_enter',
+            {
+              actorId: u.id,
+              targetId: eid,
+              skillId: aura.skillId,
+              displayName: aura.displayName,
+              actionId: aura.instanceId,
+            },
+            collector
+          );
+        }
+      }
+
+      aura.targetPos = { x: u.body.x, z: u.body.z };
+      aura.footprint = {
+        kind: 'aura',
+        center: { x: u.body.x, z: u.body.z },
+        radius: skill.range,
+        originRadius: u.body.radius,
+        affectedIds: nextAffected,
+      };
+    }
+  }
+
+  private refreshTargetsAndAggro(
+    tick: number,
+    collector: CombatEvent[] | null,
+    emitChanges: boolean
+  ): void {
+    // 1. Update enemy aggro first so Kurumi's priority reads fresh aggro
+    for (const u of this.state.units) {
+      if (u.team !== 'enemy') continue;
+      if (!u.alive) {
+        u.targetId = null;
+        u.forcedTargetId = null;
+        u.basicAction = null;
+        continue;
+      }
+      const prevTarget = u.targetId;
+      const aggro = selectEnemyAggroTarget(u, this.state.units, this.tuning, this.state.obstacles);
+      u.targetId = aggro.targetId;
+      u.forcedTargetId = aggro.forcedTargetId;
+
+      if (aggro.targetId) {
+        const tgt = this.unitById(aggro.targetId)!;
+        const uCfg = this.tuning.units[u.unit];
+        const chk = checkBasicAttackEligibility(u, tgt, uCfg, this.tuning, this.state.obstacles);
+        u.basicAction = chk.eligible ? 'attack' : null;
+      } else {
+        u.basicAction = null;
+      }
+
+      if (emitChanges && prevTarget !== u.targetId) {
+        this.emit(
+          tick,
+          'target_changed',
+          {
+            actorId: u.id,
+            targetId: u.targetId,
+            reason: u.forcedTargetId ? 'taunt' : 'aggro',
+          },
+          collector
+        );
+      }
+    }
+
+    // 2. Update allied autonomous targets
+    for (const u of this.state.units) {
+      if (u.team !== 'ally') continue;
+      if (!u.alive) {
+        u.targetId = null;
+        u.basicAction = null;
+        continue;
+      }
+      if (
+        (u.movement.kind === 'focus' || u.movement.kind === 'kite') &&
+        !this.unitById(u.movement.targetId)?.alive
+      ) {
+        u.movement = { kind: 'guard', post: { x: u.body.x, z: u.body.z } };
+        u.blockedTicks = 0;
+        if (emitChanges) {
+          this.emit(tick, 'order_completed', { actorId: u.id, reason: 'target_eliminated' }, collector);
+        }
+      }
+
+      const prevTarget = u.targetId;
+      const sel = selectAllyAutonomousAction(u, this.state.units, this.tuning, this.state.obstacles);
+      u.targetId = sel.targetId;
+      u.basicAction = sel.basicAction;
+      if (emitChanges && prevTarget !== u.targetId) {
+        this.emit(
+          tick,
+          'target_changed',
+          {
+            actorId: u.id,
+            targetId: u.targetId,
+            reason: sel.basicAction ?? 'none',
+          },
+          collector
+        );
+      }
+    }
+  }
+
+  private startEligibleEnemySkills(n: number, collector: CombatEvent[] | null): void {
+    for (const enemy of this.state.units) {
+      if (enemy.team !== 'enemy' || !enemy.alive || isUnitBrokenAt(enemy, n)) continue;
+      if (enemy.actions.foreground !== null) continue;
+
+      const uCfg = this.tuning.units[enemy.unit];
+      const qId = uCfg.skills.Q;
+      const eId = uCfg.skills.E;
+      const qSkill = this.tuning.skills[qId];
+      const eSkill = this.tuning.skills[eId];
+
+      const canAffordReady = (slot: Slot, s: SkillConfig): boolean =>
+        n >= enemy.readyTicks[slot] && enemy.resources.energy >= s.energy;
+
+      if (enemy.role === 'sentinel') {
+        if (canAffordReady('E', eSkill)) {
+          let victims = 0;
+          for (const ally of this.state.units) {
+            if (ally.team !== 'ally' || !ally.alive) continue;
+            if (
+              isUnitInRange(enemy.body, ally.body, eSkill.radius!) &&
+              hasGroundLOS(enemy.body, ally.body, this.state.obstacles)
+            ) {
+              victims++;
+            }
+          }
+          if (victims >= (eSkill.minVictims ?? 2)) {
+            this.startSkillAction(
+              enemy,
+              'E',
+              eId,
+              eSkill,
+              null,
+              { x: enemy.body.x, z: enemy.body.z },
+              null,
+              n,
+              collector
+            );
+            continue;
+          }
+        }
+        if (canAffordReady('Q', qSkill) && enemy.targetId) {
+          const tgt = this.unitById(enemy.targetId);
+          if (
+            tgt &&
+            tgt.alive &&
+            isUnitInRange(enemy.body, tgt.body, qSkill.range) &&
+            hasGroundLOS(enemy.body, tgt.body, this.state.obstacles)
+          ) {
+            const lockedHeading = normalize(
+              { x: tgt.body.x - enemy.body.x, z: tgt.body.z - enemy.body.z },
+              enemy.heading
+            );
+            this.startSkillAction(
+              enemy,
+              'Q',
+              qId,
+              qSkill,
+              tgt,
+              { x: tgt.body.x, z: tgt.body.z },
+              lockedHeading,
+              n,
+              collector
+            );
+            continue;
+          }
+        }
+      } else if (enemy.role === 'mortar') {
+        if (canAffordReady('E', eSkill)) {
+          const cand = selectMortarGroundCandidate(
+            enemy,
+            eSkill,
+            this.state.units,
+            this.tuning,
+            this.state.obstacles
+          );
+          if (cand) {
+            const primary = this.unitById(cand.primaryTargetId) ?? null;
+            this.startSkillAction(enemy, 'E', eId, eSkill, primary, cand.targetPos, null, n, collector);
+            continue;
+          }
+        }
+        if (canAffordReady('Q', qSkill)) {
+          const cand = selectMortarGroundCandidate(
+            enemy,
+            qSkill,
+            this.state.units,
+            this.tuning,
+            this.state.obstacles
+          );
+          if (cand) {
+            const primary = this.unitById(cand.primaryTargetId) ?? null;
+            this.startSkillAction(enemy, 'Q', qId, qSkill, primary, cand.targetPos, null, n, collector);
+            continue;
+          }
+        }
+      } else if (enemy.role === 'hound') {
+        const tgt = enemy.targetId ? this.unitById(enemy.targetId) : undefined;
+        if (
+          canAffordReady('E', eSkill) &&
+          tgt &&
+          tgt.alive &&
+          isUnitInRange(enemy.body, tgt.body, eSkill.range) &&
+          hasGroundLOS(enemy.body, tgt.body, this.state.obstacles)
+        ) {
+          this.startSkillAction(enemy, 'E', eId, eSkill, tgt, { x: tgt.body.x, z: tgt.body.z }, null, n, collector);
+          continue;
+        }
+        if (canAffordReady('Q', qSkill) && tgt && tgt.alive) {
+          const gap = surfaceGap(enemy.body, tgt.body);
+          if (gap >= (qSkill.minGap ?? 0) && gap <= qSkill.range) {
+            const maxDisp = qSkill.maxDisplacement ?? qSkill.range;
+            const targetCenter: Vec2 = { x: tgt.body.x, z: tgt.body.z };
+            const endpoint =
+              distSqBig(enemy.body, targetCenter) <= BigInt(maxDisp) * BigInt(maxDisp)
+                ? targetCenter
+                : computeIdealStepTowardPoint(enemy.body, targetCenter, maxDisp);
+            if (
+              (endpoint.x !== enemy.body.x || endpoint.z !== enemy.body.z) &&
+              hasGroundLOS(enemy.body, endpoint, this.state.obstacles)
+            ) {
+              const lockedHeading = normalize(
+                { x: endpoint.x - enemy.body.x, z: endpoint.z - enemy.body.z },
+                enemy.heading
+              );
+              this.startSkillAction(enemy, 'Q', qId, qSkill, tgt, endpoint, lockedHeading, n, collector);
+              continue;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private resolveDashMovement(
+    actor: UnitState,
+    action: ActionState,
+    skill: SkillConfig,
+    nextTick: number,
+    pendingDashHits: Map<string, PendingDashHits>,
+    collector: CombatEvent[] | null
+  ): void {
+    const startPos: Vec2 = { x: actor.body.x, z: actor.body.z };
+    let endPos: Vec2 = { x: startPos.x, z: startPos.z };
+
+    if (!action.dashStopped && action.targetPos && (startPos.x !== action.targetPos.x || startPos.z !== action.targetPos.z)) {
+      const stepDist = skill.dashStep ?? 700;
+      const solid = getSolidBodiesForActor(actor, this.state.units);
+      // F-05: Shared dash step with exact obstruction check against arena bounds, obstacles, and solid bodies
+      const res = computeDashStep(
+        startPos,
+        action.targetPos,
+        stepDist,
+        actor.body.radius,
+        this.arena,
+        this.state.obstacles,
+        solid
+      );
+      endPos = res.next;
+      actor.body.x = endPos.x;
+      actor.body.z = endPos.z;
+      actor.velocity = { x: endPos.x - startPos.x, z: endPos.z - startPos.z };
+      if (res.obstructed) {
+        action.dashStopped = true;
+      }
+
+      const moved = ceilSqrt(distSqBig(startPos, endPos));
+      if (moved > 0) {
+        // F-23: Reset blockedTicks after any actual dash displacement
+        actor.blockedTicks = 0;
+        this.state.metrics.units[actor.id].distanceMoved += moved;
+        this.emit(
+          nextTick,
+          'dash_step',
+          {
+            actorId: actor.id,
+            skillId: action.skillId,
+            displayName: action.displayName,
+            actionId: action.instanceId,
+            from: { x: startPos.x, y: actor.body.y, z: startPos.z },
+            to: { x: endPos.x, y: actor.body.y, z: endPos.z },
+            visual: 'dash_trail',
+          },
+          collector
+        );
+      }
+    }
+
+    // F-03 & F-04: Collect eligible dash victims IMMEDIATELY at movement commit using exact rational LOS!
+    const hitRadiusExtra = skill.hitRadius ?? 0;
+    const victimIds: string[] = [];
+    for (const victim of this.state.units) {
+      if (!victim.alive || victim.team === actor.team) continue;
+      if (action.hitIds.includes(victim.id)) continue;
+      const hitDist = actor.body.radius + victim.body.radius + hitRadiusExtra;
+      if (!pointCloserThanSegment(startPos, endPos, victim.body, hitDist, true)) continue;
+      if (!hasRationalGroundLOSFromSegment(startPos, endPos, victim.body, this.state.obstacles)) continue;
+      victimIds.push(victim.id);
+    }
+
+    pendingDashHits.set(actor.id, {
+      actionId: action.instanceId,
+      from: startPos,
+      to: endPos,
+      victimIds,
+    });
+  }
+
+  private resolveNormalMovement(
+    actor: UnitState,
+    intent: MovementIntent,
+    nextTick: number,
+    collector: CombatEvent[] | null
+  ): void {
+    const plan = this.planMovement(actor, intent);
+    if (plan.alreadyAtGoal) {
+      if (plan.isFiniteOrder) {
+        actor.movement = { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
+        actor.blockedTicks = 0;
+        this.emit(nextTick, 'order_completed', { actorId: actor.id, reason: intent.kind }, collector);
+      } else {
+        actor.blockedTicks = 0;
+      }
+      return;
+    }
+
+    const uCfg = this.tuning.units[actor.unit];
+    const speed = uCfg.speed;
+    const solid = getSolidBodiesForActor(actor, this.state.units);
+    const startPos: Vec2 = { x: actor.body.x, z: actor.body.z };
+
+    let movedDist = 0;
+    let reachedGoal = false;
+
+    if (plan.path && plan.path.length > 1) {
+      const adv = advanceAlongPath(
+        startPos,
+        plan.path,
+        speed,
+        actor.body.radius,
+        this.arena,
+        this.state.obstacles,
+        solid
+      );
+      actor.body.x = adv.position.x;
+      actor.body.z = adv.position.z;
+      actor.velocity = { x: adv.position.x - startPos.x, z: adv.position.z - startPos.z };
+      movedDist = adv.distanceMoved;
+      reachedGoal = adv.reachedGoal;
+    } else if (plan.fallbackTarget) {
+      const partial = stepTowardPoint(
+        startPos,
+        plan.fallbackTarget,
+        speed,
+        actor.body.radius,
+        this.arena,
+        this.state.obstacles,
+        solid
+      );
+      actor.body.x = partial.x;
+      actor.body.z = partial.z;
+      actor.velocity = { x: partial.x - startPos.x, z: partial.z - startPos.z };
+      movedDist = ceilSqrt(distSqBig(startPos, partial));
+      if (plan.isFiniteOrder && partial.x === plan.fallbackTarget.x && partial.z === plan.fallbackTarget.z) {
+        reachedGoal = true;
+      }
+    }
+
+    if (movedDist > 0) {
+      this.state.metrics.units[actor.id].distanceMoved += movedDist;
+      actor.blockedTicks = 0;
+      if (plan.isFiniteOrder && reachedGoal) {
+        actor.movement = { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
+        this.emit(nextTick, 'order_completed', { actorId: actor.id, reason: intent.kind }, collector);
+      }
+    } else if (plan.fallbackTarget !== null || plan.path !== null) {
+      actor.blockedTicks += 1;
+      if (actor.blockedTicks === 1 || actor.blockedTicks % 10 === 0) {
+        this.emit(
+          nextTick,
+          'movement_blocked',
+          { actorId: actor.id, amount: actor.blockedTicks, reason: intent.kind },
+          collector
+        );
+      }
+      if (plan.isFiniteOrder && actor.blockedTicks >= this.tuning.constants.movementFailureTicks) {
+        actor.movement = { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
+        actor.blockedTicks = 0;
+        this.emit(nextTick, 'order_failed', { actorId: actor.id, reason: 'movement_blocked' }, collector);
+      }
+    }
+  }
+
+  /**
+   * F-06: Exact facing priority (§5.1):
+   * 1. Active lockedHeading
+   * 2. Active unit-bound footprint victim
+   * 3. Eligible current basic target (basicAction !== null)
+   * 4. Actual movement direction
+   * 5. Previous heading
+   */
+  private updateFacings(evalTick: number): void {
+    for (const u of this.state.units) {
+      if (!u.alive || isUnitBrokenAt(u, evalTick)) continue;
+      const fg = u.actions.foreground;
+      if (fg && (fg.phase === 'cast' || fg.phase === 'channel')) {
+        if (fg.lockedHeading) {
+          u.heading = { x: fg.lockedHeading.x, z: fg.lockedHeading.z };
+          continue;
+        }
+        if (fg.footprint.kind === 'unit' && fg.targetId && fg.targetId !== u.id) {
+          const tgt = this.unitById(fg.targetId);
+          if (tgt && tgt.alive) {
+            u.heading = normalize(
+              { x: tgt.body.x - u.body.x, z: tgt.body.z - u.body.z },
+              u.heading
+            );
+            continue;
+          }
+        }
+        // Ground-point or self-area actions keep their heading fixed during cast/channel
+        continue;
+      }
+
+      if (u.basicAction !== null && u.targetId && u.targetId !== u.id) {
+        const tgt = this.unitById(u.targetId);
+        if (tgt && tgt.alive) {
+          u.heading = normalize(
+            { x: tgt.body.x - u.body.x, z: tgt.body.z - u.body.z },
+            u.heading
+          );
+          continue;
+        }
+      }
+
+      if (u.velocity.x !== 0 || u.velocity.z !== 0) {
+        u.heading = normalize(u.velocity, u.heading);
+      }
+    }
+  }
+
+  private refreshDynamicFootprints(): void {
+    for (const u of this.state.units) {
+      if (!u.alive) continue;
+      const fg = u.actions.foreground;
+      if (fg && (fg.phase === 'cast' || fg.phase === 'channel')) {
+        const skill = this.tuning.skills[fg.skillId];
+        if (skill.kind === 'selfArea') {
+          fg.targetPos = { x: u.body.x, z: u.body.z };
+          fg.footprint = {
+            kind: 'circle',
+            center: { x: u.body.x, z: u.body.z },
+            radius: skill.radius!,
+            originRadius: u.body.radius,
+          };
+        } else if (skill.kind === 'dash' && fg.targetPos) {
+          const solid = getSolidBodiesForActor(u, this.state.units);
+          const remTicks =
+            fg.phase === 'cast'
+              ? skill.channelTicks!
+              : fg.dashStopped
+                ? 0
+                : fg.remainingTicks ?? 0;
+          const end =
+            remTicks > 0
+              ? predictDashEndpoint(
+                  u.body,
+                  fg.targetPos,
+                  u.body.radius,
+                  skill.dashStep!,
+                  remTicks,
+                  this.arena,
+                  this.state.obstacles,
+                  solid
+                )
+              : { x: u.body.x, z: u.body.z };
+          fg.footprint = {
+            kind: 'capsule',
+            from: { x: u.body.x, z: u.body.z },
+            to: end,
+            radius: u.body.radius + (skill.hitRadius ?? 0),
+          };
+        }
+      }
+    }
+  }
+
+  /**
+   * F-07: Expire any statuses on a single unit whose exclusive boundary untilTick <= tick
+   * right before applying damage/break at that boundary, emitting exactly one expiration event.
+   */
+  private expireUnitStatusesAt(unit: UnitState, tick: number, collector: CombatEvent[] | null): void {
+    if (!unit.alive || unit.statuses.length === 0) return;
+    const remaining: StatusState[] = [];
+    for (const st of unit.statuses) {
+      if (st.untilTick <= tick) {
+        if (st.id === 'broken') {
+          unit.resources.break = 0;
+          this.emit(
+            tick,
+            'break_end',
+            { actorId: unit.id, targetId: unit.id, statusId: 'broken', breakAfter: 0 },
+            collector
+          );
+        } else {
+          this.emit(
+            tick,
+            'status_expired',
+            { actorId: unit.id, targetId: unit.id, statusId: st.id },
+            collector
+          );
+        }
+      } else {
+        remaining.push(st);
+      }
+    }
+    unit.statuses = remaining;
+  }
+
+  private applyDamageToTarget(
+    attacker: UnitState,
+    victim: UnitState,
+    baseDamage: number,
+    baseBreak: number,
+    trajectory: TrajectoryResult,
+    positionClass: PositionClass | null,
+    isSkill: boolean,
+    skillId: string | null,
+    displayName: string | null,
+    actionId: number | null,
+    tick: number,
+    collector: CombatEvent[] | null
+  ): { appliedDamage: number; appliedBreak: number; killed: boolean; broke: boolean } {
+    // F-07: Resolve exclusive expiration boundary [startTick, untilTick) before evaluating impact multipliers & new Break!
+    this.expireUnitStatusesAt(victim, tick, collector);
+
+    const victimBrokenBefore = isUnitBrokenAt(victim, tick);
+    const vulnBps = getVulnerabilityBpsAt(victim, tick);
+    const isCovered = trajectory === 'covered';
+
+    const rawDamage = calculateDamage(
+      baseDamage,
+      isCovered,
+      victimBrokenBefore,
+      vulnBps,
+      this.tuning.constants
+    );
+    const appliedDamage = Math.min(victim.resources.hp, rawDamage);
+    const appliedBreak = victimBrokenBefore
+      ? 0
+      : Math.min(victim.resources.maxBreak - victim.resources.break, baseBreak);
+
+    victim.resources.hp -= appliedDamage;
+    victim.resources.break += appliedBreak;
+
+    const aMetrics = this.state.metrics.units[attacker.id];
+    const vMetrics = this.state.metrics.units[victim.id];
+    aMetrics.damageDealt += appliedDamage;
+    if (isSkill) aMetrics.skillDamage += appliedDamage;
+    else aMetrics.autoDamage += appliedDamage;
+    aMetrics.breakDealt += appliedBreak;
+    if (positionClass === 'rear') aMetrics.rearHits += 1;
+    if (positionClass === 'flank') aMetrics.flankHits += 1;
+    vMetrics.damageTaken += appliedDamage;
+
+    if (attacker.team === 'ally' && victim.team === 'enemy' && appliedDamage > 0) {
+      victim.threat[attacker.id] = (victim.threat[attacker.id] ?? 0) + appliedDamage;
+    }
+
+    this.emit(
+      tick,
+      'hit',
+      {
+        actorId: attacker.id,
+        targetId: victim.id,
+        skillId,
+        displayName,
+        actionId,
+        from: unitCenter3(attacker),
+        to: unitCenter3(victim),
+        damage: appliedDamage,
+        breakDamage: appliedBreak,
+        hpAfter: victim.resources.hp,
+        breakAfter: victim.resources.break,
+        positionClass,
+        trajectory,
+        visual: 'damage_number',
+      },
+      collector
+    );
+
+    if (victim.resources.hp <= 0) {
+      this.killUnit(victim, attacker.id, tick, collector);
+      return { appliedDamage, appliedBreak, killed: true, broke: false };
+    }
+
+    if (!victimBrokenBefore && victim.resources.break >= victim.resources.maxBreak) {
+      victim.resources.break = victim.resources.maxBreak;
+      const untilTick = tick + this.tuning.constants.brokenDurationTicks;
+      victim.statuses.push({
+        id: 'broken',
+        sourceId: attacker.id,
+        startTick: tick,
+        untilTick,
+        magnitudeBps: this.tuning.constants.brokenDamageBps,
+      });
+      aMetrics.breaksCaused += 1;
+
+      if (victim.actions.foreground) {
+        const fg = victim.actions.foreground;
+        victim.actions.foreground = null;
+        this.emit(
+          tick,
+          'skill_cancel',
+          {
+            actorId: victim.id,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            phase: fg.phase,
+            reason: 'broken',
+          },
+          collector
+        );
+      }
+      if (victim.actions.aura) {
+        this.cancelAura(victim, tick, 'skill_cancel', 'broken', collector);
+      }
+      victim.queue = [];
+      victim.movement = { kind: 'guard', post: { x: victim.body.x, z: victim.body.z } };
+      victim.blockedTicks = 0;
+
+      this.emit(
+        tick,
+        'break_start',
+        {
+          actorId: attacker.id,
+          targetId: victim.id,
+          statusId: 'broken',
+          untilTick,
+          breakAfter: victim.resources.break,
+          to: unitCenter3(victim),
+          visual: 'break_flash',
+        },
+        collector
+      );
+      return { appliedDamage, appliedBreak, killed: false, broke: true };
+    }
+
+    return { appliedDamage, appliedBreak, killed: false, broke: false };
+  }
+
+  private killUnit(
+    victim: UnitState,
+    killerId: string,
+    tick: number,
+    collector: CombatEvent[] | null
+  ): void {
+    if (!victim.alive) return;
+    victim.alive = false;
+    victim.resources.hp = 0;
+    // F-19: Preserve actual velocity completed earlier in this tick (next step resets velocity)
+    victim.blockedTicks = 0;
+    victim.targetId = null;
+    victim.forcedTargetId = null;
+    victim.basicAction = null;
+    victim.statuses = [];
+    victim.queue = [];
+    victim.movement = { kind: 'hold' };
+    this.state.metrics.units[victim.id].deaths += 1;
+
+    if (victim.actions.foreground) {
+      victim.actions.foreground = null;
+    }
+    if (victim.actions.aura) {
+      this.cancelAura(victim, tick, 'skill_end', 'death', collector);
+    }
+
+    if (victim.team === 'ally') {
+      for (const u of this.state.units) {
+        if (u.team === 'enemy') {
+          if (u.forcedTargetId === victim.id) u.forcedTargetId = null;
+          if (u.targetId === victim.id) u.targetId = null;
+        }
+      }
+    }
+
+    for (const u of this.state.units) {
+      if (!u.alive || !u.actions.foreground) continue;
+      const fg = u.actions.foreground;
+      if (
+        (fg.phase === 'cast' || fg.phase === 'channel') &&
+        fg.footprint.kind === 'unit' &&
+        fg.targetId === victim.id
+      ) {
+        const sCfg = this.tuning.skills[fg.skillId];
+        this.emit(
+          tick,
+          'target_lost',
+          {
+            actorId: u.id,
+            targetId: victim.id,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+          },
+          collector
+        );
+        if (sCfg.recoverTicks > 0) {
+          fg.phase = 'recover';
+          fg.phaseStartedTick = tick;
+          fg.elapsedTicks = 0;
+          fg.totalTicks = sCfg.recoverTicks;
+          fg.remainingTicks = sCfg.recoverTicks;
+          fg.footprint = { kind: 'none' };
+          fg.nextPulseTick = null;
+          this.emit(
+            tick,
+            'phase_changed',
+            {
+              actorId: u.id,
+              skillId: fg.skillId,
+              displayName: fg.displayName,
+              actionId: fg.instanceId,
+              phase: 'recover',
+              reason: 'target_lost',
+            },
+            collector
+          );
+        } else {
+          u.actions.foreground = null;
+          this.emit(
+            tick,
+            'skill_end',
+            {
+              actorId: u.id,
+              skillId: fg.skillId,
+              displayName: fg.displayName,
+              actionId: fg.instanceId,
+              reason: 'target_lost',
+            },
+            collector
+          );
+        }
+      }
+    }
+
+    this.emit(
+      tick,
+      'death',
+      {
+        actorId: killerId,
+        targetId: victim.id,
+        to: unitCenter3(victim),
+        hpAfter: 0,
+        visual: 'death_burst',
+      },
+      collector
+    );
+  }
+
+  private applyHealToTarget(
+    healer: UnitState,
+    recipient: UnitState,
+    configuredHeal: number,
+    isSkill: boolean,
+    skillId: string | null,
+    displayName: string | null,
+    actionId: number | null,
+    trajectory: TrajectoryResult,
+    tick: number,
+    collector: CombatEvent[] | null
+  ): number {
+    if (!recipient.alive) return 0;
+    const appliedHeal = Math.min(recipient.resources.maxHp - recipient.resources.hp, configuredHeal);
+    recipient.resources.hp += appliedHeal;
+
+    const hMetrics = this.state.metrics.units[healer.id];
+    hMetrics.healingDone += appliedHeal;
+    if (isSkill) hMetrics.skillHealing += appliedHeal;
+    else hMetrics.autoHealing += appliedHeal;
+
+    if (healer.team === 'ally' && appliedHeal > 0) {
+      const th = ceilDiv(appliedHeal, this.tuning.constants.healThreatDivisor);
+      for (const u of this.state.units) {
+        if (u.team === 'enemy' && u.alive) {
+          u.threat[healer.id] = (u.threat[healer.id] ?? 0) + th;
+        }
+      }
+    }
+
+    this.emit(
+      tick,
+      'heal',
+      {
+        actorId: healer.id,
+        targetId: recipient.id,
+        skillId,
+        displayName,
+        actionId,
+        from: unitCenter3(healer),
+        to: unitCenter3(recipient),
+        healing: appliedHeal,
+        hpAfter: recipient.resources.hp,
+        trajectory,
+        visual: 'heal_number',
+      },
+      collector
+    );
+    return appliedHeal;
+  }
+
+  private applyInterruptToTarget(
+    attacker: UnitState,
+    victim: UnitState,
+    skillId: string,
+    actionId: number,
+    tick: number,
+    collector: CombatEvent[] | null
+  ): void {
+    if (!victim.alive || isUnitBrokenAt(victim, tick)) return;
+
+    let interruptedAny = false;
+    const fg = victim.actions.foreground;
+    if (fg && (fg.phase === 'cast' || fg.phase === 'channel')) {
+      interruptedAny = true;
+      const vSkill = this.tuning.skills[fg.skillId];
+      this.emit(
+        tick,
+        'skill_interrupt',
+        {
+          actorId: attacker.id,
+          targetId: victim.id,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          phase: fg.phase,
+          to: unitCenter3(victim),
+          visual: 'interrupt_flash',
+          reason: skillId,
+        },
+        collector
+      );
+      if (vSkill.recoverTicks > 0) {
+        fg.phase = 'recover';
+        fg.phaseStartedTick = tick;
+        fg.elapsedTicks = 0;
+        fg.totalTicks = vSkill.recoverTicks;
+        fg.remainingTicks = vSkill.recoverTicks;
+        fg.footprint = { kind: 'none' };
+        fg.nextPulseTick = null;
+        this.emit(
+          tick,
+          'phase_changed',
+          {
+            actorId: victim.id,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            phase: 'recover',
+            reason: 'interrupted',
+          },
+          collector
+        );
+      } else {
+        victim.actions.foreground = null;
+        this.emit(
+          tick,
+          'skill_end',
+          {
+            actorId: victim.id,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            reason: 'interrupted',
+          },
+          collector
+        );
+      }
+    }
+
+    if (victim.actions.aura) {
+      interruptedAny = true;
+      this.cancelAura(victim, tick, 'skill_interrupt', `interrupted_by_${actionId}`, collector);
+    }
+
+    if (interruptedAny) {
+      this.state.metrics.units[attacker.id].interrupts += 1;
+    }
+  }
+
+  private resolveActiveSkillEffects(
+    stepStartTick: number,
+    nextTick: number,
+    pendingDashHits: Map<string, PendingDashHits>,
+    collector: CombatEvent[] | null
+  ): void {
+    for (const actor of this.state.units) {
+      if (!actor.alive || isUnitBrokenAt(actor, stepStartTick)) continue;
+      const fg = actor.actions.foreground;
+      if (!fg || fg.phase !== 'channel') continue;
+      const skill = this.tuning.skills[fg.skillId];
+
+      // 1. Apply dash hits collected during Step 5 movement (F-03)
+      if (skill.kind === 'dash') {
+        const pending = pendingDashHits.get(actor.id);
+        if (!pending || pending.actionId !== fg.instanceId) continue;
+        for (const vid of pending.victimIds) {
+          const victim = this.unitById(vid);
+          if (!victim || !victim.alive) continue;
+          if (fg.hitIds.includes(victim.id)) continue;
+          fg.hitIds.push(victim.id);
+          this.applyDamageToTarget(
+            actor,
+            victim,
+            skill.damage!,
+            skill.break!,
+            'clear',
+            null,
+            true,
+            fg.skillId,
+            fg.displayName,
+            fg.instanceId,
+            nextTick,
+            collector
+          );
+        }
+        continue;
+      }
+
+      // 2. Scheduled pulse ticks (1-based active tick = fg.elapsedTicks + 1)
+      const activeTick = fg.elapsedTicks + 1;
+      if (!skill.pulseTicks.includes(activeTick)) continue;
+
+      this.executeSkillPulse(actor, fg, skill, activeTick, nextTick, collector);
+      fg.pulsesCompleted += 1;
+
+      // F-27: Only set nextPulseTick if the same action is STILL actively channeling (not transitioned to recovery!)
+      if (actor.actions.foreground === fg && fg.phase === 'channel') {
+        const nextPulse = skill.pulseTicks.find((p) => p > activeTick) ?? null;
+        fg.nextPulseTick = nextPulse;
+      } else {
+        fg.nextPulseTick = null;
+      }
+    }
+  }
+
+  private executeSkillPulse(
+    actor: UnitState,
+    fg: ActionState,
+    skill: SkillConfig,
+    _activeTick: number,
+    nextTick: number,
+    collector: CombatEvent[] | null
+  ): void {
+    // Unit-bound skills
+    if (
+      skill.kind === 'positionalMelee' ||
+      skill.kind === 'interrupt' ||
+      skill.kind === 'damage' ||
+      skill.kind === 'heal' ||
+      skill.kind === 'vulnerability'
+    ) {
+      const tgt = fg.targetId ? this.unitById(fg.targetId) : undefined;
+      const pulseVisual =
+        skill.kind === 'heal'
+          ? 'heal_beam'
+          : skill.trajectory === 'ground'
+            ? 'melee_slash'
+            : 'ranged_tracer';
+
+      if (!tgt || !tgt.alive) {
+        // F-26: Always emit authoritative skill_pulse before miss
+        this.emit(
+          nextTick,
+          'skill_pulse',
+          {
+            actorId: actor.id,
+            targetId: fg.targetId,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            phase: 'channel',
+            from: unitCenter3(actor),
+            trajectory: 'blocked',
+          },
+          collector
+        );
+        this.emit(
+          nextTick,
+          'miss',
+          {
+            actorId: actor.id,
+            targetId: fg.targetId,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            reason: 'target_dead',
+          },
+          collector
+        );
+        return;
+      }
+
+      const inRange = isUnitInRange(actor.body, tgt.body, skill.range);
+      const traj = evaluateTrajectory(
+        skill.trajectory,
+        actor.body,
+        tgt.body,
+        true,
+        this.tuning.constants.directGroundHeight,
+        this.tuning.constants.arcHeight,
+        this.state.obstacles
+      );
+
+      // F-26: Always emit skill_pulse for every scheduled pulse
+      this.emit(
+        nextTick,
+        'skill_pulse',
+        {
+          actorId: actor.id,
+          targetId: tgt.id,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          phase: 'channel',
+          from: unitCenter3(actor),
+          to: unitCenter3(tgt),
+          trajectory: traj,
+          visual: inRange && traj !== 'blocked' ? pulseVisual : null,
+        },
+        collector
+      );
+
+      if (!inRange || traj === 'blocked') {
+        this.emit(
+          nextTick,
+          'miss',
+          {
+            actorId: actor.id,
+            targetId: tgt.id,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            trajectory: traj,
+            reason: !inRange ? 'out_of_range' : 'blocked',
+          },
+          collector
+        );
+        return;
+      }
+
+      if (skill.kind === 'positionalMelee') {
+        const cls = classifyPosition(tgt.body, tgt.heading, actor.body);
+        const dmg = cls === 'rear' ? skill.rearDamage! : cls === 'flank' ? skill.flankDamage! : skill.damage!;
+        const brk = cls === 'rear' ? skill.rearBreak! : cls === 'flank' ? skill.flankBreak! : skill.break!;
+        this.applyDamageToTarget(
+          actor,
+          tgt,
+          dmg,
+          brk,
+          traj,
+          cls,
+          true,
+          fg.skillId,
+          fg.displayName,
+          fg.instanceId,
+          nextTick,
+          collector
+        );
+      } else if (skill.kind === 'interrupt') {
+        const res = this.applyDamageToTarget(
+          actor,
+          tgt,
+          skill.damage!,
+          skill.break!,
+          traj,
+          null,
+          true,
+          fg.skillId,
+          fg.displayName,
+          fg.instanceId,
+          nextTick,
+          collector
+        );
+        if (!res.killed && !res.broke) {
+          this.applyInterruptToTarget(actor, tgt, fg.skillId, fg.instanceId, nextTick, collector);
+        }
+      } else if (skill.kind === 'damage') {
+        this.applyDamageToTarget(
+          actor,
+          tgt,
+          skill.damage!,
+          skill.break!,
+          traj,
+          null,
+          true,
+          fg.skillId,
+          fg.displayName,
+          fg.instanceId,
+          nextTick,
+          collector
+        );
+      } else if (skill.kind === 'heal') {
+        this.applyHealToTarget(
+          actor,
+          tgt,
+          skill.heal!,
+          true,
+          fg.skillId,
+          fg.displayName,
+          fg.instanceId,
+          traj,
+          nextTick,
+          collector
+        );
+      } else if (skill.kind === 'vulnerability') {
+        this.expireUnitStatusesAt(tgt, nextTick, collector);
+        const untilTick = nextTick + skill.durationTicks!;
+        const existing = tgt.statuses.find((s) => s.id === 'vulnerable');
+        if (existing) {
+          existing.untilTick = Math.max(existing.untilTick, untilTick);
+          existing.sourceId = actor.id;
+          existing.magnitudeBps = skill.magnitudeBps!;
+        } else {
+          tgt.statuses.push({
+            id: 'vulnerable',
+            sourceId: actor.id,
+            startTick: nextTick,
+            untilTick,
+            magnitudeBps: skill.magnitudeBps!,
+          });
+        }
+        this.emit(
+          nextTick,
+          'status_applied',
+          {
+            actorId: actor.id,
+            targetId: tgt.id,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            statusId: 'vulnerable',
+            untilTick: existing ? existing.untilTick : untilTick,
+            amount: skill.magnitudeBps!,
+          },
+          collector
+        );
+      }
+      return;
+    }
+
+    // Area & SelfArea
+    if (skill.kind === 'area' || skill.kind === 'selfArea') {
+      const center: Vec2 =
+        skill.kind === 'selfArea'
+          ? { x: actor.body.x, z: actor.body.z }
+          : { x: fg.targetPos!.x, z: fg.targetPos!.z };
+      const originRadius = skill.kind === 'selfArea' ? actor.body.radius : 0;
+      const effRadius = skill.radius! + originRadius;
+      const fp: Footprint = {
+        kind: 'circle',
+        center,
+        radius: skill.radius!,
+        originRadius,
+      };
+
+      const victims: UnitState[] = [];
+      for (const u of this.state.units) {
+        if (!u.alive || u.team === actor.team) continue;
+        if (!isInCircleEffect(center, effRadius, u.body)) continue;
+        if (!hasGroundLOS(center, u.body, this.state.obstacles)) continue;
+        victims.push(u);
+      }
+
+      this.emit(
+        nextTick,
+        'skill_pulse',
+        {
+          actorId: actor.id,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          phase: 'channel',
+          from: unitCenter3(actor),
+          to: { x: center.x, y: 0, z: center.z },
+          footprint: fp,
+          visual: 'area_impact',
+          relatedIds: victims.map((v) => v.id),
+        },
+        collector
+      );
+
+      for (const v of victims) {
+        if (!v.alive) continue;
+        this.applyDamageToTarget(
+          actor,
+          v,
+          skill.damage!,
+          skill.break!,
+          'clear',
+          null,
+          true,
+          fg.skillId,
+          fg.displayName,
+          fg.instanceId,
+          nextTick,
+          collector
+        );
+      }
+
+      const obsDmg = skill.obstacleDamage ?? 0;
+      if (obsDmg > 0) {
+        // Obstacles are already canonically sorted by ascending ASCII ID (F-08)
+        for (const obs of this.state.obstacles) {
+          if (obs.destroyed || obs.maxHp <= 0) continue;
+          if (!circleIntersectsObstacleXZ(center, effRadius, obs)) continue;
+          const applied = Math.min(obs.hp, obsDmg);
+          obs.hp -= applied;
+          this.emit(
+            nextTick,
+            'obstacle_damage',
+            {
+              actorId: actor.id,
+              obstacleId: obs.id,
+              skillId: fg.skillId,
+              displayName: fg.displayName,
+              actionId: fg.instanceId,
+              amount: applied,
+              hpAfter: obs.hp,
+            },
+            collector
+          );
+          if (obs.hp <= 0) {
+            obs.destroyed = true;
+            obs.hp = 0;
+            this.state.metrics.obstaclesDestroyed += 1;
+            this.emit(
+              nextTick,
+              'obstacle_destroyed',
+              {
+                actorId: actor.id,
+                obstacleId: obs.id,
+                skillId: fg.skillId,
+                displayName: fg.displayName,
+                actionId: fg.instanceId,
+              },
+              collector
+            );
+          }
+        }
+      }
+      return;
+    }
+
+    // Cone (Sentinel Cleave)
+    if (skill.kind === 'cone') {
+      const fp = fg.footprint;
+      if (fp.kind !== 'cone') return;
+
+      const victims: UnitState[] = [];
+      for (const u of this.state.units) {
+        if (!u.alive || u.team === actor.team) continue;
+        if (!isIn90DegCone(fp.origin, fp.heading, fp.originRadius, fp.range, u.body)) continue;
+        if (!hasGroundLOS(fp.origin, u.body, this.state.obstacles)) continue;
+        victims.push(u);
+      }
+
+      this.emit(
+        nextTick,
+        'skill_pulse',
+        {
+          actorId: actor.id,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          phase: 'channel',
+          from: unitCenter3(actor),
+          footprint: fp,
+          visual: 'cone_impact',
+          relatedIds: victims.map((v) => v.id),
+        },
+        collector
+      );
+
+      for (const v of victims) {
+        if (!v.alive) continue;
+        this.applyDamageToTarget(
+          actor,
+          v,
+          skill.damage!,
+          skill.break!,
+          'clear',
+          null,
+          true,
+          fg.skillId,
+          fg.displayName,
+          fg.instanceId,
+          nextTick,
+          collector
+        );
+      }
+    }
+  }
+
+  private resolveBasicActions(
+    stepStartTick: number,
+    nextTick: number,
+    foregroundActiveAtStepStart: ReadonlySet<string>,
+    brokenAtStepStart: ReadonlySet<string>,
+    collector: CombatEvent[] | null
+  ): void {
+    for (const u of this.state.units) {
+      if (!u.alive || brokenAtStepStart.has(u.id) || isUnitBrokenAt(u, stepStartTick)) continue;
+      if (u.actions.foreground !== null || foregroundActiveAtStepStart.has(u.id)) continue;
+      if (stepStartTick < u.nextAutoTick) continue;
+
+      const uCfg = this.tuning.units[u.unit];
+
+      // F-25: Emit target_changed if live reselection changes the actor's target
+      const prevTarget = u.targetId;
+      if (u.team === 'ally') {
+        const sel = selectAllyAutonomousAction(u, this.state.units, this.tuning, this.state.obstacles);
+        u.targetId = sel.targetId;
+        u.basicAction = sel.basicAction;
+        if (prevTarget !== u.targetId) {
+          this.emit(
+            nextTick,
+            'target_changed',
+            { actorId: u.id, targetId: u.targetId, reason: sel.basicAction ?? 'none' },
+            collector
+          );
+        }
+      } else {
+        const aggro = selectEnemyAggroTarget(u, this.state.units, this.tuning, this.state.obstacles);
+        u.targetId = aggro.targetId;
+        u.forcedTargetId = aggro.forcedTargetId;
+        if (aggro.targetId) {
+          const tgt = this.unitById(aggro.targetId)!;
+          u.basicAction = checkBasicAttackEligibility(u, tgt, uCfg, this.tuning, this.state.obstacles).eligible
+            ? 'attack'
+            : null;
+        } else {
+          u.basicAction = null;
+        }
+        if (prevTarget !== u.targetId) {
+          this.emit(
+            nextTick,
+            'target_changed',
+            { actorId: u.id, targetId: u.targetId, reason: u.forcedTargetId ? 'taunt' : 'aggro' },
+            collector
+          );
+        }
+      }
+
+      if (!u.targetId || !u.basicAction) continue;
+      const tgt = this.unitById(u.targetId);
+      if (!tgt || !tgt.alive) continue;
+
+      if (u.basicAction === 'heal' && uCfg.autoHeal) {
+        const traj = evaluateTrajectory(
+          'direct',
+          u.body,
+          tgt.body,
+          true,
+          this.tuning.constants.directGroundHeight,
+          this.tuning.constants.arcHeight,
+          this.state.obstacles
+        );
+        if (traj === 'blocked') continue;
+
+        u.nextAutoTick = stepStartTick + uCfg.auto.intervalTicks;
+        if (tgt.id !== u.id) {
+          u.heading = normalize(
+            { x: tgt.body.x - u.body.x, z: tgt.body.z - u.body.z },
+            u.heading
+          );
+        }
+        this.emit(
+          nextTick,
+          'auto_heal',
+          {
+            actorId: u.id,
+            targetId: tgt.id,
+            displayName: uCfg.autoHeal.displayName,
+            from: unitCenter3(u),
+            to: unitCenter3(tgt),
+            trajectory: traj,
+            visual: 'heal_beam',
+          },
+          collector
+        );
+        this.applyHealToTarget(
+          u,
+          tgt,
+          uCfg.autoHeal.heal,
+          false,
+          null,
+          uCfg.autoHeal.displayName,
+          null,
+          traj,
+          nextTick,
+          collector
+        );
+        continue;
+      }
+
+      const chk = checkBasicAttackEligibility(u, tgt, uCfg, this.tuning, this.state.obstacles);
+      if (!chk.eligible) continue;
+
+      u.nextAutoTick = stepStartTick + uCfg.auto.intervalTicks;
+      u.heading = normalize({ x: tgt.body.x - u.body.x, z: tgt.body.z - u.body.z }, u.heading);
+      this.state.metrics.units[u.id].autoAttacks += 1;
+
+      this.emit(
+        nextTick,
+        'auto_attack',
+        {
+          actorId: u.id,
+          targetId: tgt.id,
+          displayName: uCfg.auto.displayName,
+          from: unitCenter3(u),
+          to: unitCenter3(tgt),
+          trajectory: chk.trajectory,
+          visual: uCfg.auto.visual === 'slash' ? 'melee_slash' : 'ranged_tracer',
+        },
+        collector
+      );
+
+      this.applyDamageToTarget(
+        u,
+        tgt,
+        uCfg.auto.damage,
+        uCfg.auto.break,
+        chk.trajectory,
+        null,
+        false,
+        null,
+        uCfg.auto.displayName,
+        null,
+        nextTick,
+        collector
+      );
+    }
+  }
+
+  private advanceActionPhasesAndAuras(nextTick: number, collector: CombatEvent[] | null): void {
+    // F-24: Update taunt membership through the single diff-and-emit helper BEFORE aura pulses
+    this.refreshTauntMembership(nextTick, collector);
+
+    for (const u of this.state.units) {
+      if (!u.alive) continue;
+
+      const fg = u.actions.foreground;
+      if (fg) {
+        if (!(fg.phase === 'recover' && fg.phaseStartedTick === nextTick)) {
+          const skill = this.tuning.skills[fg.skillId];
+          fg.elapsedTicks += 1;
+          if (fg.totalTicks !== null) {
+            fg.remainingTicks = Math.max(0, fg.totalTicks - fg.elapsedTicks);
+          }
+
+          if (fg.totalTicks !== null && fg.elapsedTicks >= fg.totalTicks) {
+            if (fg.phase === 'cast') {
+              fg.phase = 'channel';
+              fg.phaseStartedTick = nextTick;
+              fg.elapsedTicks = 0;
+              fg.totalTicks = skill.channelTicks!;
+              fg.remainingTicks = skill.channelTicks!;
+              fg.nextPulseTick = skill.pulseTicks.length > 0 ? skill.pulseTicks[0] : null;
+              this.emit(
+                nextTick,
+                'phase_changed',
+                {
+                  actorId: u.id,
+                  skillId: fg.skillId,
+                  displayName: fg.displayName,
+                  actionId: fg.instanceId,
+                  phase: 'channel',
+                },
+                collector
+              );
+            } else if (fg.phase === 'channel') {
+              if (skill.recoverTicks > 0) {
+                fg.phase = 'recover';
+                fg.phaseStartedTick = nextTick;
+                fg.elapsedTicks = 0;
+                fg.totalTicks = skill.recoverTicks;
+                fg.remainingTicks = skill.recoverTicks;
+                fg.footprint = { kind: 'none' };
+                fg.nextPulseTick = null;
+                this.emit(
+                  nextTick,
+                  'phase_changed',
+                  {
+                    actorId: u.id,
+                    skillId: fg.skillId,
+                    displayName: fg.displayName,
+                    actionId: fg.instanceId,
+                    phase: 'recover',
+                  },
+                  collector
+                );
+              } else {
+                u.actions.foreground = null;
+                this.emit(
+                  nextTick,
+                  'skill_end',
+                  {
+                    actorId: u.id,
+                    skillId: fg.skillId,
+                    displayName: fg.displayName,
+                    actionId: fg.instanceId,
+                  },
+                  collector
+                );
+              }
+            } else if (fg.phase === 'recover') {
+              u.actions.foreground = null;
+              this.emit(
+                nextTick,
+                'skill_end',
+                {
+                  actorId: u.id,
+                  skillId: fg.skillId,
+                  displayName: fg.displayName,
+                  actionId: fg.instanceId,
+                },
+                collector
+              );
+            }
+          }
+        }
+      }
+
+      const aura = u.actions.aura;
+      if (aura && aura.phase === 'channel') {
+        const skill = this.tuning.skills[aura.skillId];
+        aura.elapsedTicks += 1;
+        const affected = aura.footprint.kind === 'aura' ? aura.footprint.affectedIds : [];
+
+        const uMetrics = this.state.metrics.units[u.id];
+        uMetrics.tauntActiveTicks += 1;
+        uMetrics.forcedAggroEnemyTicks += affected.length;
+
+        const interval = skill.pulseIntervalTicks ?? 10;
+        if (aura.elapsedTicks % interval === 0) {
+          const pulseThreat = skill.pulseThreat ?? 25;
+          for (const eid of affected) {
+            const enemy = this.unitById(eid);
+            if (enemy && enemy.alive) {
+              enemy.threat[u.id] = (enemy.threat[u.id] ?? 0) + pulseThreat;
+            }
+          }
+          aura.pulsesCompleted += 1;
+          aura.nextPulseTick = aura.startedTick + (aura.pulsesCompleted + 1) * interval;
+          this.emit(
+            nextTick,
+            'taunt_pulse',
+            {
+              actorId: u.id,
+              skillId: aura.skillId,
+              displayName: aura.displayName,
+              actionId: aura.instanceId,
+              amount: pulseThreat,
+              from: unitCenter3(u),
+              footprint: aura.footprint,
+              visual: 'taunt_ring',
+              relatedIds: affected,
+            },
+            collector
+          );
+        }
+      }
+    }
+  }
+
+  private expireStatusesAndRegenEnergy(newTick: number, collector: CombatEvent[] | null): void {
+    const regenDue = newTick % this.tuning.constants.energyRegenInterval === 0;
+    const regenAmt = this.tuning.constants.energyRegenAmount;
+
+    for (const u of this.state.units) {
+      if (!u.alive) continue;
+
+      this.expireUnitStatusesAt(u, newTick, collector);
+
+      if (regenDue && u.resources.energy < u.resources.maxEnergy) {
+        const gained = Math.min(u.resources.maxEnergy - u.resources.energy, regenAmt);
+        u.resources.energy += gained;
+        this.emit(
+          newTick,
+          'energy_regen',
+          {
+            actorId: u.id,
+            amount: gained,
+            energyAfter: u.resources.energy,
+          },
+          collector
+        );
+      }
+    }
+  }
+
+  private evaluateBattleOutcome(newTick: number, collector: CombatEvent[] | null): void {
+    let aliveAllies = 0;
+    let aliveEnemies = 0;
+    for (const u of this.state.units) {
+      if (!u.alive) continue;
+      if (u.team === 'ally') aliveAllies++;
+      else aliveEnemies++;
+    }
+
+    let nextResult = this.state.result;
+    if (aliveAllies < this.scenario.objective.minimumSurvivingAllies) {
+      nextResult = 'defeat';
+    } else if (aliveEnemies === 0) {
+      nextResult = 'victory';
+    } else if (newTick >= this.scenario.timeLimitTicks) {
+      nextResult = 'timeout';
+    }
+
+    if (nextResult !== 'running') {
+      this.state.result = nextResult;
+      this.emit(newTick, 'battle_end', { reason: nextResult }, collector);
+    }
+  }
+
+  // ==================== OBSERVATION & PREVIEW (PURE) ====================
+
+  private computeCurrentPathForObservation(u: UnitState): Vec2[] {
+    if (!u.alive || isUnitBrokenAt(u, this.state.tick)) return [];
+    const fg = u.actions.foreground;
+    if (fg && (fg.phase === 'cast' || fg.phase === 'channel')) return [];
+
+    // F-31: Share authoritative movement planner with live movement resolution
+    const plan = this.planMovement(u, u.movement);
+    if (plan.path && plan.path.length > 0) return plan.path;
+    if (plan.fallbackTarget) {
+      const solid = getSolidBodiesForActor(u, this.state.units);
+      const uCfg = this.tuning.units[u.unit];
+      const partial = stepTowardPoint(
+        u.body,
+        plan.fallbackTarget,
+        uCfg.speed,
+        u.body.radius,
+        this.arena,
+        this.state.obstacles,
+        solid
+      );
+      if (partial.x !== u.body.x || partial.z !== u.body.z) {
+        return [{ x: u.body.x, z: u.body.z }, partial];
+      }
+    }
+    return [];
+  }
+
+  observe(): Observation {
+    const T = this.state.tick;
+    const minEventTick = Math.max(0, T - 9);
+    const recentEvents = this.allEvents
+      .filter((e) => e.tick >= minEventTick && e.tick <= T)
+      .map(cloneEvent);
+    const visualEvents = deriveVisualEvents(this.allEvents, T);
+    const targeting = buildTargetingEdges(this.state, this.tuning);
+
+    const units: UnitObservation[] = this.state.units.map((u) => {
+      const cloned = cloneUnitState(u);
+      const uCfg = this.tuning.units[u.unit];
+
+      const makeSkillObs = (slot: Slot): SkillObservation => {
+        const sid = uCfg.skills[slot];
+        const sCfg = this.tuning.skills[sid];
+        const readyTick = u.readyTicks[slot];
+        const cdRem = Math.max(0, readyTick - T);
+        const affordable = u.resources.energy >= sCfg.energy;
+        const active =
+          (sCfg.kind === 'taunt' && u.actions.aura?.skillId === sid) ||
+          (sCfg.kind !== 'taunt' && u.actions.foreground?.skillId === sid);
+        const laneFree = sCfg.kind === 'taunt' ? u.actions.aura === null : u.actions.foreground === null;
+        const enabled = u.team === 'enemy' || !this.state.options.disableSkills;
+        const ready =
+          this.state.result === 'running' &&
+          u.alive &&
+          !isUnitBrokenAt(u, T) &&
+          enabled &&
+          laneFree &&
+          cdRem === 0 &&
+          affordable;
+
+        return {
+          slot,
+          skillId: sid,
+          displayName: sCfg.displayName,
+          readyTick,
+          cooldownRemainingTicks: cdRem,
+          energyCost: sCfg.energy,
+          affordable,
+          ready,
+          active,
+          range: sCfg.range,
+          castTicks: sCfg.castTicks,
+          channelTicks: sCfg.channelTicks,
+          recoverTicks: sCfg.recoverTicks,
+          trajectory: sCfg.trajectory,
+        };
+      };
+
+      const attackableIds: string[] = [];
+      const posMap = new Map<string, PositionClass>();
+      if (u.alive) {
+        for (const other of this.state.units) {
+          if (!other.alive || other.team === u.team) continue;
+          posMap.set(other.id, classifyPosition(other.body, other.heading, u.body));
+          if (checkBasicAttackEligibility(u, other, uCfg, this.tuning, this.state.obstacles).eligible) {
+            attackableIds.push(other.id);
+          }
+        }
+      }
+
+      // F-09: Threat evaluation requires future eligible pulse/hit and exact trajectory
+      const threatenedBy: string[] = [];
+      if (u.alive) {
+        for (const src of this.state.units) {
+          if (!src.alive || src.team === u.team) continue;
+          const fg = src.actions.foreground;
+          if (!fg || (fg.phase !== 'cast' && fg.phase !== 'channel')) continue;
+          const skill = this.tuning.skills[fg.skillId];
+          if (isUnitThreatenedByAction(u, src, fg, skill, this.tuning, this.state.obstacles)) {
+            threatenedBy.push(src.id);
+          }
+        }
+      }
+
+      return {
+        ...cloned,
+        displayName: uCfg.displayName,
+        frame: uCfg.frame,
+        auto: { ...uCfg.auto },
+        autoHeal: uCfg.autoHeal ? { ...uCfg.autoHeal } : null,
+        autoRemainingTicks: Math.max(0, u.nextAutoTick - T),
+        skills: {
+          Q: makeSkillObs('Q'),
+          E: makeSkillObs('E'),
+        },
+        currentPath: this.computeCurrentPathForObservation(u),
+        attackableIds,
+        threatenedBy,
+        positionClasses: toPlainRecord(posMap),
+      };
+    });
+
+    return {
+      schemaVersion: 3,
+      ruleset: 'tactical-v3',
+      scenarioId: this.scenario.id,
+      scenarioName: this.scenario.displayName,
+      tick: T,
+      tickHz: 10,
+      timeLimitTicks: this.scenario.timeLimitTicks,
+      remainingTicks: Math.max(0, this.scenario.timeLimitTicks - T),
+      result: this.state.result,
+      arena: { width: this.scenario.arena.width, depth: this.scenario.arena.depth },
+      anchors: Object.fromEntries(
+        Object.entries(this.scenario.anchors).map(([k, v]) => [k, { x: v.x, z: v.z }])
+      ),
+      obstacles: this.state.obstacles.map((o) => ({ ...o })),
+      units,
+      targeting,
+      events: recentEvents,
+      visualEvents,
+      metrics: cloneMetrics(this.state.metrics),
+      options: { disableSkills: Boolean(this.state.options.disableSkills) },
+    };
+  }
+
+  preview(rawCommand: CombatCommand): PreviewResult {
+    const baseFail = (
+      code: CommandError,
+      actorId = typeof rawCommand?.actorId === 'string' ? rawCommand.actorId : '',
+      extra: Partial<PreviewResult> = {}
+    ): PreviewResult => ({
+      ok: false,
+      code,
+      actorId,
+      skillId: null,
+      targetId: null,
+      targetPos: null,
+      range: null,
+      currentGap: null,
+      trajectory: 'none',
+      footprint: { kind: 'none' },
+      affectedIds: [],
+      positionClass: null,
+      energyAfter: null,
+      readyTick: null,
+      castEndTick: null,
+      pulseTicks: [],
+      recoverEndTick: null,
+      predictedDamage: {},
+      predictedBreak: {},
+      predictedHealing: {},
+      path: [],
+      pathLength: null,
+      arrivalTicks: null,
+      ...extra,
+    });
+
+    const shapeErr = validateCombatCommandShape(rawCommand, '', this.state.tick, true);
+    if (shapeErr) return baseFail('SYNTAX_ERROR');
+
+    if (this.state.result !== 'running') return baseFail('BATTLE_ENDED');
+    const actor = this.unitById(rawCommand.actorId);
+    if (!actor) return baseFail('UNKNOWN_ACTOR');
+    if (actor.team !== 'ally') return baseFail('NOT_CONTROLLABLE');
+    if (!actor.alive) return baseFail('ACTOR_DEAD');
+
+    // F-29: Validate queue submission properly without silently unwrapping
+    if (rawCommand.kind === 'queue') {
+      if (isUnitBrokenAt(actor, this.state.tick)) return baseFail('ACTOR_BROKEN');
+      if (actor.queue.length >= this.tuning.constants.maxQueue) return baseFail('QUEUE_FULL');
+      const st = this.validateQueuedCommandStatic(actor, rawCommand.command);
+      if (!st.ok) return baseFail(st.code);
+      return {
+        ...baseFail('SYNTAX_ERROR'),
+        ok: true,
+        code: null,
+        actorId: actor.id,
+      };
+    }
+
+    const cmd = rawCommand;
+    if (cmd.kind !== 'cancel' && isUnitBrokenAt(actor, this.state.tick)) return baseFail('ACTOR_BROKEN');
+
+    const uCfg = this.tuning.units[actor.unit];
+    const T = this.state.tick;
+    const solid = getSolidBodiesForActor(actor, this.state.units);
+    const clearance = this.tuning.constants.navigationClearance;
+
+    if (cmd.kind === 'move') {
+      if (
+        !Number.isSafeInteger(cmd.pos.x) ||
+        !Number.isSafeInteger(cmd.pos.z) ||
+        !isPositionStaticLegal(cmd.pos, actor.body.radius, this.arena, this.state.obstacles)
+      ) {
+        return baseFail('INVALID_POINT', actor.id, { targetPos: { x: cmd.pos.x, z: cmd.pos.z } });
+      }
+      const plan = this.planMovement(actor, { kind: 'move', destination: cmd.pos });
+      return {
+        ...baseFail('INVALID_POINT'),
+        ok: true,
+        code: null,
+        actorId: actor.id,
+        targetPos: { x: cmd.pos.x, z: cmd.pos.z },
+        path: plan.path ?? [],
+        pathLength: plan.pathLength,
+        arrivalTicks: plan.pathLength !== null ? ceilDiv(plan.pathLength, uCfg.speed) : null,
+      };
+    }
+
+    if (cmd.kind === 'flank') {
+      const tgt = this.unitById(cmd.targetId);
+      if (!tgt || tgt.team === actor.team) return baseFail('INVALID_TARGET');
+      if (!tgt.alive) return baseFail('TARGET_DEAD');
+      const flankRes = computeFlankDestination(
+        actor,
+        tgt,
+        this.arena,
+        this.state.obstacles,
+        solid,
+        clearance
+      );
+      if (!flankRes) return baseFail('NO_FLANK_POSITION', actor.id, { targetId: tgt.id });
+      return {
+        ...baseFail('NO_FLANK_POSITION'),
+        ok: true,
+        code: null,
+        actorId: actor.id,
+        targetId: tgt.id,
+        targetPos: flankRes.destination,
+        currentGap: surfaceGap(actor.body, tgt.body),
+        positionClass: classifyPosition(tgt.body, tgt.heading, flankRes.destination),
+        path: flankRes.path,
+        pathLength: flankRes.length,
+        arrivalTicks: ceilDiv(flankRes.length, uCfg.speed),
+      };
+    }
+
+    if (cmd.kind === 'focus' || cmd.kind === 'kite') {
+      const tgt = this.unitById(cmd.targetId);
+      if (!tgt || tgt.team === actor.team) return baseFail('INVALID_TARGET');
+      if (!tgt.alive) return baseFail('TARGET_DEAD');
+      // F-29: Enforce identical kite gap domain check as issue()
+      if (cmd.kind === 'kite' && (!Number.isSafeInteger(cmd.gap) || cmd.gap < 0 || cmd.gap > 100000)) {
+        return baseFail('INVALID_POINT', actor.id, { targetId: tgt.id });
+      }
+      const gap = surfaceGap(actor.body, tgt.body);
+      // F-28: Share live movement decision helper so already-valid Focus/Kite returns zero travel!
+      const intent: MovementIntent =
+        cmd.kind === 'kite'
+          ? { kind: 'kite', targetId: tgt.id, gap: cmd.gap }
+          : { kind: 'focus', targetId: tgt.id };
+      const plan = this.planMovement(actor, intent);
+      return {
+        ...baseFail('INVALID_TARGET'),
+        ok: true,
+        code: null,
+        actorId: actor.id,
+        targetId: tgt.id,
+        targetPos: plan.path && plan.path.length > 0 ? plan.path[plan.path.length - 1] : { x: actor.body.x, z: actor.body.z },
+        currentGap: gap,
+        path: plan.path ?? [],
+        pathLength: plan.pathLength,
+        arrivalTicks: plan.pathLength !== null ? ceilDiv(plan.pathLength, uCfg.speed) : null,
+      };
+    }
+
+    if (cmd.kind === 'hold' || cmd.kind === 'stop') {
+      return {
+        ...baseFail('INVALID_TARGET'),
+        ok: true,
+        code: null,
+        actorId: actor.id,
+      };
+    }
+
+    if (cmd.kind !== 'cast') {
+      return baseFail('SYNTAX_ERROR');
+    }
+
+    const v = this.validateCast(actor, cmd.slot, cmd.target, false);
+    const skillId = Object.hasOwn(uCfg.skills, cmd.slot) ? uCfg.skills[cmd.slot] : null;
+    const skill = skillId && Object.hasOwn(this.tuning.skills, skillId) ? this.tuning.skills[skillId] : undefined;
+
+    let diagTargetId: string | null = null;
+    let diagTargetPos: Vec2 | null = null;
+    let diagGap: number | null = null;
+    let diagTraj: TrajectoryResult = 'none';
+    let diagPosClass: PositionClass | null = null;
+
+    if (cmd.target.kind === 'unit') {
+      const tgt = this.unitById(cmd.target.id);
+      if (tgt) {
+        diagTargetId = tgt.id;
+        diagTargetPos = { x: tgt.body.x, z: tgt.body.z };
+        diagGap = surfaceGap(actor.body, tgt.body);
+        if (tgt.team !== actor.team) {
+          diagPosClass = classifyPosition(tgt.body, tgt.heading, actor.body);
+        }
+        if (skill) {
+          diagTraj = evaluateTrajectory(
+            skill.trajectory,
+            actor.body,
+            tgt.body,
+            true,
+            this.tuning.constants.directGroundHeight,
+            this.tuning.constants.arcHeight,
+            this.state.obstacles
+          );
+        }
+      }
+    } else if (cmd.target.kind === 'point') {
+      diagTargetPos = { x: cmd.target.pos.x, z: cmd.target.pos.z };
+      // F-30: For Ren dash, report center displacement against maxDisplacement
+      diagGap =
+        skill?.kind === 'dash'
+          ? ceilSqrt(distSqBig(actor.body, cmd.target.pos))
+          : Math.max(0, ceilSqrt(distSqBig(actor.body, cmd.target.pos)) - actor.body.radius);
+      if (skill) {
+        diagTraj = evaluateTrajectory(
+          skill.trajectory,
+          actor.body,
+          cmd.target.pos,
+          false,
+          this.tuning.constants.directGroundHeight,
+          this.tuning.constants.arcHeight,
+          this.state.obstacles
+        );
+      }
+    }
+
+    const effectiveRange =
+      skill ? (skill.kind === 'dash' ? (skill.maxDisplacement ?? skill.range) : skill.range) : null;
+
+    if (!v.ok || !skill) {
+      return baseFail(v.ok ? 'UNKNOWN_SKILL' : v.code, actor.id, {
+        skillId,
+        targetId: diagTargetId,
+        targetPos: diagTargetPos,
+        range: effectiveRange,
+        currentGap: diagGap,
+        trajectory: diagTraj,
+        positionClass: diagPosClass,
+      });
+    }
+
+    // F-10: Pass isPreview=true so fresh taunt preview computes affected enemies geometrically!
+    const fp = this.buildInitialFootprint(actor, skill, v.targetUnit, v.targetPos, null, true);
+
+    const energyAfter = v.idempotentAura ? actor.resources.energy : actor.resources.energy - skill.energy;
+    const readyTick = v.idempotentAura ? actor.readyTicks[cmd.slot] : T + skill.cooldownTicks;
+    const castEndTick = T + skill.castTicks;
+    const pulseTicks = skill.kind === 'taunt' ? [] : skill.pulseTicks.map((p) => T + skill.castTicks + p);
+    let recoverEndTick: number | null =
+      skill.channelTicks === null ? null : T + skill.castTicks + skill.channelTicks + skill.recoverTicks;
+
+    // F-14: Null-prototype-safe Map accumulators so even an enemy ID named "constructor" is safe!
+    const dmgMap = new Map<string, number>();
+    const brkMap = new Map<string, number>();
+    const healMap = new Map<string, number>();
+    const affectedSet = new Set<string>();
+
+    // Helper: clone unit statuses for time-accurate pulse simulation (F-11)
+    interface SimUnit {
+      u: UnitState;
+      hp: number;
+      brk: number;
+      statuses: StatusState[];
+    }
+    const makeSimUnit = (u: UnitState): SimUnit => ({
+      u,
+      hp: u.resources.hp,
+      brk: u.resources.break,
+      statuses: u.statuses.map((s) => ({ ...s })),
+    });
+    const expireSimStatuses = (su: SimUnit, atTick: number): void => {
+      const next: StatusState[] = [];
+      for (const st of su.statuses) {
+        if (st.untilTick <= atTick) {
+          if (st.id === 'broken') su.brk = 0;
+        } else {
+          next.push(st);
+        }
+      }
+      su.statuses = next;
+    };
+    const isSimBroken = (su: SimUnit, atTick: number): boolean =>
+      su.statuses.some((s) => s.id === 'broken' && isStatusActiveAt(s, atTick));
+    const simVulnBps = (su: SimUnit, atTick: number): number => {
+      const s = su.statuses.find((st) => st.id === 'vulnerable' && isStatusActiveAt(st, atTick));
+      return s ? s.magnitudeBps : 10000;
+    };
+
+    if (skill.kind === 'taunt') {
+      if (fp.kind === 'aura') {
+        for (const id of fp.affectedIds) affectedSet.add(id);
+      }
+    } else if (skill.kind === 'dash' && v.targetPos) {
+      // F-30 & F-04: Predict consecutive integer dash segments, test union with exact rational LOS, deduplicate victims
+      const segs = predictDashSegments(
+        actor.body,
+        v.targetPos,
+        actor.body.radius,
+        skill.dashStep!,
+        skill.channelTicks!,
+        this.arena,
+        this.state.obstacles,
+        solid
+      );
+      const hitExtra = skill.hitRadius ?? 0;
+      const simUnits = new Map<string, SimUnit>();
+      for (const u of this.state.units) {
+        if (u.alive && u.team !== actor.team) simUnits.set(u.id, makeSimUnit(u));
+      }
+      for (let idx = 0; idx < segs.length; idx++) {
+        const seg = segs[idx];
+        const hitTick = T + skill.castTicks + idx + 1;
+        for (const u of this.state.units) {
+          if (!u.alive || u.team === actor.team) continue;
+          if (affectedSet.has(u.id)) continue;
+          const hitDist = actor.body.radius + u.body.radius + hitExtra;
+          if (!pointCloserThanSegment(seg.from, seg.to, u.body, hitDist, true)) continue;
+          if (!hasRationalGroundLOSFromSegment(seg.from, seg.to, u.body, this.state.obstacles)) continue;
+
+          affectedSet.add(u.id);
+          const su = simUnits.get(u.id)!;
+          expireSimStatuses(su, hitTick);
+          const broken = isSimBroken(su, hitTick);
+          const vulnBps = simVulnBps(su, hitTick);
+          const raw = calculateDamage(skill.damage!, false, broken, vulnBps, this.tuning.constants);
+          const dmg = Math.min(su.hp, raw);
+          const brk = broken ? 0 : Math.min(u.resources.maxBreak - su.brk, skill.break!);
+          su.hp -= dmg;
+          su.brk += brk;
+          dmgMap.set(u.id, (dmgMap.get(u.id) ?? 0) + dmg);
+          brkMap.set(u.id, (brkMap.get(u.id) ?? 0) + brk);
+        }
+      }
+    } else if (skill.kind === 'area' && fp.kind === 'circle') {
+      // F-11 & F-12: Clone BOTH units AND obstacles; evaluate per pulse with status expiration and cover destruction!
+      const clonedObstacles: ObstacleState[] = this.state.obstacles.map((o) => ({ ...o }));
+      const simUnits = new Map<string, SimUnit>();
+      for (const u of this.state.units) {
+        if (u.alive && u.team !== actor.team) simUnits.set(u.id, makeSimUnit(u));
+      }
+
+      const effRadius = fp.radius + fp.originRadius;
+      for (const p of skill.pulseTicks) {
+        const pTick = T + skill.castTicks + p;
+        // 1. Capture eligible victims using geometry existing at start of this pulse
+        const pulseVictims: SimUnit[] = [];
+        for (const u of this.state.units) {
+          const su = simUnits.get(u.id);
+          if (!su || su.hp <= 0) continue;
+          if (!isInCircleEffect(fp.center, effRadius, u.body)) continue;
+          if (!hasGroundLOS(fp.center, u.body, clonedObstacles)) continue;
+          pulseVictims.push(su);
+        }
+
+        // 2. Apply unit effects with time-accurate status expiration
+        for (const su of pulseVictims) {
+          affectedSet.add(su.u.id);
+          expireSimStatuses(su, pTick);
+          const broken = isSimBroken(su, pTick);
+          const vulnBps = simVulnBps(su, pTick);
+          const raw = calculateDamage(skill.damage!, false, broken, vulnBps, this.tuning.constants);
+          const dmg = Math.min(su.hp, raw);
+          const brk = broken ? 0 : Math.min(su.u.resources.maxBreak - su.brk, skill.break!);
+          su.hp -= dmg;
+          su.brk += brk;
+          if (su.hp > 0 && !broken && su.brk >= su.u.resources.maxBreak) {
+            su.brk = su.u.resources.maxBreak;
+            su.statuses.push({
+              id: 'broken',
+              sourceId: actor.id,
+              startTick: pTick,
+              untilTick: pTick + this.tuning.constants.brokenDurationTicks,
+              magnitudeBps: this.tuning.constants.brokenDamageBps,
+            });
+          }
+          dmgMap.set(su.u.id, (dmgMap.get(su.u.id) ?? 0) + dmg);
+          brkMap.set(su.u.id, (brkMap.get(su.u.id) ?? 0) + brk);
+        }
+
+        // 3. Apply obstacle damage and destroy cover immediately for subsequent pulses (F-12)
+        const obsDmg = skill.obstacleDamage ?? 0;
+        if (obsDmg > 0) {
+          for (const obs of clonedObstacles) {
+            if (obs.destroyed || obs.maxHp <= 0) continue;
+            if (!circleIntersectsObstacleXZ(fp.center, effRadius, obs)) continue;
+            obs.hp = Math.max(0, obs.hp - obsDmg);
+            if (obs.hp <= 0) obs.destroyed = true;
+          }
+        }
+      }
+    } else if (v.targetUnit) {
+      const tgt = v.targetUnit;
+      affectedSet.add(tgt.id);
+      if (skill.kind === 'heal') {
+        let hp = tgt.resources.hp;
+        let totalHeal = 0;
+        for (let p = 0; p < skill.pulseTicks.length; p++) {
+          const h = Math.min(tgt.resources.maxHp - hp, skill.heal!);
+          hp += h;
+          totalHeal += h;
+        }
+        healMap.set(tgt.id, totalHeal);
+      } else if (skill.kind === 'vulnerability') {
+        // Zero immediate damage
+      } else {
+        const cls = skill.kind === 'positionalMelee' ? classifyPosition(tgt.body, tgt.heading, actor.body) : null;
+        const baseDmg =
+          skill.kind === 'positionalMelee'
+            ? cls === 'rear'
+              ? skill.rearDamage!
+              : cls === 'flank'
+                ? skill.flankDamage!
+                : skill.damage!
+            : skill.damage!;
+        const baseBrk =
+          skill.kind === 'positionalMelee'
+            ? cls === 'rear'
+              ? skill.rearBreak!
+              : cls === 'flank'
+                ? skill.flankBreak!
+                : skill.break!
+            : skill.break!;
+
+        const su = makeSimUnit(tgt);
+        let lethalTick: number | null = null;
+        for (const p of skill.pulseTicks) {
+          if (su.hp <= 0) break;
+          const pTick = T + skill.castTicks + p;
+          expireSimStatuses(su, pTick);
+          const broken = isSimBroken(su, pTick);
+          const vulnBps = simVulnBps(su, pTick);
+          const raw = calculateDamage(baseDmg, v.trajectory === 'covered', broken, vulnBps, this.tuning.constants);
+          const dmg = Math.min(su.hp, raw);
+          const brk = broken ? 0 : Math.min(tgt.resources.maxBreak - su.brk, baseBrk);
+          su.hp -= dmg;
+          su.brk += brk;
+          dmgMap.set(tgt.id, (dmgMap.get(tgt.id) ?? 0) + dmg);
+          brkMap.set(tgt.id, (brkMap.get(tgt.id) ?? 0) + brk);
+
+          if (su.hp <= 0) {
+            lethalTick = pTick;
+            break;
+          }
+          if (!broken && su.brk >= tgt.resources.maxBreak) {
+            su.brk = tgt.resources.maxBreak;
+            su.statuses.push({
+              id: 'broken',
+              sourceId: actor.id,
+              startTick: pTick,
+              untilTick: pTick + this.tuning.constants.brokenDurationTicks,
+              magnitudeBps: this.tuning.constants.brokenDamageBps,
+            });
+          }
+        }
+        // F-11: Early target death transitions unit-bound action to recovery at lethalTick!
+        if (lethalTick !== null) {
+          recoverEndTick = lethalTick + skill.recoverTicks;
+        }
+      }
+    }
+
+    // Preserve canonical unit ordering for affectedIds
+    const affectedIds = this.state.units.filter((u) => affectedSet.has(u.id)).map((u) => u.id);
+
+    return {
+      ok: true,
+      code: null,
+      actorId: actor.id,
+      skillId: v.skillId,
+      targetId: v.targetUnit ? v.targetUnit.id : null,
+      targetPos: v.targetPos,
+      range: effectiveRange,
+      currentGap: diagGap,
+      trajectory: v.trajectory,
+      footprint: fp,
+      affectedIds,
+      positionClass: diagPosClass,
+      energyAfter,
+      readyTick,
+      castEndTick,
+      pulseTicks,
+      recoverEndTick,
+      predictedDamage: toPlainRecord(dmgMap),
+      predictedBreak: toPlainRecord(brkMap),
+      predictedHealing: toPlainRecord(healMap),
+      path: [],
+      pathLength: null,
+      arrivalTicks: null,
+    };
+  }
+
+  exportReplay(): CombatReplay {
+    return {
+      schemaVersion: 3,
+      ruleset: 'tactical-v3',
+      replayVersion: 1,
+      tuning: JSON.parse(JSON.stringify(this.tuning)) as TuningConfig,
+      scenario: JSON.parse(JSON.stringify(this.scenario)) as ScenarioConfig,
+      options: { disableSkills: Boolean(this.state.options.disableSkills) },
+      commands: this.recordedCommands.map((rc) => ({
+        tick: rc.tick,
+        sequence: rc.sequence,
+        command: cloneCommand(rc.command),
+      })),
+      endTick: this.state.tick,
+      expectedState: cloneCombatState(this.state),
+      expectedEvents: this.allEvents.map(cloneEvent),
+    };
+  }
+}
+
+export function createCombat(
+  tuning: TuningConfig,
+  scenario: ScenarioConfig,
+  options: SimulationOptions = {}
+): CombatEngine {
+  return new CombatSimulation(tuning, scenario, options);
+}
+
+export function verifyReplay(replay: unknown): VerificationResult {
+  return verifyReplayWithFactory(replay, createCombat);
+}
+
+export function runAndVerifyReplay(replay: unknown): ReplayExecutionResult {
+  return executeAndVerifyReplay(replay, createCombat);
+}
