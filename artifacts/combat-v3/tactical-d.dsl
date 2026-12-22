@@ -1,45 +1,45 @@
-# D - Demolish first, fire through the opening at T=44.
+# D - Demolish first, fire through the opening at T=176.
 kurumi focus sentinel
 kurumi channel Q
 ren flank mortar
 manami focus mortar
 simone move 11.5 5.3
-advance 18
+advance 72
 kurumi cast E sentinel
-advance 6
+advance 24
 simone cast E mortar
 manami cast E 17.8 8
-advance 12
+advance 48
 simone cast Q kurumi
-advance 8
+advance 32
 manami cast Q mortar
-advance 1
+advance 4
 ren cast Q mortar
-advance 6
+advance 24
 simone move 5.8 5.3
-advance 3
+advance 12
 kurumi move 5.8 8
-advance 1
+advance 4
 manami move 6 10.5
 ren flank sentinel
-advance 22
+advance 88
 kurumi focus sentinel
-advance 7
+advance 28
 kurumi cast E sentinel
 simone cast Q kurumi
-advance 2
+advance 8
 ren cast Q sentinel
-advance 18
+advance 72
 simone cast E sentinel
-advance 4
-manami cast Q hound
 advance 16
+manami cast Q hound
+advance 64
 manami cast E 8 8
 ren cast Q sentinel
-advance 32
+advance 128
 kurumi channel Q
 kurumi cast E sentinel
-advance 7
+advance 28
 ren cast Q sentinel
-advance 7
+advance 28
 manami cast Q sentinel
