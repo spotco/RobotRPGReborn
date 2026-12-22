@@ -1,6 +1,8 @@
 import { bodyPenetratesObstacle, isBodyInArena, isPointInArena, pointInObstacleXZ } from './geometry';
 import { asciiCompare, distSqBig } from './math';
 import {
+  DeliveryConfig,
+  DeliveryFilter,
   ObstacleConfig,
   ObstacleState,
   Role,
@@ -28,48 +30,66 @@ const CANONICAL_ALLY_ROLES: Record<(typeof CANONICAL_ALLY_IDS)[number], Role> = 
 const ALLY_ROLES = new Set<Role>(['attacker', 'defender', 'ranged', 'support']);
 const ENEMY_ROLES = new Set<Role>(['sentinel', 'mortar', 'hound']);
 
+interface DeliveryContract {
+  type: DeliveryConfig['type'];
+  filter?: DeliveryFilter;
+  support?: boolean;
+  lungePulse4?: boolean;
+}
+
 const ROLE_SKILL_CONTRACT: Record<
   Role,
-  Record<Slot, { kind: SkillKind; target: TargetMode; trajectory: 'ground' | 'direct' | 'arc' | 'none' }>
+  Record<
+    Slot,
+    {
+      kind: SkillKind;
+      target: TargetMode;
+      trajectory: 'ground' | 'direct' | 'arc' | 'none';
+      delivery: DeliveryContract;
+    }
+  >
 > = {
   attacker: {
-    Q: { kind: 'positionalMelee', target: 'enemy', trajectory: 'ground' },
-    E: { kind: 'dash', target: 'point', trajectory: 'none' },
+    Q: { kind: 'positionalMelee', target: 'enemy', trajectory: 'ground', delivery: { type: 'lunge', lungePulse4: true } },
+    E: { kind: 'dash', target: 'point', trajectory: 'none', delivery: { type: 'dash' } },
   },
   defender: {
-    Q: { kind: 'taunt', target: 'self', trajectory: 'ground' },
-    E: { kind: 'interrupt', target: 'enemy', trajectory: 'ground' },
+    Q: { kind: 'taunt', target: 'self', trajectory: 'ground', delivery: { type: 'aura' } },
+    E: { kind: 'interrupt', target: 'enemy', trajectory: 'ground', delivery: { type: 'lunge', lungePulse4: true } },
   },
   ranged: {
-    Q: { kind: 'damage', target: 'enemy', trajectory: 'direct' },
-    E: { kind: 'area', target: 'point', trajectory: 'arc' },
+    Q: { kind: 'damage', target: 'enemy', trajectory: 'direct', delivery: { type: 'direct', filter: 'all_bodies' } },
+    E: { kind: 'area', target: 'point', trajectory: 'arc', delivery: { type: 'arc' } },
   },
   support: {
-    Q: { kind: 'heal', target: 'ally', trajectory: 'direct' },
-    E: { kind: 'vulnerability', target: 'enemy', trajectory: 'direct' },
+    Q: { kind: 'heal', target: 'ally', trajectory: 'direct', delivery: { type: 'direct', filter: 'ally_only', support: true } },
+    E: { kind: 'vulnerability', target: 'enemy', trajectory: 'direct', delivery: { type: 'direct', filter: 'enemy_only', support: true } },
   },
   sentinel: {
-    Q: { kind: 'cone', target: 'direction', trajectory: 'ground' },
-    E: { kind: 'selfArea', target: 'self', trajectory: 'ground' },
+    Q: { kind: 'cone', target: 'direction', trajectory: 'ground', delivery: { type: 'wave' } },
+    E: { kind: 'selfArea', target: 'self', trajectory: 'ground', delivery: { type: 'wave' } },
   },
   mortar: {
-    Q: { kind: 'area', target: 'point', trajectory: 'arc' },
-    E: { kind: 'area', target: 'point', trajectory: 'arc' },
+    Q: { kind: 'area', target: 'point', trajectory: 'arc', delivery: { type: 'arc' } },
+    E: { kind: 'area', target: 'point', trajectory: 'arc', delivery: { type: 'arc' } },
   },
   hound: {
-    Q: { kind: 'dash', target: 'point', trajectory: 'ground' },
-    E: { kind: 'damage', target: 'enemy', trajectory: 'ground' },
+    Q: { kind: 'dash', target: 'point', trajectory: 'ground', delivery: { type: 'dash' } },
+    E: { kind: 'damage', target: 'enemy', trajectory: 'ground', delivery: { type: 'lunge', lungePulse4: true } },
   },
 };
 
-const ROLE_AUTO_CONTRACT: Record<Role, { visual: 'slash' | 'shot'; trajectory: 'ground' | 'direct' }> = {
-  attacker: { visual: 'slash', trajectory: 'ground' },
-  defender: { visual: 'slash', trajectory: 'ground' },
-  ranged: { visual: 'shot', trajectory: 'direct' },
-  support: { visual: 'shot', trajectory: 'direct' },
-  sentinel: { visual: 'slash', trajectory: 'ground' },
-  mortar: { visual: 'shot', trajectory: 'direct' },
-  hound: { visual: 'slash', trajectory: 'ground' },
+const ROLE_AUTO_CONTRACT: Record<
+  Role,
+  { visual: 'slash' | 'shot'; trajectory: 'ground' | 'direct'; delivery: DeliveryContract }
+> = {
+  attacker: { visual: 'slash', trajectory: 'ground', delivery: { type: 'swing' } },
+  defender: { visual: 'slash', trajectory: 'ground', delivery: { type: 'swing' } },
+  ranged: { visual: 'shot', trajectory: 'direct', delivery: { type: 'direct', filter: 'all_bodies' } },
+  support: { visual: 'shot', trajectory: 'direct', delivery: { type: 'direct', filter: 'all_bodies' } },
+  sentinel: { visual: 'slash', trajectory: 'ground', delivery: { type: 'swing' } },
+  mortar: { visual: 'shot', trajectory: 'direct', delivery: { type: 'direct', filter: 'all_bodies' } },
+  hound: { visual: 'slash', trajectory: 'ground', delivery: { type: 'swing' } },
 };
 
 const CANONICAL_SKILL_OWNERSHIP: Record<string, { role: Role; slot: Slot }> = {
@@ -102,7 +122,11 @@ const SKILL_COMMON_FIELDS = [
   'channelTicks',
   'recoverTicks',
   'pulseTicks',
+  'delivery',
 ] as const;
+
+const VALID_DELIVERY_TYPES = new Set<string>(['swing', 'lunge', 'wave', 'direct', 'arc', 'dash', 'aura']);
+const VALID_DELIVERY_FILTERS = new Set<string>(['all_bodies', 'ally_only', 'enemy_only']);
 
 const SKILL_KIND_EXTRA_FIELDS: Record<SkillKind, readonly string[]> = {
   positionalMelee: ['damage', 'break', 'flankDamage', 'flankBreak', 'rearDamage', 'rearBreak'],
@@ -418,6 +442,90 @@ function checkIntRange(
   return true;
 }
 
+function validateDeliveryObject(
+  val: unknown,
+  path: string,
+  directGroundHeight: number | null,
+  isSupport: boolean,
+  issues: ValidationIssue[]
+): DeliveryConfig | null {
+  if (!isPlainObject(val)) {
+    issues.push({ path, code: 'INVALID_TYPE', message: 'delivery must be an object' });
+    return null;
+  }
+  const type = val.type;
+  if (typeof type !== 'string' || !VALID_DELIVERY_TYPES.has(type)) {
+    issues.push({ path: joinPointer(path, 'type'), code: 'INVALID_ENUM', message: 'Invalid delivery type' });
+    return null;
+  }
+
+  if (type === 'swing' || type === 'wave') {
+    const req = ['type', 'travelTicks', 'activeTicks', 'obstacleDamage'];
+    checkAllowedKeys(val, new Set(req), req, path, issues);
+    const trOk = checkIntRange(val.travelTicks, 1, 4, joinPointer(path, 'travelTicks'), issues);
+    const acOk = checkIntRange(val.activeTicks, 1, 4, joinPointer(path, 'activeTicks'), issues);
+    if (trOk && acOk && (val.travelTicks as number) + (val.activeTicks as number) > 5) {
+      issues.push({
+        path,
+        code: 'INVALID_ZONE_TIMING',
+        message: 'travelTicks + activeTicks must be <= 5',
+      });
+    }
+    checkIntRange(val.obstacleDamage, 1, 1000, joinPointer(path, 'obstacleDamage'), issues);
+  } else if (type === 'lunge') {
+    const req = ['type', 'stepMm', 'travelTicks', 'activeTicks', 'obstacleDamage'];
+    checkAllowedKeys(val, new Set(req), req, path, issues);
+    checkIntRange(val.stepMm, 1, 10000, joinPointer(path, 'stepMm'), issues);
+    const trOk = checkIntRange(val.travelTicks, 1, 4, joinPointer(path, 'travelTicks'), issues);
+    const acOk = checkIntRange(val.activeTicks, 1, 4, joinPointer(path, 'activeTicks'), issues);
+    if (trOk && acOk && (val.travelTicks as number) + (val.activeTicks as number) > 5) {
+      issues.push({
+        path,
+        code: 'INVALID_ZONE_TIMING',
+        message: 'travelTicks + activeTicks must be <= 5',
+      });
+    }
+    checkIntRange(val.obstacleDamage, 1, 1000, joinPointer(path, 'obstacleDamage'), issues);
+  } else if (type === 'direct') {
+    const req = ['type', 'speedMmPerTick', 'radius', 'filter', 'splashRadius', 'obstacleDamage'];
+    checkAllowedKeys(val, new Set(req), req, path, issues);
+    checkIntRange(val.speedMmPerTick, 1, 10000, joinPointer(path, 'speedMmPerTick'), issues);
+    const rOk = checkIntRange(val.radius, 1, 500, joinPointer(path, 'radius'), issues);
+    if (rOk && directGroundHeight !== null && (val.radius as number) >= directGroundHeight) {
+      issues.push({
+        path: joinPointer(path, 'radius'),
+        code: 'OUT_OF_RANGE',
+        message: `direct radius must be < directGroundHeight (${directGroundHeight})`,
+      });
+    }
+    if (typeof val.filter !== 'string' || !VALID_DELIVERY_FILTERS.has(val.filter)) {
+      issues.push({ path: joinPointer(path, 'filter'), code: 'INVALID_ENUM', message: 'Invalid delivery filter' });
+    }
+    const sOk = checkIntRange(val.splashRadius, 1, 5000, joinPointer(path, 'splashRadius'), issues);
+    if (rOk && sOk && (val.splashRadius as number) < (val.radius as number)) {
+      issues.push({
+        path: joinPointer(path, 'splashRadius'),
+        code: 'OUT_OF_RANGE',
+        message: 'splashRadius must be >= radius',
+      });
+    }
+    if (isSupport) {
+      checkIntRange(val.obstacleDamage, 0, 0, joinPointer(path, 'obstacleDamage'), issues);
+    } else {
+      checkIntRange(val.obstacleDamage, 1, 1000, joinPointer(path, 'obstacleDamage'), issues);
+    }
+  } else if (type === 'arc') {
+    const req = ['type', 'speedMmPerTick'];
+    checkAllowedKeys(val, new Set(req), req, path, issues);
+    checkIntRange(val.speedMmPerTick, 1, 10000, joinPointer(path, 'speedMmPerTick'), issues);
+  } else if (type === 'dash' || type === 'aura') {
+    const req = ['type'];
+    checkAllowedKeys(val, new Set(req), req, path, issues);
+  }
+
+  return val as unknown as DeliveryConfig;
+}
+
 export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (rawJsonText !== undefined) {
@@ -431,11 +539,11 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
   const rootRequired = ['schemaVersion', 'ruleset', 'constants', 'units', 'skills'];
   checkAllowedKeys(raw, new Set(rootRequired), rootRequired, '', issues);
 
-  if (raw.schemaVersion !== 3) {
-    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 3' });
+  if (raw.schemaVersion !== 4) {
+    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 4' });
   }
-  if (raw.ruleset !== 'tactical-v3') {
-    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v3"' });
+  if (raw.ruleset !== 'tactical-v4') {
+    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v4"' });
   }
 
   // Validate constants
@@ -455,6 +563,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     'healThreatDivisor',
     'maxQueue',
   ];
+  let directGroundHeight: number | null = null;
   if (!isPlainObject(raw.constants)) {
     issues.push({ path: '/constants', code: 'INVALID_TYPE', message: 'constants must be an object' });
   } else {
@@ -478,7 +587,9 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     checkIntRange(c.brokenDurationTicks, 1, 6000, '/constants/brokenDurationTicks', issues);
     checkIntRange(c.brokenDamageBps, 1, 50000, '/constants/brokenDamageBps', issues);
     checkIntRange(c.coverDamageBps, 1, 50000, '/constants/coverDamageBps', issues);
-    checkIntRange(c.directGroundHeight, 0, 20000, '/constants/directGroundHeight', issues);
+    if (checkIntRange(c.directGroundHeight, 0, 20000, '/constants/directGroundHeight', issues)) {
+      directGroundHeight = c.directGroundHeight as number;
+    }
     checkIntRange(c.arcHeight, 1, 20000, '/constants/arcHeight', issues);
     checkIntRange(c.healThreatDivisor, 1, 1000, '/constants/healThreatDivisor', issues);
     checkIntRange(c.maxQueue, 1, 32, '/constants/maxQueue', issues);
@@ -677,6 +788,24 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         checkIntRange(skillVal.minVictims, 1, 12, joinPointer(sp, 'minVictims'), issues);
       }
 
+      const isSupportSkill = skillKind === 'heal' || skillKind === 'vulnerability';
+      const del = validateDeliveryObject(
+        skillVal.delivery,
+        joinPointer(sp, 'delivery'),
+        directGroundHeight,
+        isSupportSkill,
+        issues
+      );
+      if (del && del.type === 'lunge') {
+        if (!Array.isArray(skillVal.pulseTicks) || skillVal.pulseTicks.length !== 1 || skillVal.pulseTicks[0] !== 4) {
+          issues.push({
+            path: joinPointer(sp, 'pulseTicks'),
+            code: 'INVALID_LUNGE_PULSE',
+            message: 'Lunge skills require pulseTicks to be [4]',
+          });
+        }
+      }
+
       validSkills.set(skillId, skillVal as unknown as SkillConfig);
     }
   }
@@ -757,7 +886,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
       if (!isPlainObject(unitVal.auto)) {
         issues.push({ path: autoPath, code: 'INVALID_TYPE', message: 'auto must be an object' });
       } else {
-        const autoReq = ['displayName', 'visual', 'trajectory', 'range', 'intervalTicks', 'damage', 'break'];
+        const autoReq = ['displayName', 'visual', 'trajectory', 'range', 'intervalTicks', 'damage', 'break', 'delivery'];
         checkAllowedKeys(unitVal.auto, new Set(autoReq), autoReq, autoPath, issues);
         if (!isValidLabel(unitVal.auto.displayName)) {
           issues.push({ path: joinPointer(autoPath, 'displayName'), code: 'INVALID_LABEL', message: 'Invalid auto displayName' });
@@ -768,6 +897,13 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         if (unitVal.auto.trajectory !== 'ground' && unitVal.auto.trajectory !== 'direct') {
           issues.push({ path: joinPointer(autoPath, 'trajectory'), code: 'INVALID_ENUM', message: 'Invalid auto trajectory' });
         }
+        const autoDelivery = validateDeliveryObject(
+          unitVal.auto.delivery,
+          joinPointer(autoPath, 'delivery'),
+          directGroundHeight,
+          false,
+          issues
+        );
         const autoContract = ROLE_AUTO_CONTRACT[role];
         if (autoContract) {
           if (unitVal.auto.visual !== autoContract.visual) {
@@ -783,6 +919,25 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
               code: 'ROLE_AUTO_MISMATCH',
               message: `Role "${role}" requires auto.trajectory="${autoContract.trajectory}"`,
             });
+          }
+          if (autoDelivery) {
+            if (autoDelivery.type !== autoContract.delivery.type) {
+              issues.push({
+                path: joinPointer(joinPointer(autoPath, 'delivery'), 'type'),
+                code: 'ROLE_DELIVERY_MISMATCH',
+                message: `Role "${role}" requires auto.delivery.type="${autoContract.delivery.type}"`,
+              });
+            } else if (
+              autoContract.delivery.filter &&
+              autoDelivery.type === 'direct' &&
+              autoDelivery.filter !== autoContract.delivery.filter
+            ) {
+              issues.push({
+                path: joinPointer(joinPointer(autoPath, 'delivery'), 'filter'),
+                code: 'ROLE_DELIVERY_MISMATCH',
+                message: `Role "${role}" requires auto.delivery.filter="${autoContract.delivery.filter}"`,
+              });
+            }
           }
         }
         checkIntRange(unitVal.auto.range, 0, 100000, joinPointer(autoPath, 'range'), issues);
@@ -803,7 +958,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         } else if (!isPlainObject(unitVal.autoHeal)) {
           issues.push({ path: ahPath, code: 'INVALID_TYPE', message: 'autoHeal must be an object' });
         } else {
-          const ahReq = ['displayName', 'range', 'heal', 'thresholdBps'];
+          const ahReq = ['displayName', 'range', 'heal', 'thresholdBps', 'delivery'];
           checkAllowedKeys(unitVal.autoHeal, new Set(ahReq), ahReq, ahPath, issues);
           if (!isValidLabel(unitVal.autoHeal.displayName)) {
             issues.push({ path: joinPointer(ahPath, 'displayName'), code: 'INVALID_LABEL', message: 'Invalid autoHeal displayName' });
@@ -811,6 +966,28 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
           checkIntRange(unitVal.autoHeal.range, 0, 100000, joinPointer(ahPath, 'range'), issues);
           checkIntRange(unitVal.autoHeal.heal, 1, 100000, joinPointer(ahPath, 'heal'), issues);
           checkIntRange(unitVal.autoHeal.thresholdBps, 1, 10000, joinPointer(ahPath, 'thresholdBps'), issues);
+          const ahDel = validateDeliveryObject(
+            unitVal.autoHeal.delivery,
+            joinPointer(ahPath, 'delivery'),
+            directGroundHeight,
+            true,
+            issues
+          );
+          if (ahDel) {
+            if (ahDel.type !== 'direct') {
+              issues.push({
+                path: joinPointer(joinPointer(ahPath, 'delivery'), 'type'),
+                code: 'ROLE_DELIVERY_MISMATCH',
+                message: 'autoHeal requires delivery.type="direct"',
+              });
+            } else if (ahDel.filter !== 'ally_only') {
+              issues.push({
+                path: joinPointer(joinPointer(ahPath, 'delivery'), 'filter'),
+                code: 'ROLE_DELIVERY_MISMATCH',
+                message: 'autoHeal requires delivery.filter="ally_only"',
+              });
+            }
+          }
         }
       }
 
@@ -861,6 +1038,26 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
                 code: 'ROLE_SKILL_MISMATCH',
                 message: `Role "${role}" slot ${slot} requires kind="${contract.kind}" target="${contract.target}" trajectory="${contract.trajectory}"`,
               });
+            }
+            const sDel = sCfg.delivery;
+            if (sDel) {
+              if (sDel.type !== contract.delivery.type) {
+                issues.push({
+                  path: slotPtr,
+                  code: 'ROLE_DELIVERY_MISMATCH',
+                  message: `Role "${role}" slot ${slot} requires delivery.type="${contract.delivery.type}"`,
+                });
+              } else if (
+                contract.delivery.filter &&
+                sDel.type === 'direct' &&
+                sDel.filter !== contract.delivery.filter
+              ) {
+                issues.push({
+                  path: slotPtr,
+                  code: 'ROLE_DELIVERY_MISMATCH',
+                  message: `Role "${role}" slot ${slot} requires delivery.filter="${contract.delivery.filter}"`,
+                });
+              }
             }
           }
           if (Object.hasOwn(CANONICAL_SKILL_OWNERSHIP, sid)) {
@@ -933,11 +1130,11 @@ export function validateScenario(
   ];
   checkAllowedKeys(raw, new Set(rootReq), rootReq, '', issues);
 
-  if (raw.schemaVersion !== 3) {
-    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 3' });
+  if (raw.schemaVersion !== 4) {
+    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 4' });
   }
-  if (raw.ruleset !== 'tactical-v3') {
-    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v3"' });
+  if (raw.ruleset !== 'tactical-v4') {
+    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v4"' });
   }
   if (typeof raw.id !== 'string' || !ID_RE.test(raw.id)) {
     issues.push({ path: '/id', code: 'INVALID_ID', message: 'Invalid scenario id' });

@@ -119,21 +119,24 @@ export function runBaselineRush(
   let currentCommonTargetId: string | null = null;
 
   while (engine.getState().result === 'running') {
-    const obs = engine.observe();
-    const aliveEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive);
-    const aliveAllies = obs.units.filter((u) => u.team === 'ally' && u.alive);
+    const st = engine.getState();
+    const aliveEnemies = st.units.filter((u) => u.team === 'enemy' && u.alive);
+    const aliveAllies = st.units.filter((u) => u.team === 'ally' && u.alive);
     if (aliveEnemies.length === 0 || aliveAllies.length === 0) break;
 
     const targetStillAlive =
       currentCommonTargetId !== null && aliveEnemies.some((e) => e.id === currentCommonTargetId);
 
     if (!targetStillAlive) {
-      const kurumi = aliveAllies.find((a) => a.id === 'ally_kurumi');
-      const refAlly = kurumi ?? aliveAllies[0];
-      const nextTarget = nearestEnemyByCenter(refAlly, aliveEnemies);
+      const obs = engine.observe();
+      const obsEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive);
+      const obsAllies = obs.units.filter((u) => u.team === 'ally' && u.alive);
+      const kurumi = obsAllies.find((a) => a.id === 'ally_kurumi');
+      const refAlly = kurumi ?? obsAllies[0];
+      const nextTarget = nearestEnemyByCenter(refAlly, obsEnemies);
       if (nextTarget) {
         currentCommonTargetId = nextTarget.id;
-        for (const ally of aliveAllies) {
+        for (const ally of obsAllies) {
           engine.issue({ kind: 'focus', actorId: ally.id, targetId: nextTarget.id });
         }
       }
@@ -153,8 +156,8 @@ export function runBaselineSpam(
   const skillsDisabled = Boolean(options.disableSkills);
 
   while (engine.getState().result === 'running') {
-    const obs = engine.observe();
-    if (obs.tick % 5 === 0) {
+    if (engine.getState().tick % 5 === 0) {
+      const obs = engine.observe();
       const allies = obs.units.filter((u) => u.team === 'ally' && u.alive);
       const enemies = obs.units.filter((u) => u.team === 'enemy' && u.alive);
 

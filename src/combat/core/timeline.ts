@@ -1,4 +1,4 @@
-import { ActionState, TuningConfig } from './types';
+import { ActionState, DeliveryForecast, TuningConfig } from './types';
 
 export type TimeSpeed = 0.25 | 0.5 | 1 | 2 | 4;
 
@@ -10,6 +10,9 @@ export interface ActionTimeline {
   nextImpactTick: number | null;
   remainingImpactTicks: number[];
   remainingImpactCount: number;
+  remainingLaunchTicks: number[];
+  inFlightCount: number;
+  visibleZoneEndTick: number | null;
   phaseRemainingTicks: number | null;
   totalRemainingTicks: number | null;
   isSweep: boolean;
@@ -19,15 +22,29 @@ export interface ActionTimeline {
 }
 
 /**
- * Pure authoritative action timeline calculator (§2.2).
- * Uses embedded engine tuning and absolute action timestamps so cast time is never added twice.
+ * Pure authoritative action timeline calculator (§9.2).
+ * Uses embedded engine tuning, absolute action timestamps, and optional Observation.deliveries rows
+ * filtered by action.instanceId so launch and flight arrival deadlines stay synchronized.
  */
 export function computeActionTimeline(
   action: ActionState,
   currentTick: number,
-  tuning: Readonly<TuningConfig>
+  tuning: Readonly<TuningConfig>,
+  deliveries?: ReadonlyArray<DeliveryForecast>
 ): ActionTimeline {
   const skill = tuning.skills[action.skillId];
+  const actionRows = deliveries
+    ? deliveries.filter((d) => d.actionId === action.instanceId)
+    : null;
+  const inFlightCount = actionRows
+    ? actionRows.filter((d) => d.projectileId !== null).length
+    : 0;
+  const zoneRows = actionRows ? actionRows.filter((d) => d.zoneId !== null) : [];
+  const visibleZoneEndTick =
+    zoneRows.length > 0
+      ? Math.max(...zoneRows.map((z) => z.lastCheckTick + 1))
+      : null;
+
   if (!skill) {
     return {
       phase: action.phase,
@@ -37,6 +54,9 @@ export function computeActionTimeline(
       nextImpactTick: null,
       remainingImpactTicks: [],
       remainingImpactCount: 0,
+      remainingLaunchTicks: [],
+      inFlightCount,
+      visibleZoneEndTick,
       phaseRemainingTicks: action.remainingTicks !== null ? Math.max(0, action.remainingTicks) : null,
       totalRemainingTicks: action.remainingTicks !== null ? Math.max(0, action.remainingTicks) : null,
       isSweep: false,
@@ -57,6 +77,9 @@ export function computeActionTimeline(
       nextImpactTick: null,
       remainingImpactTicks: [],
       remainingImpactCount: 0,
+      remainingLaunchTicks: [],
+      inFlightCount: 0,
+      visibleZoneEndTick: null,
       phaseRemainingTicks: null,
       totalRemainingTicks: null,
       isSweep: false,
@@ -66,6 +89,21 @@ export function computeActionTimeline(
   }
 
   const channelEndTick = castEndTick + skill.channelTicks;
+  const remainingLaunchTicks =
+    action.phase === 'recover' || skill.kind === 'dash'
+      ? []
+      : skill.pulseTicks
+          .map((p) => castEndTick + p)
+          .slice(action.pulsesCompleted)
+          .filter((t) => t > currentTick);
+
+  const deliveryImpactTicks =
+    actionRows !== null
+      ? actionRows
+          .map((d) => d.impactTick)
+          .filter((t) => t > currentTick)
+          .sort((a, b) => a - b)
+      : null;
 
   if (action.phase === 'recover') {
     const phaseRem =
@@ -73,14 +111,18 @@ export function computeActionTimeline(
         ? Math.max(0, action.remainingTicks)
         : Math.max(0, skill.recoverTicks - action.elapsedTicks);
     const recoveryEndTick = action.phaseStartedTick + skill.recoverTicks;
+    const remImpacts = deliveryImpactTicks ?? [];
     return {
       phase: 'recover',
       castEndTick,
       channelEndTick,
       recoveryEndTick,
-      nextImpactTick: null,
-      remainingImpactTicks: [],
-      remainingImpactCount: 0,
+      nextImpactTick: remImpacts.length > 0 ? remImpacts[0] : null,
+      remainingImpactTicks: remImpacts,
+      remainingImpactCount: remImpacts.length,
+      remainingLaunchTicks: [],
+      inFlightCount,
+      visibleZoneEndTick,
       phaseRemainingTicks: phaseRem,
       totalRemainingTicks: Math.max(0, recoveryEndTick - currentTick),
       isSweep: false,
@@ -103,14 +145,18 @@ export function computeActionTimeline(
     for (let t = castEndTick + 1; t <= channelEndTick; t++) {
       if (t > currentTick) sweepTicks.push(t);
     }
+    const remImpacts = deliveryImpactTicks ?? sweepTicks;
     return {
       phase: action.phase,
       castEndTick,
       channelEndTick,
       recoveryEndTick,
-      nextImpactTick: sweepTicks.length > 0 ? sweepTicks[0] : null,
-      remainingImpactTicks: sweepTicks,
-      remainingImpactCount: sweepTicks.length,
+      nextImpactTick: remImpacts.length > 0 ? remImpacts[0] : null,
+      remainingImpactTicks: remImpacts,
+      remainingImpactCount: remImpacts.length,
+      remainingLaunchTicks: [],
+      inFlightCount: 0,
+      visibleZoneEndTick: null,
       phaseRemainingTicks,
       totalRemainingTicks,
       isSweep: true,
@@ -120,11 +166,15 @@ export function computeActionTimeline(
     };
   }
 
-  // Finite pulse skills: map C + p, drop already completed pulses, retain ticks > currentTick
-  const remainingImpactTicks = skill.pulseTicks
-    .map((p) => castEndTick + p)
-    .slice(action.pulsesCompleted)
-    .filter((t) => t > currentTick);
+  // Fallback when deliveries are not supplied: estimate using travelTicks for zones or release ticks
+  const fallbackImpactTicks = remainingLaunchTicks.map((lt) => {
+    const del = skill.delivery;
+    if (del.type === 'swing' || del.type === 'lunge' || del.type === 'wave') {
+      return lt + del.travelTicks;
+    }
+    return lt + 1;
+  });
+  const remainingImpactTicks = deliveryImpactTicks ?? fallbackImpactTicks;
 
   return {
     phase: action.phase,
@@ -134,6 +184,9 @@ export function computeActionTimeline(
     nextImpactTick: remainingImpactTicks.length > 0 ? remainingImpactTicks[0] : null,
     remainingImpactTicks,
     remainingImpactCount: remainingImpactTicks.length,
+    remainingLaunchTicks,
+    inFlightCount,
+    visibleZoneEndTick,
     phaseRemainingTicks,
     totalRemainingTicks,
     isSweep: false,

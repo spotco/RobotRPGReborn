@@ -1,11 +1,13 @@
 import {
   ArenaDims,
-  evaluateTrajectory,
+  hasGroundLOS,
   isPositionLegal,
   isSweptMoveLegal,
   isUnitInRange,
 } from './geometry';
 import { ceilDiv, ceilSqrt, distSqBig, normalize, roundDiv } from './math';
+import { evaluateTerrainOnlyDirectLOS } from './projectiles';
+import { checkBasicAttackEligibility } from './targeting';
 import {
   Body,
   Heading,
@@ -444,12 +446,13 @@ export function generateRingCandidates(
   actor: UnitState,
   target: UnitState,
   desiredGap: number,
-  requiredTrajectory: Trajectory,
+  _requiredTrajectory: Trajectory,
   maxAttackRange: number | null,
   tuning: TuningConfig,
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
   solidBodies: ReadonlyArray<Body>,
+  units: ReadonlyArray<UnitState>,
   leash?: { post: Vec2; radius: number }
 ): Vec2[] {
   const ringRadius = actor.body.radius + target.body.radius + desiredGap;
@@ -461,6 +464,7 @@ export function generateRingCandidates(
   const dirs: Heading[] = [toActorDir, ...RING_FIXED_DIRECTIONS];
   const candidates: Vec2[] = [];
   const seen = new Set<string>();
+  const uCfg = tuning.units[actor.unit];
 
   for (const dir of dirs) {
     const cx = target.body.x + roundDiv(dir.x * ringRadius, 10000);
@@ -485,20 +489,51 @@ export function generateRingCandidates(
       height: actor.body.height,
     };
 
-    if (maxAttackRange !== null && !isUnitInRange(candBody, target.body, maxAttackRange)) {
-      continue;
+    if (maxAttackRange !== null) {
+      if (!isUnitInRange(candBody, target.body, maxAttackRange)) {
+        continue;
+      }
+      // §6.1 Use shared v4 eligibility from hypothetical center (excluding actor at old position)
+      const chk = checkBasicAttackEligibility(
+        actor,
+        target,
+        uCfg,
+        tuning,
+        arena,
+        obstacles,
+        units,
+        candBody
+      );
+      if (!chk.eligible) continue;
+    } else {
+      // Kite candidate: if within auto range use full eligibility, else require unobstructed direct/ground LOS
+      if (uCfg.auto.delivery.type === 'direct') {
+        if (isUnitInRange(candBody, target.body, uCfg.auto.range)) {
+          const chk = checkBasicAttackEligibility(
+            actor,
+            target,
+            uCfg,
+            tuning,
+            arena,
+            obstacles,
+            units,
+            candBody
+          );
+          if (!chk.eligible) continue;
+        } else {
+          const los = evaluateTerrainOnlyDirectLOS(
+            candBody,
+            target.body,
+            tuning.constants.directGroundHeight,
+            uCfg.auto.delivery.radius,
+            obstacles
+          );
+          if (los === 'blocked') continue;
+        }
+      } else {
+        if (!hasGroundLOS(candBody, target.body, obstacles)) continue;
+      }
     }
-
-    const traj = evaluateTrajectory(
-      requiredTrajectory,
-      candBody,
-      target.body,
-      true,
-      tuning.constants.directGroundHeight,
-      tuning.constants.arcHeight,
-      obstacles
-    );
-    if (traj === 'blocked') continue;
 
     candidates.push(candPos);
   }

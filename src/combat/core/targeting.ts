@@ -1,13 +1,14 @@
 import {
+  ArenaDims,
   classifyPosition,
-  evaluateTrajectory,
   hasGroundLOS,
-  isInCircleEffect,
   isPointInRange,
   isUnitInRange,
 } from './geometry';
 import { asciiCompare, distSqBig } from './math';
+import { getSkillAcquisitionRange, traceProjectileStatic } from './projectiles';
 import {
+  Body,
   CombatState,
   ObstacleState,
   SkillConfig,
@@ -100,25 +101,53 @@ export function checkBasicAttackEligibility(
   target: UnitState,
   unitCfg: UnitConfig,
   tuning: TuningConfig,
-  obstacles: ReadonlyArray<ObstacleState>
+  arena: ArenaDims,
+  obstacles: ReadonlyArray<ObstacleState>,
+  units: ReadonlyArray<UnitState>,
+  overrideBody?: Body
 ): { eligible: boolean; inRange: boolean; trajectory: TrajectoryResult } {
   if (!attacker.alive || !target.alive || attacker.team === target.team) {
     return { eligible: false, inRange: false, trajectory: 'blocked' };
   }
-  const inRange = isUnitInRange(attacker.body, target.body, unitCfg.auto.range);
-  const trajectory = evaluateTrajectory(
-    unitCfg.auto.trajectory,
-    attacker.body,
-    target.body,
-    true,
-    tuning.constants.directGroundHeight,
-    tuning.constants.arcHeight,
-    obstacles
+  const actorBody = overrideBody ?? attacker.body;
+  const inRange = isUnitInRange(actorBody, target.body, unitCfg.auto.range);
+  const del = unitCfg.auto.delivery;
+
+  if (del.type === 'swing') {
+    const los = hasGroundLOS(actorBody, target.body, obstacles);
+    return {
+      eligible: inRange && los,
+      inRange,
+      trajectory: los ? 'clear' : 'blocked',
+    };
+  }
+
+  // Direct basic attack (§6.1): require range and static trace whose burst hits >= 1 eligible opponent
+  const trace = traceProjectileStatic(
+    {
+      actorId: attacker.id,
+      team: attacker.team,
+      type: 'direct',
+      filter: del.filter,
+      startXZ: { x: actorBody.x, z: actorBody.z },
+      aim: { x: target.body.x, z: target.body.z },
+      actorRadius: actorBody.radius,
+      range: unitCfg.auto.range,
+      speedMmPerTick: del.speedMmPerTick,
+      radius: del.radius,
+      splashRadius: del.splashRadius,
+      canDamageObstacles: del.obstacleDamage > 0,
+    },
+    arena,
+    obstacles,
+    units,
+    tuning
   );
+
   return {
-    eligible: inRange && trajectory !== 'blocked',
+    eligible: inRange && trace.unitIds.length > 0,
     inRange,
-    trajectory,
+    trajectory: trace.trajectory,
   };
 }
 
@@ -173,6 +202,7 @@ export function selectSimoneAutoHealTarget(
   units: ReadonlyArray<UnitState>,
   unitCfg: UnitConfig,
   tuning: TuningConfig,
+  arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>
 ): UnitState | null {
   const autoHeal = unitCfg.autoHeal;
@@ -180,22 +210,36 @@ export function selectSimoneAutoHealTarget(
 
   let best: UnitState | null = null;
   const thresh = BigInt(autoHeal.thresholdBps);
+  const del = autoHeal.delivery;
 
   for (const ally of units) {
     if (ally.team !== 'ally' || !ally.alive) continue;
     if (BigInt(ally.resources.hp) * 10000n > BigInt(ally.resources.maxHp) * thresh) continue;
     if (ally.resources.hp >= ally.resources.maxHp) continue;
     if (!isUnitInRange(simone.body, ally.body, autoHeal.range)) continue;
-    const traj = evaluateTrajectory(
-      'direct',
-      simone.body,
-      ally.body,
-      true,
-      tuning.constants.directGroundHeight,
-      tuning.constants.arcHeight,
-      obstacles
+
+    // §6.1 AutoHeal requires the intended injured ally in the predicted splash
+    const trace = traceProjectileStatic(
+      {
+        actorId: simone.id,
+        team: simone.team,
+        type: 'direct',
+        filter: del.filter,
+        startXZ: { x: simone.body.x, z: simone.body.z },
+        aim: { x: ally.body.x, z: ally.body.z },
+        actorRadius: simone.body.radius,
+        range: autoHeal.range,
+        speedMmPerTick: del.speedMmPerTick,
+        radius: del.radius,
+        splashRadius: del.splashRadius,
+        canDamageObstacles: false,
+      },
+      arena,
+      obstacles,
+      units,
+      tuning
     );
-    if (traj === 'blocked') continue;
+    if (!trace.unitIds.includes(ally.id)) continue;
 
     if (best === null) {
       best = ally;
@@ -235,6 +279,7 @@ export function selectAllyAutonomousAction(
   ally: UnitState,
   units: ReadonlyArray<UnitState>,
   tuning: TuningConfig,
+  arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>
 ): { targetId: string | null; basicAction: 'attack' | 'heal' | null; attackableIds: string[] } {
   if (!ally.alive) {
@@ -246,14 +291,14 @@ export function selectAllyAutonomousAction(
   const attackable: UnitState[] = [];
   for (const other of units) {
     if (other.team !== 'enemy' || !other.alive) continue;
-    const chk = checkBasicAttackEligibility(ally, other, unitCfg, tuning, obstacles);
+    const chk = checkBasicAttackEligibility(ally, other, unitCfg, tuning, arena, obstacles, units);
     if (chk.eligible) attackable.push(other);
   }
   const attackableIds = attackable.map((u) => u.id);
 
   // Simone auto-heal triage takes priority for her basic action (§11.4)
   if (unitCfg.role === 'support' && unitCfg.autoHeal) {
-    const healTarget = selectSimoneAutoHealTarget(ally, units, unitCfg, tuning, obstacles);
+    const healTarget = selectSimoneAutoHealTarget(ally, units, unitCfg, tuning, arena, obstacles);
     if (healTarget) {
       return { targetId: healTarget.id, basicAction: 'heal', attackableIds };
     }
@@ -334,62 +379,64 @@ export function selectAllyAutonomousAction(
 }
 
 /**
- * §13.4 Mortar ground targeting candidate selection.
+ * §6.1 & §7 Mortar ground targeting candidate selection using actual parabolic arc trace.
  */
 export function selectMortarGroundCandidate(
   mortar: UnitState,
   skillCfg: SkillConfig,
   units: ReadonlyArray<UnitState>,
   tuning: TuningConfig,
+  arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>
 ): { targetPos: Vec2; primaryTargetId: string } | null {
   const areaRadius = skillCfg.radius ?? 0;
+  const speed = skillCfg.delivery.type === 'arc' ? skillCfg.delivery.speedMmPerTick : 800;
+
+  const evalCandidate = (pos: Vec2): number => {
+    const trace = traceProjectileStatic(
+      {
+        actorId: mortar.id,
+        team: mortar.team,
+        type: 'arc',
+        filter: 'all_bodies',
+        startXZ: { x: mortar.body.x, z: mortar.body.z },
+        aim: pos,
+        actorRadius: mortar.body.radius,
+        range: skillCfg.range,
+        speedMmPerTick: speed,
+        radius: 0,
+        splashRadius: areaRadius,
+        canDamageObstacles: (skillCfg.obstacleDamage ?? 0) > 0,
+      },
+      arena,
+      obstacles,
+      units,
+      tuning
+    );
+    return trace.unitIds.length;
+  };
 
   if (mortar.forcedTargetId !== null) {
     const forced = units.find((u) => u.id === mortar.forcedTargetId && u.alive);
     if (!forced) return null;
     const pos: Vec2 = { x: forced.body.x, z: forced.body.z };
     if (!isPointInRange(mortar.body, pos, skillCfg.range)) return null;
-    const traj = evaluateTrajectory(
-      'arc',
-      mortar.body,
-      pos,
-      false,
-      tuning.constants.directGroundHeight,
-      tuning.constants.arcHeight,
-      obstacles
-    );
-    if (traj === 'blocked') return null;
+    if (evalCandidate(pos) <= 0) return null;
     return { targetPos: pos, primaryTargetId: forced.id };
   }
 
   let bestPos: Vec2 | null = null;
   let bestId: string | null = null;
-  let bestVictims = -1;
+  let bestVictims = 0;
   let bestThreat = -1;
 
   for (const ally of units) {
     if (ally.team !== 'ally' || !ally.alive) continue;
     const pos: Vec2 = { x: ally.body.x, z: ally.body.z };
     if (!isPointInRange(mortar.body, pos, skillCfg.range)) continue;
-    const traj = evaluateTrajectory(
-      'arc',
-      mortar.body,
-      pos,
-      false,
-      tuning.constants.directGroundHeight,
-      tuning.constants.arcHeight,
-      obstacles
-    );
-    if (traj === 'blocked') continue;
+    const victims = evalCandidate(pos);
+    if (victims <= 0) continue;
 
-    let victims = 0;
-    for (const v of units) {
-      if (v.team !== 'ally' || !v.alive) continue;
-      if (isInCircleEffect(pos, areaRadius, v.body) && hasGroundLOS(pos, v.body, obstacles)) {
-        victims++;
-      }
-    }
     const th = mortar.threat[ally.id] ?? 0;
     if (
       bestPos === null ||
@@ -407,10 +454,14 @@ export function selectMortarGroundCandidate(
 }
 
 /**
- * §19.3 Build authoritative targeting edges sorted by source canonical order,
+ * §9.1 Build authoritative targeting edges sorted by source canonical order,
  * kind ASCII order, then destination canonical order.
  */
-export function buildTargetingEdges(state: CombatState, tuning: TuningConfig): TargetingEdge[] {
+export function buildTargetingEdges(
+  state: CombatState,
+  tuning: TuningConfig,
+  arena: ArenaDims
+): TargetingEdge[] {
   const unitIndex = new Map<string, number>();
   const unitById = new Map<string, UnitState>();
   state.units.forEach((u, idx) => {
@@ -429,14 +480,26 @@ export function buildTargetingEdges(state: CombatState, tuning: TuningConfig): T
       const tgt = unitById.get(u.targetId);
       if (tgt && tgt.alive) {
         const inRange = isUnitInRange(u.body, tgt.body, uCfg.autoHeal.range);
-        const traj = evaluateTrajectory(
-          'direct',
-          u.body,
-          tgt.body,
-          true,
-          tuning.constants.directGroundHeight,
-          tuning.constants.arcHeight,
-          state.obstacles
+        const del = uCfg.autoHeal.delivery;
+        const trace = traceProjectileStatic(
+          {
+            actorId: u.id,
+            team: u.team,
+            type: 'direct',
+            filter: del.filter,
+            startXZ: { x: u.body.x, z: u.body.z },
+            aim: { x: tgt.body.x, z: tgt.body.z },
+            actorRadius: u.body.radius,
+            range: uCfg.autoHeal.range,
+            speedMmPerTick: del.speedMmPerTick,
+            radius: del.radius,
+            splashRadius: del.splashRadius,
+            canDamageObstacles: false,
+          },
+          arena,
+          state.obstacles,
+          state.units,
+          tuning
         );
         edges.push({
           fromId: u.id,
@@ -445,13 +508,13 @@ export function buildTargetingEdges(state: CombatState, tuning: TuningConfig): T
           skillId: null,
           actionId: null,
           inRange,
-          trajectory: traj,
+          trajectory: trace.trajectory,
         });
       }
     } else if (u.basicAction === 'attack' && u.targetId) {
       const tgt = unitById.get(u.targetId);
       if (tgt && tgt.alive) {
-        const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, state.obstacles);
+        const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units);
         edges.push({
           fromId: u.id,
           toId: tgt.id,
@@ -470,7 +533,7 @@ export function buildTargetingEdges(state: CombatState, tuning: TuningConfig): T
       if (aggroId) {
         const tgt = unitById.get(aggroId);
         if (tgt && tgt.alive) {
-          const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, state.obstacles);
+          const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units);
           edges.push({
             fromId: u.id,
             toId: tgt.id,
@@ -488,7 +551,7 @@ export function buildTargetingEdges(state: CombatState, tuning: TuningConfig): T
     if (u.team === 'ally' && u.movement.kind === 'focus') {
       const tgt = unitById.get(u.movement.targetId);
       if (tgt && tgt.alive) {
-        const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, state.obstacles);
+        const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units);
         edges.push({
           fromId: u.id,
           toId: tgt.id,
@@ -507,16 +570,34 @@ export function buildTargetingEdges(state: CombatState, tuning: TuningConfig): T
       const tgt = unitById.get(fg.targetId);
       if (tgt && tgt.alive) {
         const sCfg = tuning.skills[fg.skillId];
-        const inRange = isUnitInRange(u.body, tgt.body, sCfg.range);
-        const traj = evaluateTrajectory(
-          sCfg.trajectory,
-          u.body,
-          tgt.body,
-          true,
-          tuning.constants.directGroundHeight,
-          tuning.constants.arcHeight,
-          state.obstacles
-        );
+        const acqRange = getSkillAcquisitionRange(sCfg);
+        const inRange = isUnitInRange(u.body, tgt.body, acqRange);
+        let traj: TrajectoryResult;
+        if (sCfg.delivery.type === 'direct') {
+          const del = sCfg.delivery;
+          traj = traceProjectileStatic(
+            {
+              actorId: u.id,
+              team: u.team,
+              type: 'direct',
+              filter: del.filter,
+              startXZ: { x: u.body.x, z: u.body.z },
+              aim: { x: tgt.body.x, z: tgt.body.z },
+              actorRadius: u.body.radius,
+              range: sCfg.range,
+              speedMmPerTick: del.speedMmPerTick,
+              radius: del.radius,
+              splashRadius: del.splashRadius,
+              canDamageObstacles: del.obstacleDamage > 0,
+            },
+            arena,
+            state.obstacles,
+            state.units,
+            tuning
+          ).trajectory;
+        } else {
+          traj = hasGroundLOS(u.body, tgt.body, state.obstacles) ? 'clear' : 'blocked';
+        }
         edges.push({
           fromId: u.id,
           toId: tgt.id,
@@ -537,15 +618,7 @@ export function buildTargetingEdges(state: CombatState, tuning: TuningConfig): T
         const tgt = unitById.get(affId);
         if (!tgt || !tgt.alive) continue;
         const inRange = isUnitInRange(u.body, tgt.body, sCfg.range);
-        const traj = evaluateTrajectory(
-          sCfg.trajectory,
-          u.body,
-          tgt.body,
-          true,
-          tuning.constants.directGroundHeight,
-          tuning.constants.arcHeight,
-          state.obstacles
-        );
+        const traj: TrajectoryResult = hasGroundLOS(u.body, tgt.body, state.obstacles) ? 'clear' : 'blocked';
         edges.push({
           fromId: u.id,
           toId: tgt.id,

@@ -14,6 +14,7 @@ import {
   CombatEvent,
   CombatEventType,
   CombatState,
+  ContactKind,
   Footprint,
   ObstacleState,
   PositionClass,
@@ -33,7 +34,7 @@ export const VISUAL_DURATIONS: Readonly<Record<VisualKind, number>> = Object.fre
   ranged_tracer: 3,
   heal_beam: 4,
   dash_trail: 2,
-  area_impact: 4,
+  area_impact: 3,
   cone_impact: 4,
   damage_number: 8,
   heal_number: 8,
@@ -70,10 +71,17 @@ export interface EventDraft {
   skillId?: string | null;
   displayName?: string | null;
   actionId?: number | null;
+  pulseIndex?: number | null;
+  projectileId?: number | null;
+  zoneId?: number | null;
   phase?: ActionPhase | null;
   from?: Vec3 | null;
   to?: Vec3 | null;
   footprint?: Footprint | null;
+  contact?: ContactKind | null;
+  contactId?: string | null;
+  coveredBy?: string[];
+  arcOverWalls?: string[];
   amount?: number | null;
   damage?: number | null;
   breakDamage?: number | null;
@@ -116,10 +124,17 @@ export function createCombatEvent(
     skillId: draft.skillId ?? null,
     displayName: draft.displayName ?? null,
     actionId: draft.actionId ?? null,
+    pulseIndex: draft.pulseIndex ?? null,
+    projectileId: draft.projectileId ?? null,
+    zoneId: draft.zoneId ?? null,
     phase: draft.phase ?? null,
     from: draft.from ? { x: draft.from.x, y: draft.from.y, z: draft.from.z } : null,
     to: draft.to ? { x: draft.to.x, y: draft.to.y, z: draft.to.z } : null,
     footprint: draft.footprint ? cloneFootprint(draft.footprint) : null,
+    contact: draft.contact ?? null,
+    contactId: draft.contactId ?? null,
+    coveredBy: draft.coveredBy ? [...draft.coveredBy] : [],
+    arcOverWalls: draft.arcOverWalls ? [...draft.arcOverWalls] : [],
     amount: draft.amount ?? null,
     damage: draft.damage ?? null,
     breakDamage: draft.breakDamage ?? null,

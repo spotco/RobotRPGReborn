@@ -316,26 +316,27 @@ export function executeAndVerifyReplay(
     'expectedState',
     'expectedEvents',
   ];
+  // §1.7 Reject legacy replays BEFORE simulation in schemaVersion -> ruleset -> replayVersion order
+  if (rawReplay.schemaVersion !== 4) {
+    return { verification: fail(0, '/schemaVersion', 4, rawReplay.schemaVersion), engine: null, lastStepEvents: [] };
+  }
+  if (rawReplay.ruleset !== 'tactical-v4') {
+    return {
+      verification: fail(0, '/ruleset', 'tactical-v4', rawReplay.ruleset),
+      engine: null,
+      lastStepEvents: [],
+    };
+  }
+  if (rawReplay.replayVersion !== 2) {
+    return {
+      verification: fail(0, '/replayVersion', 2, rawReplay.replayVersion),
+      engine: null,
+      lastStepEvents: [],
+    };
+  }
+
   const topErr = checkExactKeys(rawReplay, new Set(topReq), topReq, '', 0);
   if (topErr) return { verification: topErr, engine: null, lastStepEvents: [] };
-
-  if (rawReplay.schemaVersion !== 3) {
-    return { verification: fail(0, '/schemaVersion', 3, rawReplay.schemaVersion), engine: null, lastStepEvents: [] };
-  }
-  if (rawReplay.ruleset !== 'tactical-v3') {
-    return {
-      verification: fail(0, '/ruleset', 'tactical-v3', rawReplay.ruleset),
-      engine: null,
-      lastStepEvents: [],
-    };
-  }
-  if (rawReplay.replayVersion !== 1) {
-    return {
-      verification: fail(0, '/replayVersion', 1, rawReplay.replayVersion),
-      engine: null,
-      lastStepEvents: [],
-    };
-  }
 
   // Validate options strictly (F-13)
   if (!isPlainObject(rawReplay.options)) {
@@ -554,6 +555,16 @@ export function verifyReplayWithFactory(
   createEngine: EngineFactory
 ): VerificationResult {
   return executeAndVerifyReplay(rawReplay, createEngine).verification;
+}
+
+export const LEGACY_V3_REPLAY_MESSAGE = 'Legacy tactical-v3 replay · verify with 9a95bc1';
+
+export function isLegacyV3ReplayMismatch(ver: VerificationResult): boolean {
+  if (ver.ok) return false;
+  if (ver.mismatchPath === '/schemaVersion' && ver.expected === 4 && ver.actual === 3) return true;
+  if (ver.mismatchPath === '/ruleset' && ver.expected === 'tactical-v4' && ver.actual === 'tactical-v3') return true;
+  if (ver.mismatchPath === '/replayVersion' && ver.expected === 2 && ver.actual === 1) return true;
+  return false;
 }
 
 // Re-export helpers for strict runtime command checks

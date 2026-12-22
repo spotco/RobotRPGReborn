@@ -1,5 +1,6 @@
-import { classifyPosition, evaluateTrajectory, surfaceGap } from '../core/geometry';
+import { classifyPosition, surfaceGap } from '../core/geometry';
 import { distSqBig } from '../core/math';
+import { evaluateTerrainOnlyDirectLOS } from '../core/projectiles';
 import { canonicalStringify } from '../core/replay';
 import {
   AdvanceResult,
@@ -191,15 +192,8 @@ export function evaluatePredicate(
       const a = unit(ast.aId);
       const b = unit(ast.bId);
       if (!a || !b) return false;
-      const traj = evaluateTrajectory(
-        'direct',
-        a.body,
-        b.body,
-        true,
-        directGroundHeight,
-        arcHeight,
-        obs.obstacles
-      );
+      // §9.3 Terrain-only direct center trace at y=directGroundHeight with r=125
+      const traj = evaluateTerrainOnlyDirectLOS(a.body, b.body, directGroundHeight, 125, obs.obstacles);
       return ast.op === '=' ? traj === ast.value : traj !== ast.value;
     }
     case 'event': {

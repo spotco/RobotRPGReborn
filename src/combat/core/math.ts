@@ -54,12 +54,30 @@ export function roundDiv(a: number, b: number): number {
 export function isqrtBig(n: bigint): bigint {
   if (n < 0n) throw new Error(`isqrtBig requires nonnegative input, got ${n}`);
   if (n < 2n) return n;
-  // Exact Newton integer square root
-  let bit = 1n << (BigInt(n.toString(2).length + 1) >> 1n);
-  let x = bit;
+  if (n <= 9007199254740991n) {
+    let r = BigInt(Math.floor(Math.sqrt(Number(n))));
+    while ((r + 1n) * (r + 1n) <= n) r += 1n;
+    while (r * r > n) r -= 1n;
+    return r;
+  }
+  const num = Number(n);
+  let x: bigint;
+  if (Number.isFinite(num) && num > 0) {
+    x = BigInt(Math.floor(Math.sqrt(num)));
+    if (x < 1n) x = 1n;
+    // Ensure x >= floor(sqrt(n)) for standard monotonically decreasing Newton loop, or converge from either side:
+    const x1 = (x + n / x) >> 1n;
+    x = x1;
+  } else {
+    x = 1n << (BigInt(n.toString(2).length + 1) >> 1n);
+  }
   for (;;) {
     const y = (x + n / x) >> 1n;
-    if (y >= x) return x;
+    if (y >= x) {
+      while ((x + 1n) * (x + 1n) <= n) x += 1n;
+      while (x * x > n) x -= 1n;
+      return x;
+    }
     x = y;
   }
 }
@@ -68,6 +86,38 @@ export function ceilSqrtBig(n: bigint): bigint {
   if (n < 0n) throw new Error(`ceilSqrtBig requires nonnegative input, got ${n}`);
   const r = isqrtBig(n);
   return r * r === n ? r : r + 1n;
+}
+
+export function absBig(n: bigint): bigint {
+  return n < 0n ? -n : n;
+}
+
+export function gcdBig(a: bigint, b: bigint): bigint {
+  let x = absBig(a);
+  let y = absBig(b);
+  while (y !== 0n) {
+    const t = x % y;
+    x = y;
+    y = t;
+  }
+  return x === 0n ? 1n : x;
+}
+
+/**
+ * §6.2 Exact rounding of N / sqrt(q) to nearest integer (halves away from zero), q > 0.
+ */
+export function roundDivSqrtBig(n: bigint, q: bigint): bigint {
+  if (q <= 0n) throw new Error(`roundDivSqrtBig requires positive q, got ${q}`);
+  if (n === 0n) return 0n;
+  const neg = n < 0n;
+  const absN = neg ? -n : n;
+  const nSq = absN * absN;
+  let a = isqrtBig(nSq / q);
+  const twoAPlus1 = 2n * a + 1n;
+  if (4n * nSq >= twoAPlus1 * twoAPlus1 * q) {
+    a += 1n;
+  }
+  return neg ? -a : a;
 }
 
 export function isqrt(n: number | bigint): number {

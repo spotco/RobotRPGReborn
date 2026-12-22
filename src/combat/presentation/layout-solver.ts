@@ -25,6 +25,7 @@ export interface CircleExclusion {
 
 export type LabelKind =
   | 'aim_tooltip'
+  | 'aim_badge'
   | 'enemy_telegraph'
   | 'ally_telegraph'
   | 'unit_plate_priority'
@@ -63,6 +64,16 @@ export interface DomExclusion extends LayoutRect {
   id: string;
 }
 
+export interface RenderedProjectileSnapshot {
+  id: number;
+  type: 'direct' | 'arc';
+  x: number;
+  y: number;
+  shadowX: number;
+  shadowY: number;
+  worldY: number;
+}
+
 export interface LayoutSnapshot {
   mode: 'aiming' | 'paused' | 'live';
   viewport: { width: number; height: number };
@@ -78,6 +89,7 @@ export interface LayoutSnapshot {
   overflowRenderTarget?: 'none' | 'canvas' | 'dom';
   lastAimTooltipLines?: string[];
   aimInvalidTarget?: boolean;
+  renderedProjectiles?: RenderedProjectileSnapshot[];
 }
 
 const VIEWPORT_MARGIN = 8;

@@ -11,6 +11,7 @@ import {
   TuningConfig,
   UnitObservation,
 } from '../core';
+import { ceilSqrt, distSqBig } from '../core/math';
 
 export interface AimTooltipContext {
   actorId: string;
@@ -50,23 +51,38 @@ function unitShortName(byId: Map<string, UnitObservation>, id: string): string {
 }
 
 /**
- * Build authoritative, structured aim-tooltip decision text (§4.3).
+ * Build authoritative, structured aim-tooltip decision text (§10.1).
  * Uses only engine-returned `PreviewResult`, `Observation`, and embedded `TuningConfig`.
  */
 export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipContent {
   const { preview, queuePreview, obs, tuning, speed, shiftQueue } = ctx;
   const sCfg = tuning.skills[ctx.skillId];
+  const del = sCfg?.delivery;
   const byId = new Map<string, UnitObservation>();
   for (const u of obs.units) byId.set(u.id, u);
+  const actor = byId.get(ctx.actorId);
 
   const lines: AimTooltipLine[] = [];
   const headerBadge = shiftQueue ? 'IF CAST NOW' : null;
-  const accent = preview.ok ? '#55DFFF' : '#FF4B55';
+  const firstDel = preview.deliveries.length > 0 ? preview.deliveries[0] : null;
 
-  // Header: Skill name (+ hovered target name when present) + IF CAST NOW badge when Shift-queueing
+  const isIntercepted =
+    preview.ok &&
+    firstDel !== null &&
+    (firstDel.contact === 'obstacle' ||
+      (firstDel.contact === 'unit' &&
+        preview.targetId !== null &&
+        firstDel.contactId !== null &&
+        firstDel.contactId !== preview.targetId));
+
+  const accent = !preview.ok ? '#FF4B55' : isIntercepted ? '#FFB84D' : '#55DFFF';
+
+  // 1. Lead with verdict, target, and first arrival (§10.1)
   const targetSuffix = preview.targetId
-    ? ` → ${byId.get(preview.targetId)?.displayName ?? preview.targetId}`
-    : '';
+    ? ` → ${unitShortName(byId, preview.targetId)}`
+    : preview.targetPos
+      ? ` → (${formatMeters(preview.targetPos.x)}, ${formatMeters(preview.targetPos.z)})`
+      : '';
   lines.push({
     text: shiftQueue
       ? `[${ctx.slot}] ${ctx.displayName}${targetSuffix} · IF CAST NOW`
@@ -74,21 +90,18 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
     tone: 'title',
   });
 
-  // Shift-queue submission legality alongside IF CAST NOW
   if (shiftQueue) {
     if (queuePreview) {
-      if (queuePreview.ok) {
-        lines.push({ text: 'QUEUE VALID (will queue behind current order)', tone: 'ok' });
-      } else {
-        const qCode = queuePreview.code ?? 'INVALID';
-        lines.push({ text: `QUEUE INVALID: ${qCode}`, tone: 'error' });
-      }
+      lines.push(
+        queuePreview.ok
+          ? { text: 'QUEUE VALID (will queue behind current order)', tone: 'ok' }
+          : { text: `QUEUE INVALID: ${queuePreview.code ?? 'INVALID'}`, tone: 'error' }
+      );
     } else {
       lines.push({ text: 'QUEUE STATUS: pending validation', tone: 'warn' });
     }
   }
 
-  // 1. Exact rejection code FIRST on failure
   if (!preview.ok) {
     const code = preview.code ?? 'INVALID';
     if (code === 'BLOCKED' && preview.terrain?.blockedBy) {
@@ -96,33 +109,106 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
     } else {
       lines.push({ text: `REJECTED: ${code}`, tone: 'error' });
     }
+  } else if (isIntercepted && firstDel) {
+    const contactName =
+      firstDel.contact === 'unit' && firstDel.contactId
+        ? unitShortName(byId, firstDel.contactId)
+        : (firstDel.contactId ?? firstDel.contact ?? 'terrain');
+    const hitNote =
+      preview.affectedIds.length === 0
+        ? ' · No eligible hits'
+        : ` · splashes ${preview.affectedIds.map((id) => unitShortName(byId, id)).join(', ')}`;
+    lines.push({
+      text: `INTERCEPTED by ${contactName}${hitNote}`,
+      tone: 'warn',
+    });
+  } else if (firstDel) {
+    const eta = Math.max(0, firstDel.impactTick - obs.tick);
+    const flight = Math.max(0, firstDel.impactTick - firstDel.launchTick);
+    lines.push({
+      text: `1ST ARRIVAL ${formatTickBoundary(firstDel.impactTick)} (in ${formatTickDuration(eta)} / ${formatSimSeconds(eta)} / ${formatRealSeconds(eta, speed)}) · launch ${formatTickBoundary(firstDel.launchTick)} + ${formatTickDuration(flight)} flight`,
+      tone: 'accent',
+    });
   }
 
-  // 2. Terrain / Trajectory Verdict (§4.3)
-  // Show independent blocker once even when !preview.ok (if primary code !== 'BLOCKED')
+  // Cost & readiness line
+  if (sCfg && actor) {
+    const skObs = actor.skills[ctx.slot];
+    const readyTxt = skObs.ready
+      ? 'READY'
+      : skObs.cooldownRemainingTicks > 0
+        ? `CD ${formatTickDuration(skObs.cooldownRemainingTicks)}`
+        : !skObs.affordable
+          ? 'LOW EN'
+          : 'BUSY';
+    const afterEn = preview.energyAfter !== null ? ` → ${preview.energyAfter} EN` : '';
+    lines.push({
+      text: `Cost ${sCfg.energy} EN${afterEn} · ${readyTxt}`,
+      tone: skObs.ready ? 'muted' : 'warn',
+    });
+  }
+
+  // Support faction filter clarity (§10.1)
+  if (sCfg?.kind === 'heal') {
+    lines.push({ text: 'Filter: Allies only (crosses low cover · stops at walls)', tone: 'ok' });
+  } else if (sCfg?.kind === 'vulnerability') {
+    lines.push({ text: 'Filter: Enemies only (crosses low cover · stops at walls)', tone: 'accent' });
+  }
+
+  // 2. Delivery & Terrain specifics
+  if (preview.ok && firstDel && del) {
+    if (del.type === 'arc') {
+      const apex = tuning.constants.arcHeight;
+      const clearedStr =
+        firstDel.arcOverWalls.length > 0 ? ` · clears ${firstDel.arcOverWalls.join(', ')}` : '';
+      const impactH = `impact y=${formatMeters(firstDel.impactPos.y)}`;
+      const blockerStr = firstDel.contact === 'obstacle' && firstDel.contactId ? ` · blocker ${firstDel.contactId}` : '';
+      lines.push({
+        text: `ARC apex ${formatMeters(apex)} · ${impactH}${clearedStr}${blockerStr}`,
+        tone: firstDel.contact === 'obstacle' ? 'warn' : 'accent',
+      });
+    } else if (del.type === 'direct') {
+      const contactLabel =
+        firstDel.contact === 'unit' && firstDel.contactId
+          ? unitShortName(byId, firstDel.contactId)
+          : firstDel.contact === 'obstacle' && firstDel.contactId
+            ? firstDel.contactId
+            : (firstDel.contact ?? 'range');
+      lines.push({
+        text: `Contact: ${contactLabel} · splash ${formatMeters(del.splashRadius)}`,
+        tone: isIntercepted ? 'warn' : 'muted',
+      });
+    } else if (del.type === 'lunge' && preview.stopPos && actor) {
+      const disp = ceilSqrt(distSqBig(actor.body, preview.stopPos));
+      lines.push({
+        text: `LUNGE ${formatMeters(disp)} → (${formatMeters(preview.stopPos.x)}, ${formatMeters(preview.stopPos.z)}) · checks ${formatTickBoundary(firstDel.impactTick)}..${formatTickBoundary(firstDel.lastCheckTick)}`,
+        tone: 'accent',
+      });
+    }
+  }
+
   if (preview.terrain) {
     const t = preview.terrain;
     const isNonDamagingSupport = sCfg && (sCfg.kind === 'heal' || sCfg.kind === 'vulnerability');
     if (t.trajectoryKind === 'none') {
       lines.push({ text: 'SWEEP / DASH GEOMETRY', tone: 'muted' });
     } else if (t.blockedBy) {
-      if (preview.ok || preview.code !== 'BLOCKED') {
+      if (!preview.ok && preview.code !== 'BLOCKED') {
         lines.push({ text: `BLOCKED by ${t.blockedBy}`, tone: 'error' });
       }
-    } else if (t.arcOverWalls.length > 0) {
+    } else if (t.arcOverWalls.length > 0 && del?.type !== 'arc') {
       lines.push({ text: `ARC OVER WALL (${t.arcOverWalls.join(', ')})`, tone: 'accent' });
     } else if (t.coveredBy.length > 0) {
       if (isNonDamagingSupport) {
-        lines.push({ text: `COVERED (${t.coveredBy.join(', ')}) · no dmg penalty`, tone: 'ok' });
+        lines.push({ text: `COVERED (${t.coveredBy.join(', ')}) · full strength`, tone: 'ok' });
       } else {
         const lossPct = Math.round((10000 - t.coverDamageBps) / 100);
-        lines.push({ text: `COVERED -${lossPct}% DMG (${t.coveredBy.join(', ')})`, tone: 'warn' });
+        lines.push({ text: `COVERED -${lossPct}% HP (${t.coveredBy.join(', ')})`, tone: 'warn' });
       }
-    } else {
+    } else if (!isIntercepted && del?.type !== 'arc') {
       lines.push({ text: 'CLEAR LINE', tone: 'ok' });
     }
 
-    // Destructible obstacle HP before -> after and destruction tick
     for (const o of t.obstacles) {
       const dest = o.destroyedTick !== null ? ` · DESTROYED ${formatTickBoundary(o.destroyedTick)}` : '';
       lines.push({
@@ -130,99 +216,59 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
         tone: o.destroyedTick !== null ? 'warn' : 'muted',
       });
     }
-  } else if (sCfg?.trajectory === 'none') {
-    lines.push({ text: 'SWEEP / DASH GEOMETRY', tone: 'muted' });
   }
 
   // 3. Gap / Range
   if (preview.currentGap !== null && preview.range !== null) {
     const out = preview.currentGap > preview.range;
+    const rangeKind = del?.type === 'lunge' ? 'lunge gap' : 'range';
     lines.push({
-      text: `Gap ${formatMeters(preview.currentGap)} / ${formatMeters(preview.range)} range`,
+      text: `Gap ${formatMeters(preview.currentGap)} / ${formatMeters(preview.range)} ${rangeKind}`,
       tone: out ? 'error' : 'muted',
     });
   }
 
-  // 4. Position class whenever returned (even on invalid geometry if classified),
-  //    reserving base multiplier breakdown strictly for positionalMelee (Ren Q).
-  if (preview.positionClass) {
-    const cls = preview.positionClass;
-    if (sCfg?.kind === 'positionalMelee') {
-      const front = sCfg.damage ?? 0;
-      const baseDmg =
-        cls === 'rear' ? (sCfg.rearDamage ?? front) : cls === 'flank' ? (sCfg.flankDamage ?? front) : front;
-      const baseBrk =
-        cls === 'rear'
-          ? (sCfg.rearBreak ?? sCfg.break ?? 0)
-          : cls === 'flank'
-            ? (sCfg.flankBreak ?? sCfg.break ?? 0)
-            : (sCfg.break ?? 0);
-      const mult = front > 0 ? (baseDmg / front).toFixed(2).replace(/\.?0+$/, '') : '1';
-      lines.push({
-        text: `POS: ${cls.toUpperCase()} · base ${baseDmg} HP / ${baseBrk} BR (${mult}× front)`,
-        tone: cls === 'rear' ? 'accent' : cls === 'flank' ? 'warn' : 'muted',
-      });
-    } else {
-      lines.push({
-        text: `POS: ${cls.toUpperCase()}`,
-        tone: 'muted',
-      });
-    }
-  }
-
-  // 5. Affected targets / per-target predictions / status windows
+  // 4. Affected targets & per-victim predictions
   if (preview.ok) {
-    const isDash = sCfg?.kind === 'dash';
-    const isArea = sCfg?.kind === 'area';
+    const isDash = del?.type === 'dash';
+    const isArc = del?.type === 'arc';
+    const impactMap = new Map((preview.impacts ?? []).map((imp) => [imp.targetId, imp]));
 
-    // Simone E duration & multiplier from embedded tuning
     if (sCfg?.kind === 'vulnerability' && sCfg.durationTicks !== undefined && sCfg.magnitudeBps !== undefined) {
       const mult = formatMultiplierFromBps(sCfg.magnitudeBps);
       lines.push({
-        text: `VULN ${formatTickDuration(sCfg.durationTicks)} · ×${mult} dmg taken`,
+        text: `VULN ${formatTickDuration(sCfg.durationTicks)} · ${Math.round(sCfg.magnitudeBps / 100)}% taken (×${mult})`,
         tone: 'accent',
       });
     }
 
-    // Area: label scheduled pulses separately from victim hits
-    if (isArea && preview.pulseTicks.length > 0) {
-      const list = preview.pulseTicks.map((t) => formatTickBoundary(t)).join(', ');
+    if (preview.deliveries.length > 1 && !isDash) {
+      const arrList = preview.deliveries.map((d) => formatTickBoundary(d.impactTick)).join(', ');
       lines.push({
-        text: `SCHEDULED PULSES: ${preview.pulseTicks.length} [${list}]`,
+        text: `ARRIVALS (${preview.deliveries.length}): [${arrList}]`,
         tone: 'accent',
       });
     }
 
-    // Dash: explicitly report sweep interval (since dash has pulseTicks: [])
-    if (isDash && preview.castEndTick !== null && sCfg.channelTicks !== null) {
+    if (isDash && preview.castEndTick !== null && sCfg?.channelTicks !== null && sCfg?.channelTicks !== undefined) {
       const sweepStart = preview.castEndTick + 1;
       const sweepEnd = preview.castEndTick + sCfg.channelTicks;
-      const checks = sCfg.channelTicks;
       const d = Math.max(0, sweepStart - obs.tick);
       lines.push({
-        text: `SWEEP ${formatTickBoundary(sweepStart)}..${formatTickBoundary(sweepEnd)} (${checks} checks · starts in ${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})`,
+        text: `SWEEP ${formatTickBoundary(sweepStart)}..${formatTickBoundary(sweepEnd)} (${sCfg.channelTicks} checks · starts in ${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})`,
         tone: 'accent',
-      });
-      lines.push({
-        text: 'sweep contact · hit not guaranteed',
-        tone: 'warn',
       });
     }
 
-    const impactMap = new Map((preview.impacts ?? []).map((imp) => [imp.targetId, imp]));
-
     if (preview.affectedIds.length === 0) {
-      if (isArea) {
-        lines.push({ text: 'No units currently in blast', tone: 'muted' });
-      } else if (isDash) {
-        lines.push({ text: 'No targets along sweep at current positions', tone: 'muted' });
-      } else {
-        lines.push({ text: 'Affected: none at current positions', tone: 'muted' });
-      }
+      lines.push({
+        text: isIntercepted ? 'No eligible hits at intercept point' : 'No eligible hits at current positions',
+        tone: 'muted',
+      });
     } else {
-      const firstScheduledPulse = preview.pulseTicks.length > 0 ? preview.pulseTicks[0] : null;
-      const lastScheduledPulse =
-        preview.pulseTicks.length > 0 ? preview.pulseTicks[preview.pulseTicks.length - 1] : null;
+      const firstArrival = firstDel?.impactTick ?? null;
+      const lastArrival =
+        preview.deliveries.length > 0 ? preview.deliveries[preview.deliveries.length - 1].impactTick : null;
 
       for (const tid of preview.affectedIds) {
         const tUnit = byId.get(tid);
@@ -233,47 +279,43 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
         const imp = impactMap.get(tid);
 
         if (sCfg?.kind === 'heal') {
-          const totalRaw = (sCfg.heal ?? 0) * Math.max(1, preview.pulseTicks.length);
-          const missing = tUnit ? Math.max(0, tUnit.resources.maxHp - tUnit.resources.hp) : heal;
-          const capNote =
-            heal === 0 && missing === 0
-              ? ' (full HP)'
-              : heal < totalRaw && missing < totalRaw
-                ? ' (capped to missing HP)'
-                : '';
+          const hitCount = imp ? imp.effectTicks.length : 1;
+          const totalRaw = (sCfg.heal ?? 0) * Math.max(1, hitCount);
+          const overheal = Math.max(0, totalRaw - heal);
+          const overNote = overheal > 0 ? ` (${overheal} overheal)` : '';
           lines.push({
-            text: `${name}: +${heal} HP${capNote}`,
+            text: `${name}: +${heal} HP${overNote}`,
             tone: 'ok',
           });
         } else if (sCfg?.kind === 'vulnerability') {
+          const vUntil = firstDel?.vulnerableUntil[tid] ?? (imp ? imp.firstImpactTick + (sCfg.durationTicks ?? 0) : null);
+          const untilTxt = vUntil !== null ? ` until ${formatTickBoundary(vUntil)}` : '';
           lines.push({
-            text: `${name}: applies VULN`,
+            text: `${name}: 150% dmg taken${untilTxt}`,
             tone: 'accent',
           });
         } else {
-          const parts: string[] = [`${name}: ${dmg} HP`, `${brk} BR`];
+          const cls = preview.positionClasses[tid];
+          const clsTag = cls ? ` [${cls.toUpperCase()}]` : '';
+          const parts: string[] = [`${name}${clsTag}: ${dmg} HP`, `${brk} BR`];
 
-          // Per-victim timing notes for dash and multi-pulse area
           if (isDash && imp) {
-            const cTick = imp.firstImpactTick;
-            const d = Math.max(0, cTick - obs.tick);
-            parts.push(`contact ${formatTickBoundary(cTick)} (${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})`);
-          } else if (isArea && imp && imp.effectTicks.length > 0) {
-            const hitStr = imp.effectTicks.map((t) => formatTickBoundary(t)).join(', ');
-            parts.push(`hits ${hitStr}`);
-            if (firstScheduledPulse !== null && imp.firstImpactTick > firstScheduledPulse) {
-              parts.push('exposed after cover demolition');
+            const d = Math.max(0, imp.firstImpactTick - obs.tick);
+            parts.push(`contact ${formatTickBoundary(imp.firstImpactTick)} (${formatTickDuration(d)})`);
+          } else if (isArc && imp && imp.effectTicks.length > 0) {
+            parts.push(`hits [${imp.effectTicks.map((t) => formatTickBoundary(t)).join(', ')}]`);
+            if (firstArrival !== null && imp.firstImpactTick > firstArrival) {
+              parts.push('exposed after cover destroyed');
             }
           }
 
-          // Surviving Break AND later lethal MUST BOTH be shown (§4.2, #5)
           if (imp?.breakTick !== null && imp?.breakTick !== undefined) {
             parts.push(`WILL BREAK ${formatTickBoundary(imp.breakTick)}`);
           }
           if (imp?.lethalTick !== null && imp?.lethalTick !== undefined) {
             parts.push(`LETHAL ${formatTickBoundary(imp.lethalTick)}`);
-            if (isArea && lastScheduledPulse !== null && imp.lethalTick < lastScheduledPulse) {
-              parts.push('later pulses truncated');
+            if (isArc && lastArrival !== null && imp.lethalTick < lastArrival) {
+              parts.push('later shells truncated');
             }
           }
 
@@ -283,192 +325,100 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
           });
         }
 
-        // Status windows vs first impact (with exact multipliers from tuning/status & partial pulse list!)
+        // Status windows vs first impact
         if (imp && imp.windows.length > 0 && sCfg?.kind !== 'heal' && sCfg?.kind !== 'vulnerability') {
           for (const w of imp.windows) {
             const label = w.id === 'broken' ? 'BROKEN' : 'VULN';
             const expT = formatTickBoundary(w.untilTick);
-            const expIn = formatTickDuration(Math.max(0, w.untilTick - obs.tick));
             const hitT = formatTickBoundary(imp.firstImpactTick);
-            const hitIn = formatTickDuration(Math.max(0, imp.firstImpactTick - obs.tick));
             const statusBps =
               w.id === 'broken'
                 ? tuning.constants.brokenDamageBps
                 : (tUnit?.statuses.find((s) => s.id === w.id)?.magnitudeBps ?? 10000);
             const multStr = `×${formatMultiplierFromBps(statusBps)}`;
-
             if (w.activeAtFirstImpact) {
-              if (imp.effectTicks.length > 1) {
-                const qualList = w.activeEffectTicks.map((t) => formatTickBoundary(t)).join(', ');
-                const allList = imp.effectTicks.map((t) => formatTickBoundary(t)).join(', ');
-                lines.push({
-                  text: `  ${label} (${multStr}) ends ${expT} (${expIn}) vs ${hitT} (${hitIn}): HITS DURING ${label} · applies to [${qualList}] of [${allList}]`,
-                  tone: 'accent',
-                });
-              } else {
-                lines.push({
-                  text: `  ${label} (${multStr}) ends ${expT} (${expIn}) vs ${hitT} (${hitIn}): HITS DURING ${label}`,
-                  tone: 'accent',
-                });
-              }
-            } else {
-              const eqNote = w.untilTick === imp.firstImpactTick ? ' · same tick · expires first' : '';
               lines.push({
-                text: `  ${label} (${multStr}) ends ${expT} (${expIn}) vs ${hitT} (${hitIn}): ${label} EXPIRES BEFORE IMPACT${eqNote}`,
+                text: `  ${label} (${multStr}) ends ${expT} vs ${hitT}: HITS DURING ${label}`,
+                tone: 'accent',
+              });
+            } else {
+              lines.push({
+                text: `  ${label} (${multStr}) ends ${expT} vs ${hitT}: EXPIRES BEFORE IMPACT`,
                 tone: 'warn',
               });
-              if (w.activeEffectTicks.length > 0) {
-                const qualList = w.activeEffectTicks.map((t) => formatTickBoundary(t)).join(', ');
-                lines.push({
-                  text: `    still applies to [${qualList}]`,
-                  tone: 'muted',
-                });
-              }
             }
           }
         }
       }
     }
 
-    // 6. Kurumi E interrupt verdict (§4.3)
-    if (preview.interrupt) {
-      const intr = preview.interrupt;
-      const eIn = Math.max(0, intr.hitTick - obs.tick);
-      const eHitT = formatTickBoundary(intr.hitTick);
-      if (intr.verdict === 'none') {
-        lines.push({ text: 'NO INTERRUPTIBLE CAST', tone: 'muted' });
-      } else {
-        const skName = (intr.skillId && tuning.skills[intr.skillId]?.displayName) || intr.skillId || 'Cast';
-        const targetUnit = preview.targetId ? byId.get(preview.targetId) : undefined;
-        const fg = targetUnit?.actions.foreground ?? null;
-        const enemyTl = fg ? computeActionTimeline(fg, obs.tick, tuning) : null;
-        const enemyIn =
-          intr.nextEnemyImpactTick !== null ? Math.max(0, intr.nextEnemyImpactTick - obs.tick) : null;
-        const enemyLabel = enemyTl?.isSweep ? 'sweep' : 'enemy impact';
-        const enemyStr =
-          intr.nextEnemyImpactTick !== null && enemyIn !== null
-            ? `${enemyLabel} ${formatTickBoundary(intr.nextEnemyImpactTick)} (in ${formatTickDuration(enemyIn)})`
-            : 'no pending impact';
-        const chEndStr =
-          intr.channelEndTick !== null
-            ? ` · channel ends ${formatTickBoundary(intr.channelEndTick)} (in ${formatTickDuration(Math.max(0, intr.channelEndTick - obs.tick))})`
-            : '';
-        const isSweep = Boolean(enemyTl?.isSweep);
-        const unitWord = isSweep ? 'sweep check(s)' : 'impact(s)';
-        const laterUnitWord = isSweep ? 'sweep check(s)' : 'pulse(s)';
-        const prevCount = intr.preventedTicks.length;
-        const prevList = intr.preventedTicks.map((t) => formatTickBoundary(t)).join(', ');
-        const isPartialLate =
-          intr.nextEnemyImpactTick !== null &&
-          intr.hitTick > intr.nextEnemyImpactTick &&
-          prevCount > 0;
-
-        if (isPartialLate) {
-          lines.push({
-            text: `TOO LATE for next ${enemyLabel} ${formatTickBoundary(intr.nextEnemyImpactTick!)} (${skName}) · E hits ${eHitT} (in ${formatTickDuration(eIn)}) vs ${enemyStr}`,
-            tone: 'error',
-          });
-          if (intr.verdict === 'break') {
-            lines.push({
-              text: `  BREAK CANCELS ${prevCount} later ${laterUnitWord} (not interrupt): [${prevList}]${chEndStr}`,
-              tone: 'warn',
-            });
-          } else if (intr.verdict === 'kill') {
-            lines.push({
-              text: `  LETHAL cancels ${prevCount} later ${laterUnitWord} (not interrupt): [${prevList}]${chEndStr}`,
-              tone: 'accent',
-            });
+    // 5. Kurumi E per-victim interrupt verdicts (§9.1, §10.1)
+    const interruptEntries = Object.entries(preview.interrupts);
+    if (sCfg?.kind === 'interrupt') {
+      if (interruptEntries.length > 0) {
+        for (const [vid, intr] of interruptEntries) {
+          const vName = unitShortName(byId, vid);
+          const eHitT = formatTickBoundary(intr.hitTick);
+          const eIn = Math.max(0, intr.hitTick - obs.tick);
+          if (intr.verdict === 'none') {
+            lines.push({ text: `${vName}: NO INTERRUPTIBLE CAST`, tone: 'muted' });
           } else {
-            lines.push({
-              text: `  Interrupts ${prevCount} later ${laterUnitWord}: [${prevList}]${chEndStr}`,
-              tone: 'warn',
-            });
-          }
-        } else if (intr.verdict === 'interrupt') {
-          lines.push({
-            text: `INTERRUPTS ${skName} · E hits ${eHitT} (in ${formatTickDuration(eIn)}) · ${enemyStr}`,
-            tone: 'accent',
-          });
-          if (prevCount > 0) {
-            lines.push({
-              text: `  Stops ${prevCount} ${unitWord}: [${prevList}]${chEndStr}`,
-              tone: 'muted',
-            });
-          }
-        } else if (intr.verdict === 'tooLate') {
-          const tailNote =
-            prevCount > 0
-              ? `Stops ${prevCount} later ${laterUnitWord}: [${prevList}]`
-              : isSweep
-                ? 'no preventable sweep check'
-                : 'no preventable impact';
-          lines.push({
-            text: `TOO LATE for ${skName} · E hits ${eHitT} (in ${formatTickDuration(eIn)}) · ${enemyStr} · ${tailNote}${chEndStr}`,
-            tone: 'error',
-          });
-        } else if (intr.verdict === 'break') {
-          lines.push({
-            text: `BREAK CANCELS ${skName} (not interrupt) · E hits ${eHitT} (in ${formatTickDuration(eIn)}) · ${enemyStr}`,
-            tone: 'warn',
-          });
-          if (prevCount > 0) {
-            lines.push({
-              text: `  Prevents ${prevCount} ${unitWord}: [${prevList}]${chEndStr}`,
-              tone: 'muted',
-            });
-          }
-        } else if (intr.verdict === 'kill') {
-          lines.push({
-            text: `LETHAL cancels ${skName} (not interrupt) · E hits ${eHitT} (in ${formatTickDuration(eIn)}) · ${enemyStr}`,
-            tone: 'accent',
-          });
-          if (prevCount > 0) {
-            lines.push({
-              text: `  Prevents ${prevCount} ${unitWord}: [${prevList}]${chEndStr}`,
-              tone: 'muted',
-            });
+            const skName = (intr.skillId && tuning.skills[intr.skillId]?.displayName) || intr.skillId || 'Cast';
+            const tgtUnit = byId.get(vid);
+            const vFg = tgtUnit?.actions.foreground ?? null;
+            const vTl = vFg ? computeActionTimeline(vFg, obs.tick, tuning, obs.deliveries) : null;
+            const releasedInFlight = vTl ? vTl.inFlightCount : 0;
+            const partialNote =
+              releasedInFlight > 0 ? ` · ${releasedInFlight} already released` : '';
+            const prevCount = intr.preventedTicks.length;
+            const prevList = intr.preventedTicks.map((t) => formatTickBoundary(t)).join(', ');
+
+            if (intr.verdict === 'tooLate') {
+              lines.push({
+                text: `${vName}: TOO LATE for ${skName} · E hits ${eHitT} (${formatTickDuration(eIn)})${partialNote}`,
+                tone: 'error',
+              });
+            } else {
+              const verb =
+                intr.verdict === 'kill'
+                  ? 'LETHAL cancels'
+                  : intr.verdict === 'break'
+                    ? 'BREAK cancels'
+                    : 'INTERRUPTS';
+              lines.push({
+                text: `${vName}: ${verb} ${skName} · E hits ${eHitT} (${formatTickDuration(eIn)}) · stops ${prevCount} [${prevList}]${partialNote}`,
+                tone: intr.verdict === 'break' ? 'warn' : 'accent',
+              });
+            }
           }
         }
+      } else if (preview.interrupt && preview.interrupt.verdict === 'none') {
+        lines.push({ text: 'NO INTERRUPTIBLE CAST', tone: 'muted' });
       }
     }
 
-    // 7. Timeline (cast end, 1st hit, later pulses, recovery end)
-    if (preview.castEndTick !== null) {
+    // 6. Launch & Recovery timeline
+    if (preview.pulseTicks.length > 0 && firstDel) {
+      const launchList = preview.pulseTicks.map((t) => formatTickBoundary(t)).join(', ');
+      lines.push({
+        text: `LAUNCH ${launchList} · cast end ${formatTickBoundary(preview.castEndTick ?? obs.tick)}`,
+        tone: 'muted',
+      });
+    } else if (preview.castEndTick !== null) {
       lines.push({
         text: `CAST END ${formatTickBoundary(preview.castEndTick)} (${formatTickDuration(Math.max(0, preview.castEndTick - obs.tick))})`,
         tone: 'muted',
       });
     }
-    if (preview.pulseTicks.length > 0 && !isArea) {
-      const first = preview.pulseTicks[0];
-      const d = Math.max(0, first - obs.tick);
-      const countNote =
-        preview.pulseTicks.length > 1
-          ? ` · ${preview.pulseTicks.length} hits [${preview.pulseTicks.map((t) => formatTickBoundary(t)).join(', ')}]`
-          : '';
-      lines.push({
-        text: `1ST HIT ${formatTickBoundary(first)} (${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})${countNote}`,
-        tone: 'accent',
-      });
-    } else if (isArea && preview.pulseTicks.length > 0) {
-      const first = preview.pulseTicks[0];
-      const d = Math.max(0, first - obs.tick);
-      lines.push({
-        text: `1ST PULSE ${formatTickBoundary(first)} (${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})`,
-        tone: 'accent',
-      });
-    }
     if (preview.recoverEndTick !== null) {
       const totalD = Math.max(0, preview.recoverEndTick - obs.tick);
       lines.push({
-        text: `RECOVERY END ${formatTickBoundary(preview.recoverEndTick)} (${formatTickDuration(totalD)} total)`,
+        text: `RECOVERY END ${formatTickBoundary(preview.recoverEndTick)} (${formatTickDuration(totalD)} · ${formatSimSeconds(totalD)} · ${formatRealSeconds(totalD, speed)})`,
         tone: 'muted',
       });
     }
   }
 
-  // Mandatory footnote (§4.3)
-  lines.push({ text: 'current positions · other actions excluded', tone: 'muted' });
-
+  lines.push({ text: 'Current positions · other actions excluded', tone: 'muted' });
   return { lines, accent, headerBadge };
 }

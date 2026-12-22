@@ -86,7 +86,7 @@ export function formatForegroundAction(obs: Observation, a: ActionState): string
 export function formatCompact(obs: Observation): string {
   const lines: string[] = [];
   lines.push(
-    `${obs.scenarioName.toUpperCase()} | tick ${obs.tick}/${obs.timeLimitTicks} | ${formatTicksSec(obs.tick)} | ${obs.result.toUpperCase()}`
+    `${obs.scenarioName.toUpperCase()} | tick ${obs.tick}/${obs.timeLimitTicks} | ${formatTicksSec(obs.tick)} | ${obs.result.toUpperCase()} | projectiles=${obs.projectiles.length} zones=${obs.activeZones.length}`
   );
   lines.push('');
 
@@ -278,6 +278,12 @@ export function formatRecentEvents(obs: Observation, limit?: number | null): str
     if (e.targetId) parts.push(`target=${e.targetId}`);
     if (e.obstacleId) parts.push(`obs=${e.obstacleId}`);
     if (e.skillId) parts.push(`skill=${e.skillId}`);
+    if (e.projectileId !== null) parts.push(`proj=#${e.projectileId}`);
+    if (e.zoneId !== null) parts.push(`zone=#${e.zoneId}`);
+    if (e.pulseIndex !== null) parts.push(`pulse=${e.pulseIndex}`);
+    if (e.contact) parts.push(`contact=${e.contact}${e.contactId ? `(${e.contactId})` : ''}`);
+    if (e.coveredBy.length > 0) parts.push(`covered=[${e.coveredBy.join(',')}]`);
+    if (e.arcOverWalls.length > 0) parts.push(`over=[${e.arcOverWalls.join(',')}]`);
     if (e.damage !== null) parts.push(`dmg=${e.damage}`);
     if (e.breakDamage !== null && e.breakDamage > 0) parts.push(`brk=${e.breakDamage}`);
     if (e.healing !== null) parts.push(`heal=${e.healing}`);
@@ -369,6 +375,36 @@ export function formatFull(obs: Observation): string {
     }
   }
   sections.push(unitLines.join('\n'));
+
+  // Live projectiles & active zones (§9.3)
+  const projLines: string[] = ['', `PROJECTILES (${obs.projectiles.length}):`];
+  if (obs.projectiles.length === 0) {
+    projLines.push('  (none)');
+  } else {
+    for (const p of obs.projectiles) {
+      const fc = obs.deliveries.find((d) => d.projectileId === p.id);
+      const fcStr = fc
+        ? `impact=T${fc.impactTick} contact=${fc.contact ?? 'none'}${fc.contactId ? `(${fc.contactId})` : ''} hits=[${fc.affectedIds.join(',')}]`
+        : 'no-forecast';
+      projLines.push(
+        `  #${p.id} ${p.type} src=${p.actorId}/${p.source}${p.skillId ? `:${p.skillId}` : ''} pos=(${p.pos.x},${p.pos.y},${p.pos.z})mm rem=${p.remainingTicks}t ${fcStr}`
+      );
+    }
+  }
+  sections.push(projLines.join('\n'));
+
+  const zoneLines: string[] = ['', `ACTIVE ZONES (${obs.activeZones.length}):`];
+  if (obs.activeZones.length === 0) {
+    zoneLines.push('  (none)');
+  } else {
+    for (const z of obs.activeZones) {
+      const orig = z.footprint.kind === 'cone' ? z.footprint.origin : z.footprint.center;
+      zoneLines.push(
+        `  #${z.id} ${z.footprint.kind} src=${z.actorId}/${z.source}${z.skillId ? `:${z.skillId}` : ''} origin=(${orig.x},0,${orig.z})mm window=[T${z.activeTick},T${z.endTick}) rem=${z.remainingTicks}t hitIds=[${z.hitIds.join(',')}]`
+      );
+    }
+  }
+  sections.push(zoneLines.join('\n'));
 
   // Targeting
   sections.push('');

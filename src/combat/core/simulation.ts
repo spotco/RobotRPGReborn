@@ -3,19 +3,13 @@ import {
   cloneFootprint,
   createCombatEvent,
   deriveVisualEvents,
-  isUnitThreatenedByAction,
   unitCenter3,
 } from './effects';
 import {
   ArenaDims,
-  circleIntersectsObstacleXZ,
   classifyPosition,
-  evaluateTrajectory,
-  evaluateTrajectoryEvidence,
   hasGroundLOS,
   hasRationalGroundLOSFromSegment,
-  isIn90DegCone,
-  isInCircleEffect,
   isPointInArena,
   isPointInRange,
   isPositionStaticLegal,
@@ -33,9 +27,26 @@ import {
   generateRingCandidates,
   getSolidBodiesForActor,
   predictDashEndpoint,
-  predictDashSegments,
   stepTowardPoint,
 } from './navigation';
+import {
+  computeThreatenedByFromDeliveries,
+  forecastBoardDeliveries,
+  simulateCommitmentForecast,
+} from './preview';
+import {
+  collectBurstRecipients,
+  collectZoneSweepRecipients,
+  computeArcFlightParams,
+  computeDirectFlightParams,
+  evaluateTerrainOnlyDirectLOS,
+  getLungeLegalGap,
+  getSkillAcquisitionRange,
+  sampleProjectilePosition,
+  solveProjectileChord,
+  sortZoneHitIds,
+  traceProjectileStatic,
+} from './projectiles';
 import {
   executeAndVerifyReplay,
   ReplayExecutionResult,
@@ -48,7 +59,6 @@ import {
   getPotentialTauntAffectedEnemyIds,
   getTauntAffectedEnemyIds,
   getVulnerabilityBpsAt,
-  isStatusActiveAt,
   isUnitBrokenAt,
   selectAllyAutonomousAction,
   selectEnemyAggroTarget,
@@ -57,6 +67,7 @@ import {
 import { computeActionTimeline } from './timeline';
 import {
   ActionState,
+  ActiveZoneState,
   AdvanceResult,
   CombatCommand,
   CombatEngine,
@@ -67,6 +78,7 @@ import {
   CommandError,
   CommandResult,
   CommandTarget,
+  DeliveryForecast,
   Footprint,
   Heading,
   MovementIntent,
@@ -74,11 +86,10 @@ import {
   ObstacleState,
   PositionClass,
   PreviewImpact,
-  PreviewImpactWindow,
   PreviewInterrupt,
   PreviewResult,
   PreviewTerrain,
-  PreviewTerrainObstacle,
+  ProjectileState,
   QueuableCommand,
   ReplayCommand,
   ScenarioConfig,
@@ -94,6 +105,7 @@ import {
   UnitObservation,
   UnitState,
   Vec2,
+  Vec3,
   VerificationResult,
 } from './types';
 import { validateContent } from './validation';
@@ -217,6 +229,26 @@ function cloneMetrics(m: CombatMetrics): CombatMetrics {
   };
 }
 
+function cloneProjectileState(p: ProjectileState): ProjectileState {
+  return {
+    ...p,
+    start: { ...p.start },
+    aim: { ...p.aim },
+    prevPos: { ...p.prevPos },
+    pos: { ...p.pos },
+    coveredBy: [...p.coveredBy],
+    arcOverWalls: [...p.arcOverWalls],
+  };
+}
+
+function cloneZoneState(z: ActiveZoneState): ActiveZoneState {
+  return {
+    ...z,
+    footprint: cloneFootprint(z.footprint) as Extract<Footprint, { kind: 'cone' | 'circle' }>,
+    hitIds: [...z.hitIds],
+  };
+}
+
 function cloneCombatState(s: CombatState): CombatState {
   return {
     tick: s.tick,
@@ -226,6 +258,10 @@ function cloneCombatState(s: CombatState): CombatState {
     nextActionId: s.nextActionId,
     nextEventId: s.nextEventId,
     nextCommandSequence: s.nextCommandSequence,
+    nextProjectileId: s.nextProjectileId,
+    nextZoneId: s.nextZoneId,
+    projectiles: s.projectiles.map(cloneProjectileState),
+    activeZones: s.activeZones.map(cloneZoneState),
     options: { disableSkills: Boolean(s.options.disableSkills) },
     metrics: cloneMetrics(s.metrics),
   };
@@ -237,6 +273,8 @@ function cloneEvent(e: CombatEvent): CombatEvent {
     from: e.from ? { ...e.from } : null,
     to: e.to ? { ...e.to } : null,
     footprint: e.footprint ? cloneFootprint(e.footprint) : null,
+    coveredBy: [...e.coveredBy],
+    arcOverWalls: [...e.arcOverWalls],
     relatedIds: [...e.relatedIds],
   };
 }
@@ -309,9 +347,11 @@ export class CombatSimulation implements CombatEngine {
   readonly scenario: Readonly<ScenarioConfig>;
 
   private readonly initialOptions: SimulationOptions;
+  private readonly scenarioObstacleOrder: ReadonlyArray<string>;
   private state!: CombatState;
   private allEvents!: CombatEvent[];
   private recordedCommands!: ReplayCommand[];
+  private cachedDeliveries: DeliveryForecast[] | null = null;
 
   constructor(
     tuning: TuningConfig,
@@ -328,12 +368,29 @@ export class CombatSimulation implements CombatEngine {
     }
     this.tuning = deepFreeze(JSON.parse(JSON.stringify(tuning)) as TuningConfig);
     this.scenario = deepFreeze(JSON.parse(JSON.stringify(scenario)) as ScenarioConfig);
+    this.scenarioObstacleOrder = this.scenario.obstacles.map((o) => o.id);
     this.initialOptions = { disableSkills: Boolean(options.disableSkills) };
     this.reset();
   }
 
   private get arena(): ArenaDims {
     return this.scenario.arena;
+  }
+
+  private invalidateForecastCache(): void {
+    this.cachedDeliveries = null;
+  }
+
+  private getBoardDeliveries(): DeliveryForecast[] {
+    if (this.cachedDeliveries === null) {
+      this.cachedDeliveries = forecastBoardDeliveries(
+        this.state,
+        this.tuning,
+        this.arena,
+        this.scenarioObstacleOrder
+      );
+    }
+    return this.cachedDeliveries;
   }
 
   reset(): void {
@@ -408,6 +465,10 @@ export class CombatSimulation implements CombatEngine {
       nextActionId: 1,
       nextEventId: 1,
       nextCommandSequence: 1,
+      nextProjectileId: 1,
+      nextZoneId: 1,
+      projectiles: [],
+      activeZones: [],
       options: { disableSkills: Boolean(this.initialOptions.disableSkills) },
       metrics: {
         units: Object.assign({}, unitMetrics),
@@ -419,6 +480,7 @@ export class CombatSimulation implements CombatEngine {
     };
     this.allEvents = [];
     this.recordedCommands = [];
+    this.invalidateForecastCache();
 
     // Establish initial target readouts cleanly without emitting target_changed events
     this.refreshTargetsAndAggro(0, null, false);
@@ -568,20 +630,56 @@ export class CombatSimulation implements CombatEngine {
       if (!tgt.alive) {
         return { ok: false, code: 'TARGET_DEAD', message: `Target "${tgt.id}" is dead` };
       }
-      if (!isUnitInRange(actor.body, tgt.body, skill.range)) {
+      const acqRange = getSkillAcquisitionRange(skill);
+      if (!isUnitInRange(actor.body, tgt.body, acqRange)) {
         return { ok: false, code: 'OUT_OF_RANGE', message: `Target "${tgt.id}" is out of range` };
       }
-      const traj = evaluateTrajectory(
-        skill.trajectory,
-        actor.body,
-        tgt.body,
-        true,
-        this.tuning.constants.directGroundHeight,
-        this.tuning.constants.arcHeight,
-        this.state.obstacles
-      );
-      if (traj === 'blocked') {
-        return { ok: false, code: 'BLOCKED', message: `Trajectory to "${tgt.id}" is blocked` };
+      if (skill.delivery.type === 'lunge') {
+        if (!hasGroundLOS(actor.body, tgt.body, this.state.obstacles)) {
+          return { ok: false, code: 'BLOCKED', message: `Trajectory to "${tgt.id}" is blocked` };
+        }
+        return {
+          ok: true,
+          skillId,
+          skill,
+          idempotentAura: false,
+          targetUnit: tgt,
+          targetPos: { x: tgt.body.x, z: tgt.body.z },
+          trajectory: 'clear',
+        };
+      }
+      if (skill.delivery.type === 'direct') {
+        // §6.1 Direct manual shots are legal even when intercepted by terrain or another body
+        const del = skill.delivery;
+        const trace = traceProjectileStatic(
+          {
+            actorId: actor.id,
+            team: actor.team,
+            type: 'direct',
+            filter: del.filter,
+            startXZ: { x: actor.body.x, z: actor.body.z },
+            aim: { x: tgt.body.x, z: tgt.body.z },
+            actorRadius: actor.body.radius,
+            range: skill.range,
+            speedMmPerTick: del.speedMmPerTick,
+            radius: del.radius,
+            splashRadius: del.splashRadius,
+            canDamageObstacles: del.obstacleDamage > 0,
+          },
+          this.arena,
+          this.state.obstacles,
+          this.state.units,
+          this.tuning
+        );
+        return {
+          ok: true,
+          skillId,
+          skill,
+          idempotentAura: false,
+          targetUnit: tgt,
+          targetPos: { x: tgt.body.x, z: tgt.body.z },
+          trajectory: trace.trajectory,
+        };
       }
       return {
         ok: true,
@@ -590,7 +688,7 @@ export class CombatSimulation implements CombatEngine {
         idempotentAura: false,
         targetUnit: tgt,
         targetPos: { x: tgt.body.x, z: tgt.body.z },
-        trajectory: traj,
+        trajectory: 'clear',
       };
     }
 
@@ -607,16 +705,7 @@ export class CombatSimulation implements CombatEngine {
         if (distSqBig(actor.body, pt) > BigInt(maxDisp) * BigInt(maxDisp)) {
           return { ok: false, code: 'OUT_OF_RANGE', message: 'Dash destination exceeds maximum displacement' };
         }
-        const traj = evaluateTrajectory(
-          skill.trajectory,
-          actor.body,
-          pt,
-          false,
-          this.tuning.constants.directGroundHeight,
-          this.tuning.constants.arcHeight,
-          this.state.obstacles
-        );
-        if (traj === 'blocked') {
+        if (skill.trajectory === 'ground' && !hasGroundLOS(actor.body, pt, this.state.obstacles)) {
           return { ok: false, code: 'BLOCKED', message: 'Dash trajectory is blocked' };
         }
         if (pt.x === actor.body.x && pt.z === actor.body.z) {
@@ -629,24 +718,34 @@ export class CombatSimulation implements CombatEngine {
           idempotentAura: false,
           targetUnit: null,
           targetPos: { x: pt.x, z: pt.z },
-          trajectory: traj,
+          trajectory: skill.trajectory === 'none' ? 'none' : 'clear',
         };
       } else {
         if (!isPointInRange(actor.body, pt, skill.range)) {
           return { ok: false, code: 'OUT_OF_RANGE', message: 'Target point is out of range' };
         }
-        const traj = evaluateTrajectory(
-          skill.trajectory,
-          actor.body,
-          pt,
-          false,
-          this.tuning.constants.directGroundHeight,
-          this.tuning.constants.arcHeight,
-          this.state.obstacles
+        // §6.1 Manual arcs are legal onto or beyond obstacles within point range
+        const speed = skill.delivery.type === 'arc' ? skill.delivery.speedMmPerTick : 800;
+        const trace = traceProjectileStatic(
+          {
+            actorId: actor.id,
+            team: actor.team,
+            type: 'arc',
+            filter: 'all_bodies',
+            startXZ: { x: actor.body.x, z: actor.body.z },
+            aim: pt,
+            actorRadius: actor.body.radius,
+            range: skill.range,
+            speedMmPerTick: speed,
+            radius: 0,
+            splashRadius: skill.radius ?? 0,
+            canDamageObstacles: (skill.obstacleDamage ?? 0) > 0,
+          },
+          this.arena,
+          this.state.obstacles,
+          this.state.units,
+          this.tuning
         );
-        if (traj === 'blocked') {
-          return { ok: false, code: 'BLOCKED', message: 'Trajectory to ground point is blocked' };
-        }
         return {
           ok: true,
           skillId,
@@ -654,7 +753,7 @@ export class CombatSimulation implements CombatEngine {
           idempotentAura: false,
           targetUnit: null,
           targetPos: { x: pt.x, z: pt.z },
-          trajectory: traj,
+          trajectory: trace.trajectory,
         };
       }
     }
@@ -855,7 +954,7 @@ export class CombatSimulation implements CombatEngine {
       case 'damage':
       case 'heal':
       case 'vulnerability':
-        return { kind: 'unit', targetId: targetUnit!.id, range: skill.range };
+        return { kind: 'unit', targetId: targetUnit!.id, range: getSkillAcquisitionRange(skill) };
       case 'area':
         return {
           kind: 'circle',
@@ -1311,6 +1410,7 @@ export class CombatSimulation implements CombatEngine {
         this.emit(tick, 'command', { actorId: actor.id, reason: 'cancel_foreground' }, events);
         this.cancelForegroundForOrder(actor, tick, 'manual_cancel', events);
         this.refreshTargetsAndAggro(tick, events, true);
+        this.invalidateForecastCache();
         return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
       }
       if (cmd.lane === 'aura') {
@@ -1323,6 +1423,7 @@ export class CombatSimulation implements CombatEngine {
         this.emit(tick, 'command', { actorId: actor.id, reason: 'cancel_aura' }, events);
         this.cancelAura(actor, tick, 'skill_cancel', 'manual_cancel', events);
         this.refreshTargetsAndAggro(tick, events, true);
+        this.invalidateForecastCache();
         return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
       }
       if (cmd.lane === 'queue') {
@@ -1334,6 +1435,7 @@ export class CombatSimulation implements CombatEngine {
         this.state.metrics.acceptedCommands += 1;
         this.emit(tick, 'command', { actorId: actor.id, reason: 'cancel_queue' }, events);
         actor.queue = [];
+        this.invalidateForecastCache();
         return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
       }
       return this.reject('SYNTAX_ERROR', 'Invalid cancel lane');
@@ -1418,10 +1520,11 @@ export class CombatSimulation implements CombatEngine {
     }
 
     this.refreshTargetsAndAggro(tick, events, true);
+    this.invalidateForecastCache();
     return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
   }
 
-  // ==================== EXACT 14-STEP TICK LOOP (§15) ====================
+  // ==================== EXACT 8-PHASE V4 TICK CONTRACT (§4) ====================
 
   step(): StepResult {
     if (this.state.result !== 'running') {
@@ -1432,12 +1535,11 @@ export class CombatSimulation implements CombatEngine {
     const nextTick = n + 1;
     const stepEvents: CombatEvent[] = [];
 
-    // Reset per-tick velocities
+    // Phase 1: Commands at n
     for (const u of this.state.units) {
       u.velocity = { x: 0, z: 0 };
     }
 
-    // 1. Process eligible queued player commands
     for (const u of this.state.units) {
       if (u.team !== 'ally' || !u.alive || isUnitBrokenAt(u, n)) continue;
       if (u.queue.length === 0) continue;
@@ -1451,13 +1553,10 @@ export class CombatSimulation implements CombatEngine {
       }
     }
 
-    // 2. Refresh aggro and autonomous target selection
     this.refreshTargetsAndAggro(nextTick, stepEvents, true);
-
-    // 3. Start eligible enemy skills (activation events carry timestamp n)
     this.startEligibleEnemySkills(n, stepEvents);
 
-    // Snapshot basic attack suppression: action lanes existing at step start (including newly started enemy skills)
+    // Record foreground and Broken suppression at n (including newly started enemy skills)
     const foregroundActiveAtStepStart = new Set<string>();
     const brokenAtStepStart = new Set<string>();
     for (const u of this.state.units) {
@@ -1465,7 +1564,10 @@ export class CombatSimulation implements CombatEngine {
       if (isUnitBrokenAt(u, n)) brokenAtStepStart.add(u.id);
     }
 
-    // 4. Capture movement intentions & 5. Resolve normal movement and dash movement (collecting dash hits immediately per F-03!)
+    // Phase 2: Boundary housekeeping at b = n + 1 (expire statuses & regen energy BEFORE movement/actions/flight)
+    this.expireStatusesAndRegenEnergy(nextTick, stepEvents);
+
+    // Phase 3: Body movement (normal, dash, or lunge steps C+1..C+4)
     const pendingDashHits = new Map<string, PendingDashHits>();
     const moveIntents = new Map<string, MovementIntent>();
     for (const u of this.state.units) {
@@ -1477,8 +1579,15 @@ export class CombatSimulation implements CombatEngine {
       const fg = u.actions.foreground;
       if (fg && fg.phase === 'channel') {
         const sCfg = this.tuning.skills[fg.skillId];
-        if (sCfg.kind === 'dash') {
+        if (sCfg.delivery.type === 'dash') {
           this.resolveDashMovement(u, fg, sCfg, nextTick, pendingDashHits, stepEvents);
+          continue;
+        }
+        if (sCfg.delivery.type === 'lunge') {
+          const lungeStepsEnd = sCfg.pulseTicks[0] ?? 4;
+          if (fg.elapsedTicks + 1 <= lungeStepsEnd) {
+            this.resolveLungeMovement(u, fg, sCfg, nextTick, stepEvents);
+          }
           continue;
         }
         continue;
@@ -1487,35 +1596,52 @@ export class CombatSimulation implements CombatEngine {
       this.resolveNormalMovement(u, moveIntents.get(u.id)!, nextTick, stepEvents);
     }
 
-    // 6. Refresh taunt membership, targets, and facing
     this.refreshTauntMembership(nextTick, stepEvents);
     this.refreshTargetsAndAggro(nextTick, stepEvents, true);
     this.updateFacings(n);
     this.refreshDynamicFootprints();
 
-    // 7. Resolve active skill effects (pulses + collected dash hits)
-    this.resolveActiveSkillEffects(n, nextTick, pendingDashHits, stepEvents);
+    // Capture lunge locks at b === C after movement and before phase 4 (§4.3, §5.1)
+    for (const u of this.state.units) {
+      if (!u.alive || brokenAtStepStart.has(u.id)) continue;
+      const fg = u.actions.foreground;
+      if (!fg || fg.phase !== 'cast') continue;
+      const sCfg = this.tuning.skills[fg.skillId];
+      if (sCfg.delivery.type === 'lunge' && fg.elapsedTicks + 1 === fg.totalTicks) {
+        const tgt = fg.targetId ? this.unitById(fg.targetId) : undefined;
+        if (tgt && tgt.alive) {
+          fg.targetPos = { x: tgt.body.x, z: tgt.body.z };
+          fg.lockedHeading = normalize(
+            { x: tgt.body.x - u.body.x, z: tgt.body.z - u.body.z },
+            u.heading
+          );
+          u.heading = { x: fg.lockedHeading.x, z: fg.lockedHeading.z };
+        }
+      }
+    }
 
-    // 8. Resolve automatic basic attacks and automatic healing
+    // Phase 4: Actions (apply captured dash hits or release scheduled pulses at b)
+    this.resolveActiveSkillEffects(n, nextTick, brokenAtStepStart, pendingDashHits, stepEvents);
+
+    // Phase 5: Flight (step projectiles launched before b, ascending ID)
+    this.resolveProjectileFlight(nextTick, stepEvents);
+
+    // Phase 6: Zones (ascending ID, expire due zones, skip travel, resolve active sweeps)
+    this.resolveActiveZones(nextTick, stepEvents);
+
+    // Phase 7: Autonomy (reselect targets, perform at most one eligible basic release stamped b)
     this.resolveBasicActions(n, nextTick, foregroundActiveAtStepStart, brokenAtStepStart, stepEvents);
 
-    // 9. Advance action phases and process aura pulses
+    // Phase 8: Phases and terminal
     this.advanceActionPhasesAndAuras(nextTick, stepEvents);
-
-    // 10. Advance clock to n+1
     this.state.tick = nextTick;
-
-    // 11. Expire statuses and regenerate Energy
-    this.expireStatusesAndRegenEnergy(nextTick, stepEvents);
-
-    // 12. Evaluate victory, defeat, and deadline
     this.evaluateBattleOutcome(nextTick, stepEvents);
 
-    // 13. Rebuild authoritative targeting and footprints ALWAYS (even on terminal boundary per F-18 & F-25!)
     this.refreshTauntMembership(nextTick, stepEvents);
     this.refreshTargetsAndAggro(nextTick, stepEvents, true);
     this.updateFacings(nextTick);
     this.refreshDynamicFootprints();
+    this.invalidateForecastCache();
 
     return {
       tick: this.state.tick,
@@ -1614,7 +1740,15 @@ export class CombatSimulation implements CombatEngine {
       if (!tgt || !tgt.alive) {
         return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
       }
-      const chk = checkBasicAttackEligibility(actor, tgt, uCfg, this.tuning, this.state.obstacles);
+      const chk = checkBasicAttackEligibility(
+        actor,
+        tgt,
+        uCfg,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        this.state.units
+      );
       if (chk.eligible) {
         return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
       }
@@ -1628,7 +1762,8 @@ export class CombatSimulation implements CombatEngine {
         this.tuning,
         this.arena,
         this.state.obstacles,
-        solid
+        solid,
+        this.state.units
       );
       if (cands.length > 0) {
         const res = findContinuousPath(
@@ -1667,16 +1802,27 @@ export class CombatSimulation implements CombatEngine {
         return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
       }
       const gap = surfaceGap(actor.body, tgt.body);
-      const traj = evaluateTrajectory(
-        uCfg.auto.trajectory,
-        actor.body,
-        tgt.body,
-        true,
-        this.tuning.constants.directGroundHeight,
-        this.tuning.constants.arcHeight,
-        this.state.obstacles
-      );
-      if (Math.abs(gap - intent.gap) <= this.tuning.constants.kiteTolerance && traj !== 'blocked') {
+      const kiteLineClear =
+        uCfg.auto.delivery.type === 'direct'
+          ? isUnitInRange(actor.body, tgt.body, uCfg.auto.range)
+            ? checkBasicAttackEligibility(
+                actor,
+                tgt,
+                uCfg,
+                this.tuning,
+                this.arena,
+                this.state.obstacles,
+                this.state.units
+              ).eligible
+            : evaluateTerrainOnlyDirectLOS(
+                actor.body,
+                tgt.body,
+                this.tuning.constants.directGroundHeight,
+                uCfg.auto.delivery.radius,
+                this.state.obstacles
+              ) !== 'blocked'
+          : hasGroundLOS(actor.body, tgt.body, this.state.obstacles);
+      if (Math.abs(gap - intent.gap) <= this.tuning.constants.kiteTolerance && kiteLineClear) {
         return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
       }
       const cands = generateRingCandidates(
@@ -1688,7 +1834,8 @@ export class CombatSimulation implements CombatEngine {
         this.tuning,
         this.arena,
         this.state.obstacles,
-        solid
+        solid,
+        this.state.units
       );
       // F-20: Kite fallback moves toward desired ring projection (not toward enemy center!)
       const ringRadius = actor.body.radius + tgt.body.radius + intent.gap;
@@ -1738,7 +1885,15 @@ export class CombatSimulation implements CombatEngine {
       if (!tgt || !tgt.alive) {
         return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
       }
-      const chk = checkBasicAttackEligibility(actor, tgt, uCfg, this.tuning, this.state.obstacles);
+      const chk = checkBasicAttackEligibility(
+        actor,
+        tgt,
+        uCfg,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        this.state.units
+      );
       if (chk.eligible) {
         return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
       }
@@ -1752,7 +1907,8 @@ export class CombatSimulation implements CombatEngine {
         this.tuning,
         this.arena,
         this.state.obstacles,
-        solid
+        solid,
+        this.state.units
       );
       if (cands.length > 0) {
         const res = findContinuousPath(
@@ -1810,6 +1966,7 @@ export class CombatSimulation implements CombatEngine {
         this.arena,
         this.state.obstacles,
         solid,
+        this.state.units,
         leash
       );
       if (cands.length === 0) continue;
@@ -1946,7 +2103,15 @@ export class CombatSimulation implements CombatEngine {
       if (aggro.targetId) {
         const tgt = this.unitById(aggro.targetId)!;
         const uCfg = this.tuning.units[u.unit];
-        const chk = checkBasicAttackEligibility(u, tgt, uCfg, this.tuning, this.state.obstacles);
+        const chk = checkBasicAttackEligibility(
+          u,
+          tgt,
+          uCfg,
+          this.tuning,
+          this.arena,
+          this.state.obstacles,
+          this.state.units
+        );
         u.basicAction = chk.eligible ? 'attack' : null;
       } else {
         u.basicAction = null;
@@ -1986,7 +2151,7 @@ export class CombatSimulation implements CombatEngine {
       }
 
       const prevTarget = u.targetId;
-      const sel = selectAllyAutonomousAction(u, this.state.units, this.tuning, this.state.obstacles);
+      const sel = selectAllyAutonomousAction(u, this.state.units, this.tuning, this.arena, this.state.obstacles);
       u.targetId = sel.targetId;
       u.basicAction = sel.basicAction;
       if (emitChanges && prevTarget !== u.targetId) {
@@ -2078,6 +2243,7 @@ export class CombatSimulation implements CombatEngine {
             eSkill,
             this.state.units,
             this.tuning,
+            this.arena,
             this.state.obstacles
           );
           if (cand) {
@@ -2092,6 +2258,7 @@ export class CombatSimulation implements CombatEngine {
             qSkill,
             this.state.units,
             this.tuning,
+            this.arena,
             this.state.obstacles
           );
           if (cand) {
@@ -2106,7 +2273,7 @@ export class CombatSimulation implements CombatEngine {
           canAffordReady('E', eSkill) &&
           tgt &&
           tgt.alive &&
-          isUnitInRange(enemy.body, tgt.body, eSkill.range) &&
+          isUnitInRange(enemy.body, tgt.body, getLungeLegalGap(eSkill)) &&
           hasGroundLOS(enemy.body, tgt.body, this.state.obstacles)
         ) {
           this.startSkillAction(enemy, 'E', eId, eSkill, tgt, { x: tgt.body.x, z: tgt.body.z }, null, n, collector);
@@ -2210,6 +2377,60 @@ export class CombatSimulation implements CombatEngine {
       to: endPos,
       victimIds,
     });
+  }
+
+  private resolveLungeMovement(
+    actor: UnitState,
+    action: ActionState,
+    skill: SkillConfig,
+    nextTick: number,
+    collector: CombatEvent[] | null
+  ): void {
+    if (skill.delivery.type !== 'lunge') return;
+    if (action.dashStopped || !action.targetPos) return;
+    const startPos: Vec2 = { x: actor.body.x, z: actor.body.z };
+    if (startPos.x === action.targetPos.x && startPos.z === action.targetPos.z) {
+      action.dashStopped = true;
+      return;
+    }
+
+    const solid = getSolidBodiesForActor(actor, this.state.units);
+    const res = computeDashStep(
+      startPos,
+      action.targetPos,
+      skill.delivery.stepMm,
+      actor.body.radius,
+      this.arena,
+      this.state.obstacles,
+      solid
+    );
+    const endPos = res.next;
+    actor.body.x = endPos.x;
+    actor.body.z = endPos.z;
+    actor.velocity = { x: endPos.x - startPos.x, z: endPos.z - startPos.z };
+    if (res.obstructed || (endPos.x === action.targetPos.x && endPos.z === action.targetPos.z)) {
+      action.dashStopped = true;
+    }
+
+    const moved = ceilSqrt(distSqBig(startPos, endPos));
+    if (moved > 0) {
+      actor.blockedTicks = 0;
+      this.state.metrics.units[actor.id].distanceMoved += moved;
+      this.emit(
+        nextTick,
+        'dash_step',
+        {
+          actorId: actor.id,
+          skillId: action.skillId,
+          displayName: action.displayName,
+          actionId: action.instanceId,
+          from: { x: startPos.x, y: actor.body.y, z: startPos.z },
+          to: { x: endPos.x, y: actor.body.y, z: endPos.z },
+          visual: 'dash_trail',
+        },
+        collector
+      );
+    }
   }
 
   private resolveNormalMovement(
@@ -2351,7 +2572,18 @@ export class CombatSimulation implements CombatEngine {
       const fg = u.actions.foreground;
       if (fg && (fg.phase === 'cast' || fg.phase === 'channel')) {
         const skill = this.tuning.skills[fg.skillId];
-        if (skill.kind === 'selfArea') {
+        if (fg.footprint.kind === 'unit' && fg.targetId) {
+          const shouldTrack =
+            skill.delivery.type === 'lunge'
+              ? fg.phase === 'cast' && fg.lockedHeading === null
+              : fg.phase === 'cast' || fg.pulsesCompleted < skill.pulseTicks.length;
+          if (shouldTrack) {
+            const tgt = this.unitById(fg.targetId);
+            if (tgt && tgt.alive) {
+              fg.targetPos = { x: tgt.body.x, z: tgt.body.z };
+            }
+          }
+        } else if (skill.kind === 'selfArea') {
           fg.targetPos = { x: u.body.x, z: u.body.z };
           fg.footprint = {
             kind: 'circle',
@@ -2435,11 +2667,10 @@ export class CombatSimulation implements CombatEngine {
     displayName: string | null,
     actionId: number | null,
     tick: number,
-    collector: CombatEvent[] | null
+    collector: CombatEvent[] | null,
+    deliveryMeta?: { projectileId?: number | null; zoneId?: number | null; pulseIndex?: number | null }
   ): { appliedDamage: number; appliedBreak: number; killed: boolean; broke: boolean } {
-    // F-07: Resolve exclusive expiration boundary [startTick, untilTick) before evaluating impact multipliers & new Break!
-    this.expireUnitStatusesAt(victim, tick, collector);
-
+    // Boundary housekeeping already expired statuses due at `tick` in phase 2
     const victimBrokenBefore = isUnitBrokenAt(victim, tick);
     const vulnBps = getVulnerabilityBpsAt(victim, tick);
     const isCovered = trajectory === 'covered';
@@ -2482,6 +2713,9 @@ export class CombatSimulation implements CombatEngine {
         skillId,
         displayName,
         actionId,
+        pulseIndex: deliveryMeta?.pulseIndex ?? null,
+        projectileId: deliveryMeta?.projectileId ?? null,
+        zoneId: deliveryMeta?.zoneId ?? null,
         from: unitCenter3(attacker),
         to: unitCenter3(victim),
         damage: appliedDamage,
@@ -2594,12 +2828,14 @@ export class CombatSimulation implements CombatEngine {
     for (const u of this.state.units) {
       if (!u.alive || !u.actions.foreground) continue;
       const fg = u.actions.foreground;
-      if (
+      if (fg.targetId !== victim.id) continue;
+      const sCfg = this.tuning.skills[fg.skillId];
+      // §5.1 Only a still-tracking lunge or unit-bound shot with unreleased pulses loses its target
+      const unitDependent =
         (fg.phase === 'cast' || fg.phase === 'channel') &&
-        fg.footprint.kind === 'unit' &&
-        fg.targetId === victim.id
-      ) {
-        const sCfg = this.tuning.skills[fg.skillId];
+        ((sCfg.delivery.type === 'lunge' && fg.phase === 'cast' && fg.lockedHeading === null) ||
+          (sCfg.delivery.type === 'direct' && fg.pulsesCompleted < sCfg.pulseTicks.length));
+      if (unitDependent) {
         this.emit(
           tick,
           'target_lost',
@@ -2675,7 +2911,8 @@ export class CombatSimulation implements CombatEngine {
     actionId: number | null,
     trajectory: TrajectoryResult,
     tick: number,
-    collector: CombatEvent[] | null
+    collector: CombatEvent[] | null,
+    deliveryMeta?: { projectileId?: number | null; zoneId?: number | null; pulseIndex?: number | null }
   ): number {
     if (!recipient.alive) return 0;
     const appliedHeal = Math.min(recipient.resources.maxHp - recipient.resources.hp, configuredHeal);
@@ -2704,6 +2941,9 @@ export class CombatSimulation implements CombatEngine {
         skillId,
         displayName,
         actionId,
+        pulseIndex: deliveryMeta?.pulseIndex ?? null,
+        projectileId: deliveryMeta?.projectileId ?? null,
+        zoneId: deliveryMeta?.zoneId ?? null,
         from: unitCenter3(healer),
         to: unitCenter3(recipient),
         healing: appliedHeal,
@@ -2714,6 +2954,59 @@ export class CombatSimulation implements CombatEngine {
       collector
     );
     return appliedHeal;
+  }
+
+  private applyObstacleDamage(
+    actorId: string,
+    obs: ObstacleState,
+    obstacleDamage: number,
+    skillId: string | null,
+    displayName: string | null,
+    actionId: number | null,
+    tick: number,
+    collector: CombatEvent[] | null,
+    deliveryMeta?: { projectileId?: number | null; zoneId?: number | null; pulseIndex?: number | null }
+  ): void {
+    if (obstacleDamage <= 0 || obs.destroyed || obs.maxHp <= 0) return;
+    const applied = Math.min(obs.hp, obstacleDamage);
+    obs.hp -= applied;
+    this.emit(
+      tick,
+      'obstacle_damage',
+      {
+        actorId,
+        obstacleId: obs.id,
+        skillId,
+        displayName,
+        actionId,
+        pulseIndex: deliveryMeta?.pulseIndex ?? null,
+        projectileId: deliveryMeta?.projectileId ?? null,
+        zoneId: deliveryMeta?.zoneId ?? null,
+        amount: applied,
+        hpAfter: obs.hp,
+      },
+      collector
+    );
+    if (obs.hp <= 0) {
+      obs.destroyed = true;
+      obs.hp = 0;
+      this.state.metrics.obstaclesDestroyed += 1;
+      this.emit(
+        tick,
+        'obstacle_destroyed',
+        {
+          actorId,
+          obstacleId: obs.id,
+          skillId,
+          displayName,
+          actionId,
+          pulseIndex: deliveryMeta?.pulseIndex ?? null,
+          projectileId: deliveryMeta?.projectileId ?? null,
+          zoneId: deliveryMeta?.zoneId ?? null,
+        },
+        collector
+      );
+    }
   }
 
   private applyInterruptToTarget(
@@ -2796,19 +3089,20 @@ export class CombatSimulation implements CombatEngine {
   }
 
   private resolveActiveSkillEffects(
-    stepStartTick: number,
+    _stepStartTick: number,
     nextTick: number,
+    brokenAtStepStart: ReadonlySet<string>,
     pendingDashHits: Map<string, PendingDashHits>,
     collector: CombatEvent[] | null
   ): void {
     for (const actor of this.state.units) {
-      if (!actor.alive || isUnitBrokenAt(actor, stepStartTick)) continue;
+      if (!actor.alive || brokenAtStepStart.has(actor.id) || isUnitBrokenAt(actor, nextTick)) continue;
       const fg = actor.actions.foreground;
       if (!fg || fg.phase !== 'channel') continue;
       const skill = this.tuning.skills[fg.skillId];
 
-      // 1. Apply dash hits collected during Step 5 movement (F-03)
-      if (skill.kind === 'dash') {
+      // 1. Apply dash hits collected during phase 3 movement
+      if (skill.delivery.type === 'dash') {
         const pending = pendingDashHits.get(actor.id);
         if (!pending || pending.actionId !== fg.instanceId) continue;
         for (const vid of pending.victimIds) {
@@ -2836,12 +3130,12 @@ export class CombatSimulation implements CombatEngine {
 
       // 2. Scheduled pulse ticks (1-based active tick = fg.elapsedTicks + 1)
       const activeTick = fg.elapsedTicks + 1;
-      if (!skill.pulseTicks.includes(activeTick)) continue;
+      const pulseIndex = skill.pulseTicks.indexOf(activeTick);
+      if (pulseIndex === -1) continue;
 
-      this.executeSkillPulse(actor, fg, skill, activeTick, nextTick, collector);
+      this.executeSkillPulse(actor, fg, skill, pulseIndex, nextTick, collector);
       fg.pulsesCompleted += 1;
 
-      // F-27: Only set nextPulseTick if the same action is STILL actively channeling (not transitioned to recovery!)
       if (actor.actions.foreground === fg && fg.phase === 'channel') {
         const nextPulse = skill.pulseTicks.find((p) => p > activeTick) ?? null;
         fg.nextPulseTick = nextPulse;
@@ -2855,28 +3149,160 @@ export class CombatSimulation implements CombatEngine {
     actor: UnitState,
     fg: ActionState,
     skill: SkillConfig,
-    _activeTick: number,
+    pulseIndex: number,
     nextTick: number,
     collector: CombatEvent[] | null
   ): void {
-    // Unit-bound skills
-    if (
-      skill.kind === 'positionalMelee' ||
-      skill.kind === 'interrupt' ||
-      skill.kind === 'damage' ||
-      skill.kind === 'heal' ||
-      skill.kind === 'vulnerability'
-    ) {
-      const tgt = fg.targetId ? this.unitById(fg.targetId) : undefined;
-      const pulseVisual =
-        skill.kind === 'heal'
-          ? 'heal_beam'
-          : skill.trajectory === 'ground'
-            ? 'melee_slash'
-            : 'ranged_tracer';
+    const del = skill.delivery;
 
+    if (del.type === 'lunge') {
+      const heading = fg.lockedHeading ?? actor.heading;
+      const fp: Extract<Footprint, { kind: 'cone' }> = {
+        kind: 'cone',
+        origin: { x: actor.body.x, z: actor.body.z },
+        heading: { x: heading.x, z: heading.z },
+        range: skill.range,
+        originRadius: actor.body.radius,
+        degrees: 90,
+      };
+      const zoneId = this.state.nextZoneId++;
+      const totalDur = del.travelTicks + del.activeTicks;
+      const zone: ActiveZoneState = {
+        id: zoneId,
+        actorId: actor.id,
+        team: actor.team,
+        source: 'skill',
+        skillId: fg.skillId,
+        actionId: fg.instanceId,
+        pulseIndex,
+        targetId: fg.targetId,
+        launchTick: nextTick,
+        footprint: fp,
+        activeTick: nextTick + del.travelTicks,
+        endTick: nextTick + totalDur,
+        remainingTicks: totalDur,
+        hitIds: [],
+      };
+      this.state.activeZones.push(zone);
+
+      this.emit(
+        nextTick,
+        'skill_pulse',
+        {
+          actorId: actor.id,
+          targetId: fg.targetId,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          zoneId,
+          phase: 'channel',
+          from: unitCenter3(actor),
+          footprint: fp,
+          visual: null,
+        },
+        collector
+      );
+      this.emit(
+        nextTick,
+        'zone_spawn',
+        {
+          actorId: actor.id,
+          targetId: fg.targetId,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          zoneId,
+          from: unitCenter3(actor),
+          footprint: fp,
+          durationTicks: totalDur,
+          visual: null,
+        },
+        collector
+      );
+      return;
+    }
+
+    if (del.type === 'wave') {
+      const fp: Extract<Footprint, { kind: 'cone' | 'circle' }> =
+        skill.kind === 'cone'
+          ? {
+              kind: 'cone',
+              origin: { x: actor.body.x, z: actor.body.z },
+              heading: { ...(fg.lockedHeading ?? actor.heading) },
+              range: skill.effectRange!,
+              originRadius: actor.body.radius,
+              degrees: 90,
+            }
+          : {
+              kind: 'circle',
+              center: { x: actor.body.x, z: actor.body.z },
+              radius: skill.radius!,
+              originRadius: actor.body.radius,
+            };
+      const zoneId = this.state.nextZoneId++;
+      const totalDur = del.travelTicks + del.activeTicks;
+      const zone: ActiveZoneState = {
+        id: zoneId,
+        actorId: actor.id,
+        team: actor.team,
+        source: 'skill',
+        skillId: fg.skillId,
+        actionId: fg.instanceId,
+        pulseIndex,
+        targetId: fg.targetId,
+        launchTick: nextTick,
+        footprint: fp,
+        activeTick: nextTick + del.travelTicks,
+        endTick: nextTick + totalDur,
+        remainingTicks: totalDur,
+        hitIds: [],
+      };
+      this.state.activeZones.push(zone);
+
+      this.emit(
+        nextTick,
+        'skill_pulse',
+        {
+          actorId: actor.id,
+          targetId: fg.targetId,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          zoneId,
+          phase: 'channel',
+          from: unitCenter3(actor),
+          footprint: fp,
+          visual: null,
+        },
+        collector
+      );
+      this.emit(
+        nextTick,
+        'zone_spawn',
+        {
+          actorId: actor.id,
+          targetId: fg.targetId,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          zoneId,
+          from: unitCenter3(actor),
+          footprint: fp,
+          durationTicks: totalDur,
+          visual: null,
+        },
+        collector
+      );
+      return;
+    }
+
+    if (del.type === 'direct') {
+      const tgt = fg.targetId ? this.unitById(fg.targetId) : undefined;
       if (!tgt || !tgt.alive) {
-        // F-26: Always emit authoritative skill_pulse before miss
         this.emit(
           nextTick,
           'skill_pulse',
@@ -2886,9 +3312,11 @@ export class CombatSimulation implements CombatEngine {
             skillId: fg.skillId,
             displayName: fg.displayName,
             actionId: fg.instanceId,
+            pulseIndex,
             phase: 'channel',
             from: unitCenter3(actor),
             trajectory: 'blocked',
+            visual: null,
           },
           collector
         );
@@ -2901,6 +3329,7 @@ export class CombatSimulation implements CombatEngine {
             skillId: fg.skillId,
             displayName: fg.displayName,
             actionId: fg.instanceId,
+            pulseIndex,
             reason: 'target_dead',
           },
           collector
@@ -2908,37 +3337,24 @@ export class CombatSimulation implements CombatEngine {
         return;
       }
 
-      const inRange = isUnitInRange(actor.body, tgt.body, skill.range);
-      const traj = evaluateTrajectory(
-        skill.trajectory,
-        actor.body,
-        tgt.body,
-        true,
-        this.tuning.constants.directGroundHeight,
-        this.tuning.constants.arcHeight,
-        this.state.obstacles
-      );
-
-      // F-26: Always emit skill_pulse for every scheduled pulse
-      this.emit(
-        nextTick,
-        'skill_pulse',
-        {
-          actorId: actor.id,
-          targetId: tgt.id,
-          skillId: fg.skillId,
-          displayName: fg.displayName,
-          actionId: fg.instanceId,
-          phase: 'channel',
-          from: unitCenter3(actor),
-          to: unitCenter3(tgt),
-          trajectory: traj,
-          visual: inRange && traj !== 'blocked' ? pulseVisual : null,
-        },
-        collector
-      );
-
-      if (!inRange || traj === 'blocked') {
+      if (!isUnitInRange(actor.body, tgt.body, skill.range)) {
+        this.emit(
+          nextTick,
+          'skill_pulse',
+          {
+            actorId: actor.id,
+            targetId: tgt.id,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            pulseIndex,
+            phase: 'channel',
+            from: unitCenter3(actor),
+            to: unitCenter3(tgt),
+            visual: null,
+          },
+          collector
+        );
         this.emit(
           nextTick,
           'miss',
@@ -2948,265 +3364,583 @@ export class CombatSimulation implements CombatEngine {
             skillId: fg.skillId,
             displayName: fg.displayName,
             actionId: fg.instanceId,
-            trajectory: traj,
-            reason: !inRange ? 'out_of_range' : 'blocked',
+            pulseIndex,
+            reason: 'out_of_range',
           },
           collector
         );
         return;
       }
 
-      if (skill.kind === 'positionalMelee') {
-        const cls = classifyPosition(tgt.body, tgt.heading, actor.body);
-        const dmg = cls === 'rear' ? skill.rearDamage! : cls === 'flank' ? skill.flankDamage! : skill.damage!;
-        const brk = cls === 'rear' ? skill.rearBreak! : cls === 'flank' ? skill.flankBreak! : skill.break!;
-        this.applyDamageToTarget(
-          actor,
-          tgt,
-          dmg,
-          brk,
-          traj,
-          cls,
-          true,
-          fg.skillId,
-          fg.displayName,
-          fg.instanceId,
-          nextTick,
-          collector
-        );
-      } else if (skill.kind === 'interrupt') {
-        const res = this.applyDamageToTarget(
-          actor,
-          tgt,
-          skill.damage!,
-          skill.break!,
-          traj,
-          null,
-          true,
-          fg.skillId,
-          fg.displayName,
-          fg.instanceId,
-          nextTick,
-          collector
-        );
-        if (!res.killed && !res.broke) {
-          this.applyInterruptToTarget(actor, tgt, fg.skillId, fg.instanceId, nextTick, collector);
-        }
-      } else if (skill.kind === 'damage') {
-        this.applyDamageToTarget(
-          actor,
-          tgt,
-          skill.damage!,
-          skill.break!,
-          traj,
-          null,
-          true,
-          fg.skillId,
-          fg.displayName,
-          fg.instanceId,
-          nextTick,
-          collector
-        );
-      } else if (skill.kind === 'heal') {
-        this.applyHealToTarget(
-          actor,
-          tgt,
-          skill.heal!,
-          true,
-          fg.skillId,
-          fg.displayName,
-          fg.instanceId,
-          traj,
-          nextTick,
-          collector
-        );
-      } else if (skill.kind === 'vulnerability') {
-        this.expireUnitStatusesAt(tgt, nextTick, collector);
-        const untilTick = nextTick + skill.durationTicks!;
-        const existing = tgt.statuses.find((s) => s.id === 'vulnerable');
-        if (existing) {
-          existing.untilTick = Math.max(existing.untilTick, untilTick);
-          existing.sourceId = actor.id;
-          existing.magnitudeBps = skill.magnitudeBps!;
-        } else {
-          tgt.statuses.push({
-            id: 'vulnerable',
-            sourceId: actor.id,
-            startTick: nextTick,
-            untilTick,
-            magnitudeBps: skill.magnitudeBps!,
-          });
-        }
-        this.emit(
-          nextTick,
-          'status_applied',
-          {
-            actorId: actor.id,
-            targetId: tgt.id,
-            skillId: fg.skillId,
-            displayName: fg.displayName,
-            actionId: fg.instanceId,
-            statusId: 'vulnerable',
-            untilTick: existing ? existing.untilTick : untilTick,
-            amount: skill.magnitudeBps!,
-          },
-          collector
+      const aim: Vec2 = { x: tgt.body.x, z: tgt.body.z };
+      fg.targetPos = { ...aim };
+      if (tgt.id !== actor.id) {
+        actor.heading = normalize(
+          { x: aim.x - actor.body.x, z: aim.z - actor.body.z },
+          actor.heading
         );
       }
-      return;
-    }
 
-    // Area & SelfArea
-    if (skill.kind === 'area' || skill.kind === 'selfArea') {
-      const center: Vec2 =
-        skill.kind === 'selfArea'
-          ? { x: actor.body.x, z: actor.body.z }
-          : { x: fg.targetPos!.x, z: fg.targetPos!.z };
-      const originRadius = skill.kind === 'selfArea' ? actor.body.radius : 0;
-      const effRadius = skill.radius! + originRadius;
-      const fp: Footprint = {
-        kind: 'circle',
-        center,
-        radius: skill.radius!,
-        originRadius,
+      const params = computeDirectFlightParams(
+        actor.body,
+        aim,
+        actor.body.radius,
+        skill.range,
+        del.speedMmPerTick,
+        this.tuning.constants.directGroundHeight
+      );
+      const projId = this.state.nextProjectileId++;
+      const proj: ProjectileState = {
+        id: projId,
+        actorId: actor.id,
+        team: actor.team,
+        source: 'skill',
+        skillId: fg.skillId,
+        actionId: fg.instanceId,
+        pulseIndex,
+        targetId: tgt.id,
+        launchTick: nextTick,
+        type: 'direct',
+        filter: del.filter,
+        start: params.start,
+        aim,
+        prevPos: { ...params.start },
+        pos: { ...params.start },
+        radius: del.radius,
+        splashRadius: del.splashRadius,
+        speedMmPerTick: del.speedMmPerTick,
+        maxDistance: params.maxDistance,
+        flightTicks: params.flightTicks,
+        remainingTicks: params.flightTicks,
+        coveredBy: [],
+        arcOverWalls: [],
       };
+      this.state.projectiles.push(proj);
 
-      const victims: UnitState[] = [];
-      for (const u of this.state.units) {
-        if (!u.alive || u.team === actor.team) continue;
-        if (!isInCircleEffect(center, effRadius, u.body)) continue;
-        if (!hasGroundLOS(center, u.body, this.state.obstacles)) continue;
-        victims.push(u);
-      }
-
+      const intendedTo: Vec3 = {
+        x: aim.x,
+        y: aim.x === actor.body.x && aim.z === actor.body.z ? 0 : this.tuning.constants.directGroundHeight,
+        z: aim.z,
+      };
       this.emit(
         nextTick,
         'skill_pulse',
         {
           actorId: actor.id,
+          targetId: tgt.id,
           skillId: fg.skillId,
           displayName: fg.displayName,
           actionId: fg.instanceId,
+          pulseIndex,
+          projectileId: projId,
           phase: 'channel',
-          from: unitCenter3(actor),
-          to: { x: center.x, y: 0, z: center.z },
-          footprint: fp,
+          from: params.start,
+          to: intendedTo,
+          visual: null,
+        },
+        collector
+      );
+      this.emit(
+        nextTick,
+        'projectile_launch',
+        {
+          actorId: actor.id,
+          targetId: tgt.id,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          projectileId: projId,
+          from: params.start,
+          to: intendedTo,
+          visual: null,
+        },
+        collector
+      );
+      return;
+    }
+
+    if (del.type === 'arc' && fg.targetPos) {
+      const aim: Vec2 = { x: fg.targetPos.x, z: fg.targetPos.z };
+      const params = computeArcFlightParams(
+        actor.body,
+        aim,
+        del.speedMmPerTick,
+        this.tuning.constants.arcHeight
+      );
+      const projId = this.state.nextProjectileId++;
+      const proj: ProjectileState = {
+        id: projId,
+        actorId: actor.id,
+        team: actor.team,
+        source: 'skill',
+        skillId: fg.skillId,
+        actionId: fg.instanceId,
+        pulseIndex,
+        targetId: fg.targetId,
+        launchTick: nextTick,
+        type: 'arc',
+        filter: 'all_bodies',
+        start: params.start,
+        aim,
+        prevPos: { ...params.start },
+        pos: { ...params.start },
+        radius: 0,
+        splashRadius: skill.radius!,
+        speedMmPerTick: del.speedMmPerTick,
+        maxDistance: params.maxDistance,
+        flightTicks: params.flightTicks,
+        remainingTicks: params.flightTicks,
+        coveredBy: [],
+        arcOverWalls: [],
+      };
+      this.state.projectiles.push(proj);
+
+      const intendedTo: Vec3 = { x: aim.x, y: 0, z: aim.z };
+      const intendedFp: Footprint = {
+        kind: 'circle',
+        center: aim,
+        radius: skill.radius!,
+        originRadius: 0,
+      };
+      this.emit(
+        nextTick,
+        'skill_pulse',
+        {
+          actorId: actor.id,
+          targetId: fg.targetId,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          projectileId: projId,
+          phase: 'channel',
+          from: params.start,
+          to: intendedTo,
+          footprint: intendedFp,
+          visual: null,
+        },
+        collector
+      );
+      this.emit(
+        nextTick,
+        'projectile_launch',
+        {
+          actorId: actor.id,
+          targetId: fg.targetId,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          projectileId: projId,
+          from: params.start,
+          to: intendedTo,
+          visual: null,
+        },
+        collector
+      );
+    }
+  }
+
+  private resolveProjectileFlight(nextTick: number, collector: CombatEvent[] | null): void {
+    if (this.state.projectiles.length === 0) return;
+    const active = [...this.state.projectiles].sort((a, b) => a.id - b.id);
+    const remaining: ProjectileState[] = [];
+
+    for (const proj of active) {
+      if (proj.launchTick >= nextTick) {
+        remaining.push(proj);
+        continue;
+      }
+      const k = nextTick - proj.launchTick;
+      const nextSample = sampleProjectilePosition(proj, this.tuning.constants.arcHeight, k);
+      const segStart: Vec3 = { x: proj.pos.x, y: proj.pos.y, z: proj.pos.z };
+      const step = solveProjectileChord(
+        proj,
+        segStart,
+        nextSample,
+        k,
+        this.arena,
+        this.state.obstacles,
+        this.state.units,
+        this.tuning.constants.directGroundHeight
+      );
+
+      proj.prevPos = segStart;
+      proj.pos = step.nextPos;
+      proj.coveredBy = step.coveredBy;
+      proj.arcOverWalls = step.arcOverWalls;
+      proj.remainingTicks = Math.max(0, proj.launchTick + proj.flightTicks - nextTick);
+
+      if (!step.impacted) {
+        remaining.push(proj);
+        continue;
+      }
+
+      // Remove immediately and resolve burst fully before next projectile ID (§4.5)
+      const attacker = this.unitById(proj.actorId)!;
+      const uCfg = this.tuning.units[attacker.unit];
+      const skill = proj.skillId ? this.tuning.skills[proj.skillId] : null;
+      const displayName =
+        proj.source === 'skill' && skill
+          ? skill.displayName
+          : proj.source === 'autoHeal' && uCfg.autoHeal
+            ? uCfg.autoHeal.displayName
+            : uCfg.auto.displayName;
+      const obsDmg =
+        proj.source === 'skill' && skill
+          ? skill.delivery.type === 'arc'
+            ? (skill.obstacleDamage ?? 0)
+            : skill.delivery.type === 'direct'
+              ? skill.delivery.obstacleDamage
+              : 0
+          : proj.source === 'auto'
+            ? uCfg.auto.delivery.obstacleDamage
+            : 0;
+
+      const directBottom = this.tuning.constants.directGroundHeight - proj.radius;
+      const contactedBoxId = step.contact === 'obstacle' ? step.contactId : null;
+      const impactXZ: Vec2 = { x: step.nextPos.x, z: step.nextPos.z };
+      const recipients = collectBurstRecipients(
+        impactXZ,
+        proj.splashRadius,
+        proj.type,
+        proj.filter,
+        proj.team,
+        directBottom,
+        contactedBoxId,
+        obsDmg > 0,
+        this.state.units,
+        this.state.obstacles
+      );
+
+      const impactTraj: TrajectoryResult =
+        step.contact === 'obstacle'
+          ? 'blocked'
+          : proj.coveredBy.length > 0
+            ? 'covered'
+            : 'clear';
+      const burstFp: Footprint = {
+        kind: 'circle',
+        center: impactXZ,
+        radius: proj.splashRadius,
+        originRadius: 0,
+      };
+      const meta = {
+        projectileId: proj.id,
+        zoneId: null,
+        pulseIndex: proj.pulseIndex,
+      };
+
+      this.emit(
+        nextTick,
+        'projectile_impact',
+        {
+          actorId: proj.actorId,
+          targetId: proj.targetId,
+          skillId: proj.skillId,
+          displayName,
+          actionId: proj.actionId,
+          pulseIndex: proj.pulseIndex,
+          projectileId: proj.id,
+          from: segStart,
+          to: step.nextPos,
+          footprint: burstFp,
+          contact: step.contact,
+          contactId: step.contactId,
+          coveredBy: proj.coveredBy,
+          arcOverWalls: proj.arcOverWalls,
+          trajectory: impactTraj,
+          relatedIds: recipients.units.map((u) => u.id),
           visual: 'area_impact',
-          relatedIds: victims.map((v) => v.id),
+          durationTicks: 3,
         },
         collector
       );
 
-      for (const v of victims) {
-        if (!v.alive) continue;
-        this.applyDamageToTarget(
-          actor,
-          v,
-          skill.damage!,
-          skill.break!,
-          'clear',
-          null,
-          true,
-          fg.skillId,
-          fg.displayName,
-          fg.instanceId,
-          nextTick,
-          collector
-        );
-      }
+      const damageTraj: TrajectoryResult =
+        proj.type === 'direct' && proj.coveredBy.length > 0 ? 'covered' : 'clear';
 
-      const obsDmg = skill.obstacleDamage ?? 0;
-      if (obsDmg > 0) {
-        // Obstacles are already canonically sorted by ascending ASCII ID (F-08)
-        for (const obs of this.state.obstacles) {
-          if (obs.destroyed || obs.maxHp <= 0) continue;
-          if (!circleIntersectsObstacleXZ(center, effRadius, obs)) continue;
-          const applied = Math.min(obs.hp, obsDmg);
-          obs.hp -= applied;
+      // Resolve unit recipients in canonical order, then obstacles in ASCII order (§8.3)
+      for (const v of recipients.units) {
+        if (!v.alive) continue;
+        if (proj.source === 'autoHeal' && uCfg.autoHeal) {
+          this.applyHealToTarget(
+            attacker,
+            v,
+            uCfg.autoHeal.heal,
+            false,
+            null,
+            displayName,
+            null,
+            'clear',
+            nextTick,
+            collector,
+            meta
+          );
+        } else if (proj.source === 'skill' && skill && skill.kind === 'heal') {
+          this.applyHealToTarget(
+            attacker,
+            v,
+            skill.heal!,
+            true,
+            proj.skillId,
+            displayName,
+            proj.actionId,
+            'clear',
+            nextTick,
+            collector,
+            meta
+          );
+        } else if (proj.source === 'skill' && skill && skill.kind === 'vulnerability') {
+          const untilTick = nextTick + skill.durationTicks!;
+          const existing = v.statuses.find((s) => s.id === 'vulnerable');
+          if (existing) {
+            existing.untilTick = Math.max(existing.untilTick, untilTick);
+            existing.sourceId = attacker.id;
+            existing.magnitudeBps = skill.magnitudeBps!;
+          } else {
+            v.statuses.push({
+              id: 'vulnerable',
+              sourceId: attacker.id,
+              startTick: nextTick,
+              untilTick,
+              magnitudeBps: skill.magnitudeBps!,
+            });
+          }
           this.emit(
             nextTick,
-            'obstacle_damage',
+            'status_applied',
             {
-              actorId: actor.id,
-              obstacleId: obs.id,
-              skillId: fg.skillId,
-              displayName: fg.displayName,
-              actionId: fg.instanceId,
-              amount: applied,
-              hpAfter: obs.hp,
+              actorId: attacker.id,
+              targetId: v.id,
+              skillId: proj.skillId,
+              displayName,
+              actionId: proj.actionId,
+              pulseIndex: proj.pulseIndex,
+              projectileId: proj.id,
+              statusId: 'vulnerable',
+              untilTick: existing ? existing.untilTick : untilTick,
+              amount: skill.magnitudeBps!,
             },
             collector
           );
-          if (obs.hp <= 0) {
-            obs.destroyed = true;
-            obs.hp = 0;
-            this.state.metrics.obstaclesDestroyed += 1;
-            this.emit(
-              nextTick,
-              'obstacle_destroyed',
-              {
-                actorId: actor.id,
-                obstacleId: obs.id,
-                skillId: fg.skillId,
-                displayName: fg.displayName,
-                actionId: fg.instanceId,
-              },
-              collector
-            );
-          }
+        } else {
+          const dmg = proj.source === 'skill' && skill ? skill.damage! : uCfg.auto.damage;
+          const brk = proj.source === 'skill' && skill ? skill.break! : uCfg.auto.break;
+          this.applyDamageToTarget(
+            attacker,
+            v,
+            dmg,
+            brk,
+            damageTraj,
+            null,
+            proj.source === 'skill',
+            proj.skillId,
+            displayName,
+            proj.actionId,
+            nextTick,
+            collector,
+            meta
+          );
         }
       }
-      return;
+
+      if (obsDmg > 0) {
+        for (const obs of recipients.obstacles) {
+          this.applyObstacleDamage(
+            proj.actorId,
+            obs,
+            obsDmg,
+            proj.skillId,
+            displayName,
+            proj.actionId,
+            nextTick,
+            collector,
+            meta
+          );
+        }
+      }
     }
 
-    // Cone (Sentinel Cleave)
-    if (skill.kind === 'cone') {
-      const fp = fg.footprint;
-      if (fp.kind !== 'cone') return;
+    this.state.projectiles = remaining;
+  }
 
-      const victims: UnitState[] = [];
-      for (const u of this.state.units) {
-        if (!u.alive || u.team === actor.team) continue;
-        if (!isIn90DegCone(fp.origin, fp.heading, fp.originRadius, fp.range, u.body)) continue;
-        if (!hasGroundLOS(fp.origin, u.body, this.state.obstacles)) continue;
-        victims.push(u);
+  private resolveActiveZones(nextTick: number, collector: CombatEvent[] | null): void {
+    if (this.state.activeZones.length === 0) return;
+    const ordered = [...this.state.activeZones].sort((a, b) => a.id - b.id);
+    const remaining: ActiveZoneState[] = [];
+
+    for (const zone of ordered) {
+      const attacker = this.unitById(zone.actorId)!;
+      const uCfg = this.tuning.units[attacker.unit];
+      const skill = zone.skillId ? this.tuning.skills[zone.skillId] : null;
+      const displayName =
+        zone.source === 'skill' && skill ? skill.displayName : uCfg.auto.displayName;
+
+      if (nextTick >= zone.endTick) {
+        this.emit(
+          nextTick,
+          'zone_expire',
+          {
+            actorId: zone.actorId,
+            targetId: zone.targetId,
+            skillId: zone.skillId,
+            displayName,
+            actionId: zone.actionId,
+            pulseIndex: zone.pulseIndex,
+            zoneId: zone.id,
+            footprint: zone.footprint,
+            visual: null,
+          },
+          collector
+        );
+        continue;
       }
+
+      zone.remainingTicks = zone.endTick - nextTick;
+      remaining.push(zone);
+
+      if (nextTick < zone.activeTick) {
+        continue;
+      }
+
+      const obsDmg =
+        zone.source === 'skill' && skill
+          ? skill.delivery.type === 'lunge' || skill.delivery.type === 'wave' || skill.delivery.type === 'swing'
+            ? skill.delivery.obstacleDamage
+            : 0
+          : uCfg.auto.delivery.obstacleDamage;
+
+      const recipients = collectZoneSweepRecipients(
+        zone.footprint,
+        zone.team,
+        obsDmg > 0,
+        zone.hitIds,
+        this.state.units,
+        this.state.obstacles
+      );
+
+      if (recipients.units.length === 0 && recipients.obstacles.length === 0) {
+        continue;
+      }
+
+      // Add newly affected IDs BEFORE applying effects (§3)
+      zone.hitIds = sortZoneHitIds(
+        [
+          ...zone.hitIds,
+          ...recipients.units.map((u) => `u:${u.id}`),
+          ...recipients.obstacles.map((o) => `o:${o.id}`),
+        ],
+        this.state.units
+      );
+
+      const meta = {
+        projectileId: null,
+        zoneId: zone.id,
+        pulseIndex: zone.pulseIndex,
+      };
 
       this.emit(
         nextTick,
-        'skill_pulse',
+        'zone_hit',
         {
-          actorId: actor.id,
-          skillId: fg.skillId,
-          displayName: fg.displayName,
-          actionId: fg.instanceId,
-          phase: 'channel',
-          from: unitCenter3(actor),
-          footprint: fp,
-          visual: 'cone_impact',
-          relatedIds: victims.map((v) => v.id),
+          actorId: zone.actorId,
+          targetId: zone.targetId,
+          skillId: zone.skillId,
+          displayName,
+          actionId: zone.actionId,
+          pulseIndex: zone.pulseIndex,
+          zoneId: zone.id,
+          footprint: zone.footprint,
+          relatedIds: recipients.units.map((u) => u.id),
+          visual: null,
         },
         collector
       );
 
-      for (const v of victims) {
+      const zoneOrigin: Vec2 =
+        zone.footprint.kind === 'cone' ? zone.footprint.origin : zone.footprint.center;
+
+      for (const v of recipients.units) {
         if (!v.alive) continue;
-        this.applyDamageToTarget(
-          actor,
-          v,
-          skill.damage!,
-          skill.break!,
-          'clear',
-          null,
-          true,
-          fg.skillId,
-          fg.displayName,
-          fg.instanceId,
-          nextTick,
-          collector
-        );
+        if (zone.source === 'skill' && skill && skill.kind === 'positionalMelee') {
+          const cls = classifyPosition(v.body, v.heading, zoneOrigin);
+          const dmg = cls === 'rear' ? skill.rearDamage! : cls === 'flank' ? skill.flankDamage! : skill.damage!;
+          const brk = cls === 'rear' ? skill.rearBreak! : cls === 'flank' ? skill.flankBreak! : skill.break!;
+          this.applyDamageToTarget(
+            attacker,
+            v,
+            dmg,
+            brk,
+            'clear',
+            cls,
+            true,
+            zone.skillId,
+            displayName,
+            zone.actionId,
+            nextTick,
+            collector,
+            meta
+          );
+        } else if (zone.source === 'skill' && skill && skill.kind === 'interrupt') {
+          const res = this.applyDamageToTarget(
+            attacker,
+            v,
+            skill.damage!,
+            skill.break!,
+            'clear',
+            null,
+            true,
+            zone.skillId,
+            displayName,
+            zone.actionId,
+            nextTick,
+            collector,
+            meta
+          );
+          if (!res.killed && !res.broke) {
+            this.applyInterruptToTarget(attacker, v, zone.skillId!, zone.actionId!, nextTick, collector);
+          }
+        } else {
+          const dmg = zone.source === 'skill' && skill ? skill.damage! : uCfg.auto.damage;
+          const brk = zone.source === 'skill' && skill ? skill.break! : uCfg.auto.break;
+          this.applyDamageToTarget(
+            attacker,
+            v,
+            dmg,
+            brk,
+            'clear',
+            null,
+            zone.source === 'skill',
+            zone.skillId,
+            displayName,
+            zone.actionId,
+            nextTick,
+            collector,
+            meta
+          );
+        }
+      }
+
+      if (obsDmg > 0) {
+        for (const obs of recipients.obstacles) {
+          this.applyObstacleDamage(
+            zone.actorId,
+            obs,
+            obsDmg,
+            zone.skillId,
+            displayName,
+            zone.actionId,
+            nextTick,
+            collector,
+            meta
+          );
+        }
       }
     }
+
+    this.state.activeZones = remaining;
   }
 
   private resolveBasicActions(
@@ -3217,16 +3951,15 @@ export class CombatSimulation implements CombatEngine {
     collector: CombatEvent[] | null
   ): void {
     for (const u of this.state.units) {
-      if (!u.alive || brokenAtStepStart.has(u.id) || isUnitBrokenAt(u, stepStartTick)) continue;
+      if (!u.alive || brokenAtStepStart.has(u.id) || isUnitBrokenAt(u, nextTick)) continue;
       if (u.actions.foreground !== null || foregroundActiveAtStepStart.has(u.id)) continue;
       if (stepStartTick < u.nextAutoTick) continue;
 
       const uCfg = this.tuning.units[u.unit];
 
-      // F-25: Emit target_changed if live reselection changes the actor's target
       const prevTarget = u.targetId;
       if (u.team === 'ally') {
-        const sel = selectAllyAutonomousAction(u, this.state.units, this.tuning, this.state.obstacles);
+        const sel = selectAllyAutonomousAction(u, this.state.units, this.tuning, this.arena, this.state.obstacles);
         u.targetId = sel.targetId;
         u.basicAction = sel.basicAction;
         if (prevTarget !== u.targetId) {
@@ -3243,7 +3976,15 @@ export class CombatSimulation implements CombatEngine {
         u.forcedTargetId = aggro.forcedTargetId;
         if (aggro.targetId) {
           const tgt = this.unitById(aggro.targetId)!;
-          u.basicAction = checkBasicAttackEligibility(u, tgt, uCfg, this.tuning, this.state.obstacles).eligible
+          u.basicAction = checkBasicAttackEligibility(
+            u,
+            tgt,
+            uCfg,
+            this.tuning,
+            this.arena,
+            this.state.obstacles,
+            this.state.units
+          ).eligible
             ? 'attack'
             : null;
         } else {
@@ -3264,17 +4005,7 @@ export class CombatSimulation implements CombatEngine {
       if (!tgt || !tgt.alive) continue;
 
       if (u.basicAction === 'heal' && uCfg.autoHeal) {
-        const traj = evaluateTrajectory(
-          'direct',
-          u.body,
-          tgt.body,
-          true,
-          this.tuning.constants.directGroundHeight,
-          this.tuning.constants.arcHeight,
-          this.state.obstacles
-        );
-        if (traj === 'blocked') continue;
-
+        const del = uCfg.autoHeal.delivery;
         u.nextAutoTick = stepStartTick + uCfg.auto.intervalTicks;
         if (tgt.id !== u.id) {
           u.heading = normalize(
@@ -3282,6 +4013,47 @@ export class CombatSimulation implements CombatEngine {
             u.heading
           );
         }
+        const aim: Vec2 = { x: tgt.body.x, z: tgt.body.z };
+        const params = computeDirectFlightParams(
+          u.body,
+          aim,
+          u.body.radius,
+          uCfg.autoHeal.range,
+          del.speedMmPerTick,
+          this.tuning.constants.directGroundHeight
+        );
+        const projId = this.state.nextProjectileId++;
+        const proj: ProjectileState = {
+          id: projId,
+          actorId: u.id,
+          team: u.team,
+          source: 'autoHeal',
+          skillId: null,
+          actionId: null,
+          pulseIndex: null,
+          targetId: tgt.id,
+          launchTick: nextTick,
+          type: 'direct',
+          filter: del.filter,
+          start: params.start,
+          aim,
+          prevPos: { ...params.start },
+          pos: { ...params.start },
+          radius: del.radius,
+          splashRadius: del.splashRadius,
+          speedMmPerTick: del.speedMmPerTick,
+          maxDistance: params.maxDistance,
+          flightTicks: params.flightTicks,
+          remainingTicks: params.flightTicks,
+          coveredBy: [],
+          arcOverWalls: [],
+        };
+        this.state.projectiles.push(proj);
+        const intendedTo: Vec3 = {
+          x: aim.x,
+          y: aim.x === u.body.x && aim.z === u.body.z ? 0 : this.tuning.constants.directGroundHeight,
+          z: aim.z,
+        };
         this.emit(
           nextTick,
           'auto_heal',
@@ -3289,64 +4061,178 @@ export class CombatSimulation implements CombatEngine {
             actorId: u.id,
             targetId: tgt.id,
             displayName: uCfg.autoHeal.displayName,
-            from: unitCenter3(u),
-            to: unitCenter3(tgt),
-            trajectory: traj,
-            visual: 'heal_beam',
+            projectileId: projId,
+            from: params.start,
+            to: intendedTo,
+            visual: null,
           },
           collector
         );
-        this.applyHealToTarget(
-          u,
-          tgt,
-          uCfg.autoHeal.heal,
-          false,
-          null,
-          uCfg.autoHeal.displayName,
-          null,
-          traj,
+        this.emit(
           nextTick,
+          'projectile_launch',
+          {
+            actorId: u.id,
+            targetId: tgt.id,
+            displayName: uCfg.autoHeal.displayName,
+            projectileId: projId,
+            from: params.start,
+            to: intendedTo,
+            visual: null,
+          },
           collector
         );
         continue;
       }
 
-      const chk = checkBasicAttackEligibility(u, tgt, uCfg, this.tuning, this.state.obstacles);
+      const chk = checkBasicAttackEligibility(
+        u,
+        tgt,
+        uCfg,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        this.state.units
+      );
       if (!chk.eligible) continue;
 
       u.nextAutoTick = stepStartTick + uCfg.auto.intervalTicks;
       u.heading = normalize({ x: tgt.body.x - u.body.x, z: tgt.body.z - u.body.z }, u.heading);
       this.state.metrics.units[u.id].autoAttacks += 1;
 
-      this.emit(
-        nextTick,
-        'auto_attack',
-        {
+      const del = uCfg.auto.delivery;
+      if (del.type === 'swing') {
+        const fp: Extract<Footprint, { kind: 'cone' }> = {
+          kind: 'cone',
+          origin: { x: u.body.x, z: u.body.z },
+          heading: { x: u.heading.x, z: u.heading.z },
+          range: uCfg.auto.range,
+          originRadius: u.body.radius,
+          degrees: 90,
+        };
+        const zoneId = this.state.nextZoneId++;
+        const totalDur = del.travelTicks + del.activeTicks;
+        const zone: ActiveZoneState = {
+          id: zoneId,
           actorId: u.id,
+          team: u.team,
+          source: 'auto',
+          skillId: null,
+          actionId: null,
+          pulseIndex: null,
           targetId: tgt.id,
-          displayName: uCfg.auto.displayName,
-          from: unitCenter3(u),
-          to: unitCenter3(tgt),
-          trajectory: chk.trajectory,
-          visual: uCfg.auto.visual === 'slash' ? 'melee_slash' : 'ranged_tracer',
-        },
-        collector
-      );
+          launchTick: nextTick,
+          footprint: fp,
+          activeTick: nextTick + del.travelTicks,
+          endTick: nextTick + totalDur,
+          remainingTicks: totalDur,
+          hitIds: [],
+        };
+        this.state.activeZones.push(zone);
 
-      this.applyDamageToTarget(
-        u,
-        tgt,
-        uCfg.auto.damage,
-        uCfg.auto.break,
-        chk.trajectory,
-        null,
-        false,
-        null,
-        uCfg.auto.displayName,
-        null,
-        nextTick,
-        collector
-      );
+        this.emit(
+          nextTick,
+          'auto_attack',
+          {
+            actorId: u.id,
+            targetId: tgt.id,
+            displayName: uCfg.auto.displayName,
+            zoneId,
+            from: unitCenter3(u),
+            to: unitCenter3(tgt),
+            footprint: fp,
+            trajectory: chk.trajectory,
+            visual: null,
+          },
+          collector
+        );
+        this.emit(
+          nextTick,
+          'zone_spawn',
+          {
+            actorId: u.id,
+            targetId: tgt.id,
+            displayName: uCfg.auto.displayName,
+            zoneId,
+            from: unitCenter3(u),
+            footprint: fp,
+            durationTicks: totalDur,
+            visual: null,
+          },
+          collector
+        );
+      } else {
+        const aim: Vec2 = { x: tgt.body.x, z: tgt.body.z };
+        const params = computeDirectFlightParams(
+          u.body,
+          aim,
+          u.body.radius,
+          uCfg.auto.range,
+          del.speedMmPerTick,
+          this.tuning.constants.directGroundHeight
+        );
+        const projId = this.state.nextProjectileId++;
+        const proj: ProjectileState = {
+          id: projId,
+          actorId: u.id,
+          team: u.team,
+          source: 'auto',
+          skillId: null,
+          actionId: null,
+          pulseIndex: null,
+          targetId: tgt.id,
+          launchTick: nextTick,
+          type: 'direct',
+          filter: del.filter,
+          start: params.start,
+          aim,
+          prevPos: { ...params.start },
+          pos: { ...params.start },
+          radius: del.radius,
+          splashRadius: del.splashRadius,
+          speedMmPerTick: del.speedMmPerTick,
+          maxDistance: params.maxDistance,
+          flightTicks: params.flightTicks,
+          remainingTicks: params.flightTicks,
+          coveredBy: [],
+          arcOverWalls: [],
+        };
+        this.state.projectiles.push(proj);
+        const intendedTo: Vec3 = {
+          x: aim.x,
+          y: this.tuning.constants.directGroundHeight,
+          z: aim.z,
+        };
+        this.emit(
+          nextTick,
+          'auto_attack',
+          {
+            actorId: u.id,
+            targetId: tgt.id,
+            displayName: uCfg.auto.displayName,
+            projectileId: projId,
+            from: params.start,
+            to: intendedTo,
+            trajectory: chk.trajectory,
+            visual: null,
+          },
+          collector
+        );
+        this.emit(
+          nextTick,
+          'projectile_launch',
+          {
+            actorId: u.id,
+            targetId: tgt.id,
+            displayName: uCfg.auto.displayName,
+            projectileId: projId,
+            from: params.start,
+            to: intendedTo,
+            visual: null,
+          },
+          collector
+        );
+      }
     }
   }
 
@@ -3567,7 +4453,8 @@ export class CombatSimulation implements CombatEngine {
       .filter((e) => e.tick >= minEventTick && e.tick <= T)
       .map(cloneEvent);
     const visualEvents = deriveVisualEvents(this.allEvents, T);
-    const targeting = buildTargetingEdges(this.state, this.tuning);
+    const targeting = buildTargetingEdges(this.state, this.tuning, this.arena);
+    const deliveries = this.getBoardDeliveries();
 
     const units: UnitObservation[] = this.state.units.map((u) => {
       const cloned = cloneUnitState(u);
@@ -3603,7 +4490,7 @@ export class CombatSimulation implements CombatEngine {
           affordable,
           ready,
           active,
-          range: sCfg.range,
+          range: getSkillAcquisitionRange(sCfg),
           castTicks: sCfg.castTicks,
           channelTicks: sCfg.channelTicks,
           recoverTicks: sCfg.recoverTicks,
@@ -3617,32 +4504,30 @@ export class CombatSimulation implements CombatEngine {
         for (const other of this.state.units) {
           if (!other.alive || other.team === u.team) continue;
           posMap.set(other.id, classifyPosition(other.body, other.heading, u.body));
-          if (checkBasicAttackEligibility(u, other, uCfg, this.tuning, this.state.obstacles).eligible) {
+          if (
+            checkBasicAttackEligibility(
+              u,
+              other,
+              uCfg,
+              this.tuning,
+              this.arena,
+              this.state.obstacles,
+              this.state.units
+            ).eligible
+          ) {
             attackableIds.push(other.id);
           }
         }
       }
 
-      // F-09: Threat evaluation requires future eligible pulse/hit and exact trajectory
-      const threatenedBy: string[] = [];
-      if (u.alive) {
-        for (const src of this.state.units) {
-          if (!src.alive || src.team === u.team) continue;
-          const fg = src.actions.foreground;
-          if (!fg || (fg.phase !== 'cast' && fg.phase !== 'channel')) continue;
-          const skill = this.tuning.skills[fg.skillId];
-          if (isUnitThreatenedByAction(u, src, fg, skill, this.tuning, this.state.obstacles)) {
-            threatenedBy.push(src.id);
-          }
-        }
-      }
+      const threatenedBy = computeThreatenedByFromDeliveries(u, deliveries, this.state.units);
 
       return {
         ...cloned,
         displayName: uCfg.displayName,
         frame: uCfg.frame,
-        auto: { ...uCfg.auto },
-        autoHeal: uCfg.autoHeal ? { ...uCfg.autoHeal } : null,
+        auto: { ...uCfg.auto, delivery: { ...uCfg.auto.delivery } },
+        autoHeal: uCfg.autoHeal ? { ...uCfg.autoHeal, delivery: { ...uCfg.autoHeal.delivery } } : null,
         autoRemainingTicks: Math.max(0, u.nextAutoTick - T),
         skills: {
           Q: makeSkillObs('Q'),
@@ -3656,8 +4541,8 @@ export class CombatSimulation implements CombatEngine {
     });
 
     return {
-      schemaVersion: 3,
-      ruleset: 'tactical-v3',
+      schemaVersion: 4,
+      ruleset: 'tactical-v4',
       scenarioId: this.scenario.id,
       scenarioName: this.scenario.displayName,
       tick: T,
@@ -3671,6 +4556,25 @@ export class CombatSimulation implements CombatEngine {
       ),
       obstacles: this.state.obstacles.map((o) => ({ ...o })),
       units,
+      nextProjectileId: this.state.nextProjectileId,
+      nextZoneId: this.state.nextZoneId,
+      projectiles: this.state.projectiles.map(cloneProjectileState),
+      activeZones: this.state.activeZones.map(cloneZoneState),
+      deliveries: deliveries.map((d) => ({
+        ...d,
+        path3: d.path3.map((p) => ({ ...p })),
+        impactPos: { ...d.impactPos },
+        footprint: cloneFootprint(d.footprint),
+        coveredBy: [...d.coveredBy],
+        arcOverWalls: [...d.arcOverWalls],
+        affectedIds: [...d.affectedIds],
+        obstacleIds: [...d.obstacleIds],
+        positionClasses: { ...d.positionClasses },
+        damage: { ...d.damage },
+        break: { ...d.break },
+        healing: { ...d.healing },
+        vulnerableUntil: { ...d.vulnerableUntil },
+      })),
       targeting,
       events: recentEvents,
       visualEvents,
@@ -3708,6 +4612,10 @@ export class CombatSimulation implements CombatEngine {
       path: [],
       pathLength: null,
       arrivalTicks: null,
+      deliveries: [],
+      stopPos: null,
+      positionClasses: {},
+      interrupts: {},
       ...extra,
     });
 
@@ -3720,7 +4628,6 @@ export class CombatSimulation implements CombatEngine {
     if (actor.team !== 'ally') return baseFail('NOT_CONTROLLABLE');
     if (!actor.alive) return baseFail('ACTOR_DEAD');
 
-    // F-29: Validate queue submission properly without silently unwrapping
     if (rawCommand.kind === 'queue') {
       if (isUnitBrokenAt(actor, this.state.tick)) return baseFail('ACTOR_BROKEN');
       if (actor.queue.length >= this.tuning.constants.maxQueue) return baseFail('QUEUE_FULL');
@@ -3797,12 +4704,10 @@ export class CombatSimulation implements CombatEngine {
       const tgt = this.unitById(cmd.targetId);
       if (!tgt || tgt.team === actor.team) return baseFail('INVALID_TARGET');
       if (!tgt.alive) return baseFail('TARGET_DEAD');
-      // F-29: Enforce identical kite gap domain check as issue()
       if (cmd.kind === 'kite' && (!Number.isSafeInteger(cmd.gap) || cmd.gap < 0 || cmd.gap > 100000)) {
         return baseFail('INVALID_POINT', actor.id, { targetId: tgt.id });
       }
       const gap = surfaceGap(actor.body, tgt.body);
-      // F-28: Share live movement decision helper so already-valid Focus/Kite returns zero travel!
       const intent: MovementIntent =
         cmd.kind === 'kite'
           ? { kind: 'kite', targetId: tgt.id, gap: cmd.gap }
@@ -3814,7 +4719,10 @@ export class CombatSimulation implements CombatEngine {
         code: null,
         actorId: actor.id,
         targetId: tgt.id,
-        targetPos: plan.path && plan.path.length > 0 ? plan.path[plan.path.length - 1] : { x: actor.body.x, z: actor.body.z },
+        targetPos:
+          plan.path && plan.path.length > 0
+            ? plan.path[plan.path.length - 1]
+            : { x: actor.body.x, z: actor.body.z },
         currentGap: gap,
         path: plan.path ?? [],
         pathLength: plan.pathLength,
@@ -3838,38 +4746,71 @@ export class CombatSimulation implements CombatEngine {
     const skillId = Object.hasOwn(uCfg.skills, cmd.slot) ? uCfg.skills[cmd.slot] : null;
     const skill = skillId && Object.hasOwn(this.tuning.skills, skillId) ? this.tuning.skills[skillId] : undefined;
 
-    // Build intact runtime obstacles in EXACT scenario order (§4.2)
-    const runtimeObsById = new Map<string, ObstacleState>();
-    for (const o of this.state.obstacles) runtimeObsById.set(o.id, o);
-    const scenarioOrderedObstacles: ObstacleState[] = [];
-    for (const cfgObs of this.scenario.obstacles) {
-      const rt = runtimeObsById.get(cfgObs.id);
-      if (rt) scenarioOrderedObstacles.push(rt);
-    }
-
-    const evaluatePreviewTerrain = (
+    const evalDiagTerrain = (
       sk: SkillConfig,
-      targetPoint: Vec2 | null,
-      targetUnit: UnitState | null,
-      obstacleImpacts: PreviewTerrainObstacle[]
+      targetPoint: Vec2 | null
     ): PreviewTerrain => {
       let blockedBy: string | null = null;
       let coveredBy: string[] = [];
       let arcOverWalls: string[] = [];
 
-      if (sk.trajectory !== 'none' && targetPoint !== null) {
-        const evidence = evaluateTrajectoryEvidence(
-          sk.trajectory,
-          actor.body,
-          targetUnit !== null ? targetUnit.body : targetPoint,
-          targetUnit !== null,
-          this.tuning.constants.directGroundHeight,
-          this.tuning.constants.arcHeight,
-          scenarioOrderedObstacles
-        );
-        blockedBy = evidence.blockedBy;
-        coveredBy = evidence.coveredBy;
-        arcOverWalls = evidence.arcOverWalls;
+      if (targetPoint !== null) {
+        if (sk.delivery.type === 'direct') {
+          const del = sk.delivery;
+          const tr = traceProjectileStatic(
+            {
+              actorId: actor.id,
+              team: actor.team,
+              type: 'direct',
+              filter: del.filter,
+              startXZ: { x: actor.body.x, z: actor.body.z },
+              aim: targetPoint,
+              actorRadius: actor.body.radius,
+              range: sk.range,
+              speedMmPerTick: del.speedMmPerTick,
+              radius: del.radius,
+              splashRadius: del.splashRadius,
+              canDamageObstacles: del.obstacleDamage > 0,
+            },
+            this.arena,
+            this.state.obstacles,
+            this.state.units,
+            this.tuning
+          );
+          blockedBy = tr.contact === 'obstacle' ? tr.contactId : null;
+          coveredBy = tr.coveredBy;
+        } else if (sk.delivery.type === 'arc') {
+          const tr = traceProjectileStatic(
+            {
+              actorId: actor.id,
+              team: actor.team,
+              type: 'arc',
+              filter: 'all_bodies',
+              startXZ: { x: actor.body.x, z: actor.body.z },
+              aim: targetPoint,
+              actorRadius: actor.body.radius,
+              range: sk.range,
+              speedMmPerTick: sk.delivery.speedMmPerTick,
+              radius: 0,
+              splashRadius: sk.radius ?? 0,
+              canDamageObstacles: (sk.obstacleDamage ?? 0) > 0,
+            },
+            this.arena,
+            this.state.obstacles,
+            this.state.units,
+            this.tuning
+          );
+          blockedBy = tr.contact === 'obstacle' ? tr.contactId : null;
+          arcOverWalls = tr.arcOverWalls;
+        } else if (sk.trajectory === 'ground') {
+          for (const obs of this.state.obstacles) {
+            if (obs.destroyed) continue;
+            if (!hasGroundLOS(actor.body, targetPoint, [obs])) {
+              blockedBy = obs.id;
+              break;
+            }
+          }
+        }
       }
 
       return {
@@ -3878,13 +4819,10 @@ export class CombatSimulation implements CombatEngine {
         coveredBy,
         arcOverWalls,
         coverDamageBps: this.tuning.constants.coverDamageBps,
-        obstacles: obstacleImpacts,
+        obstacles: [],
       };
     };
 
-    // Determine whether cast geometry can be evaluated even on invalid casts (§4.2)
-    // Keep diagnostic self endpoint strictly local so legacy targetPos stays null for invalid self casts.
-    let diagTargetUnit: UnitState | null = null;
     let geomTargetPos: Vec2 | null = null;
     let canEvalGeometry = false;
     if (skill) {
@@ -3892,9 +4830,9 @@ export class CombatSimulation implements CombatEngine {
         geomTargetPos = { x: actor.body.x, z: actor.body.z };
         canEvalGeometry = true;
       } else if (cmd.target.kind === 'unit') {
-        diagTargetUnit = this.unitById(cmd.target.id) ?? null;
-        if (diagTargetUnit) {
-          geomTargetPos = { x: diagTargetUnit.body.x, z: diagTargetUnit.body.z };
+        const u = this.unitById(cmd.target.id);
+        if (u) {
+          geomTargetPos = { x: u.body.x, z: u.body.z };
           canEvalGeometry = true;
         }
       } else if (cmd.target.kind === 'point') {
@@ -3905,11 +4843,10 @@ export class CombatSimulation implements CombatEngine {
       }
     }
 
-    // Preserve legacy baseFail('ACTOR_BROKEN') fields identically; attach only optional terrain (§4.2).
     if (isUnitBrokenAt(actor, this.state.tick)) {
       const extra: Partial<PreviewResult> = {};
       if (skill && canEvalGeometry) {
-        extra.terrain = evaluatePreviewTerrain(skill, geomTargetPos, diagTargetUnit, []);
+        extra.terrain = evalDiagTerrain(skill, geomTargetPos);
       }
       return baseFail('ACTOR_BROKEN', actor.id, extra);
     }
@@ -3932,39 +4869,31 @@ export class CombatSimulation implements CombatEngine {
           diagPosClass = classifyPosition(tgt.body, tgt.heading, actor.body);
         }
         if (skill) {
-          diagTraj = evaluateTrajectory(
-            skill.trajectory,
-            actor.body,
-            tgt.body,
-            true,
-            this.tuning.constants.directGroundHeight,
-            this.tuning.constants.arcHeight,
-            this.state.obstacles
-          );
+          const dt = evalDiagTerrain(skill, diagTargetPos);
+          diagTraj = dt.blockedBy ? 'blocked' : dt.coveredBy.length > 0 ? 'covered' : 'clear';
         }
       }
     } else if (cmd.target.kind === 'point') {
       diagTargetPos = { x: cmd.target.pos.x, z: cmd.target.pos.z };
-      // F-30: For Ren dash, report center displacement against maxDisplacement
       diagGap =
         skill?.kind === 'dash'
           ? ceilSqrt(distSqBig(actor.body, cmd.target.pos))
           : Math.max(0, ceilSqrt(distSqBig(actor.body, cmd.target.pos)) - actor.body.radius);
       if (skill) {
-        diagTraj = evaluateTrajectory(
-          skill.trajectory,
-          actor.body,
-          cmd.target.pos,
-          false,
-          this.tuning.constants.directGroundHeight,
-          this.tuning.constants.arcHeight,
-          this.state.obstacles
-        );
+        if (skill.trajectory === 'none') {
+          diagTraj = 'none';
+        } else {
+          const dt = evalDiagTerrain(skill, diagTargetPos);
+          diagTraj = dt.blockedBy ? 'blocked' : dt.coveredBy.length > 0 ? 'covered' : 'clear';
+        }
       }
     }
 
-    const effectiveRange =
-      skill ? (skill.kind === 'dash' ? (skill.maxDisplacement ?? skill.range) : skill.range) : null;
+    const effectiveRange = skill
+      ? skill.kind === 'dash'
+        ? (skill.maxDisplacement ?? skill.range)
+        : getSkillAcquisitionRange(skill)
+      : null;
 
     if (!v.ok || !skill) {
       const extra: Partial<PreviewResult> = {
@@ -3977,382 +4906,147 @@ export class CombatSimulation implements CombatEngine {
         positionClass: diagPosClass,
       };
       if (skill && canEvalGeometry) {
-        extra.terrain = evaluatePreviewTerrain(skill, geomTargetPos, diagTargetUnit, []);
+        extra.terrain = evalDiagTerrain(skill, geomTargetPos);
       }
       return baseFail(v.ok ? 'UNKNOWN_SKILL' : v.code, actor.id, extra);
     }
-
-    // F-10: Pass isPreview=true so fresh taunt preview computes affected enemies geometrically!
-    const fp = this.buildInitialFootprint(actor, skill, v.targetUnit, v.targetPos, null, true);
 
     const energyAfter = v.idempotentAura ? actor.resources.energy : actor.resources.energy - skill.energy;
     const readyTick = v.idempotentAura ? actor.readyTicks[cmd.slot] : T + skill.cooldownTicks;
     const castEndTick = T + skill.castTicks;
     const pulseTicks = skill.kind === 'taunt' ? [] : skill.pulseTicks.map((p) => T + skill.castTicks + p);
-    let recoverEndTick: number | null =
-      skill.channelTicks === null ? null : T + skill.castTicks + skill.channelTicks + skill.recoverTicks;
 
-    // F-14: Null-prototype-safe Map accumulators so even an enemy ID named "constructor" is safe!
-    const dmgMap = new Map<string, number>();
-    const brkMap = new Map<string, number>();
-    const healMap = new Map<string, number>();
-    const affectedSet = new Set<string>();
-
-    // Per-unit impact tracking for §4.2
-    const effectTicksMap = new Map<string, number[]>();
-    const breakTickMap = new Map<string, number | null>();
-    const lethalTickMap = new Map<string, number | null>();
-    const recordEffectTick = (uid: string, t: number): void => {
-      let arr = effectTicksMap.get(uid);
-      if (!arr) {
-        arr = [];
-        effectTicksMap.set(uid, arr);
-      }
-      arr.push(t);
-    };
-    const predictedObstacleImpacts: PreviewTerrainObstacle[] = [];
-
-    // Helper: clone unit statuses for time-accurate pulse simulation (F-11)
-    interface SimUnit {
-      u: UnitState;
-      hp: number;
-      brk: number;
-      statuses: StatusState[];
-    }
-    const makeSimUnit = (u: UnitState): SimUnit => ({
-      u,
-      hp: u.resources.hp,
-      brk: u.resources.break,
-      statuses: u.statuses.map((s) => ({ ...s })),
-    });
-    const expireSimStatuses = (su: SimUnit, atTick: number): void => {
-      const next: StatusState[] = [];
-      for (const st of su.statuses) {
-        if (st.untilTick <= atTick) {
-          if (st.id === 'broken') su.brk = 0;
-        } else {
-          next.push(st);
-        }
-      }
-      su.statuses = next;
-    };
-    const isSimBroken = (su: SimUnit, atTick: number): boolean =>
-      su.statuses.some((s) => s.id === 'broken' && isStatusActiveAt(s, atTick));
-    const simVulnBps = (su: SimUnit, atTick: number): number => {
-      const s = su.statuses.find((st) => st.id === 'vulnerable' && isStatusActiveAt(st, atTick));
-      return s ? s.magnitudeBps : 10000;
-    };
-
-    if (skill.kind === 'taunt') {
-      if (fp.kind === 'aura') {
-        for (const id of fp.affectedIds) affectedSet.add(id);
-      }
-    } else if (skill.kind === 'dash' && v.targetPos) {
-      // F-30 & F-04: Predict consecutive integer dash segments, test union with exact rational LOS, deduplicate victims
-      const segs = predictDashSegments(
-        actor.body,
-        v.targetPos,
-        actor.body.radius,
-        skill.dashStep!,
-        skill.channelTicks!,
-        this.arena,
-        this.state.obstacles,
-        solid
-      );
-      const hitExtra = skill.hitRadius ?? 0;
-      const simUnits = new Map<string, SimUnit>();
-      for (const u of this.state.units) {
-        if (u.alive && u.team !== actor.team) simUnits.set(u.id, makeSimUnit(u));
-      }
-      for (let idx = 0; idx < segs.length; idx++) {
-        const seg = segs[idx];
-        const hitTick = T + skill.castTicks + idx + 1;
-        for (const u of this.state.units) {
-          if (!u.alive || u.team === actor.team) continue;
-          if (affectedSet.has(u.id)) continue;
-          const hitDist = actor.body.radius + u.body.radius + hitExtra;
-          if (!pointCloserThanSegment(seg.from, seg.to, u.body, hitDist, true)) continue;
-          if (!hasRationalGroundLOSFromSegment(seg.from, seg.to, u.body, this.state.obstacles)) continue;
-
-          affectedSet.add(u.id);
-          recordEffectTick(u.id, hitTick);
-          const su = simUnits.get(u.id)!;
-          expireSimStatuses(su, hitTick);
-          const broken = isSimBroken(su, hitTick);
-          const vulnBps = simVulnBps(su, hitTick);
-          const raw = calculateDamage(skill.damage!, false, broken, vulnBps, this.tuning.constants);
-          const dmg = Math.min(su.hp, raw);
-          const brk = broken ? 0 : Math.min(u.resources.maxBreak - su.brk, skill.break!);
-          su.hp -= dmg;
-          su.brk += brk;
-          dmgMap.set(u.id, (dmgMap.get(u.id) ?? 0) + dmg);
-          brkMap.set(u.id, (brkMap.get(u.id) ?? 0) + brk);
-          if (su.hp <= 0) {
-            lethalTickMap.set(u.id, hitTick);
-          } else if (!broken && su.brk >= u.resources.maxBreak) {
-            su.brk = u.resources.maxBreak;
-            su.statuses.push({
-              id: 'broken',
-              sourceId: actor.id,
-              startTick: hitTick,
-              untilTick: hitTick + this.tuning.constants.brokenDurationTicks,
-              magnitudeBps: this.tuning.constants.brokenDamageBps,
-            });
-            breakTickMap.set(u.id, hitTick);
-          }
-        }
-      }
-    } else if (skill.kind === 'area' && fp.kind === 'circle') {
-      // F-11 & F-12: Clone BOTH units AND obstacles; evaluate per pulse with status expiration and cover destruction!
-      const clonedObstacles: ObstacleState[] = this.state.obstacles.map((o) => ({ ...o }));
-      const obsDestroyedTick = new Map<string, number>();
-      const obsHpBefore = new Map<string, number>();
-      for (const obs of clonedObstacles) {
-        if (!obs.destroyed && obs.maxHp > 0) {
-          obsHpBefore.set(obs.id, obs.hp);
-        }
-      }
-      const simUnits = new Map<string, SimUnit>();
-      for (const u of this.state.units) {
-        if (u.alive && u.team !== actor.team) simUnits.set(u.id, makeSimUnit(u));
-      }
-
-      const effRadius = fp.radius + fp.originRadius;
-      for (const p of skill.pulseTicks) {
-        const pTick = T + skill.castTicks + p;
-        // 1. Capture eligible victims using geometry existing at start of this pulse
-        const pulseVictims: SimUnit[] = [];
-        for (const u of this.state.units) {
-          const su = simUnits.get(u.id);
-          if (!su || su.hp <= 0) continue;
-          if (!isInCircleEffect(fp.center, effRadius, u.body)) continue;
-          if (!hasGroundLOS(fp.center, u.body, clonedObstacles)) continue;
-          pulseVictims.push(su);
-        }
-
-        // 2. Apply unit effects with time-accurate status expiration
-        for (const su of pulseVictims) {
-          affectedSet.add(su.u.id);
-          recordEffectTick(su.u.id, pTick);
-          expireSimStatuses(su, pTick);
-          const broken = isSimBroken(su, pTick);
-          const vulnBps = simVulnBps(su, pTick);
-          const raw = calculateDamage(skill.damage!, false, broken, vulnBps, this.tuning.constants);
-          const dmg = Math.min(su.hp, raw);
-          const brk = broken ? 0 : Math.min(su.u.resources.maxBreak - su.brk, skill.break!);
-          su.hp -= dmg;
-          su.brk += brk;
-          if (su.hp <= 0) {
-            if (!lethalTickMap.has(su.u.id)) lethalTickMap.set(su.u.id, pTick);
-          } else if (!broken && su.brk >= su.u.resources.maxBreak) {
-            su.brk = su.u.resources.maxBreak;
-            su.statuses.push({
-              id: 'broken',
-              sourceId: actor.id,
-              startTick: pTick,
-              untilTick: pTick + this.tuning.constants.brokenDurationTicks,
-              magnitudeBps: this.tuning.constants.brokenDamageBps,
-            });
-            if (!breakTickMap.has(su.u.id)) breakTickMap.set(su.u.id, pTick);
-          }
-          dmgMap.set(su.u.id, (dmgMap.get(su.u.id) ?? 0) + dmg);
-          brkMap.set(su.u.id, (brkMap.get(su.u.id) ?? 0) + brk);
-        }
-
-        // 3. Apply obstacle damage and destroy cover immediately for subsequent pulses (F-12)
-        const obsDmg = skill.obstacleDamage ?? 0;
-        if (obsDmg > 0) {
-          for (const obs of clonedObstacles) {
-            if (obs.destroyed || obs.maxHp <= 0) continue;
-            if (!circleIntersectsObstacleXZ(fp.center, effRadius, obs)) continue;
-            obs.hp = Math.max(0, obs.hp - obsDmg);
-            if (obs.hp <= 0) {
-              obs.destroyed = true;
-              if (!obsDestroyedTick.has(obs.id)) obsDestroyedTick.set(obs.id, pTick);
-            }
-          }
-        }
-      }
-
-      // Record destructible obstacles taking predicted damage in scenario order (§4.2)
-      const clonedById = new Map<string, ObstacleState>();
-      for (const o of clonedObstacles) clonedById.set(o.id, o);
-      for (const cfgObs of this.scenario.obstacles) {
-        const before = obsHpBefore.get(cfgObs.id);
-        if (before === undefined) continue;
-        const afterObs = clonedById.get(cfgObs.id);
-        if (!afterObs || afterObs.hp >= before) continue;
-        predictedObstacleImpacts.push({
-          id: cfgObs.id,
-          hpBefore: before,
-          hpAfter: afterObs.hp,
-          destroyedTick: obsDestroyedTick.get(cfgObs.id) ?? null,
-        });
-      }
-    } else if (v.targetUnit) {
-      const tgt = v.targetUnit;
-      affectedSet.add(tgt.id);
-      if (skill.kind === 'heal') {
-        let hp = tgt.resources.hp;
-        let totalHeal = 0;
-        for (const p of skill.pulseTicks) {
-          const pTick = T + skill.castTicks + p;
-          recordEffectTick(tgt.id, pTick);
-          const h = Math.min(tgt.resources.maxHp - hp, skill.heal!);
-          hp += h;
-          totalHeal += h;
-        }
-        healMap.set(tgt.id, totalHeal);
-      } else if (skill.kind === 'vulnerability') {
-        // Zero immediate damage, still record effect tick(s)
-        for (const p of skill.pulseTicks) {
-          recordEffectTick(tgt.id, T + skill.castTicks + p);
-        }
-      } else {
-        const cls = skill.kind === 'positionalMelee' ? classifyPosition(tgt.body, tgt.heading, actor.body) : null;
-        const baseDmg =
-          skill.kind === 'positionalMelee'
-            ? cls === 'rear'
-              ? skill.rearDamage!
-              : cls === 'flank'
-                ? skill.flankDamage!
-                : skill.damage!
-            : skill.damage!;
-        const baseBrk =
-          skill.kind === 'positionalMelee'
-            ? cls === 'rear'
-              ? skill.rearBreak!
-              : cls === 'flank'
-                ? skill.flankBreak!
-                : skill.break!
-            : skill.break!;
-
-        const su = makeSimUnit(tgt);
-        let lethalTick: number | null = null;
-        for (const p of skill.pulseTicks) {
-          if (su.hp <= 0) break;
-          const pTick = T + skill.castTicks + p;
-          recordEffectTick(tgt.id, pTick);
-          expireSimStatuses(su, pTick);
-          const broken = isSimBroken(su, pTick);
-          const vulnBps = simVulnBps(su, pTick);
-          const raw = calculateDamage(baseDmg, v.trajectory === 'covered', broken, vulnBps, this.tuning.constants);
-          const dmg = Math.min(su.hp, raw);
-          const brk = broken ? 0 : Math.min(tgt.resources.maxBreak - su.brk, baseBrk);
-          su.hp -= dmg;
-          su.brk += brk;
-          dmgMap.set(tgt.id, (dmgMap.get(tgt.id) ?? 0) + dmg);
-          brkMap.set(tgt.id, (brkMap.get(tgt.id) ?? 0) + brk);
-
-          if (su.hp <= 0) {
-            lethalTick = pTick;
-            lethalTickMap.set(tgt.id, pTick);
-            break;
-          }
-          if (!broken && su.brk >= tgt.resources.maxBreak) {
-            su.brk = tgt.resources.maxBreak;
-            su.statuses.push({
-              id: 'broken',
-              sourceId: actor.id,
-              startTick: pTick,
-              untilTick: pTick + this.tuning.constants.brokenDurationTicks,
-              magnitudeBps: this.tuning.constants.brokenDamageBps,
-            });
-            if (!breakTickMap.has(tgt.id)) breakTickMap.set(tgt.id, pTick);
-          }
-        }
-        // F-11: Early target death transitions unit-bound action to recovery at lethalTick!
-        if (lethalTick !== null) {
-          recoverEndTick = lethalTick + skill.recoverTicks;
-        }
-      }
+    if (skill.delivery.type === 'aura') {
+      const fp = this.buildInitialFootprint(actor, skill, v.targetUnit, v.targetPos, null, true);
+      const affectedIds = fp.kind === 'aura' ? [...fp.affectedIds] : [];
+      const terrain: PreviewTerrain = {
+        trajectoryKind: skill.trajectory,
+        blockedBy: null,
+        coveredBy: [],
+        arcOverWalls: [],
+        coverDamageBps: this.tuning.constants.coverDamageBps,
+        obstacles: [],
+      };
+      return {
+        ok: true,
+        code: null,
+        actorId: actor.id,
+        skillId: v.skillId,
+        targetId: null,
+        targetPos: v.targetPos,
+        range: effectiveRange,
+        currentGap: diagGap,
+        trajectory: v.trajectory,
+        footprint: fp,
+        affectedIds,
+        positionClass: null,
+        energyAfter,
+        readyTick,
+        castEndTick,
+        pulseTicks: [],
+        recoverEndTick: null,
+        predictedDamage: {},
+        predictedBreak: {},
+        predictedHealing: {},
+        path: [],
+        pathLength: null,
+        arrivalTicks: null,
+        terrain,
+        deliveries: [],
+        stopPos: null,
+        positionClasses: {},
+        interrupts: {},
+      };
     }
 
-    // Preserve canonical unit ordering for affectedIds
-    const affectedIds = this.state.units.filter((u) => affectedSet.has(u.id)).map((u) => u.id);
-
-    // Build §4.2 terrain summary for valid cast
-    const terrain = evaluatePreviewTerrain(
-      skill,
-      v.targetPos,
-      v.targetUnit,
-      predictedObstacleImpacts
+    const boardDeliveries = skill.kind === 'interrupt' ? this.getBoardDeliveries() : undefined;
+    const simOut = simulateCommitmentForecast(
+      this.state,
+      this.tuning,
+      this.arena,
+      this.scenarioObstacleOrder,
+      {
+        kind: 'proposed',
+        actorId: actor.id,
+        skillId: v.skillId,
+        targetUnitId: v.targetUnit ? v.targetUnit.id : null,
+        targetPos: v.targetPos,
+        lockedHeading: null,
+        boardDeliveries,
+      }
     );
 
-    // Build §4.2 impacts array for valid finite casts in canonical unit order
-    let impacts: PreviewImpact[] | undefined;
-    if (skill.kind !== 'taunt') {
-      impacts = [];
-      for (const u of this.state.units) {
-        const effTicks = effectTicksMap.get(u.id);
-        if (!effTicks || effTicks.length === 0) continue;
-        const firstImpactTick = effTicks[0];
-        const windows: PreviewImpactWindow[] = [];
-        // Currently active Broken/Vulnerable windows in observation order (§4.2)
-        for (const st of u.statuses) {
-          if (st.id !== 'broken' && st.id !== 'vulnerable') continue;
-          if (!isStatusActiveAt(st, T)) continue;
-          const activeEffectTicks = effTicks.filter((ht) => st.startTick <= ht && ht < st.untilTick);
-          windows.push({
-            id: st.id,
-            untilTick: st.untilTick,
-            activeAtFirstImpact: st.startTick <= firstImpactTick && firstImpactTick < st.untilTick,
-            activeEffectTicks,
-          });
-        }
-        impacts.push({
-          targetId: u.id,
-          effectTicks: [...effTicks],
-          firstImpactTick,
-          breakTick: breakTickMap.get(u.id) ?? null,
-          lethalTick: lethalTickMap.get(u.id) ?? null,
-          windows,
-        });
-      }
+    // Footprint: whole swept capsule for dash; first predicted delivery footprint otherwise (§9.1)
+    let fp: Footprint;
+    if (skill.delivery.type === 'dash') {
+      const lastSeg = simOut.deliveries[simOut.deliveries.length - 1];
+      const endPt = lastSeg
+        ? { x: lastSeg.impactPos.x, z: lastSeg.impactPos.z }
+        : { x: actor.body.x, z: actor.body.z };
+      fp = {
+        kind: 'capsule',
+        from: { x: actor.body.x, z: actor.body.z },
+        to: endPt,
+        radius: actor.body.radius + (skill.hitRadius ?? 0),
+      };
+    } else if (simOut.deliveries.length > 0) {
+      fp = cloneFootprint(simOut.deliveries[0].footprint);
+    } else {
+      fp = this.buildInitialFootprint(actor, skill, v.targetUnit, v.targetPos, null, true);
     }
 
-    // Build §4.2 interrupt projection strictly for valid Kurumi E (skill.kind === 'interrupt')
-    let interrupt: PreviewInterrupt | undefined;
+    const trajectory: TrajectoryResult =
+      skill.delivery.type === 'dash'
+        ? v.trajectory
+        : simOut.firstReleaseTrajectory !== 'none'
+          ? simOut.firstReleaseTrajectory
+          : v.trajectory;
+
+    const terrain: PreviewTerrain = {
+      trajectoryKind: skill.trajectory,
+      blockedBy: simOut.firstReleaseBlockedBy,
+      coveredBy: simOut.firstReleaseCoveredBy,
+      arcOverWalls: simOut.firstReleaseArcOverWalls,
+      coverDamageBps: this.tuning.constants.coverDamageBps,
+      obstacles: simOut.obstacleImpacts,
+    };
+
+    const primaryClass: PositionClass | null =
+      skill.kind === 'positionalMelee'
+        ? v.targetUnit && Object.hasOwn(simOut.positionClasses, v.targetUnit.id)
+          ? simOut.positionClasses[v.targetUnit.id]
+          : null
+        : diagPosClass;
+
+    let primaryInterrupt: PreviewInterrupt | undefined;
     if (skill.kind === 'interrupt' && v.targetUnit) {
-      const hitTick = T + skill.castTicks + (skill.pulseTicks[0] ?? 1);
-      const tgtFg = v.targetUnit.actions.foreground;
-      if (!tgtFg || (tgtFg.phase !== 'cast' && tgtFg.phase !== 'channel')) {
-        interrupt = {
-          actionId: null,
-          skillId: null,
-          hitTick,
-          channelEndTick: null,
-          nextEnemyImpactTick: null,
-          preventedTicks: [],
-          verdict: 'none',
-        };
+      if (Object.hasOwn(simOut.interrupts, v.targetUnit.id)) {
+        primaryInterrupt = simOut.interrupts[v.targetUnit.id];
       } else {
-        const tl = computeActionTimeline(tgtFg, T, this.tuning);
-        const channelEndTick = tl.channelEndTick;
-        const nextEnemyImpactTick = tl.nextImpactTick;
-        // Tie rule: allied effects resolve before enemy effects, so t >= hitTick prevents it
-        const preventedTicks = tl.remainingImpactTicks.filter(
-          (t) => t >= hitTick && (channelEndTick === null || t <= channelEndTick)
-        );
-        let verdict: PreviewInterrupt['verdict'];
-        if (preventedTicks.length === 0) {
-          verdict = 'tooLate';
-        } else if (lethalTickMap.get(v.targetUnit.id) !== undefined) {
-          verdict = 'kill';
-        } else if (breakTickMap.get(v.targetUnit.id) !== undefined) {
-          verdict = 'break';
+        const hitTick = T + skill.castTicks + (skill.pulseTicks[0] ?? 4) + (skill.delivery.type === 'lunge' ? skill.delivery.travelTicks : 1);
+        const tgtFg = v.targetUnit.actions.foreground;
+        if (!tgtFg || (tgtFg.phase !== 'cast' && tgtFg.phase !== 'channel')) {
+          primaryInterrupt = {
+            actionId: null,
+            skillId: null,
+            hitTick,
+            channelEndTick: null,
+            nextEnemyImpactTick: null,
+            preventedTicks: [],
+            verdict: 'none',
+          };
         } else {
-          verdict = 'interrupt';
+          const tl = computeActionTimeline(tgtFg, T, this.tuning, boardDeliveries);
+          primaryInterrupt = {
+            actionId: tgtFg.instanceId,
+            skillId: tgtFg.skillId,
+            hitTick,
+            channelEndTick: tl.channelEndTick,
+            nextEnemyImpactTick: tl.nextImpactTick,
+            preventedTicks: [],
+            verdict: 'tooLate',
+          };
         }
-        interrupt = {
-          actionId: tgtFg.instanceId,
-          skillId: tgtFg.skillId,
-          hitTick,
-          channelEndTick,
-          nextEnemyImpactTick,
-          preventedTicks,
-          verdict,
-        };
       }
     }
 
@@ -4365,37 +5059,39 @@ export class CombatSimulation implements CombatEngine {
       targetPos: v.targetPos,
       range: effectiveRange,
       currentGap: diagGap,
-      trajectory: v.trajectory,
+      trajectory,
       footprint: fp,
-      affectedIds,
-      positionClass: diagPosClass,
+      affectedIds: simOut.affectedIds,
+      positionClass: primaryClass,
       energyAfter,
       readyTick,
       castEndTick,
       pulseTicks,
-      recoverEndTick,
-      predictedDamage: toPlainRecord(dmgMap),
-      predictedBreak: toPlainRecord(brkMap),
-      predictedHealing: toPlainRecord(healMap),
-      path: [],
+      recoverEndTick: simOut.recoverEndTick,
+      predictedDamage: simOut.predictedDamage,
+      predictedBreak: simOut.predictedBreak,
+      predictedHealing: simOut.predictedHealing,
+      path: skill.delivery.type === 'lunge' ? simOut.lungePath : [],
       pathLength: null,
       arrivalTicks: null,
       terrain,
+      impacts: simOut.impacts as PreviewImpact[],
+      deliveries: simOut.deliveries,
+      stopPos: skill.delivery.type === 'lunge' ? simOut.stopPos : null,
+      positionClasses: simOut.positionClasses,
+      interrupts: simOut.interrupts,
     };
-    if (impacts !== undefined) {
-      result.impacts = impacts;
-    }
-    if (interrupt !== undefined) {
-      result.interrupt = interrupt;
+    if (primaryInterrupt !== undefined) {
+      result.interrupt = primaryInterrupt;
     }
     return result;
   }
 
   exportReplay(): CombatReplay {
     return {
-      schemaVersion: 3,
-      ruleset: 'tactical-v3',
-      replayVersion: 1,
+      schemaVersion: 4,
+      ruleset: 'tactical-v4',
+      replayVersion: 2,
       tuning: JSON.parse(JSON.stringify(this.tuning)) as TuningConfig,
       scenario: JSON.parse(JSON.stringify(this.scenario)) as ScenarioConfig,
       options: { disableSkills: Boolean(this.state.options.disableSkills) },

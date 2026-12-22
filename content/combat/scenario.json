@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 3,
-  "ruleset": "tactical-v3",
-  "id": "first_breach_v3",
+  "schemaVersion": 4,
+  "ruleset": "tactical-v4",
+  "id": "first_breach_v4",
   "displayName": "First Breach",
   "arena": {
     "width": 24000,

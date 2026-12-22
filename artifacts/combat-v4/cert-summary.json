@@ -1,0 +1,1217 @@
+{
+  "ruleset": "tactical-v4",
+  "schemaVersion": 4,
+  "commit": "9a95bc18817a1516b308d2d6d3ef59fbee4c5ab0",
+  "contentHashes": {
+    "tuning": "6da182761bc3cc64278d59c05f6c2170a6668ee51b7d3827ec42967cdb9e29ff",
+    "scenario": "cd73ee3948e21b1e62992ffb1c95e8837881a6786a396138094a18cd1a71da60"
+  },
+  "protectedContentEqualTo9a95bc1": true,
+  "v3ArtifactsUntouched": true,
+  "ownerReplayBlob": "1e04596e5c9d4f8d44067120b5b79015c19ede53",
+  "ownerReplayRejectedAt": "/schemaVersion",
+  "v3Divergence": {
+    "tactical-a": {
+      "ok": false,
+      "tick": 136,
+      "result": "running",
+      "error": {
+        "line": 14,
+        "code": "ASSERTION_FAILED",
+        "message": "Assertion failed: dead hound"
+      }
+    },
+    "tactical-b": {
+      "ok": false,
+      "tick": 220,
+      "result": "running",
+      "error": {
+        "line": 25,
+        "code": "ASSERTION_FAILED",
+        "message": "Assertion failed: dead mortar"
+      }
+    },
+    "tactical-c": {
+      "ok": false,
+      "tick": 496,
+      "result": "running",
+      "error": {
+        "line": 42,
+        "code": "ACTOR_DEAD",
+        "message": "Actor \"ally_manami\" is dead"
+      }
+    },
+    "tactical-d": {
+      "ok": false,
+      "tick": 624,
+      "result": "running",
+      "error": {
+        "line": 40,
+        "code": "ACTOR_BROKEN",
+        "message": "Actor \"ally_kurumi\" is broken"
+      }
+    },
+    "tactical-m": {
+      "ok": false,
+      "tick": 680,
+      "result": "running",
+      "error": {
+        "line": 47,
+        "code": "TARGET_DEAD",
+        "message": "Target \"enemy_sentinel\" is dead"
+      }
+    }
+  },
+  "baselines": {
+    "idle": {
+      "result": "defeat",
+      "endTick": 689,
+      "remainingEnemyHp": 2295,
+      "totalSkillDamage": 0,
+      "replayHash": "0706660c32963c258da4c293540c57883e3092b8e445fc4556fbb411cd2955ae",
+      "replayVerified": true
+    },
+    "rush": {
+      "result": "defeat",
+      "endTick": 654,
+      "remainingEnemyHp": 2304,
+      "totalSkillDamage": 0,
+      "replayHash": "9c98246c2c8069e6dcf88f20493e5a39e0d2950864869f154a0aaf96e70ccaa1",
+      "replayVerified": true
+    },
+    "spam": {
+      "result": "defeat",
+      "endTick": 1566,
+      "remainingEnemyHp": 418,
+      "totalSkillDamage": 1567,
+      "replayHash": "0171ef51c461a9ec2ce4c13b9ada34db56a0d35eaa7ac51e53535e37c2b603f9",
+      "replayVerified": true
+    },
+    "no-skills": {
+      "result": "defeat",
+      "endTick": 673,
+      "remainingEnemyHp": 2274,
+      "totalSkillDamage": 0,
+      "replayHash": "0c6eed89a8bdcea174cf3df819b3bbc088efdb5a83c8e1e9206073000cdef4fe",
+      "replayVerified": true
+    }
+  },
+  "routes": {
+    "tactical-a": {
+      "result": "victory",
+      "endTick": 841,
+      "survivingAllies": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 1399,
+      "commands": 28,
+      "tauntStarts": 1,
+      "skillSharePct": 83.1,
+      "meaningfulPilots": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "deaths": [
+        {
+          "id": "enemy_hound",
+          "tick": 113
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 495
+        },
+        {
+          "id": "enemy_mortar",
+          "tick": 841
+        }
+      ],
+      "interrupts": [
+        {
+          "actionId": 5,
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 85
+        },
+        {
+          "actionId": 15,
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 389
+        },
+        {
+          "actionId": 23,
+          "targetId": "enemy_mortar",
+          "skillId": "mortar_bomb",
+          "tick": 685
+        }
+      ],
+      "rearQs": [
+        {
+          "targetId": "enemy_hound",
+          "damage": 121,
+          "tick": 113
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 257
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 247,
+          "tick": 409
+        },
+        {
+          "targetId": "enemy_mortar",
+          "damage": 165,
+          "tick": 689
+        },
+        {
+          "targetId": "enemy_mortar",
+          "damage": 136,
+          "tick": 841
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 257
+        },
+        {
+          "targetId": "enemy_mortar",
+          "tick": 689
+        }
+      ],
+      "renLungeGaps": [
+        {
+          "tick": 96,
+          "targetId": "enemy_hound",
+          "gapMm": 1331
+        },
+        {
+          "tick": 240,
+          "targetId": "enemy_sentinel",
+          "gapMm": 605
+        },
+        {
+          "tick": 392,
+          "targetId": "enemy_sentinel",
+          "gapMm": 0
+        },
+        {
+          "tick": 672,
+          "targetId": "enemy_mortar",
+          "gapMm": 300
+        },
+        {
+          "tick": 824,
+          "targetId": "enemy_mortar",
+          "gapMm": 1
+        }
+      ],
+      "barrageOverWallSouth": [
+        {
+          "tick": 554,
+          "projectileId": 34,
+          "pos": {
+            "x": 17500,
+            "y": 0,
+            "z": 7600
+          }
+        },
+        {
+          "tick": 566,
+          "projectileId": 35,
+          "pos": {
+            "x": 17500,
+            "y": 0,
+            "z": 7600
+          }
+        },
+        {
+          "tick": 578,
+          "projectileId": 36,
+          "pos": {
+            "x": 17500,
+            "y": 0,
+            "z": 7600
+          }
+        }
+      ],
+      "manamiQHits": [
+        {
+          "tick": 94,
+          "targetId": "enemy_sentinel",
+          "damage": 202,
+          "trajectory": "clear",
+          "projectileId": 4
+        },
+        {
+          "tick": 94,
+          "targetId": "enemy_hound",
+          "damage": 202,
+          "trajectory": "clear",
+          "projectileId": 4
+        },
+        {
+          "tick": 473,
+          "targetId": "enemy_sentinel",
+          "damage": 202,
+          "trajectory": "clear",
+          "projectileId": 29
+        }
+      ],
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 578
+        }
+      ],
+      "amplifiedHits": [],
+      "multiMeleeAuto": [
+        {
+          "route": "tactical-a",
+          "deliveryId": 6,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "multiDirectBurst": [
+        {
+          "route": "tactical-a",
+          "deliveryId": 4,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "multiHealBurst": [
+        {
+          "route": "tactical-a",
+          "deliveryId": 17,
+          "recipients": [
+            "ally_manami",
+            "ally_simone"
+          ]
+        },
+        {
+          "route": "tactical-a",
+          "deliveryId": 20,
+          "recipients": [
+            "ally_manami",
+            "ally_simone"
+          ]
+        },
+        {
+          "route": "tactical-a",
+          "deliveryId": 33,
+          "recipients": [
+            "ally_ren",
+            "ally_kurumi"
+          ]
+        }
+      ],
+      "multiVulnBurst": [
+        {
+          "route": "tactical-a",
+          "deliveryId": 3,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "replayHash": "bdc2a7a33dbf30ccd0400baf88b03104cee907570c703e82f2488fc4770ecc6e",
+      "replayVerified": true
+    },
+    "tactical-b": {
+      "result": "victory",
+      "endTick": 1109,
+      "survivingAllies": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 891,
+      "commands": 32,
+      "tauntStarts": 1,
+      "skillSharePct": 76.3,
+      "meaningfulPilots": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "deaths": [
+        {
+          "id": "enemy_mortar",
+          "tick": 249
+        },
+        {
+          "id": "enemy_hound",
+          "tick": 579
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 1109
+        }
+      ],
+      "interrupts": [
+        {
+          "actionId": 3,
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 85
+        },
+        {
+          "actionId": 14,
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 377
+        }
+      ],
+      "rearQs": [
+        {
+          "targetId": "enemy_mortar",
+          "damage": 247,
+          "tick": 193
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 381
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 541
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 689
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 247,
+          "tick": 849
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_hound",
+          "tick": 357
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 402
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 845
+        }
+      ],
+      "renLungeGaps": [
+        {
+          "tick": 176,
+          "targetId": "enemy_mortar",
+          "gapMm": 587
+        },
+        {
+          "tick": 364,
+          "targetId": "enemy_sentinel",
+          "gapMm": 631
+        },
+        {
+          "tick": 524,
+          "targetId": "enemy_sentinel",
+          "gapMm": 1
+        },
+        {
+          "tick": 672,
+          "targetId": "enemy_sentinel",
+          "gapMm": 1
+        },
+        {
+          "tick": 832,
+          "targetId": "enemy_sentinel",
+          "gapMm": 1
+        },
+        {
+          "tick": 1072,
+          "targetId": "enemy_sentinel",
+          "gapMm": 1
+        }
+      ],
+      "barrageOverWallSouth": [],
+      "manamiQHits": [
+        {
+          "tick": 155,
+          "targetId": "enemy_mortar",
+          "damage": 202,
+          "trajectory": "clear",
+          "projectileId": 9
+        },
+        {
+          "tick": 465,
+          "targetId": "enemy_hound",
+          "damage": 135,
+          "trajectory": "clear",
+          "projectileId": 27
+        }
+      ],
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 237
+        },
+        {
+          "id": "cover_south",
+          "tick": 1014
+        }
+      ],
+      "amplifiedHits": [],
+      "multiMeleeAuto": [
+        {
+          "route": "tactical-b",
+          "deliveryId": 6,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-b",
+          "deliveryId": 10,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-b",
+          "deliveryId": 15,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-b",
+          "deliveryId": 23,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-b",
+          "deliveryId": 26,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "multiDirectBurst": [
+        {
+          "route": "tactical-b",
+          "deliveryId": 6,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "multiHealBurst": [
+        {
+          "route": "tactical-b",
+          "deliveryId": 29,
+          "recipients": [
+            "ally_manami",
+            "ally_simone"
+          ]
+        }
+      ],
+      "multiVulnBurst": [],
+      "replayHash": "78fc8ed16e2ac026505d3f3d608c0d61876faa899a744a0d4d96d7831e89965b",
+      "replayVerified": true
+    },
+    "tactical-c": {
+      "result": "victory",
+      "endTick": 1161,
+      "survivingAllies": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 1098,
+      "commands": 31,
+      "tauntStarts": 1,
+      "skillSharePct": 77.5,
+      "meaningfulPilots": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "deaths": [
+        {
+          "id": "enemy_hound",
+          "tick": 159
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 694
+        },
+        {
+          "id": "enemy_mortar",
+          "tick": 1161
+        }
+      ],
+      "interrupts": [
+        {
+          "actionId": 4,
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 85
+        },
+        {
+          "actionId": 22,
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_slam",
+          "tick": 621
+        }
+      ],
+      "rearQs": [
+        {
+          "targetId": "enemy_hound",
+          "damage": 165,
+          "tick": 113
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 371,
+          "tick": 373
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 521
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 665
+        },
+        {
+          "targetId": "enemy_mortar",
+          "damage": 165,
+          "tick": 841
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_hound",
+          "tick": 113
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 353
+        },
+        {
+          "targetId": "enemy_mortar",
+          "tick": 1001
+        }
+      ],
+      "renLungeGaps": [
+        {
+          "tick": 96,
+          "targetId": "enemy_hound",
+          "gapMm": 1331
+        },
+        {
+          "tick": 356,
+          "targetId": "enemy_sentinel",
+          "gapMm": 605
+        },
+        {
+          "tick": 504,
+          "targetId": "enemy_sentinel",
+          "gapMm": 0
+        },
+        {
+          "tick": 648,
+          "targetId": "enemy_sentinel",
+          "gapMm": 0
+        },
+        {
+          "tick": 824,
+          "targetId": "enemy_mortar",
+          "gapMm": 301
+        },
+        {
+          "tick": 984,
+          "targetId": "enemy_mortar",
+          "gapMm": 1
+        },
+        {
+          "tick": 1144,
+          "targetId": "enemy_mortar",
+          "gapMm": 1
+        }
+      ],
+      "barrageOverWallSouth": [],
+      "manamiQHits": [
+        {
+          "tick": 94,
+          "targetId": "enemy_hound",
+          "damage": 135,
+          "trajectory": "clear",
+          "projectileId": 5
+        }
+      ],
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 885
+        }
+      ],
+      "amplifiedHits": [
+        {
+          "tick": 373,
+          "skillId": "ren_back_melee",
+          "targetId": "enemy_sentinel",
+          "damage": 371
+        }
+      ],
+      "multiMeleeAuto": [
+        {
+          "route": "tactical-c",
+          "deliveryId": 6,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-c",
+          "deliveryId": 10,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "multiDirectBurst": [],
+      "multiHealBurst": [
+        {
+          "route": "tactical-c",
+          "deliveryId": 41,
+          "recipients": [
+            "ally_manami",
+            "ally_simone"
+          ]
+        }
+      ],
+      "multiVulnBurst": [],
+      "replayHash": "10dcfbc50e6d92d708e86b99b5b27630233fb973b16f3239fe3c6cb8bd04af31",
+      "replayVerified": true
+    },
+    "tactical-d": {
+      "result": "victory",
+      "endTick": 954,
+      "survivingAllies": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 601,
+      "commands": 28,
+      "tauntStarts": 1,
+      "skillSharePct": 70.5,
+      "meaningfulPilots": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "deaths": [
+        {
+          "id": "enemy_mortar",
+          "tick": 233
+        },
+        {
+          "id": "enemy_hound",
+          "tick": 714
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 954
+        }
+      ],
+      "interrupts": [
+        {
+          "actionId": 3,
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 85
+        },
+        {
+          "actionId": 26,
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 749
+        }
+      ],
+      "rearQs": [
+        {
+          "targetId": "enemy_mortar",
+          "damage": 186,
+          "tick": 233
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 453
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 247,
+          "tick": 601
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_hound",
+          "tick": 449
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 474
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 794
+        }
+      ],
+      "renLungeGaps": [
+        {
+          "tick": 216,
+          "targetId": "enemy_mortar",
+          "gapMm": 587
+        },
+        {
+          "tick": 436,
+          "targetId": "enemy_sentinel",
+          "gapMm": 552
+        },
+        {
+          "tick": 584,
+          "targetId": "enemy_sentinel",
+          "gapMm": 1
+        },
+        {
+          "tick": 736,
+          "targetId": "enemy_sentinel",
+          "gapMm": 1
+        }
+      ],
+      "barrageOverWallSouth": [],
+      "manamiQHits": [
+        {
+          "tick": 230,
+          "targetId": "enemy_mortar",
+          "damage": 202,
+          "trajectory": "clear",
+          "projectileId": 17
+        },
+        {
+          "tick": 794,
+          "targetId": "enemy_sentinel",
+          "damage": 135,
+          "trajectory": "clear",
+          "projectileId": 43
+        },
+        {
+          "tick": 954,
+          "targetId": "enemy_sentinel",
+          "damage": 59,
+          "trajectory": "clear",
+          "projectileId": 50
+        }
+      ],
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 170
+        }
+      ],
+      "amplifiedHits": [],
+      "multiMeleeAuto": [
+        {
+          "route": "tactical-d",
+          "deliveryId": 6,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-d",
+          "deliveryId": 10,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-d",
+          "deliveryId": 14,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-d",
+          "deliveryId": 40,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-d",
+          "deliveryId": 42,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-d",
+          "deliveryId": 45,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-d",
+          "deliveryId": 51,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-d",
+          "deliveryId": 56,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        },
+        {
+          "route": "tactical-d",
+          "deliveryId": 59,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "multiDirectBurst": [
+        {
+          "route": "tactical-d",
+          "deliveryId": 30,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "multiHealBurst": [
+        {
+          "route": "tactical-d",
+          "deliveryId": 20,
+          "recipients": [
+            "ally_ren",
+            "ally_manami"
+          ]
+        }
+      ],
+      "multiVulnBurst": [
+        {
+          "route": "tactical-d",
+          "deliveryId": 26,
+          "recipients": [
+            "enemy_sentinel",
+            "enemy_hound"
+          ]
+        }
+      ],
+      "replayHash": "478ffe00a5f26da5aaaa0974870a319d8204a626035a61f50f638e64e31e4b62",
+      "replayVerified": true
+    }
+  },
+  "diagnosticM": {
+    "tick": 135,
+    "damage": 141,
+    "trajectory": "covered"
+  },
+  "sharedEvidence": {
+    "meleeAuto": [
+      {
+        "route": "tactical-a",
+        "deliveryId": 6,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-b",
+        "deliveryId": 6,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-b",
+        "deliveryId": 10,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-b",
+        "deliveryId": 15,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-b",
+        "deliveryId": 23,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-b",
+        "deliveryId": 26,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-c",
+        "deliveryId": 6,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-c",
+        "deliveryId": 10,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 6,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 10,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 14,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 40,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 42,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 45,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 51,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 56,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 59,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      }
+    ],
+    "directBurst": [
+      {
+        "route": "tactical-a",
+        "deliveryId": 4,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-b",
+        "deliveryId": 6,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 30,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      }
+    ],
+    "healBurst": [
+      {
+        "route": "tactical-a",
+        "deliveryId": 17,
+        "recipients": [
+          "ally_manami",
+          "ally_simone"
+        ]
+      },
+      {
+        "route": "tactical-a",
+        "deliveryId": 20,
+        "recipients": [
+          "ally_manami",
+          "ally_simone"
+        ]
+      },
+      {
+        "route": "tactical-a",
+        "deliveryId": 33,
+        "recipients": [
+          "ally_ren",
+          "ally_kurumi"
+        ]
+      },
+      {
+        "route": "tactical-b",
+        "deliveryId": 29,
+        "recipients": [
+          "ally_manami",
+          "ally_simone"
+        ]
+      },
+      {
+        "route": "tactical-c",
+        "deliveryId": 41,
+        "recipients": [
+          "ally_manami",
+          "ally_simone"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 20,
+        "recipients": [
+          "ally_ren",
+          "ally_manami"
+        ]
+      }
+    ],
+    "vulnBurst": [
+      {
+        "route": "tactical-a",
+        "deliveryId": 3,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      },
+      {
+        "route": "tactical-d",
+        "deliveryId": 26,
+        "recipients": [
+          "enemy_sentinel",
+          "enemy_hound"
+        ]
+      }
+    ]
+  },
+  "gates": {
+    "protectedContent": "PASS",
+    "baselines": "PASS",
+    "tacticalWins": "PASS",
+    "qualityA": "PASS",
+    "sharedMultiTarget": "PASS",
+    "ownerReadability": "PENDING"
+  }
+}

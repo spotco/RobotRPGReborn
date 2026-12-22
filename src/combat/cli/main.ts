@@ -5,6 +5,8 @@ import {
   canonicalStringify,
   CombatSession,
   createCombat,
+  isLegacyV3ReplayMismatch,
+  LEGACY_V3_REPLAY_MESSAGE,
   parseStrictJson,
   parseTimeToTicks,
   runAndVerifyReplay,
@@ -51,7 +53,7 @@ function parseCliArgs(argv: string[]): { subcommand: string | null; positionals:
   const opts: GlobalOpts = {
     tuningPath: 'content/combat/tuning.json',
     scenarioPath: 'content/combat/scenario.json',
-    statePath: '.combat/session-v3.json',
+    statePath: '.combat/session-v4.json',
     json: false,
     disableSkills: false,
     continueOnError: false,
@@ -167,7 +169,7 @@ function loadAndValidateContent(
 
 function saveSession(statePath: string, controller: DslController): void {
   const session: CombatSession = {
-    version: 3,
+    version: 4,
     replay: controller.engine.exportReplay(),
     controller: controller.exportState(),
   };
@@ -263,18 +265,26 @@ function loadSession(
       return { ok: false, code: EXIT_SESSION_FS, message: `Unknown session field "${k}"` };
     }
   }
-  if (obj.version !== 3 || !obj.replay) {
-    return { ok: false, code: EXIT_SESSION_FS, message: 'Invalid session schema (expected version 3 with replay)' };
+  if (obj.version !== 4) {
+    return {
+      ok: false,
+      code: EXIT_SESSION_FS,
+      message: `Invalid session schema at /version (expected 4, got ${JSON.stringify(obj.version)})`,
+    };
+  }
+  if (!obj.replay) {
+    return { ok: false, code: EXIT_SESSION_FS, message: 'Invalid session schema (missing replay)' };
   }
 
   // Single-pass verified replay execution capturing final step events (F-16)
   const playback = runAndVerifyReplay(obj.replay);
   if (!playback.verification.ok || !playback.engine) {
     const v = playback.verification;
+    const legacyHint = isLegacyV3ReplayMismatch(v) ? ` (${LEGACY_V3_REPLAY_MESSAGE})` : '';
     return {
       ok: false,
       code: EXIT_REPLAY_MISMATCH,
-      message: `Session replay verification failed at ${v.mismatchPath ?? ''}: expected ${JSON.stringify(v.expected)}, got ${JSON.stringify(v.actual)}`,
+      message: `Session replay verification failed at ${v.mismatchPath ?? ''}: expected ${JSON.stringify(v.expected)}, got ${JSON.stringify(v.actual)}${legacyHint}`,
     };
   }
 
@@ -413,7 +423,7 @@ function startStaticServer(host: string, port: number, tuningPath: string, scena
   });
 
   server.listen(port, host, () => {
-    process.stdout.write(`Serving RobotRPG Tactical Combat v3 at http://${host}:${port}/\n`);
+    process.stdout.write(`Serving RobotRPG Tactical Combat v4 at http://${host}:${port}/\n`);
   });
 }
 
@@ -442,8 +452,8 @@ function main(): void {
     }
     const okPayload = {
       ok: true,
-      schemaVersion: 3,
-      ruleset: 'tactical-v3',
+      schemaVersion: 4,
+      ruleset: 'tactical-v4',
       scenarioId: res.scenario.id,
       tuningIssues: [],
       scenarioIssues: [],
@@ -682,11 +692,10 @@ function main(): void {
     }
     const ver = verifyReplay(parsedJson.value);
     if (!ver.ok) {
-      errOut(
-        ver,
-        `REPLAY MISMATCH at ${ver.mismatchPath} (tick ${ver.tick}): expected ${JSON.stringify(ver.expected)}, got ${JSON.stringify(ver.actual)}`,
-        opts.json
-      );
+      const legacyText = isLegacyV3ReplayMismatch(ver)
+        ? `${LEGACY_V3_REPLAY_MESSAGE} (at ${ver.mismatchPath})`
+        : `REPLAY MISMATCH at ${ver.mismatchPath} (tick ${ver.tick}): expected ${JSON.stringify(ver.expected)}, got ${JSON.stringify(ver.actual)}`;
+      errOut(ver, legacyText, opts.json);
       process.exit(EXIT_REPLAY_MISMATCH);
     }
     out(ver, `REPLAY VERIFIED (tick ${ver.tick})`, opts.json);

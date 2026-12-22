@@ -8,12 +8,16 @@ import {
   CombatReplay,
   computeActionTimeline,
   createCombat,
+  DeliveryForecast,
   DslExecutionResult,
   formatRealSeconds,
   formatSimSeconds,
   formatTickBoundary,
   formatTickDuration,
   formatTimeLegend,
+  getSkillAcquisitionRange,
+  isLegacyV3ReplayMismatch,
+  LEGACY_V3_REPLAY_MESSAGE,
   Observation,
   PreviewResult,
   QueuableCommand,
@@ -42,8 +46,8 @@ import { PlaybackClock, PlaybackSpeed } from './playback-clock';
 export type { BrowserAutopause, BrowserPauseEvent, PauseCause, PlaybackSpeed };
 
 export interface RobotRpgApi {
-  readonly version: '3.0.0';
-  readonly ruleset: 'tactical-v3';
+  readonly version: '4.0.0';
+  readonly ruleset: 'tactical-v4';
 
   observe(): Observation;
   observeText(mode?: 'compact' | 'full'): string;
@@ -291,15 +295,15 @@ export class CombatBrowserController {
                 : null,
           startedTick: ev.tick,
         });
-      }
-      if (ev.type === 'hit' && ev.damage !== null) {
+      } else if (ev.type === 'hit' && ev.damage !== null) {
         const actorName = ev.actorId ? (byId.get(ev.actorId)?.displayName ?? ev.actorId) : '?';
         const targetName = ev.targetId ? (byId.get(ev.targetId)?.displayName ?? ev.targetId) : '?';
         const sk = ev.skillId ? ` [${ev.displayName ?? ev.skillId}]` : '';
+        const cls = ev.positionClass ? ` ${ev.positionClass.toUpperCase()}` : '';
         this.recentHits.push({
           eventId: ev.id,
           tick: ev.tick,
-          text: `${formatTickBoundary(ev.tick)} ${actorName}→${targetName}: -${ev.damage}${sk}`,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${actorName}→${targetName}: -${ev.damage}${cls}${sk}`,
           kind: ev.skillId ? 'decisive' : 'routine',
         });
       } else if (ev.type === 'heal' && ev.healing !== null && ev.healing > 0) {
@@ -308,15 +312,23 @@ export class CombatBrowserController {
         this.recentHits.push({
           eventId: ev.id,
           tick: ev.tick,
-          text: `${formatTickBoundary(ev.tick)} ${actorName}→${targetName}: +${ev.healing} HP`,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${actorName}→${targetName}: +${ev.healing} HP`,
           kind: 'heal',
+        });
+      } else if (ev.type === 'status_applied' && ev.targetId && ev.statusId === 'vulnerable') {
+        const targetName = byId.get(ev.targetId)?.displayName ?? ev.targetId;
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${targetName} VULN until ${formatTickBoundary(ev.untilTick ?? ev.tick)}`,
+          kind: 'decisive',
         });
       } else if (ev.type === 'break_start' && ev.targetId) {
         const targetName = byId.get(ev.targetId)?.displayName ?? ev.targetId;
         this.recentHits.push({
           eventId: ev.id,
           tick: ev.tick,
-          text: `${formatTickBoundary(ev.tick)} ${targetName} BROKEN!`,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${targetName} BROKEN!`,
           kind: 'decisive',
         });
       } else if (ev.type === 'skill_interrupt' && ev.targetId) {
@@ -324,7 +336,14 @@ export class CombatBrowserController {
         this.recentHits.push({
           eventId: ev.id,
           tick: ev.tick,
-          text: `${formatTickBoundary(ev.tick)} ${targetName} INTERRUPTED!`,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${targetName} INTERRUPTED!`,
+          kind: 'decisive',
+        });
+      } else if (ev.type === 'obstacle_destroyed' && ev.obstacleId) {
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} Cover ${ev.obstacleId} DESTROYED`,
           kind: 'decisive',
         });
       }
@@ -435,8 +454,8 @@ export class CombatBrowserController {
     const self = this;
     window.__ROBOT_RPG_LAYOUT__ = () => self.view.getLayoutSnapshot();
     window.__ROBOT_RPG__ = {
-      version: '3.0.0',
-      ruleset: 'tactical-v3',
+      version: '4.0.0',
+      ruleset: 'tactical-v4',
 
       observe(): Observation {
         return self.engine.observe();
@@ -581,6 +600,11 @@ export class CombatBrowserController {
         };
         const playback = runAndVerifyReplay(replay);
         if (!playback.verification.ok || !playback.engine) {
+          if (isLegacyV3ReplayMismatch(playback.verification)) {
+            throw new Error(
+              `${LEGACY_V3_REPLAY_MESSAGE} (${playback.verification.mismatchPath ?? ''})`
+            );
+          }
           throw new Error(`Replay verification failed at ${playback.verification.mismatchPath ?? ''}`);
         }
         self.engine = playback.engine;
@@ -724,7 +748,7 @@ export class CombatBrowserController {
       skillId,
       displayName: sCfg.displayName,
       targetMode: sCfg.target,
-      range: sCfg.kind === 'dash' ? (sCfg.maxDisplacement ?? sCfg.range) : sCfg.range,
+      range: sCfg.kind === 'dash' ? (sCfg.maxDisplacement ?? sCfg.range) : getSkillAcquisitionRange(sCfg),
       hoverWorld: null,
       hoverUnitId: null,
       preview: null,
@@ -1487,12 +1511,16 @@ export class CombatBrowserController {
       const skName = sk?.displayName ?? cause.skillId ?? 'Skill';
       let timing = '';
       if (actor?.actions.foreground && actor.actions.foreground.instanceId === cause.actionId) {
-        const tl = computeActionTimeline(actor.actions.foreground, obs.tick, this.engine.tuning);
+        const tl = computeActionTimeline(actor.actions.foreground, obs.tick, this.engine.tuning, obs.deliveries);
+        const launchTxt =
+          tl.remainingLaunchTicks.length > 0
+            ? `LAUNCH ${formatTickBoundary(tl.remainingLaunchTicks[0])} · `
+            : '';
         if (tl.nextImpactTick !== null) {
           const d = Math.max(0, tl.nextImpactTick - obs.tick);
           timing = tl.isSweep
             ? `SWEEP ${formatTickDuration(d)} · ${formatSimSeconds(d)} · ${formatRealSeconds(d, speed)}`
-            : `HIT ${formatTickDuration(d)} · ${formatSimSeconds(d)} · ${formatRealSeconds(d, speed)}`;
+            : `${launchTxt}HIT ${formatTickBoundary(tl.nextImpactTick)} (${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})`;
         }
       }
       return [actorName, skName, timing, cause.cue].filter(Boolean).join(' · ');
@@ -1752,10 +1780,10 @@ export class CombatBrowserController {
       if (elAction) {
         const parts: string[] = [];
         if (u.actions.foreground) {
-          const tl = computeActionTimeline(u.actions.foreground, obs.tick, this.engine.tuning);
+          const tl = computeActionTimeline(u.actions.foreground, obs.tick, this.engine.tuning, obs.deliveries);
           const remTxt = tl.phaseRemainingTicks !== null ? formatTickDuration(tl.phaseRemainingTicks) : '∞';
           const hitTxt =
-            !tl.isRecovering && tl.nextImpactTick !== null
+            tl.nextImpactTick !== null
               ? ` · ${tl.isSweep ? 'SWEEP' : 'HIT'} ${formatTickDuration(Math.max(0, tl.nextImpactTick - obs.tick))}`
               : '';
           parts.push(`${u.actions.foreground.displayName} · ${u.actions.foreground.phase.toUpperCase()} ${remTxt}${hitTxt}`);
@@ -1798,10 +1826,11 @@ export class CombatBrowserController {
       fg: NonNullable<UnitObservation['actions']['foreground']>,
       isAlly: boolean
     ): string => {
-      const tl = computeActionTimeline(fg, obs.tick, this.engine.tuning);
+      const tl = computeActionTimeline(fg, obs.tick, this.engine.tuning, obs.deliveries);
       const pct = fg.totalTicks ? Math.round((fg.elapsedTicks / fg.totalTicks) * 100) : 100;
       const rem = tl.phaseRemainingTicks !== null ? formatTickDuration(tl.phaseRemainingTicks) : '∞';
-      const noThreat = !isAlly && (tl.isRecovering || tl.remainingImpactCount <= 0);
+      const hasLiveWork = tl.remainingImpactCount > 0 || tl.inFlightCount > 0 || tl.visibleZoneEndTick !== null;
+      const noThreat = !isAlly && !hasLiveWork;
 
       const mark = this.originalMarks.get(fg.instanceId);
       let markLine = '';
@@ -1825,14 +1854,25 @@ export class CombatBrowserController {
       }
 
       let impactLine = '';
-      if (!noThreat && tl.nextImpactTick !== null) {
+      const launchBit =
+        tl.remainingLaunchTicks.length > 0
+          ? `Launch ${formatTickBoundary(tl.remainingLaunchTicks[0])} · `
+          : '';
+      const flightBit =
+        tl.inFlightCount > 0
+          ? `In flight (${tl.inFlightCount}) · `
+          : tl.visibleZoneEndTick !== null
+            ? `Active through ${formatTickBoundary(tl.visibleZoneEndTick)} · `
+            : '';
+
+      if (hasLiveWork && tl.nextImpactTick !== null) {
         const d = Math.max(0, tl.nextImpactTick - obs.tick);
         const label = tl.isSweep ? 'SWEEP' : 'HIT';
         const ticksList = tl.remainingImpactTicks.map((t) => formatTickBoundary(t)).join(', ');
         const tail = tl.isSweep
           ? `${tl.remainingImpactCount} checks [${ticksList}]`
           : `${tl.remainingImpactCount} left [${ticksList}]`;
-        impactLine = `<div class="mon-loc">${label} ${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)} · ${tail}</div>`;
+        impactLine = `<div class="mon-loc">${flightBit}${launchBit}${label} ${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)} · ${tail}</div>`;
       } else if (tl.isRecovering && tl.recoveryEndTick !== null) {
         impactLine = `<div class="mon-loc muted">No remaining threat · Rec until ${formatTickBoundary(tl.recoveryEndTick)}</div>`;
       } else if (noThreat) {
@@ -1848,6 +1888,48 @@ export class CombatBrowserController {
         ${dangerLine}
         ${impactLine}
       </div>`;
+    };
+
+    const renderDetachedDeliveryBlocks = (ownerId: string, isAlly: boolean): string => {
+      const owner = byId.get(ownerId);
+      const fgActionId = owner?.actions.foreground?.instanceId ?? null;
+      const detached = obs.deliveries.filter(
+        (d) => d.actorId === ownerId && (d.actionId === null || d.actionId !== fgActionId)
+      );
+      if (detached.length === 0) return '';
+      const groups = new Map<string, DeliveryForecast[]>();
+      for (const d of detached) {
+        const key = d.actionId !== null ? `act:${d.actionId}` : `basic:${d.source}`;
+        const list = groups.get(key) ?? [];
+        list.push(d);
+        groups.set(key, list);
+      }
+      const entries = Array.from(groups.values()).map((list) => {
+        const soonest = Math.min(...list.map((d) => d.impactTick));
+        const actionId = list[0].actionId ?? Number.MAX_SAFE_INTEGER;
+        return { list, soonest, actionId };
+      });
+      entries.sort((a, b) => a.soonest - b.soonest || a.actionId - b.actionId);
+      const blocks: string[] = [];
+      for (const { list, soonest } of entries) {
+        const first = list[0];
+        const skName =
+          first.skillId && this.engine.tuning.skills[first.skillId]
+            ? this.engine.tuning.skills[first.skillId].displayName
+            : first.source === 'autoHeal'
+              ? 'Auto Heal'
+              : 'Basic Attack';
+        const dTicks = Math.max(0, soonest - obs.tick);
+        const isZone = list.every((d) => d.zoneId !== null);
+        const stateTag = isZone
+          ? `Active through ${formatTickBoundary(Math.max(...list.map((d) => d.lastCheckTick + 1)))}`
+          : `In flight (${list.length})`;
+        blocks.push(`<div class="mon-skill ${isAlly ? 'ally-sk' : 'danger'}">
+          <div class="mon-skill-top"><span>${escapeHtml(skName)}</span><span>${stateTag}</span></div>
+          <div class="mon-loc">HIT ${formatTickBoundary(soonest)} (${formatTickDuration(dTicks)} / ${formatRealSeconds(dTicks, speed)})</div>
+        </div>`);
+      }
+      return blocks.join('');
     };
 
     const livingEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive);
@@ -1882,16 +1964,56 @@ export class CombatBrowserController {
       this.monitorAlliesEmpty = this.elMonitorPinned.querySelector('#mon-allies-empty');
     }
 
-    const aliveEnemyIds = new Set(livingEnemies.map((e) => e.id));
+    const detachedDeadEnemies = obs.units.filter(
+      (u) =>
+        u.team === 'enemy' &&
+        !u.alive &&
+        obs.deliveries.some((d) => d.actorId === u.id)
+    );
+    const enemyCanonIdx = new Map<string, number>();
+    obs.units.forEach((u, i) => enemyCanonIdx.set(u.id, i));
+    const enemySoonestDeadline = (u: UnitObservation): { tick: number; actionId: number } => {
+      let bestTick = Number.MAX_SAFE_INTEGER;
+      let bestActId = Number.MAX_SAFE_INTEGER;
+      for (const d of obs.deliveries) {
+        if (d.actorId !== u.id) continue;
+        const actId = d.actionId ?? Number.MAX_SAFE_INTEGER;
+        if (d.impactTick < bestTick || (d.impactTick === bestTick && actId < bestActId)) {
+          bestTick = d.impactTick;
+          bestActId = actId;
+        }
+      }
+      if (u.alive && u.actions.foreground) {
+        const tl = computeActionTimeline(u.actions.foreground, obs.tick, this.engine.tuning, obs.deliveries);
+        if (tl.nextImpactTick !== null) {
+          const actId = u.actions.foreground.instanceId;
+          if (tl.nextImpactTick < bestTick || (tl.nextImpactTick === bestTick && actId < bestActId)) {
+            bestTick = tl.nextImpactTick;
+            bestActId = actId;
+          }
+        }
+      }
+      return { tick: bestTick, actionId: bestActId };
+    };
+    const monitorEnemies = [...livingEnemies, ...detachedDeadEnemies].sort((a, b) => {
+      const da = enemySoonestDeadline(a);
+      const db = enemySoonestDeadline(b);
+      if (da.tick !== db.tick) return da.tick - db.tick;
+      const ca = enemyCanonIdx.get(a.id) ?? 0;
+      const cb = enemyCanonIdx.get(b.id) ?? 0;
+      if (ca !== cb) return ca - cb;
+      return da.actionId - db.actionId;
+    });
+    const shownEnemyIds = new Set(monitorEnemies.map((e) => e.id));
     for (const [id, node] of this.enemyMonitorNodes.entries()) {
-      if (!aliveEnemyIds.has(id)) {
+      if (!shownEnemyIds.has(id)) {
         node.remove();
         this.enemyMonitorNodes.delete(id);
         this.monitorRowBodyHtml.delete(`e:${id}`);
       }
     }
     if (this.monitorEnemiesList) {
-      livingEnemies.forEach((e, idx) => {
+      monitorEnemies.forEach((e, idx) => {
         const tgtId = e.forcedTargetId ?? e.targetId;
         const tgtName = tgtId ? byId.get(tgtId)?.displayName ?? tgtId : 'No target';
         const tauntBadge = e.forcedTargetId ? '<span class="mon-badge taunt">TAUNTED</span>' : '';
@@ -1903,13 +2025,17 @@ export class CombatBrowserController {
         const vulnBadge = vulnSt
           ? `<span class="mon-badge vuln">VULN ${formatTickDuration(Math.max(0, vulnSt.untilTick - obs.tick))}</span>`
           : '';
+        const downBadge = !e.alive ? '<span class="mon-badge">DOWN</span>' : '';
         const isInspected = activeInspectedUnit?.id === e.id;
 
-        let actionHtml = `<div class="mon-sub">Target: ${escapeHtml(tgtName)} · HP ${e.resources.hp}/${e.resources.maxHp} · BR ${e.resources.break}/${e.resources.maxBreak}</div>`;
-        if (e.actions.foreground) {
+        let actionHtml = e.alive
+          ? `<div class="mon-sub">Target: ${escapeHtml(tgtName)} · HP ${e.resources.hp}/${e.resources.maxHp} · BR ${e.resources.break}/${e.resources.maxBreak}</div>`
+          : `<div class="mon-sub">Eliminated · active delivery in flight</div>`;
+        if (e.alive && e.actions.foreground) {
           actionHtml += renderFgMonitorBlock(e, e.actions.foreground, false);
         }
-        const bodyHtml = `<div class="mon-head"><b>${escapeHtml(e.displayName)}</b> ${tauntBadge}${brokenBadge}${vulnBadge}</div>${actionHtml}`;
+        actionHtml += renderDetachedDeliveryBlocks(e.id, false);
+        const bodyHtml = `<div class="mon-head"><b>${escapeHtml(e.displayName)}</b> ${downBadge}${tauntBadge}${brokenBadge}${vulnBadge}</div>${actionHtml}`;
 
         let row = this.enemyMonitorNodes.get(e.id);
         if (!row) {
@@ -1932,11 +2058,13 @@ export class CombatBrowserController {
           this.monitorRowBodyHtml.set(bodyKey, bodyHtml);
         }
         if (this.monitorEnemiesList!.children[idx] !== row) {
+          const wasFocused = document.activeElement === row;
           this.monitorEnemiesList!.insertBefore(row, this.monitorEnemiesList!.children[idx] ?? null);
+          if (wasFocused) row.focus({ preventScroll: true });
         }
       });
     }
-    this.monitorEnemiesEmpty?.classList.toggle('hidden', livingEnemies.length > 0);
+    this.monitorEnemiesEmpty?.classList.toggle('hidden', monitorEnemies.length > 0);
 
     const activeAllyKeys = new Set<string>();
     const allyEntries: Array<{ key: string; html: string }> = [];
@@ -1958,8 +2086,18 @@ export class CombatBrowserController {
         activeAllyKeys.add(key);
         allyEntries.push({
           key,
-          html: `<div class="mon-head"><b>${escapeHtml(a.displayName)}</b></div>${renderFgMonitorBlock(a, a.actions.foreground, true)}`,
+          html: `<div class="mon-head"><b>${escapeHtml(a.displayName)}</b></div>${renderFgMonitorBlock(a, a.actions.foreground, true)}${renderDetachedDeliveryBlocks(a.id, true)}`,
         });
+      } else {
+        const detachedHtml = renderDetachedDeliveryBlocks(a.id, true);
+        if (detachedHtml) {
+          const key = `${a.id}:flight`;
+          activeAllyKeys.add(key);
+          allyEntries.push({
+            key,
+            html: `<div class="mon-head"><b>${escapeHtml(a.displayName)}</b></div>${detachedHtml}`,
+          });
+        }
       }
     }
     for (const [key, node] of this.allyMonitorNodes.entries()) {
@@ -2059,7 +2197,7 @@ export class CombatBrowserController {
       let origMarkDesc = 'None';
       let actionDetailHtml = '<div class="insp-row muted">No active foreground action</div>';
       if (fg) {
-        const tl = computeActionTimeline(fg, obs.tick, this.engine.tuning);
+        const tl = computeActionTimeline(fg, obs.tick, this.engine.tuning, obs.deliveries);
         const mark = this.originalMarks.get(fg.instanceId);
         if (mark?.targetId) {
           const mn = byId.get(mark.targetId)?.displayName ?? mark.targetId;

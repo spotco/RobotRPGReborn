@@ -68,6 +68,93 @@ export interface Resources {
   maxBreak: number;
 }
 
+export type DeliveryFilter = 'all_bodies' | 'ally_only' | 'enemy_only';
+
+export type DeliveryConfig =
+  | { type: 'swing'; travelTicks: number; activeTicks: number; obstacleDamage: number }
+  | { type: 'lunge'; stepMm: number; travelTicks: number; activeTicks: number; obstacleDamage: number }
+  | { type: 'wave'; travelTicks: number; activeTicks: number; obstacleDamage: number }
+  | {
+      type: 'direct';
+      speedMmPerTick: number;
+      radius: number;
+      filter: DeliveryFilter;
+      splashRadius: number;
+      obstacleDamage: number;
+    }
+  | { type: 'arc'; speedMmPerTick: number }
+  | { type: 'dash' }
+  | { type: 'aura' };
+
+export type ContactKind = 'unit' | 'obstacle' | 'ground' | 'boundary' | 'range';
+
+export interface DeliveryOrigin {
+  actorId: string;
+  team: Team;
+  source: 'auto' | 'autoHeal' | 'skill';
+  skillId: string | null;
+  actionId: number | null;
+  pulseIndex: number | null;
+  targetId: string | null;
+  launchTick: number;
+}
+
+export interface ProjectileState extends DeliveryOrigin {
+  id: number;
+  type: 'direct' | 'arc';
+  filter: DeliveryFilter;
+  start: Vec3;
+  aim: Vec2;
+  prevPos: Vec3;
+  pos: Vec3;
+  radius: number;
+  splashRadius: number;
+  speedMmPerTick: number;
+  maxDistance: number;
+  flightTicks: number;
+  remainingTicks: number;
+  coveredBy: string[];
+  arcOverWalls: string[];
+}
+
+export interface ActiveZoneState extends DeliveryOrigin {
+  id: number;
+  footprint: Extract<Footprint, { kind: 'cone' | 'circle' }>;
+  activeTick: number;
+  endTick: number;
+  remainingTicks: number;
+  hitIds: string[];
+}
+
+export interface DeliveryState {
+  nextProjectileId: number;
+  nextZoneId: number;
+  projectiles: ProjectileState[];
+  activeZones: ActiveZoneState[];
+}
+
+export interface DeliveryForecast extends DeliveryOrigin {
+  type: DeliveryConfig['type'];
+  projectileId: number | null;
+  zoneId: number | null;
+  path3: Vec3[];
+  impactTick: number;
+  lastCheckTick: number;
+  impactPos: Vec3;
+  contact: ContactKind | null;
+  contactId: string | null;
+  footprint: Footprint;
+  coveredBy: string[];
+  arcOverWalls: string[];
+  affectedIds: string[];
+  obstacleIds: string[];
+  positionClasses: Record<string, PositionClass>;
+  damage: Record<string, number>;
+  break: Record<string, number>;
+  healing: Record<string, number>;
+  vulnerableUntil: Record<string, number>;
+}
+
 export interface AutoAttackConfig {
   displayName: string;
   visual: 'slash' | 'shot';
@@ -76,6 +163,7 @@ export interface AutoAttackConfig {
   intervalTicks: number;
   damage: number;
   break: number;
+  delivery: Extract<DeliveryConfig, { type: 'swing' | 'direct' }>;
 }
 
 export interface AutoHealConfig {
@@ -83,6 +171,7 @@ export interface AutoHealConfig {
   range: number;
   heal: number;
   thresholdBps: number;
+  delivery: Extract<DeliveryConfig, { type: 'direct' }>;
 }
 
 export interface UnitConfig {
@@ -144,6 +233,8 @@ export interface SkillConfig {
   coneDegrees?: 90;
   effectRange?: number;
   minVictims?: number;
+
+  delivery: DeliveryConfig;
 }
 
 export interface TuningConstants {
@@ -164,8 +255,8 @@ export interface TuningConstants {
 }
 
 export interface TuningConfig {
-  schemaVersion: 3;
-  ruleset: 'tactical-v3';
+  schemaVersion: 4;
+  ruleset: 'tactical-v4';
   constants: TuningConstants;
   units: Record<string, UnitConfig>;
   skills: Record<string, SkillConfig>;
@@ -194,8 +285,8 @@ export interface SpawnConfig {
 }
 
 export interface ScenarioConfig {
-  schemaVersion: 3;
-  ruleset: 'tactical-v3';
+  schemaVersion: 4;
+  ruleset: 'tactical-v4';
   id: string;
   displayName: string;
   arena: {
@@ -385,7 +476,7 @@ export interface CombatMetrics {
   obstaclesDestroyed: number;
 }
 
-export interface CombatState {
+export interface CombatState extends DeliveryState {
   tick: number;
   result: BattleResult;
 
@@ -452,6 +543,11 @@ export type CombatEventType =
   | 'target_lost'
   | 'auto_attack'
   | 'auto_heal'
+  | 'projectile_launch'
+  | 'projectile_impact'
+  | 'zone_spawn'
+  | 'zone_hit'
+  | 'zone_expire'
   | 'dash_step'
   | 'hit'
   | 'miss'
@@ -479,11 +575,18 @@ export interface CombatEvent {
   skillId: string | null;
   displayName: string | null;
   actionId: number | null;
+  pulseIndex: number | null;
+  projectileId: number | null;
+  zoneId: number | null;
   phase: ActionPhase | null;
 
   from: Vec3 | null;
   to: Vec3 | null;
   footprint: Footprint | null;
+  contact: ContactKind | null;
+  contactId: string | null;
+  coveredBy: string[];
+  arcOverWalls: string[];
 
   amount: number | null;
   damage: number | null;
@@ -555,9 +658,9 @@ export interface UnitObservation extends UnitState {
   positionClasses: Record<string, PositionClass>;
 }
 
-export interface Observation {
-  schemaVersion: 3;
-  ruleset: 'tactical-v3';
+export interface Observation extends DeliveryState {
+  schemaVersion: 4;
+  ruleset: 'tactical-v4';
 
   scenarioId: string;
   scenarioName: string;
@@ -576,6 +679,7 @@ export interface Observation {
   anchors: Record<string, Vec2>;
   obstacles: ObstacleState[];
   units: UnitObservation[];
+  deliveries: DeliveryForecast[];
 
   targeting: TargetingEdge[];
   events: CombatEvent[];
@@ -686,6 +790,11 @@ export interface PreviewResult {
   terrain?: PreviewTerrain;
   impacts?: PreviewImpact[];
   interrupt?: PreviewInterrupt;
+
+  deliveries: DeliveryForecast[];
+  stopPos: Vec2 | null;
+  positionClasses: Record<string, PositionClass>;
+  interrupts: Record<string, PreviewInterrupt>;
 }
 
 export interface ReplayCommand {
@@ -695,9 +804,9 @@ export interface ReplayCommand {
 }
 
 export interface CombatReplay {
-  schemaVersion: 3;
-  ruleset: 'tactical-v3';
-  replayVersion: 1;
+  schemaVersion: 4;
+  ruleset: 'tactical-v4';
+  replayVersion: 2;
 
   tuning: TuningConfig;
   scenario: ScenarioConfig;
@@ -755,7 +864,7 @@ export interface BaselineReport {
 }
 
 export interface CombatSession {
-  version: 3;
+  version: 4;
   replay: CombatReplay;
   controller: {
     selectedActorId: string;

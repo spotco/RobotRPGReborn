@@ -281,7 +281,7 @@ export class BrowserAutopauseEvaluator {
       if (!fg || fg.instanceId !== ev.actionId) continue;
       if (fg.phase !== 'cast' && fg.phase !== 'channel') continue;
 
-      const tl = computeActionTimeline(fg, obs.tick, tuning);
+      const tl = computeActionTimeline(fg, obs.tick, tuning, obs.deliveries);
       if (tl.isRecovering || tl.remainingImpactCount <= 0) continue;
 
       if (this.config.dangerousCasts) {
