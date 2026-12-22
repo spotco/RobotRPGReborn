@@ -345,52 +345,60 @@ button:focus-visible {
 /* High-contrast Autopause Banner */
 .autopause-banner {
   position: fixed;
-  top: 54px;
+  top: 50px;
   left: 10px;
-  max-width: min(720px, calc(100vw - 300px));
+  max-width: min(760px, calc(100vw - 306px));
   background: rgba(34, 24, 6, 0.97);
   border: 2px solid var(--taunt);
   color: #fff5d6;
   border-radius: 7px;
-  padding: 5px 9px;
+  padding: 4px 8px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   z-index: 26;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.48);
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 .ap-banner-main {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
+  flex-wrap: nowrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 .ap-banner-tag {
+  flex-shrink: 0;
   background: var(--taunt);
   color: #1c1300;
   font-weight: 900;
-  font-size: 10px;
-  padding: 1px 6px;
+  font-size: 9.5px;
+  padding: 1px 5px;
   border-radius: 4px;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
 }
 
 .ap-banner-text {
   font-weight: 700;
   color: #fff5d6;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.2;
 }
 
 .ap-banner-resume {
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: var(--taunt);
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
+  white-space: nowrap;
 }
 
 .ap-banner-resume-btn {
@@ -470,39 +478,45 @@ button:focus-visible {
   display: none !important;
 }
 
-/* Right Action Monitor */
+/* Right Action Monitor — STRICT non-scrolling outer flex column! */
 .action-monitor {
   position: fixed;
-  top: 54px;
+  top: 52px;
   right: 8px;
-  width: 274px;
-  max-height: calc(100vh - 242px);
+  width: 286px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   background: var(--panel);
   border: 1px solid var(--panel-border);
   border-radius: 8px;
-  padding: 8px;
+  padding: 6px;
   z-index: 20;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .monitor-actions {
   display: flex;
-  gap: 6px;
-  flex-shrink: 0;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.monitor-pinned {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 0 0 auto;
 }
 
 .flank-btn {
   width: 100%;
-  padding: 5px 8px;
+  padding: 4px 7px;
   border-radius: 5px;
   border: 1px solid var(--ally);
   background: rgba(88, 185, 255, 0.16);
   color: #ffffff;
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 800;
   cursor: pointer;
   text-align: center;
@@ -520,27 +534,34 @@ button:focus-visible {
   border-color: var(--panel-border);
 }
 
-.action-monitor-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 .mon-section-title {
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--muted);
-  margin-top: 3px;
+  margin-top: 2px;
 }
 
 .mon-item {
   background: rgba(255, 255, 255, 0.04);
   border-left: 3px solid var(--enemy);
   border-radius: 4px;
-  padding: 5px 7px;
-  font-size: 10.5px;
+  padding: 3px 6px;
+  font-size: 9.5px;
+}
+
+.mon-item.enemy {
+  cursor: pointer;
+}
+
+.mon-item.enemy:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mon-item.inspected {
+  outline: 1px solid #ffd166;
+  outline-offset: -1px;
 }
 
 .mon-item.ally {
@@ -551,15 +572,15 @@ button:focus-visible {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 2px;
+  gap: 3px;
+  margin-bottom: 1px;
 }
 
 .mon-sub {
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 9.5px;
+  font-size: 8.5px;
   color: var(--muted);
-  line-height: 1.25;
+  line-height: 1.22;
   overflow-wrap: break-word;
 }
 
@@ -574,9 +595,9 @@ button:focus-visible {
 
 .mon-badge {
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 800;
-  padding: 1px 4px;
+  padding: 1px 3px;
   border-radius: 3px;
 }
 
@@ -596,8 +617,8 @@ button:focus-visible {
 }
 
 .mon-skill {
-  margin-top: 4px;
-  padding: 4px 6px;
+  margin-top: 2px;
+  padding: 3px 5px;
   border-radius: 4px;
   background: rgba(255, 75, 85, 0.14);
   border: 1px solid rgba(255, 75, 85, 0.5);
@@ -616,12 +637,12 @@ button:focus-visible {
 .mon-skill-top {
   display: flex;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 9.5px;
+  font-size: 8.5px;
   font-weight: 700;
-  margin-bottom: 3px;
-  line-height: 1.2;
+  margin-bottom: 2px;
+  line-height: 1.18;
 }
 
 .mon-skill-top span:first-child {
@@ -635,7 +656,7 @@ button:focus-visible {
 }
 
 .mon-bar {
-  height: 4px;
+  height: 3px;
   background: rgba(255, 255, 255, 0.14);
   border-radius: 2px;
   overflow: hidden;
@@ -646,41 +667,164 @@ button:focus-visible {
   background: var(--danger);
 }
 
+.mon-bar-fill.muted {
+  background: #6c7c8e;
+}
+
 .mon-bar-fill.ally {
   background: var(--ally-area);
 }
 
 .mon-loc {
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 9.5px;
+  font-size: 8.5px;
   color: var(--text);
   margin-top: 2px;
-  line-height: 1.25;
+  line-height: 1.2;
   overflow-wrap: break-word;
 }
 
+.mon-loc.muted {
+  color: var(--muted);
+}
+
 .mon-empty {
-  font-size: 10px;
+  font-size: 9px;
   color: var(--muted);
   font-style: italic;
+}
+
+/* Secondary Tabbed Scroll Region (INSPECT | HITS) */
+.monitor-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  flex: 0 0 auto;
+  margin-top: 2px;
+  padding-top: 3px;
+  border-top: 1px solid rgba(120, 158, 198, 0.24);
+}
+
+.mon-tab {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(120, 158, 198, 0.26);
+  border-radius: 4px;
+  color: var(--muted);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 800;
+  padding: 3px 6px;
+  cursor: pointer;
+}
+
+.mon-tab.active {
+  background: rgba(88, 185, 255, 0.22);
+  border-color: var(--ally);
+  color: #ffffff;
+}
+
+.monitor-secondary-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(120, 158, 198, 0.5) rgba(0, 0, 0, 0.2);
+  padding-right: 2px;
+}
+
+.unit-inspector {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 9px;
+  color: var(--text);
+}
+
+.insp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.insp-chip {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(120, 158, 198, 0.3);
+  border-radius: 3px;
+  color: var(--muted);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  cursor: pointer;
+}
+
+.insp-chip.active {
+  border-color: #ffd166;
+  background: rgba(255, 209, 102, 0.2);
+  color: #fff5d6;
+}
+
+.insp-chip.ally.active {
+  border-color: var(--ally);
+  background: rgba(88, 185, 255, 0.22);
+  color: #ffffff;
+}
+
+.insp-block {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(120, 158, 198, 0.16);
+  border-radius: 4px;
+  padding: 4px 5px;
+  line-height: 1.3;
+  overflow-wrap: break-word;
+}
+
+.insp-label {
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 1px;
+}
+
+.insp-row {
+  font-size: 8.5px;
+  line-height: 1.28;
+}
+
+.insp-row.warn {
+  color: #ffd166;
+}
+
+.insp-row.danger {
+  color: #ff999e;
+}
+
+.insp-row.ok {
+  color: #68efad;
+}
+
+.insp-row.muted {
+  color: var(--muted);
 }
 
 .recent-hits-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  max-height: 86px;
-  overflow-y: auto;
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 9.5px;
+  font-size: 9px;
   color: var(--muted);
 }
 
 .recent-hit-row {
-  padding: 2px 4px;
+  padding: 3px 4px;
   border-radius: 3px;
   background: rgba(255, 255, 255, 0.03);
-  line-height: 1.2;
+  line-height: 14px;
+  min-height: 20px;
 }
 
 .recent-hit-row.decisive {
@@ -786,11 +930,11 @@ button:focus-visible {
 
 .bar-row {
   display: grid;
-  grid-template-columns: 18px 1fr 54px;
+  grid-template-columns: 18px 1fr 62px;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 9.5px;
+  font-size: 9px;
 }
 
 .bar-lbl {
@@ -916,10 +1060,13 @@ button:focus-visible {
 }
 
 .skill-meta {
-  font-size: 9.5px;
+  font-size: 8.5px;
   color: var(--muted);
   flex-shrink: 0;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: right;
+  line-height: 1.15;
+  max-width: 92px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -953,8 +1100,8 @@ button:focus-visible {
     font-size: 9.5px;
   }
   .action-monitor {
-    width: 262px;
-    padding: 7px;
+    width: 274px;
+    padding: 5px;
   }
   .pilot-frame {
     display: none;

@@ -5,6 +5,7 @@ import {
   formatTickBoundary,
   formatTickDuration,
   Observation,
+  ObstacleState,
   PreviewResult,
   TargetingEdge,
   TimeSpeed,
@@ -77,8 +78,10 @@ const COLORS = {
   gridMajor: 'rgba(130, 165, 205, 0.16)',
   arenaBorder: '#4f6d8c',
   ally: '#58B9FF',
+  allyBrokenFill: '#2a5f8a',
   selectedRing: '#FFFFFF',
   enemy: '#FF665F',
+  enemyBrokenFill: '#7f3330',
   hp: '#55D68B',
   energy: '#53BFFF',
   breakBar: '#FFB84D',
@@ -104,7 +107,7 @@ interface TelegraphJob {
   nextImpactTick: number;
   anchorX: number;
   anchorY: number;
-  lines: Array<{ text: string; color: string; bold?: boolean }>;
+  wrappedLines: Array<{ text: string; color: string; bold?: boolean }>;
   stroke: string;
   w: number;
   h: number;
@@ -123,8 +126,7 @@ interface PlateJob {
   lines: {
     name: string;
     hpText: string;
-    enText: string;
-    brText: string;
+    exposedTag: string | null;
     statusTags: Array<{ text: string; color: string }>;
     targetText: string;
     targetColor: string;
@@ -146,6 +148,120 @@ interface FloatJob {
   font: string;
   w: number;
   h: number;
+}
+
+interface QueueMarker {
+  x: number;
+  y: number;
+  color: string;
+  label: string;
+}
+
+/**
+ * True measured glyph-width word-wrapper. Never relies on `fillText(..., maxWidth)` squishing.
+ */
+function wrapTextMeasured(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  if (maxWidth <= 20) return [text];
+  if (ctx.measureText(text).width <= maxWidth) return [text];
+
+  const indentMatch = text.match(/^(\s+)/);
+  const indent = indentMatch ? indentMatch[1] : '';
+  const body = text.slice(indent.length);
+  const words = body.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [text];
+
+  const lines: string[] = [];
+  let current = indent + words[0];
+
+  const pushHardSplit = (token: string, prefix: string): string => {
+    let chunk = prefix;
+    for (const ch of token) {
+      const next = chunk + ch;
+      if (ctx.measureText(next).width > maxWidth && chunk.length > prefix.length) {
+        lines.push(chunk);
+        chunk = indent + ch;
+      } else {
+        chunk = next;
+      }
+    }
+    return chunk;
+  };
+
+  if (ctx.measureText(current).width > maxWidth) {
+    current = pushHardSplit(words[0], indent);
+  }
+
+  for (let i = 1; i < words.length; i++) {
+    const word = words[i];
+    const cand = `${current} ${word}`;
+    if (ctx.measureText(cand).width <= maxWidth) {
+      current = cand;
+    } else {
+      lines.push(current);
+      const start = `${indent}${word}`;
+      if (ctx.measureText(start).width > maxWidth) {
+        current = pushHardSplit(word, indent);
+      } else {
+        current = start;
+      }
+    }
+  }
+  lines.push(current);
+  return lines;
+}
+
+/**
+ * Compute first exact XZ entry point where segment A->B crosses an intact obstacle AABB.
+ */
+function firstSegmentObstacleCrossing(a: Vec2, b: Vec2, obs: ObstacleState): Vec2 | null {
+  if (obs.destroyed) return null;
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  let tMin = 0;
+  let tMax = 1;
+
+  if (dx === 0) {
+    if (a.x < obs.minX || a.x > obs.maxX) return null;
+  } else {
+    const t1 = (obs.minX - a.x) / dx;
+    const t2 = (obs.maxX - a.x) / dx;
+    const lo = Math.min(t1, t2);
+    const hi = Math.max(t1, t2);
+    tMin = Math.max(tMin, lo);
+    tMax = Math.min(tMax, hi);
+    if (tMin > tMax) return null;
+  }
+
+  if (dz === 0) {
+    if (a.z < obs.minZ || a.z > obs.maxZ) return null;
+  } else {
+    const t1 = (obs.minZ - a.z) / dz;
+    const t2 = (obs.maxZ - a.z) / dz;
+    const lo = Math.min(t1, t2);
+    const hi = Math.max(t1, t2);
+    tMin = Math.max(tMin, lo);
+    tMax = Math.min(tMax, hi);
+    if (tMin > tMax) return null;
+  }
+
+  return {
+    x: Math.round(a.x + dx * tMin),
+    z: Math.round(a.z + dz * tMin),
+  };
+}
+
+function unitGlyph(u: UnitObservation): string {
+  if (u.id === 'ally_ren') return '1';
+  if (u.id === 'ally_kurumi') return '2';
+  if (u.id === 'ally_manami') return '3';
+  if (u.id === 'ally_simone') return '4';
+  if (u.role === 'sentinel') return 'S';
+  if (u.role === 'mortar') return 'M';
+  return 'H';
 }
 
 export class TopDownCombatView {
@@ -273,13 +389,183 @@ export class TopDownCombatView {
     if (actor) {
       for (const tid of actor.threatenedBy) rel.add(tid);
     }
-    // Keep enemy casters with active committed foreground threats clear for decision context
     for (const u of obs.units) {
-      if (u.alive && u.team === 'enemy' && u.actions.foreground && (u.actions.foreground.phase === 'cast' || u.actions.foreground.phase === 'channel')) {
+      if (
+        u.alive &&
+        u.team === 'enemy' &&
+        u.actions.foreground &&
+        (u.actions.foreground.phase === 'cast' || u.actions.foreground.phase === 'channel')
+      ) {
         rel.add(u.id);
       }
     }
     return rel;
+  }
+
+  private buildPlateJob(
+    ctx: CanvasRenderingContext2D,
+    u: UnitObservation,
+    byId: Map<string, UnitObservation>,
+    obs: Observation,
+    tuning: Readonly<TuningConfig>,
+    mode: 'aiming' | 'paused' | 'live',
+    state: ViewRenderState,
+    aimRelevant: Set<string> | null,
+    forceCompact: boolean
+  ): PlateJob {
+    const c = this.worldToScreen(u.body.x, u.body.z);
+    const r = Math.max(8, u.body.radius * this.camera.pxPerMm);
+    const compact = forceCompact || mode === 'live';
+    const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
+    const priority =
+      u.id === state.selectedActorId ||
+      u.id === state.inspectedUnitId ||
+      u.id === state.hoverUnitId ||
+      u.threatenedBy.length > 0;
+
+    const brkSt = u.statuses.find((s) => s.id === 'broken');
+    const vulnSt = u.statuses.find((s) => s.id === 'vulnerable');
+    const statusTags: Array<{ text: string; color: string }> = [];
+    if (brkSt) {
+      const rem = Math.max(0, brkSt.untilTick - obs.tick);
+      statusTags.push({
+        text: compact ? `BRK ${formatTickDuration(rem)}` : `BRK ${formatTickDuration(rem)} (${formatTickBoundary(brkSt.untilTick)})`,
+        color: COLORS.broken,
+      });
+    }
+    if (vulnSt) {
+      const rem = Math.max(0, vulnSt.untilTick - obs.tick);
+      statusTags.push({
+        text: compact ? `VULN ${formatTickDuration(rem)}` : `VULN ${formatTickDuration(rem)} (${formatTickBoundary(vulnSt.untilTick)})`,
+        color: COLORS.vulnerable,
+      });
+    }
+
+    const exposedTag = u.team === 'ally' && u.threatenedBy.length > 0 ? '!DANGER' : null;
+
+    const tgtId = u.forcedTargetId ?? u.targetId;
+    const tgtName = tgtId ? byId.get(tgtId)?.displayName ?? tgtId : null;
+    const tgtText = u.forcedTargetId ? `TAUNT→${tgtName}` : tgtName ? `→${tgtName}` : 'No target';
+
+    let actionLine: string | null = null;
+    let actionSub: string | null = null;
+    let actionColor = u.team === 'ally' ? COLORS.allyArea : COLORS.danger;
+    let actionPct: number | null = null;
+
+    const fg = u.actions.foreground;
+    const aura = u.actions.aura;
+    if (fg) {
+      const tl = computeActionTimeline(fg, obs.tick, tuning);
+      const rem = tl.phaseRemainingTicks !== null ? formatTickDuration(tl.phaseRemainingTicks) : '∞';
+      actionPct = fg.totalTicks ? Math.max(0, Math.min(1, fg.elapsedTicks / fg.totalTicks)) : 1;
+      if (tl.isRecovering) {
+        actionColor = COLORS.textMuted;
+        actionLine = compact ? `REC ${rem}` : `${fg.displayName} REC ${rem}`;
+      } else if (tl.remainingImpactCount <= 0) {
+        actionColor = COLORS.textMuted;
+        actionLine = compact ? `${fg.phase.toUpperCase()} ${rem}` : `${fg.displayName} (done)`;
+      } else {
+        const hitBit =
+          tl.nextImpactTick !== null
+            ? ` ${tl.isSweep ? 'SWEEP' : 'HIT'} ${formatTickDuration(Math.max(0, tl.nextImpactTick - obs.tick))}`
+            : '';
+        actionLine = compact ? `${fg.phase.toUpperCase()} ${rem}${hitBit}` : fg.displayName;
+        if (!compact) {
+          actionSub = `${fg.phase.toUpperCase()} ${rem}${hitBit}${tl.recoveryEndTick !== null ? ` · end ${formatTickBoundary(tl.recoveryEndTick)}` : ''}`;
+        }
+      }
+    } else if (aura) {
+      actionColor = COLORS.taunt;
+      actionLine = 'TAUNT ∞';
+    }
+
+    ctx.font = `700 9.5px ${FONT_MONO}`;
+    const nameStr = exposedTag ? `${u.displayName.toUpperCase()} ${exposedTag}` : u.displayName.toUpperCase();
+    const headerW = ctx.measureText(`${nameStr} ${u.resources.hp}/${u.resources.maxHp}`).width;
+    ctx.font = `600 8.5px ${FONT_MONO}`;
+    const tagText = statusTags.map((t) => t.text).join(' ');
+    const tagW = statusTags.length > 0 ? ctx.measureText(tagText).width : 0;
+    const tgtW = compact ? 0 : ctx.measureText(tgtText).width;
+    ctx.font = `700 8.5px ${FONT_MONO}`;
+    const actW = actionLine ? ctx.measureText(actionLine).width : 0;
+    const actSubW = actionSub ? ctx.measureText(actionSub).width : 0;
+
+    const maxAllowedInner = compact ? 136 : 194;
+    const sameRowTagFit = compact || statusTags.length === 0 || tagW + tgtW + 14 <= maxAllowedInner;
+    const contentW = Math.max(
+      compact ? 86 : 112,
+      headerW + 10,
+      sameRowTagFit ? tagW + tgtW + 12 : Math.max(tagW, tgtW) + 4,
+      actW,
+      actSubW
+    );
+    const w = Math.ceil(Math.min(maxAllowedInner + 10, contentW + 10));
+
+    let h = compact ? 28 : 40;
+    if (!compact) {
+      h += 11; // target row
+      if (statusTags.length > 0 && !sameRowTagFit) h += 10;
+    } else if (statusTags.length > 0) {
+      h += 11;
+    }
+    if (actionLine) h += 12;
+    if (actionSub) h += 11;
+    if (actionPct !== null) h += 4;
+
+    return {
+      u,
+      priority,
+      anchorX: c.x,
+      anchorY: c.y,
+      anchorRadius: r + 9,
+      w,
+      h,
+      compact,
+      dimmed,
+      lines: {
+        name: u.displayName.toUpperCase(),
+        hpText: `${u.resources.hp}/${u.resources.maxHp}`,
+        exposedTag,
+        statusTags,
+        targetText: tgtText,
+        targetColor: u.forcedTargetId ? COLORS.taunt : COLORS.textMuted,
+        actionLine,
+        actionColor,
+        actionPct,
+        actionSub,
+      },
+    };
+  }
+
+  private drawLeaderClipped(
+    ctx: CanvasRenderingContext2D,
+    bodyMasks: ReadonlyArray<CircleExclusion>,
+    fromX: number,
+    fromY: number,
+    toX: number,
+    toY: number,
+    color: string,
+    alpha = 0.55
+  ): void {
+    ctx.save();
+    // Clip around protected unit body/facing masks so leader lines never obscure IDs or pointers
+    ctx.beginPath();
+    ctx.rect(0, 0, this.width, this.height);
+    for (const m of bodyMasks) {
+      ctx.moveTo(m.x + m.r, m.y);
+      ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    }
+    ctx.clip('evenodd');
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(fromX, fromY);
+    ctx.lineTo(toX, toY);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
   }
 
   render(state: ViewRenderState): void {
@@ -289,6 +575,7 @@ export class TopDownCombatView {
       this.fitArena(obs.arena.width, obs.arena.depth, domExclusions);
     }
 
+    const safeBounds = computeSafeBounds(this.width, this.height, domExclusions);
     const mode = this.getMode(state);
     const byId = new Map<string, UnitObservation>();
     const canonIndex = new Map<string, number>();
@@ -298,6 +585,7 @@ export class TopDownCombatView {
     });
 
     const aimRelevant = mode === 'aiming' ? this.getAimRelevantIds(obs, state.targetingMode) : null;
+    const living = obs.units.filter((u) => u.alive);
 
     const ctx = this.ctx;
     ctx.save();
@@ -335,18 +623,27 @@ export class TopDownCombatView {
       ctx.stroke();
     }
 
-    // Meter coordinate ruler marks
-    ctx.fillStyle = 'rgba(153, 174, 199, 0.5)';
+    // Meter coordinate ruler marks (skip any obscured by visible DOM chrome/banner/popover)
+    ctx.fillStyle = 'rgba(153, 174, 199, 0.58)';
     ctx.font = `600 9.5px ${FONT_MONO}`;
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
     for (let x = 0; x <= obs.arena.width; x += 4000) {
       const p = this.worldToScreen(x, 0);
-      ctx.fillText(`${x / 1000}m`, p.x, tl.y - 5);
+      const txt = `${x / 1000}m`;
+      const rw = ctx.measureText(txt).width + 4;
+      const rRect: LayoutRect = { x: p.x - rw / 2, y: tl.y - 14, w: rw, h: 12 };
+      if (domExclusions.some((d) => rectsOverlap(rRect, d, 2))) continue;
+      ctx.fillText(txt, p.x, tl.y - 5);
     }
     ctx.textAlign = 'right';
     for (let z = 0; z <= obs.arena.depth; z += 4000) {
       const p = this.worldToScreen(0, z);
-      ctx.fillText(`${z / 1000}m`, tl.x - 5, p.y + 3);
+      const txt = `${z / 1000}m`;
+      const rw = ctx.measureText(txt).width + 4;
+      const rRect: LayoutRect = { x: tl.x - rw - 3, y: p.y - 6, w: rw, h: 12 };
+      if (domExclusions.some((d) => rectsOverlap(rRect, d, 2))) continue;
+      ctx.fillText(txt, tl.x - 5, p.y + 3);
     }
 
     ctx.strokeStyle = COLORS.arenaBorder;
@@ -354,10 +651,11 @@ export class TopDownCombatView {
     ctx.strokeRect(tl.x, tl.y, arenaW, arenaH);
 
     // =========================================================================
-    // LAYER 2: Obstacles & destructible cover (highlight intersected in aiming)
+    // LAYER 2: Obstacles & destructible cover (reserve intersected in Aiming)
     // =========================================================================
     const aimTerrain = mode === 'aiming' ? state.targetingMode?.preview?.terrain : undefined;
     const terrainLabelCandidates: Array<{ id: string; text: string; color: string; x: number; y: number }> = [];
+    const obstacleExclusions: LayoutRect[] = [];
 
     for (const o of obs.obstacles) {
       if (o.destroyed) continue;
@@ -370,6 +668,10 @@ export class TopDownCombatView {
       const isCovered = aimTerrain?.coveredBy.includes(o.id) ?? false;
       const isArcOver = aimTerrain?.arcOverWalls.includes(o.id) ?? false;
       const isDamaged = aimTerrain?.obstacles.some((d) => d.id === o.id) ?? false;
+
+      if (isBlocked || isCovered || isArcOver || isDamaged) {
+        obstacleExclusions.push({ x: p0.x - 2, y: p0.y - 2, w: w + 4, h: h + 4 });
+      }
 
       ctx.fillStyle = o.kind === 'high' ? COLORS.highObstacle : COLORS.lowObstacle;
       ctx.fillRect(p0.x, p0.y, w, h);
@@ -410,33 +712,47 @@ export class TopDownCombatView {
         ctx.fillStyle = '#f0c96e';
         ctx.fillRect(bx, by, bw * (o.hp / o.maxHp), 5);
       }
-      // Show compact inside label only when it fits comfortably; otherwise queue for occupancy
       if (o.kind === 'high' && w >= 36 && h >= 28) {
         ctx.fillStyle = '#e8f1fa';
         ctx.font = `700 8.5px ${FONT_MONO}`;
         ctx.textAlign = 'center';
-        ctx.fillText('WALL', cx, cy + 3);
+        ctx.textBaseline = 'middle';
+        ctx.fillText('WALL', cx, cy);
       } else if (o.maxHp > 0) {
         terrainLabelCandidates.push({
           id: `obs_${o.id}`,
           text: `${o.id} ${o.hp}/${o.maxHp}`,
           color: '#eef5ff',
           x: cx,
-          y: cy - 8,
+          y: p0.y - 6,
         });
       }
     }
 
     // =========================================================================
-    // LAYER 3: Planned movement paths (+ dotted queued intents in Paused mode)
+    // LAYER 3: Planned movement paths & queued dotted lines (FIFO markers drawn after bodies!)
     // =========================================================================
-    for (const u of obs.units) {
-      if (!u.alive) continue;
+    const queueMarkers: QueueMarker[] = [];
+    const markerCounts = new Map<string, number>();
+    const addQueueMarker = (x: number, y: number, color: string, label: string) => {
+      const bucket = `${Math.round(x / 16)},${Math.round(y / 16)}`;
+      const count = markerCounts.get(bucket) ?? 0;
+      markerCounts.set(bucket, count + 1);
+      const angle = (count * Math.PI) / 3 - Math.PI / 4;
+      const rad = count === 0 ? 0 : 14 + Math.floor(count / 6) * 12;
+      queueMarkers.push({
+        x: x + Math.cos(angle) * rad,
+        y: y + Math.sin(angle) * rad,
+        color,
+        label,
+      });
+    };
+
+    for (const u of living) {
       const isSelected = u.id === state.selectedActorId;
       const isInspected = u.id === state.inspectedUnitId;
       const isRelevant = !aimRelevant || aimRelevant.has(u.id);
 
-      // Live mode: only selected/inspected if active
       if (mode === 'live' && !isSelected && !isInspected) continue;
 
       if (u.currentPath.length >= 2) {
@@ -453,14 +769,14 @@ export class TopDownCombatView {
         ctx.stroke();
         const end = u.currentPath[u.currentPath.length - 1];
         const ep = this.worldToScreen(end.x, end.z);
-        ctx.fillStyle = ctx.strokeStyle;
+        ctx.strokeStyle = u.team === 'ally' ? COLORS.ally : COLORS.enemy;
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(ep.x, ep.y, isSelected ? 3.8 : 2.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(ep.x, ep.y, isSelected ? 4 : 3, 0, Math.PI * 2);
+        ctx.stroke();
         ctx.restore();
       }
 
-      // Dotted queued intents with FIFO numbered markers in Paused mode
       if (mode === 'paused' && u.queue.length > 0) {
         let prevPt: Vec2 =
           u.currentPath.length > 0 ? u.currentPath[u.currentPath.length - 1] : { x: u.body.x, z: u.body.z };
@@ -468,43 +784,60 @@ export class TopDownCombatView {
           const raw = qCmd.kind === 'queue' ? qCmd.command : qCmd;
           let dest: Vec2 | null = null;
           let color = COLORS.ally;
+          let isUnitOrSelf = false;
+          let targetBodyR = 0;
+
           if (raw.kind === 'move') {
             dest = raw.pos;
           } else if (raw.kind === 'focus' || raw.kind === 'flank' || raw.kind === 'kite') {
             const tgt = byId.get(raw.targetId);
-            if (tgt) dest = { x: tgt.body.x, z: tgt.body.z };
+            if (tgt) {
+              dest = { x: tgt.body.x, z: tgt.body.z };
+              isUnitOrSelf = true;
+              targetBodyR = Math.max(8, tgt.body.radius * this.camera.pxPerMm);
+            }
             color = '#ffd166';
           } else if (raw.kind === 'cast') {
             color = COLORS.allyArea;
-            if (raw.target.kind === 'point') dest = raw.target.pos;
-            else if (raw.target.kind === 'unit') {
+            if (raw.target.kind === 'point') {
+              dest = raw.target.pos;
+            } else if (raw.target.kind === 'unit') {
               const tgt = byId.get(raw.target.id);
-              if (tgt) dest = { x: tgt.body.x, z: tgt.body.z };
+              if (tgt) {
+                dest = { x: tgt.body.x, z: tgt.body.z };
+                isUnitOrSelf = true;
+                targetBodyR = Math.max(8, tgt.body.radius * this.camera.pxPerMm);
+              }
+            } else {
+              dest = { x: u.body.x, z: u.body.z };
+              isUnitOrSelf = true;
+              targetBodyR = Math.max(8, u.body.radius * this.camera.pxPerMm);
             }
+          } else if (raw.kind === 'hold' || raw.kind === 'stop') {
+            dest = { x: prevPt.x, z: prevPt.z };
+            isUnitOrSelf = true;
+            targetBodyR = Math.max(8, u.body.radius * this.camera.pxPerMm);
+            color = '#99aec7';
           }
+
           if (!dest) return;
           const a = this.worldToScreen(prevPt.x, prevPt.z);
           const b = this.worldToScreen(dest.x, dest.z);
-          ctx.save();
-          ctx.strokeStyle = color;
-          ctx.globalAlpha = 0.78;
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([2, 4]);
-          ctx.beginPath();
-          ctx.moveTo(a.x, a.y);
-          ctx.lineTo(b.x, b.y);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(b.x, b.y, 7, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#081018';
-          ctx.font = `800 8.5px ${FONT_MONO}`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(String(qIdx + 1), b.x, b.y + 0.5);
-          ctx.restore();
+          if (Math.hypot(b.x - a.x, b.y - a.y) > 2) {
+            ctx.save();
+            ctx.strokeStyle = color;
+            ctx.globalAlpha = 0.72;
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([2, 4]);
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+          }
+          const offsetY = isUnitOrSelf ? -(targetBodyR + 12) : 0;
+          addQueueMarker(b.x, b.y + offsetY, color, `#${qIdx + 1}`);
           prevPt = dest;
         });
       }
@@ -517,24 +850,53 @@ export class TopDownCombatView {
     const telegraphMarkers: CircleExclusion[] = [];
 
     const processCommitted = (isEnemy: boolean) => {
-      for (const u of obs.units) {
-        if (!u.alive || (u.team === 'enemy') !== isEnemy) continue;
+      for (const u of living) {
+        if ((u.team === 'enemy') !== isEnemy) continue;
         const fg = u.actions.foreground;
         if (!fg || (fg.phase !== 'cast' && fg.phase !== 'channel')) continue;
         const tl = computeActionTimeline(fg, obs.tick, tuning);
-        // Remove danger immediately when recovered, interrupted, or exhausted (§2.2, §4.4)
         if (tl.isRecovering || tl.remainingImpactCount <= 0 || tl.nextImpactTick === null) continue;
 
         const fp = fg.footprint;
-        if (fp.kind === 'none' || fp.kind === 'unit' || fp.kind === 'aura') continue;
+        if (fp.kind === 'none' || fp.kind === 'aura') continue;
 
         const stroke = isEnemy ? COLORS.danger : COLORS.allyArea;
         const fill = isEnemy ? 'rgba(255, 75, 85, 0.20)' : 'rgba(85, 223, 255, 0.16)';
         const casterPt = this.worldToScreen(u.body.x, u.body.z);
         let labelAnchor: { x: number; y: number } | null = null;
+        let markLine: string | null = null;
+
+        if (isEnemy) {
+          const mark = state.originalMarks.get(fg.instanceId);
+          if (mark?.targetId) {
+            const markName = byId.get(mark.targetId)?.displayName ?? mark.targetId;
+            if (fp.kind === 'circle' && fp.originRadius === 0) {
+              markLine = `Mark: ${markName} (${formatMm(fp.center.x)}, ${formatMm(fp.center.z)})`;
+            } else {
+              markLine = `Mark: ${markName}`;
+            }
+          }
+        }
 
         ctx.save();
-        if (fp.kind === 'circle') {
+        if (fp.kind === 'unit') {
+          // Render unit-target telegraph link & deadline (e.g. Hound Bite at B124!)
+          const tgt = byId.get(fp.targetId);
+          if (tgt && tgt.alive) {
+            const tp = this.worldToScreen(tgt.body.x, tgt.body.z);
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(casterPt.x, casterPt.y);
+            ctx.lineTo(tp.x, tp.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            labelAnchor = { x: (casterPt.x + tp.x) / 2, y: (casterPt.y + tp.y) / 2 };
+          } else {
+            labelAnchor = { x: casterPt.x, y: casterPt.y };
+          }
+        } else if (fp.kind === 'circle') {
           const c = this.worldToScreen(fp.center.x, fp.center.z);
           const r = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
           ctx.fillStyle = fill;
@@ -554,12 +916,20 @@ export class TopDownCombatView {
             ctx.lineTo(c.x, c.y);
             ctx.stroke();
             ctx.setLineDash([]);
-            // Center marker exclusion
-            ctx.fillStyle = stroke;
+
+            // Crisp locked-point crosshair (NOT obscuring solid dot)
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 1.8;
             ctx.beginPath();
-            ctx.arc(c.x, c.y, 4, 0, Math.PI * 2);
-            ctx.fill();
-            telegraphMarkers.push({ x: c.x, y: c.y, r: 8 });
+            ctx.moveTo(c.x - 8, c.y);
+            ctx.lineTo(c.x + 8, c.y);
+            ctx.moveTo(c.x, c.y - 8);
+            ctx.lineTo(c.x, c.y + 8);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, 4.5, 0, Math.PI * 2);
+            ctx.stroke();
+            telegraphMarkers.push({ x: c.x, y: c.y, r: 10 });
           }
           labelAnchor = { x: c.x, y: c.y };
         } else if (fp.kind === 'cone') {
@@ -577,45 +947,78 @@ export class TopDownCombatView {
           ctx.fill();
           ctx.stroke();
           labelAnchor = {
-            x: o.x + Math.cos(baseAngle) * r * 0.68,
-            y: o.y + Math.sin(baseAngle) * r * 0.68,
+            x: o.x + Math.cos(baseAngle) * r * 0.78,
+            y: o.y + Math.sin(baseAngle) * r * 0.78,
           };
-          telegraphMarkers.push({ x: labelAnchor.x, y: labelAnchor.y, r: 6 });
+          telegraphMarkers.push({ x: labelAnchor.x, y: labelAnchor.y, r: 8 });
         } else if (fp.kind === 'capsule') {
-          this.drawCapsule(ctx, fp.from, fp.to, fp.radius, fill, stroke);
-          const a = this.worldToScreen(fp.from.x, fp.from.z);
-          const b = this.worldToScreen(fp.to.x, fp.to.z);
-          labelAnchor = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-          telegraphMarkers.push({ x: b.x, y: b.y, r: 8 });
+          if (fg.dashStopped) {
+            // Stopped dash collapses sweep footprint cleanly to stopped position (fp.from)
+            const c = this.worldToScreen(fp.from.x, fp.from.z);
+            const r = fp.radius * this.camera.pxPerMm;
+            ctx.fillStyle = fill;
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = 2.4;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.setLineDash([]);
+            labelAnchor = { x: c.x, y: c.y };
+            telegraphMarkers.push({ x: c.x, y: c.y, r: 10 });
+          } else {
+            this.drawCapsule(ctx, fp.from, fp.to, fp.radius, fill, stroke);
+            const a = this.worldToScreen(fp.from.x, fp.from.z);
+            const b = this.worldToScreen(fp.to.x, fp.to.z);
+            labelAnchor = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+            telegraphMarkers.push({ x: b.x, y: b.y, r: 8 });
+          }
         }
         ctx.restore();
 
         if (labelAnchor) {
           const d = Math.max(0, tl.nextImpactTick - obs.tick);
-          const verb = tl.isSweep ? 'SWEEP' : 'HIT';
-          const countLabel = tl.isSweep
-            ? `${tl.remainingImpactCount} checks`
-            : `${tl.remainingImpactCount} left`;
-          const lines: Array<{ text: string; color: string; bold?: boolean }> = [
-            { text: `${u.displayName}: ${fg.displayName}`, color: '#ffffff', bold: true },
-            {
-              text: `${verb} ${formatTickDuration(d)} · ${formatRealSeconds(d, speed)} · ${countLabel}`,
-              color: stroke,
-            },
-          ];
-          if (mode === 'paused' && isEnemy) {
-            const mark = state.originalMarks.get(fg.instanceId);
-            if (mark?.targetId) {
-              const markName = byId.get(mark.targetId)?.displayName ?? mark.targetId;
-              const ptNote = mark.targetPos
-                ? ` → (${formatMm(mark.targetPos.x)}, ${formatMm(mark.targetPos.z)})`
-                : '';
-              lines.push({ text: `Mark: ${markName}${ptNote}`, color: '#ffd166' });
+          let rawLines: Array<{ text: string; color: string; bold?: boolean }>;
+          if (tl.isSweep) {
+            const firstT = tl.remainingImpactTicks[0];
+            const lastT = tl.remainingImpactTicks[tl.remainingImpactTicks.length - 1];
+            const stoppedNote = fg.dashStopped ? ' · stopped' : '';
+            rawLines = [
+              { text: `${u.displayName}: ${fg.displayName}`, color: '#ffffff', bold: true },
+              {
+                text: `SWEEP ${formatTickBoundary(firstT)}..${formatTickBoundary(lastT)} · ${tl.remainingImpactCount} checks${stoppedNote}`,
+                color: stroke,
+              },
+              {
+                text: `Next ${formatTickDuration(d)} · ${formatRealSeconds(d, speed)}`,
+                color: COLORS.textMuted,
+              },
+            ];
+          } else {
+            rawLines = [
+              { text: `${u.displayName}: ${fg.displayName}`, color: '#ffffff', bold: true },
+              {
+                text: `HIT ${formatTickDuration(d)} · ${formatRealSeconds(d, speed)} · ${tl.remainingImpactCount} left`,
+                color: stroke,
+              },
+            ];
+          }
+          if (markLine) {
+            rawLines.push({ text: markLine, color: '#ffd166' });
+          }
+
+          ctx.font = `700 9.5px ${FONT_MONO}`;
+          const maxTgW = Math.min(260, Math.max(170, safeBounds.w * 0.34));
+          const wrappedLines: Array<{ text: string; color: string; bold?: boolean }> = [];
+          let measuredW = 0;
+          for (const l of rawLines) {
+            const parts = wrapTextMeasured(ctx, l.text, maxTgW);
+            for (const p of parts) {
+              wrappedLines.push({ text: p, color: l.color, bold: l.bold });
+              measuredW = Math.max(measuredW, ctx.measureText(p).width);
             }
           }
-          ctx.font = `700 9.5px ${FONT_MONO}`;
-          let maxW = 0;
-          for (const l of lines) maxW = Math.max(maxW, ctx.measureText(l.text).width);
           telegraphJobs.push({
             id: `tg_${u.id}_${fg.instanceId}`,
             isEnemy,
@@ -624,10 +1027,10 @@ export class TopDownCombatView {
             nextImpactTick: tl.nextImpactTick,
             anchorX: labelAnchor.x,
             anchorY: labelAnchor.y,
-            lines,
+            wrappedLines,
             stroke,
-            w: Math.ceil(maxW + 12),
-            h: lines.length * 13 + 7,
+            w: Math.ceil(measuredW + 12),
+            h: wrappedLines.length * 13 + 8,
           });
         }
       }
@@ -636,16 +1039,19 @@ export class TopDownCombatView {
     processCommitted(false);
 
     // =========================================================================
-    // LAYER 5: Active gold dashed taunt ring (label reserved via occupancy)
+    // LAYER 5: Active gold dashed taunt ring (clipped cleanly to arena floor!)
     // =========================================================================
     const tauntLabelCandidates: Array<{ id: string; text: string; anchorX: number; anchorY: number }> = [];
-    for (const u of obs.units) {
-      if (!u.alive || !u.actions.aura) continue;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(tl.x, tl.y, arenaW, arenaH);
+    ctx.clip();
+    for (const u of living) {
+      if (!u.actions.aura) continue;
       const fp = u.actions.aura.footprint;
       if (fp.kind !== 'aura') continue;
       const c = this.worldToScreen(fp.center.x, fp.center.z);
       const rPx = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
-      ctx.save();
       ctx.fillStyle = 'rgba(255, 202, 88, 0.06)';
       ctx.beginPath();
       ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
@@ -657,7 +1063,6 @@ export class TopDownCombatView {
       ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.restore();
       const heldNames =
         mode === 'paused' && fp.affectedIds.length > 0
           ? `: ${fp.affectedIds.map((id) => byId.get(id)?.displayName ?? id).join(', ')}`
@@ -669,65 +1074,111 @@ export class TopDownCombatView {
         anchorY: c.y - rPx,
       });
     }
+    ctx.restore();
+
+    // =========================================================================
+    // Compute aiming ray obstacle crossing point (for bright X marker & exclusions)
+    // =========================================================================
+    let aimCrossing: { pt: Vec2; kind: 'blocked' | 'covered' | 'arc'; id: string } | null = null;
+    if (mode === 'aiming' && state.targetingMode?.preview) {
+      const tm = state.targetingMode;
+      const tmPreview = tm.preview!;
+      const actor = byId.get(tm.actorId);
+      const tPt = tmPreview.targetPos ?? tm.hoverWorld;
+      if (actor && tPt && tmPreview.terrain) {
+        const terr = tmPreview.terrain;
+        if (terr.blockedBy) {
+          const obsObj = obs.obstacles.find((o) => o.id === terr.blockedBy && !o.destroyed);
+          if (obsObj) {
+            const hit = firstSegmentObstacleCrossing(actor.body, tPt, obsObj);
+            if (hit) aimCrossing = { pt: hit, kind: 'blocked', id: obsObj.id };
+          }
+        } else if (terr.coveredBy.length > 0) {
+          const obsObj = obs.obstacles.find((o) => o.id === terr.coveredBy[0] && !o.destroyed);
+          if (obsObj) {
+            const hit = firstSegmentObstacleCrossing(actor.body, tPt, obsObj);
+            if (hit) aimCrossing = { pt: hit, kind: 'covered', id: obsObj.id };
+          }
+        } else if (terr.arcOverWalls.length > 0) {
+          const obsObj = obs.obstacles.find((o) => o.id === terr.arcOverWalls[0] && !o.destroyed);
+          if (obsObj) {
+            const hit = firstSegmentObstacleCrossing(actor.body, tPt, obsObj);
+            if (hit) aimCrossing = { pt: hit, kind: 'arc', id: obsObj.id };
+          }
+        }
+      }
+    }
 
     // =========================================================================
     // PRE-COMPUTE UNIFIED CSS-PX OCCUPANCY PLAN (§4.4)
-    // Reservation order:
-    //   1. Aim tooltip
-    //   2. Enemy deadlines (next impact asc, then actionId)
-    //   3. Allied telegraphs
-    //   4. Selected / hovered / threatened unit plates
-    //   5. Remaining unit plates (canonical unit order)
-    //   6. Taunt / terrain labels
-    //   7. Decisive Break / Interrupt / skill combat text
-    //   8. Routine auto-attack floats by eventId (12 px gap vs telegraph/aim)
     // =========================================================================
+    const bodyMasks: CircleExclusion[] = [];
     const circleExclusions: CircleExclusion[] = [];
-    for (const u of obs.units) {
-      if (!u.alive) continue;
+    for (const u of living) {
       const c = this.worldToScreen(u.body.x, u.body.z);
       const r = Math.max(8, u.body.radius * this.camera.pxPerMm);
-      circleExclusions.push({ x: c.x, y: c.y, r: r + 8 }); // +8px facing margin
+      const mask = { x: c.x, y: c.y, r: r + 8 };
+      bodyMasks.push(mask);
+      circleExclusions.push(mask);
     }
     if (state.cursorScreen && (state.hoverUnitId || mode === 'aiming')) {
-      circleExclusions.push({ x: state.cursorScreen.x, y: state.cursorScreen.y, r: 8 });
+      circleExclusions.push({ x: state.cursorScreen.x, y: state.cursorScreen.y, r: 9 });
+    }
+    if (aimCrossing) {
+      const cp = this.worldToScreen(aimCrossing.pt.x, aimCrossing.pt.z);
+      circleExclusions.push({ x: cp.x, y: cp.y, r: 10 });
     }
     for (const m of telegraphMarkers) circleExclusions.push(m);
 
-    const solver = new OccupancySolver(this.width, this.height, domExclusions, circleExclusions);
+    const solver = new OccupancySolver(
+      this.width,
+      this.height,
+      domExclusions,
+      circleExclusions,
+      obstacleExclusions
+    );
 
-    // 1. Aim tooltip
+    // 1. Aim tooltip (TRUE measured glyph-width wrapping!)
     let aimTooltipPlaced: PlacedLabel | null = null;
-    let aimTooltipData: ReturnType<typeof buildAimTooltipContent> | null = null;
+    let aimTooltipWrapped: Array<{ text: string; tone: ReturnType<typeof buildAimTooltipContent>['lines'][number]['tone'] }> = [];
+    let aimTooltipAccent = '#55DFFF';
     let aimTooltipAnchor: { x: number; y: number } | null = null;
     if (mode === 'aiming' && state.targetingMode?.preview) {
       const tm = state.targetingMode;
       const tmPreview = tm.preview!;
-      aimTooltipData = buildAimTooltipContent({
+      const aimTooltipData = buildAimTooltipContent({
         actorId: tm.actorId,
         slot: tm.slot,
         skillId: tm.skillId,
         displayName: tm.displayName,
         preview: tmPreview,
+        queuePreview: tm.queuePreview ?? null,
         obs,
         tuning,
         speed,
         shiftQueue: state.shiftHeld,
       });
+      aimTooltipAccent = aimTooltipData.accent;
       const tipWorld = tmPreview.targetPos ?? tm.hoverWorld;
       if (tipWorld) {
         aimTooltipAnchor = this.worldToScreen(tipWorld.x, tipWorld.z);
       } else if (state.cursorScreen) {
         aimTooltipAnchor = { ...state.cursorScreen };
       }
-      if (aimTooltipAnchor && aimTooltipData) {
+      if (aimTooltipAnchor) {
         ctx.font = `700 10px ${FONT_MONO}`;
-        let maxW = 0;
+        const maxInnerW = Math.min(400, Math.max(240, Math.floor(safeBounds.w * 0.48)));
+        let measuredMaxW = 0;
+        aimTooltipWrapped = [];
         for (const l of aimTooltipData.lines) {
-          maxW = Math.max(maxW, ctx.measureText(l.text).width);
+          const parts = wrapTextMeasured(ctx, l.text, maxInnerW);
+          for (const p of parts) {
+            aimTooltipWrapped.push({ text: p, tone: l.tone });
+            measuredMaxW = Math.max(measuredMaxW, ctx.measureText(p).width);
+          }
         }
-        const tw = Math.min(390, Math.ceil(maxW + 16));
-        const th = aimTooltipData.lines.length * 14 + 10;
+        const tw = Math.ceil(measuredMaxW + 16);
+        const th = aimTooltipWrapped.length * 14 + 12;
         aimTooltipPlaced = solver.place({
           kind: 'aim_tooltip',
           id: 'aim_tooltip',
@@ -736,16 +1187,9 @@ export class TopDownCombatView {
           anchorRadius: 14,
           w: tw,
           h: th,
-          preferredDirOrder: [
-            { dx: 1, dy: -1 },
-            { dx: 1, dy: 0 },
-            { dx: 1, dy: 1 },
-            { dx: -1, dy: -1 },
-            { dx: -1, dy: 0 },
-            { dx: -1, dy: 1 },
-            { dx: 0, dy: -1 },
-            { dx: 0, dy: 1 },
-          ],
+          strokeWidth: 2,
+          allowGridFallback: true,
+          recordOverflowOnFail: true,
         });
       }
     }
@@ -767,7 +1211,9 @@ export class TopDownCombatView {
         anchorY: job.anchorY,
         w: job.w,
         h: job.h,
-        preferredCenter: { x: job.anchorX, y: job.anchorY },
+        strokeWidth: 2,
+        allowGridFallback: true,
+        recordOverflowOnFail: true,
       });
       if (placed) placedTelegraphs.push({ job, rect: placed });
     }
@@ -788,160 +1234,75 @@ export class TopDownCombatView {
         anchorY: job.anchorY,
         w: job.w,
         h: job.h,
-        preferredCenter: { x: job.anchorX, y: job.anchorY },
+        strokeWidth: 2,
+        allowGridFallback: true,
+        recordOverflowOnFail: true,
       });
       if (placed) placedTelegraphs.push({ job, rect: placed });
     }
 
-    // 4 & 5. Build unit plate jobs and reserve priority plates first, then remaining in canonical order
-    const plateJobs: PlateJob[] = [];
-    const living = obs.units.filter((u) => u.alive);
-    for (const u of living) {
-      const c = this.worldToScreen(u.body.x, u.body.z);
-      const r = Math.max(8, u.body.radius * this.camera.pxPerMm);
-      const compact = mode === 'live';
-      const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
-      const priority =
-        u.id === state.selectedActorId ||
-        u.id === state.inspectedUnitId ||
-        u.id === state.hoverUnitId ||
-        u.threatenedBy.length > 0;
-
-      const brkSt = u.statuses.find((s) => s.id === 'broken');
-      const vulnSt = u.statuses.find((s) => s.id === 'vulnerable');
-      const statusTags: Array<{ text: string; color: string }> = [];
-      if (brkSt) {
-        const rem = Math.max(0, brkSt.untilTick - obs.tick);
-        statusTags.push({
-          text: compact ? `BRK ${formatTickDuration(rem)}` : `BRK ${formatTickDuration(rem)} (${formatTickBoundary(brkSt.untilTick)})`,
-          color: COLORS.broken,
-        });
-      }
-      if (vulnSt) {
-        const rem = Math.max(0, vulnSt.untilTick - obs.tick);
-        statusTags.push({
-          text: compact ? `VULN ${formatTickDuration(rem)}` : `VULN ${formatTickDuration(rem)} (${formatTickBoundary(vulnSt.untilTick)})`,
-          color: COLORS.vulnerable,
-        });
-      }
-
-      const tgtId = u.forcedTargetId ?? u.targetId;
-      const tgtName = tgtId ? byId.get(tgtId)?.displayName ?? tgtId : '-';
-      const tgtText = u.forcedTargetId ? `TAUNT→${tgtName}` : `→${tgtName}`;
-
-      let actionLine: string | null = null;
-      let actionSub: string | null = null;
-      let actionColor = u.team === 'ally' ? COLORS.allyArea : COLORS.danger;
-      let actionPct: number | null = null;
-
-      const fg = u.actions.foreground;
-      const aura = u.actions.aura;
-      if (fg) {
-        const tl = computeActionTimeline(fg, obs.tick, tuning);
-        const rem = tl.phaseRemainingTicks !== null ? formatTickDuration(tl.phaseRemainingTicks) : '∞';
-        actionPct = fg.totalTicks ? Math.max(0, Math.min(1, fg.elapsedTicks / fg.totalTicks)) : 1;
-        if (tl.isRecovering) {
-          actionColor = COLORS.textMuted;
-          actionLine = compact ? `REC ${rem}` : `${fg.displayName} REC ${rem}`;
-        } else {
-          const hitBit =
-            tl.nextImpactTick !== null
-              ? ` ${tl.isSweep ? 'SWEEP' : 'HIT'} ${formatTickDuration(Math.max(0, tl.nextImpactTick - obs.tick))}`
-              : '';
-          actionLine = compact ? `${fg.phase.toUpperCase()} ${rem}${hitBit}` : `${fg.displayName}`;
-          if (!compact) {
-            actionSub = `${fg.phase.toUpperCase()} ${rem}${hitBit}${tl.recoveryEndTick !== null ? ` · end ${formatTickBoundary(tl.recoveryEndTick)}` : ''}`;
-          }
-        }
-      } else if (aura) {
-        actionColor = COLORS.taunt;
-        actionLine = 'TAUNT CHANNEL ∞';
-      }
-
-      ctx.font = `700 9.5px ${FONT_MONO}`;
-      const headerW = ctx.measureText(`${u.displayName.toUpperCase()} ${u.resources.hp}/${u.resources.maxHp}`).width;
-      ctx.font = `600 8.5px ${FONT_MONO}`;
-      const tagText = statusTags.map((t) => t.text).join(' ');
-      const tagW = statusTags.length > 0 ? ctx.measureText(tagText).width : 0;
-      const tgtW = compact ? 0 : ctx.measureText(tgtText).width;
-      ctx.font = `700 8.5px ${FONT_MONO}`;
-      const actW = actionLine ? ctx.measureText(actionLine).width : 0;
-      const actSubW = actionSub ? ctx.measureText(actionSub).width : 0;
-      const sameRowTagFit = compact || statusTags.length === 0 || tagW + tgtW + 14 <= 190;
-      const contentW = Math.max(
-        compact ? 94 : 114,
-        headerW + 12,
-        sameRowTagFit ? tagW + tgtW + 14 : Math.max(tagW, tgtW) + 6,
-        actW,
-        actSubW
-      );
-      const w = Math.min(compact ? 142 : 200, Math.ceil(contentW + 10));
-
-      let h = compact ? 29 : 41;
-      if (!compact) {
-        h += 11; // target row
-        if (statusTags.length > 0 && !sameRowTagFit) h += 10; // extra status row so zero internal overlap
-      } else if (statusTags.length > 0) {
-        h += 11;
-      }
-      if (actionLine) h += 12;
-      if (actionSub) h += 11;
-      if (actionPct !== null) h += 4;
-
-      plateJobs.push({
-        u,
-        priority,
-        anchorX: c.x,
-        anchorY: c.y,
-        anchorRadius: r + 8,
-        w,
-        h,
-        compact,
-        dimmed,
-        lines: {
-          name: u.displayName.toUpperCase(),
-          hpText: `${u.resources.hp}/${u.resources.maxHp}`,
-          enText: `${u.resources.energy}`,
-          brText: `${u.resources.break}/${u.resources.maxBreak}`,
-          statusTags,
-          targetText: tgtText,
-          targetColor: u.forcedTargetId ? COLORS.taunt : COLORS.textMuted,
-          actionLine,
-          actionColor,
-          actionPct,
-          actionSub,
-        },
-      });
-    }
-
+    // 4 & 5. Unit plates with deterministic compact retry (NEVER illegal overlap!)
+    const plateJobsFull = living.map((u) =>
+      this.buildPlateJob(ctx, u, byId, obs, tuning, mode, state, aimRelevant, false)
+    );
     const placedPlates: Array<{ job: PlateJob; rect: PlacedLabel }> = [];
-    for (const job of plateJobs.filter((p) => p.priority)) {
-      const placed = solver.place({
-        kind: 'unit_plate_priority',
+
+    const placePlateWithCompactFallback = (job: PlateJob, kind: 'unit_plate_priority' | 'unit_plate') => {
+      const strokeW = job.u.id === state.selectedActorId ? 2 : 1;
+      const fullPlaced = solver.place({
+        kind,
         id: `plate_${job.u.id}`,
         anchorX: job.anchorX,
         anchorY: job.anchorY,
         anchorRadius: job.anchorRadius,
         w: job.w,
         h: job.h,
+        strokeWidth: strokeW,
+        allowGridFallback: true,
+        recordOverflowOnFail: false, // try compact before recording overflow!
       });
-      if (placed) placedPlates.push({ job, rect: placed });
+      if (fullPlaced) {
+        placedPlates.push({ job, rect: fullPlaced });
+        return;
+      }
+      // Remove tentative suppression from solver.suppressed before trying compact variant
+      const supIdx = solver.suppressed.findIndex((s) => s.id === `plate_${job.u.id}`);
+      if (supIdx >= 0) solver.suppressed.splice(supIdx, 1);
+
+      const compactJob = this.buildPlateJob(ctx, job.u, byId, obs, tuning, mode, state, aimRelevant, true);
+      const compactPlaced = solver.place({
+        kind,
+        id: `plate_${job.u.id}`,
+        anchorX: compactJob.anchorX,
+        anchorY: compactJob.anchorY,
+        anchorRadius: compactJob.anchorRadius,
+        w: compactJob.w,
+        h: compactJob.h,
+        strokeWidth: strokeW,
+        allowGridFallback: true,
+        recordOverflowOnFail: true,
+      });
+      if (compactPlaced) {
+        placedPlates.push({ job: compactJob, rect: compactPlaced });
+      }
+    };
+
+    for (const job of plateJobsFull.filter((p) => p.priority)) {
+      placePlateWithCompactFallback(job, 'unit_plate_priority');
     }
-    for (const job of plateJobs.filter((p) => !p.priority)) {
-      const placed = solver.place({
-        kind: 'unit_plate',
-        id: `plate_${job.u.id}`,
-        anchorX: job.anchorX,
-        anchorY: job.anchorY,
-        anchorRadius: job.anchorRadius,
-        w: job.w,
-        h: job.h,
-      });
-      if (placed) placedPlates.push({ job, rect: placed });
+    for (const job of plateJobsFull.filter((p) => !p.priority)) {
+      placePlateWithCompactFallback(job, 'unit_plate');
     }
 
-    // 6. Taunt / terrain labels
-    const placedMisc: Array<{ text: string; color: string; rect: PlacedLabel; kind: 'taunt' | 'terrain' }> = [];
+    // 6. Taunt / terrain labels (with displaced leader lines!)
+    const placedMisc: Array<{
+      text: string;
+      color: string;
+      rect: PlacedLabel;
+      kind: 'taunt' | 'terrain';
+      anchorX: number;
+      anchorY: number;
+    }> = [];
     for (const t of tauntLabelCandidates) {
       ctx.font = `700 9.5px ${FONT_MONO}`;
       const w = Math.ceil(ctx.measureText(t.text).width + 10);
@@ -953,10 +1314,12 @@ export class TopDownCombatView {
         anchorY: t.anchorY,
         w,
         h,
-        preferredCenter: { x: t.anchorX, y: t.anchorY - 12 },
+        strokeWidth: 1,
         allowGridFallback: false,
       });
-      if (placed) placedMisc.push({ text: t.text, color: COLORS.taunt, rect: placed, kind: 'taunt' });
+      if (placed) {
+        placedMisc.push({ text: t.text, color: COLORS.taunt, rect: placed, kind: 'taunt', anchorX: t.anchorX, anchorY: t.anchorY });
+      }
     }
     for (const t of terrainLabelCandidates) {
       ctx.font = `700 8.5px ${FONT_MONO}`;
@@ -969,10 +1332,12 @@ export class TopDownCombatView {
         anchorY: t.y,
         w,
         h,
-        preferredCenter: { x: t.x, y: t.y },
+        strokeWidth: 1,
         allowGridFallback: false,
       });
-      if (placed) placedMisc.push({ text: t.text, color: t.color, rect: placed, kind: 'terrain' });
+      if (placed) {
+        placedMisc.push({ text: t.text, color: t.color, rect: placed, kind: 'terrain', anchorX: t.x, anchorY: t.y });
+      }
     }
 
     // 7 & 8. Combat text: decisive first, then routine auto-attack floats by eventId
@@ -987,7 +1352,6 @@ export class TopDownCombatView {
         continue;
       }
       if (!v.to) continue;
-      // In aiming mode hide routine numbers
       const isSkillOrDecisive =
         v.kind === 'break_flash' || v.kind === 'interrupt_flash' || v.skillId !== null;
       if (mode === 'aiming' && !isSkillOrDecisive) continue;
@@ -1036,9 +1400,7 @@ export class TopDownCombatView {
     }
 
     const placedFloats: Array<{ job: FloatJob; rect: PlacedLabel }> = [];
-    for (const job of floatJobs
-      .filter((f) => f.decisive)
-      .sort((a, b) => a.v.eventId - b.v.eventId)) {
+    for (const job of floatJobs.filter((f) => f.decisive).sort((a, b) => a.v.eventId - b.v.eventId)) {
       const placed = solver.place({
         kind: 'decisive_text',
         id: job.id,
@@ -1048,12 +1410,11 @@ export class TopDownCombatView {
         w: job.w,
         h: job.h,
         allowGridFallback: true,
+        recordOverflowOnFail: true,
       });
       if (placed) placedFloats.push({ job, rect: placed });
     }
-    for (const job of floatJobs
-      .filter((f) => !f.decisive)
-      .sort((a, b) => a.v.eventId - b.v.eventId)) {
+    for (const job of floatJobs.filter((f) => !f.decisive).sort((a, b) => a.v.eventId - b.v.eventId)) {
       const placed = solver.place({
         kind: 'routine_float',
         id: job.id,
@@ -1071,6 +1432,7 @@ export class TopDownCombatView {
     if (mode !== 'live') {
       ctx.font = `500 8.5px ${FONT_MONO}`;
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
       for (const [name, pt] of Object.entries(obs.anchors)) {
         const sp = this.worldToScreen(pt.x, pt.z);
         const label = `@${name}`;
@@ -1078,14 +1440,15 @@ export class TopDownCombatView {
         const rect: LayoutRect = { x: sp.x - w / 2, y: sp.y + 4, w, h: 11 };
         const overlapsAny =
           domExclusions.some((d) => rectsOverlap(rect, d, 2)) ||
-          solver.placed.some((p) => rectsOverlap(rect, p, 2));
+          solver.placed.some((p) => rectsOverlap(rect, p, 2)) ||
+          obstacleExclusions.some((o) => rectsOverlap(rect, o, 2));
         if (overlapsAny) continue;
-        ctx.fillStyle = 'rgba(140, 180, 220, 0.25)';
+        ctx.fillStyle = 'rgba(140, 180, 220, 0.28)';
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, 2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.fillStyle = 'rgba(140, 180, 220, 0.42)';
-        ctx.fillText(label, sp.x, sp.y + 12);
+        ctx.fillStyle = 'rgba(140, 180, 220, 0.48)';
+        ctx.fillText(label, sp.x, sp.y + 4);
       }
     }
 
@@ -1093,7 +1456,6 @@ export class TopDownCombatView {
     // LAYER 6: Targeting edges (clipped around reserved text rects!)
     // =========================================================================
     ctx.save();
-    // Build even-odd clip region excluding all reserved label boxes
     ctx.beginPath();
     ctx.rect(0, 0, this.width, this.height);
     for (const r of solver.placed) {
@@ -1104,7 +1466,7 @@ export class TopDownCombatView {
     ctx.restore();
 
     // =========================================================================
-    // LAYER 7: Unit body circles & 120° forward facing arc + solid pointer
+    // LAYER 7: Unit body circles & 120° forward facing arc
     // =========================================================================
     for (const u of living) {
       const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
@@ -1112,67 +1474,145 @@ export class TopDownCombatView {
     }
 
     // =========================================================================
-    // LAYER 8: Combat visual effects (slashes, tracers, heal beams, flashes)
+    // LAYER 8: Combat visual effects (rim-offset slashes, tracers, flashes)
     // =========================================================================
-    this.drawVisualEvents(ctx, obs, obs.visualEvents);
+    this.drawVisualEvents(ctx, obs, obs.visualEvents, byId);
 
     // =========================================================================
-    // LAYER 9: Unit plates
+    // LAYER 8.5: Protected inner unit identity badge & facing pointer pass
+    // Guarantees NO slash, tracer, flash, dot, or line ever obscures IDs/headings!
+    // =========================================================================
+    for (const u of living) {
+      const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
+      this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
+    }
+
+    // =========================================================================
+    // LAYER 8.6: FIFO Queue markers painted AFTER bodies so never covered!
+    // =========================================================================
+    for (const m of queueMarkers) {
+      ctx.save();
+      ctx.font = `800 8px ${FONT_MONO}`;
+      const bw = Math.max(15, Math.ceil(ctx.measureText(m.label).width + 6));
+      const bh = 13;
+      const bx = m.x - bw / 2;
+      const by = m.y - bh / 2;
+      ctx.fillStyle = m.color;
+      ctx.strokeStyle = '#081018';
+      ctx.lineWidth = 1.4;
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.fillStyle = '#081018';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(m.label, m.x, m.y + 0.5);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // LAYER 9: Unit plates (inset inside exact outer painted stroke bounds!)
     // =========================================================================
     for (const { job, rect } of placedPlates) {
+      if (rect.displaced) {
+        this.drawLeaderClipped(
+          ctx,
+          bodyMasks,
+          job.anchorX,
+          job.anchorY,
+          rect.x + rect.w / 2,
+          rect.y + rect.h / 2,
+          job.u.team === 'ally' ? COLORS.ally : COLORS.enemy,
+          job.dimmed ? 0.25 : 0.5
+        );
+      }
       this.drawUnitPlate(ctx, job, rect, state);
     }
 
     // =========================================================================
-    // LAYER 10: Telegraph labels (+ taunt/terrain labels)
+    // LAYER 10: Telegraph labels (+ taunt/terrain labels with leaders!)
     // =========================================================================
     for (const { job, rect } of placedTelegraphs) {
       if (rect.displaced) {
-        ctx.save();
-        ctx.strokeStyle = job.stroke;
-        ctx.globalAlpha = 0.65;
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(job.anchorX, job.anchorY);
-        ctx.lineTo(rect.x + rect.w / 2, rect.y + rect.h / 2);
-        ctx.stroke();
-        ctx.restore();
+        this.drawLeaderClipped(
+          ctx,
+          bodyMasks,
+          job.anchorX,
+          job.anchorY,
+          rect.x + rect.w / 2,
+          rect.y + rect.h / 2,
+          job.stroke,
+          0.65
+        );
       }
+      const p = rect.strokePad;
+      const ix = rect.x + p;
+      const iy = rect.y + p;
+      const iw = rect.w - p * 2;
+      const ih = rect.h - p * 2;
       ctx.save();
-      ctx.fillStyle = 'rgba(10, 16, 24, 0.92)';
+      ctx.fillStyle = 'rgba(10, 16, 24, 0.94)';
       ctx.strokeStyle = job.stroke;
-      ctx.lineWidth = 1.4;
-      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-      ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.lineWidth = 1.6;
+      ctx.fillRect(ix, iy, iw, ih);
+      ctx.strokeRect(ix, iy, iw, ih);
       ctx.font = `700 9.5px ${FONT_MONO}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      job.lines.forEach((l, i) => {
+      job.wrappedLines.forEach((l, i) => {
         ctx.fillStyle = l.color;
-        ctx.fillText(l.text, rect.x + 6, rect.y + 4 + i * 13);
+        ctx.fillText(l.text, ix + 6, iy + 4 + i * 13);
       });
       ctx.restore();
     }
 
     for (const m of placedMisc) {
+      if (m.rect.displaced) {
+        this.drawLeaderClipped(
+          ctx,
+          bodyMasks,
+          m.anchorX,
+          m.anchorY,
+          m.rect.x + m.rect.w / 2,
+          m.rect.y + m.rect.h / 2,
+          m.kind === 'taunt' ? COLORS.taunt : 'rgba(220,235,250,0.55)',
+          0.55
+        );
+      }
+      const p = m.rect.strokePad;
+      const ix = m.rect.x + p;
+      const iy = m.rect.y + p;
+      const iw = m.rect.w - p * 2;
+      const ih = m.rect.h - p * 2;
       ctx.save();
-      ctx.fillStyle = 'rgba(10, 16, 24, 0.86)';
-      ctx.strokeStyle = m.kind === 'taunt' ? COLORS.taunt : 'rgba(220,235,250,0.45)';
+      ctx.fillStyle = 'rgba(10, 16, 24, 0.88)';
+      ctx.strokeStyle = m.kind === 'taunt' ? COLORS.taunt : 'rgba(220,235,250,0.5)';
       ctx.lineWidth = 1;
-      ctx.fillRect(m.rect.x, m.rect.y, m.rect.w, m.rect.h);
-      ctx.strokeRect(m.rect.x, m.rect.y, m.rect.w, m.rect.h);
+      ctx.fillRect(ix, iy, iw, ih);
+      ctx.strokeRect(ix, iy, iw, ih);
       ctx.font = m.kind === 'taunt' ? `700 9.5px ${FONT_MONO}` : `700 8.5px ${FONT_MONO}`;
       ctx.fillStyle = m.color;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(m.text, m.rect.x + 4, m.rect.y + m.rect.h / 2 + 0.5);
+      ctx.fillText(m.text, ix + 4, iy + ih / 2 + 0.5);
       ctx.restore();
     }
 
     // =========================================================================
-    // LAYER 11: Reserved combat text (decisive & routine floats)
+    // LAYER 11: Reserved combat text (decisive & routine floats with leaders!)
     // =========================================================================
     for (const { job, rect } of placedFloats) {
+      if (rect.displaced && job.decisive) {
+        this.drawLeaderClipped(
+          ctx,
+          bodyMasks,
+          job.anchorX,
+          job.anchorY,
+          rect.x + rect.w / 2,
+          rect.y + rect.h / 2,
+          job.color,
+          0.6
+        );
+      }
       ctx.save();
       ctx.font = job.font;
       ctx.textAlign = 'center';
@@ -1186,10 +1626,9 @@ export class TopDownCombatView {
     }
 
     // =========================================================================
-    // LAYER 12: Aim geometry and aim tooltip LAST on canvas! (§4.4)
+    // LAYER 12: Aim geometry (clipped to arena/text!) & tooltip LAST on canvas!
     // =========================================================================
     if (mode === 'aiming' && state.targetingMode) {
-      // Clip aim line/ring strokes around reserved text boxes so labels stay crisp
       ctx.save();
       ctx.beginPath();
       ctx.rect(0, 0, this.width, this.height);
@@ -1199,21 +1638,23 @@ export class TopDownCombatView {
         }
       }
       ctx.clip('evenodd');
-      this.drawAimGeometry(ctx, obs, state.targetingMode, byId);
+      this.drawAimGeometry(ctx, obs, state.targetingMode, byId, { tl, arenaW, arenaH }, aimCrossing);
       ctx.restore();
-      if (aimTooltipPlaced && aimTooltipData) {
+
+      if (aimTooltipPlaced && aimTooltipWrapped.length > 0) {
         if (aimTooltipAnchor && aimTooltipPlaced.displaced) {
-          ctx.save();
-          ctx.strokeStyle = aimTooltipData.accent;
-          ctx.globalAlpha = 0.7;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(aimTooltipAnchor.x, aimTooltipAnchor.y);
-          ctx.lineTo(aimTooltipPlaced.x + aimTooltipPlaced.w / 2, aimTooltipPlaced.y + aimTooltipPlaced.h / 2);
-          ctx.stroke();
-          ctx.restore();
+          this.drawLeaderClipped(
+            ctx,
+            bodyMasks,
+            aimTooltipAnchor.x,
+            aimTooltipAnchor.y,
+            aimTooltipPlaced.x + aimTooltipPlaced.w / 2,
+            aimTooltipPlaced.y + aimTooltipPlaced.h / 2,
+            aimTooltipAccent,
+            0.7
+          );
         }
-        this.drawAimTooltipBox(ctx, aimTooltipPlaced, aimTooltipData);
+        this.drawAimTooltipBox(ctx, aimTooltipPlaced, aimTooltipWrapped, aimTooltipAccent);
       }
     }
 
@@ -1223,10 +1664,12 @@ export class TopDownCombatView {
     this.lastLayoutSnapshot = {
       mode,
       viewport: { width: this.width, height: this.height },
-      safeBounds: computeSafeBounds(this.width, this.height, domExclusions),
+      safeBounds,
       domExclusions: domExclusions.map((d) => ({ ...d })),
+      diskExclusions: bodyMasks.map((c) => ({ ...c })),
       placed: solver.placed.map((p) => ({ ...p })),
       suppressed: solver.suppressed.map((s) => ({ ...s })),
+      overflowList: solver.overflowList.map((o) => ({ ...o })),
     };
   }
 
@@ -1234,7 +1677,9 @@ export class TopDownCombatView {
     ctx: CanvasRenderingContext2D,
     obs: Observation,
     tm: TargetingModeUI,
-    byId: Map<string, UnitObservation>
+    byId: Map<string, UnitObservation>,
+    arenaBounds: { tl: { x: number; y: number }; arenaW: number; arenaH: number },
+    aimCrossing: { pt: Vec2; kind: 'blocked' | 'covered' | 'arc'; id: string } | null
   ): void {
     const actor = byId.get(tm.actorId);
     if (!actor || !actor.alive) return;
@@ -1243,9 +1688,12 @@ export class TopDownCombatView {
       (tm.range + (tm.targetMode === 'point' && tm.skillId === 'ren_dash_attack' ? 0 : actor.body.radius)) *
       this.camera.pxPerMm;
 
+    // Clip decorative range ring cleanly to arena floor so it never bleeds behind deck/monitor!
     ctx.save();
-    // Range ring
-    ctx.strokeStyle = 'rgba(85, 223, 255, 0.75)';
+    ctx.beginPath();
+    ctx.rect(arenaBounds.tl.x, arenaBounds.tl.y, arenaBounds.arenaW, arenaBounds.arenaH);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(85, 223, 255, 0.72)';
     ctx.fillStyle = 'rgba(85, 223, 255, 0.04)';
     ctx.lineWidth = 1.5;
     ctx.setLineDash([6, 4]);
@@ -1254,27 +1702,36 @@ export class TopDownCombatView {
     ctx.fill();
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.restore();
 
     const prev = tm.preview;
     const targetPt = prev?.targetPos ?? tm.hoverWorld;
     if (targetPt) {
       const sp = this.worldToScreen(targetPt.x, targetPt.z);
+      ctx.save();
       if (!prev) {
-        // Explicit invalid/unselected hover state: never draw a valid-looking cyan aiming line.
         if (tm.targetMode === 'point') {
           ctx.strokeStyle = COLORS.danger;
-          ctx.lineWidth = 1.6;
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
+          ctx.arc(sp.x, sp.y, 7, 0, Math.PI * 2);
           ctx.stroke();
         }
       } else {
         const ok = prev.ok;
         const stroke = ok ? COLORS.allyArea : COLORS.danger;
 
-        // Connecting trajectory line
+        // Connecting trajectory line (stops at outer edge of target body if unit-targeted)
+        const endUnit = prev.targetId ? byId.get(prev.targetId) : undefined;
+        const rEnd = endUnit ? Math.max(8, endUnit.body.radius * this.camera.pxPerMm) + 2 : 0;
+        const dx = sp.x - ac.x;
+        const dy = sp.y - ac.y;
+        const dist = Math.hypot(dx, dy);
+        const lineEndX = dist > rEnd + 2 ? sp.x - (dx / dist) * rEnd : sp.x;
+        const lineEndY = dist > rEnd + 2 ? sp.y - (dy / dist) * rEnd : sp.y;
+
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = 2;
+        ctx.lineWidth = 2.2;
         if (prev.terrain?.trajectoryKind === 'arc') {
           ctx.setLineDash([6, 4]);
         } else if (!ok) {
@@ -1282,15 +1739,46 @@ export class TopDownCombatView {
         }
         ctx.beginPath();
         ctx.moveTo(ac.x, ac.y);
-        ctx.lineTo(sp.x, sp.y);
+        ctx.lineTo(lineEndX, lineEndY);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        // Endpoint marker
-        ctx.fillStyle = stroke;
+        // HOLLOW target ring (NEVER filled opaque dot covering M / S / H!)
+        const ringR = endUnit ? Math.max(10, endUnit.body.radius * this.camera.pxPerMm + 4) : 7;
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(sp.x, sp.y, ringR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Bright X / diamond marker at exact first wall/cover crossing!
+        if (aimCrossing) {
+          const cp = this.worldToScreen(aimCrossing.pt.x, aimCrossing.pt.z);
+          const col =
+            aimCrossing.kind === 'blocked'
+              ? '#ff4b55'
+              : aimCrossing.kind === 'covered'
+                ? '#ffd166'
+                : '#55dfff';
+          ctx.save();
+          ctx.strokeStyle = '#081018';
+          ctx.lineWidth = 4.2;
+          ctx.beginPath();
+          ctx.moveTo(cp.x - 7, cp.y - 7);
+          ctx.lineTo(cp.x + 7, cp.y + 7);
+          ctx.moveTo(cp.x + 7, cp.y - 7);
+          ctx.lineTo(cp.x - 7, cp.y + 7);
+          ctx.stroke();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(cp.x - 7, cp.y - 7);
+          ctx.lineTo(cp.x + 7, cp.y + 7);
+          ctx.moveTo(cp.x + 7, cp.y - 7);
+          ctx.lineTo(cp.x - 7, cp.y + 7);
+          ctx.stroke();
+          ctx.restore();
+        }
 
         // Footprint with translucent fill so underlying plates/facing stay visible
         const fp = prev.footprint;
@@ -1315,28 +1803,33 @@ export class TopDownCombatView {
           );
         }
       }
+      ctx.restore();
     }
-    ctx.restore();
-    // Silence unused var warning if obs used elsewhere
     void obs;
   }
 
   private drawAimTooltipBox(
     ctx: CanvasRenderingContext2D,
     rect: PlacedLabel,
-    data: ReturnType<typeof buildAimTooltipContent>
+    lines: Array<{ text: string; tone: ReturnType<typeof buildAimTooltipContent>['lines'][number]['tone'] }>,
+    accent: string
   ): void {
+    const p = rect.strokePad;
+    const ix = rect.x + p;
+    const iy = rect.y + p;
+    const iw = rect.w - p * 2;
+    const ih = rect.h - p * 2;
     ctx.save();
     ctx.fillStyle = 'rgba(8, 14, 24, 0.96)';
-    ctx.strokeStyle = data.accent;
+    ctx.strokeStyle = accent;
     ctx.lineWidth = 1.6;
-    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.fillRect(ix, iy, iw, ih);
+    ctx.strokeRect(ix, iy, iw, ih);
 
     ctx.font = `700 10px ${FONT_MONO}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    data.lines.forEach((l, i) => {
+    lines.forEach((l, i) => {
       switch (l.tone) {
         case 'title':
           ctx.fillStyle = '#ffffff';
@@ -1358,7 +1851,8 @@ export class TopDownCombatView {
           ctx.fillStyle = '#9db2c9';
           break;
       }
-      ctx.fillText(l.text, rect.x + 8, rect.y + 6 + i * 14, rect.w - 14);
+      // ZERO maxWidth parameter -> NEVER horizontally compress glyphs!
+      ctx.fillText(l.text, ix + 8, iy + 6 + i * 14);
     });
     ctx.restore();
   }
@@ -1425,7 +1919,7 @@ export class TopDownCombatView {
 
     if (isVuln) {
       ctx.strokeStyle = COLORS.vulnerable;
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(c.x, c.y, r + 4, 0, Math.PI * 2);
       ctx.stroke();
@@ -1440,41 +1934,25 @@ export class TopDownCombatView {
     ctx.arc(c.x, c.y, r + 3, angle - halfFront, angle + halfFront);
     ctx.stroke();
 
-    // True body circle
-    ctx.fillStyle = isBroken ? COLORS.broken : baseColor;
-    ctx.globalAlpha = dimmed ? 0.12 : 0.3;
+    // True body circle (preserve team-tinted fill even when Broken!)
+    ctx.fillStyle = baseColor;
+    ctx.globalAlpha = dimmed ? 0.12 : 0.28;
     ctx.beginPath();
     ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = dimmed ? 0.3 : 1;
 
     ctx.strokeStyle = isBroken ? COLORS.broken : baseColor;
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = isBroken ? 2.8 : 2.4;
+    if (isBroken) ctx.setLineDash([5, 3]);
     ctx.beginPath();
     ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
     ctx.stroke();
-
-    // Solid team center
-    ctx.fillStyle = isBroken ? COLORS.broken : baseColor;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, Math.max(5, r * 0.52), 0, Math.PI * 2);
-    ctx.fill();
-
-    // Solid directional pointer
-    const tipDist = r + 7;
-    const baseDist = r - 1;
-    const spread = 0.35;
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(c.x + Math.cos(angle) * tipDist, c.y + Math.sin(angle) * tipDist);
-    ctx.lineTo(c.x + Math.cos(angle - spread) * baseDist, c.y + Math.sin(angle - spread) * baseDist);
-    ctx.lineTo(c.x + Math.cos(angle + spread) * baseDist, c.y + Math.sin(angle + spread) * baseDist);
-    ctx.closePath();
-    ctx.fill();
+    ctx.setLineDash([]);
 
     if (isSelected) {
       ctx.strokeStyle = COLORS.selectedRing;
-      ctx.lineWidth = 2.4;
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(c.x, c.y, r + 5, 0, Math.PI * 2);
       ctx.stroke();
@@ -1488,25 +1966,65 @@ export class TopDownCombatView {
       ctx.setLineDash([]);
     }
 
-    const sym =
-      u.id === 'ally_ren'
-        ? '1'
-        : u.id === 'ally_kurumi'
-          ? '2'
-          : u.id === 'ally_manami'
-            ? '3'
-            : u.id === 'ally_simone'
-              ? '4'
-              : u.role === 'sentinel'
-                ? 'S'
-                : u.role === 'mortar'
-                  ? 'M'
-                  : 'H';
-    ctx.fillStyle = '#081018';
-    ctx.font = `800 11px ${FONT_MONO}`;
+    ctx.restore();
+  }
+
+  /**
+   * Protected inner identity badge & directional white facing pointer redrawn ABOVE all effects/tracers.
+   * Preserves team color identity even when Broken!
+   */
+  private drawProtectedIdentityAndFacing(
+    ctx: CanvasRenderingContext2D,
+    u: UnitObservation,
+    dimmed: boolean
+  ): void {
+    const c = this.worldToScreen(u.body.x, u.body.z);
+    const r = Math.max(8, u.body.radius * this.camera.pxPerMm);
+    const isAlly = u.team === 'ally';
+    const isBroken = u.statuses.some((s) => s.id === 'broken');
+    const innerR = Math.max(7, r * 0.62);
+    const angle = Math.atan2(u.heading.z, u.heading.x);
+
+    ctx.save();
+    if (dimmed) ctx.globalAlpha = 0.35;
+
+    // Solid directional facing pointer (crisp dark outline + bright white fill)
+    const tipDist = r + 7;
+    const baseDist = r - 1;
+    const spread = 0.34;
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#081018';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(c.x + Math.cos(angle) * tipDist, c.y + Math.sin(angle) * tipDist);
+    ctx.lineTo(c.x + Math.cos(angle - spread) * baseDist, c.y + Math.sin(angle - spread) * baseDist);
+    ctx.lineTo(c.x + Math.cos(angle + spread) * baseDist, c.y + Math.sin(angle + spread) * baseDist);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Inner team-colored identity disk (keeps blue/red identity when Broken with gold ring!)
+    ctx.fillStyle = isBroken
+      ? isAlly
+        ? COLORS.allyBrokenFill
+        : COLORS.enemyBrokenFill
+      : isAlly
+        ? COLORS.ally
+        : COLORS.enemy;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, innerR, 0, Math.PI * 2);
+    ctx.fill();
+    if (isBroken) {
+      ctx.strokeStyle = COLORS.broken;
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = isBroken ? '#fff7d6' : '#081018';
+    ctx.font = `800 10.5px ${FONT_MONO}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(sym, c.x, c.y + 0.5);
+    ctx.fillText(unitGlyph(u), c.x, c.y + 0.5);
 
     ctx.restore();
   }
@@ -1520,7 +2038,9 @@ export class TopDownCombatView {
     byId: Map<string, UnitObservation>,
     aimRelevant: Set<string> | null
   ): void {
-    // Group by unordered pair of unit IDs (§4.1)
+    // Track how many edges enter each target so we fan incoming arrowheads onto distinct rim ports!
+    const incomingBuckets = new Map<string, TargetingEdge[]>();
+
     const pairGroups = new Map<string, { loId: string; hiId: string; edges: TargetingEdge[] }>();
     for (const edge of obs.targeting) {
       const iA = canonIndex.get(edge.fromId) ?? 0;
@@ -1533,8 +2053,24 @@ export class TopDownCombatView {
       else pairGroups.set(key, { loId, hiId, edges: [edge] });
     }
 
+    // Collect visible edges first in canonical order for deterministic port allocation
+    const isEdgeVisible = (edge: TargetingEdge): boolean => {
+      const involved =
+        edge.fromId === state.selectedActorId ||
+        edge.toId === state.selectedActorId ||
+        edge.fromId === state.inspectedUnitId ||
+        edge.toId === state.inspectedUnitId ||
+        edge.kind === 'forcedAggro' ||
+        edge.kind === 'skill';
+      if (mode === 'live' && !involved) return false;
+      if (mode === 'aiming' && aimRelevant) {
+        const bothRelevant = aimRelevant.has(edge.fromId) && aimRelevant.has(edge.toId);
+        if (!bothRelevant && edge.kind !== 'skill' && edge.kind !== 'forcedAggro') return false;
+      }
+      return true;
+    };
+
     for (const group of pairGroups.values()) {
-      // Sort ascending by priority so highest priority paints LAST (§4.1)
       group.edges.sort((a, b) => {
         const pr = edgePriorityRank(a.kind) - edgePriorityRank(b.kind);
         if (pr !== 0) return pr;
@@ -1544,7 +2080,23 @@ export class TopDownCombatView {
         if (da !== 0) return da;
         return (a.actionId ?? 0) - (b.actionId ?? 0);
       });
+      for (const e of group.edges) {
+        if (!isEdgeVisible(e) || e.fromId === e.toId) continue;
+        const list = incomingBuckets.get(e.toId) ?? [];
+        list.push(e);
+        incomingBuckets.set(e.toId, list);
+      }
+    }
 
+    const getRimPortOffsetAngle = (edge: TargetingEdge): number => {
+      const list = incomingBuckets.get(edge.toId);
+      if (!list || list.length <= 1) return 0;
+      const idx = list.indexOf(edge);
+      if (idx < 0) return 0;
+      return (idx - (list.length - 1) / 2) * 0.24; // ~14° separation per incoming arrow
+    };
+
+    for (const group of pairGroups.values()) {
       const loU = byId.get(group.loId);
       const hiU = byId.get(group.hiId);
       if (!loU || !hiU || !loU.alive || !hiU.alive) continue;
@@ -1554,12 +2106,13 @@ export class TopDownCombatView {
       const gdx = hiPt.x - loPt.x;
       const gdy = hiPt.y - loPt.y;
       const gdist = Math.hypot(gdx, gdy);
-      // ONE screen normal from lower canonical index to higher
       const nx = gdist >= 1 ? -gdy / gdist : 0;
       const ny = gdist >= 1 ? gdx / gdist : 1;
 
+      // Paint in canonical ascending order so highest priority paints LAST
       const total = group.edges.length;
       group.edges.forEach((edge, idx) => {
+        if (!isEdgeVisible(edge)) return;
         const fromU = byId.get(edge.fromId);
         const toU = byId.get(edge.toId);
         if (!fromU || !toU || !fromU.alive || !toU.alive) return;
@@ -1571,14 +2124,6 @@ export class TopDownCombatView {
           edge.toId === state.inspectedUnitId ||
           edge.kind === 'forcedAggro' ||
           edge.kind === 'skill';
-
-        // Mode filtering (§4.1)
-        if (mode === 'live' && !involved) return;
-        if (mode === 'aiming' && aimRelevant) {
-          const bothRelevant = aimRelevant.has(edge.fromId) && aimRelevant.has(edge.toId);
-          if (!bothRelevant && edge.kind !== 'skill' && edge.kind !== 'forcedAggro') return;
-        }
-
         const alpha = mode === 'paused' ? (involved ? 0.96 : 0.45) : 0.95;
 
         const p1 = this.worldToScreen(fromU.body.x, fromU.body.z);
@@ -1587,37 +2132,64 @@ export class TopDownCombatView {
         const dy = p2.y - p1.y;
         const dist = Math.hypot(dx, dy);
 
-        // Coincident center offset loop (§4.1)
+        // Coincident center offset loop with directional arrowhead + concise label!
         if (dist < 4) {
           ctx.save();
           ctx.globalAlpha = alpha;
-          const rLoop = 10 + idx * 4;
-          const cx = p1.x + 14;
-          const cy = p1.y - 14;
-          ctx.strokeStyle =
+          const loopColor =
             edge.kind === 'heal'
               ? COLORS.heal
               : edge.kind === 'taunt'
                 ? COLORS.taunt
                 : COLORS.ally;
+          const rLoop = 10 + idx * 5;
+          const cx = p1.x + 14;
+          const cy = p1.y - 14 - idx * 3;
+          ctx.strokeStyle = loopColor;
           ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.arc(cx, cy, rLoop, 0, Math.PI * 2);
           ctx.stroke();
+
+          // Small directional arrowhead at top-right of loop
+          const ax = cx + rLoop;
+          const ay = cy;
+          ctx.fillStyle = loopColor;
+          ctx.beginPath();
+          ctx.moveTo(ax, ay + 4);
+          ctx.lineTo(ax - 3.5, ay - 3);
+          ctx.lineTo(ax + 3.5, ay - 3);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.font = `700 8px ${FONT_MONO}`;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = loopColor;
+          ctx.fillText(edge.kind.toUpperCase(), cx + rLoop + 4, cy);
           ctx.restore();
           return;
         }
 
         const offset = 5 * (idx - (total - 1) / 2);
         const rFrom = Math.max(8, fromU.body.radius * this.camera.pxPerMm) + 2;
-        const rTo = Math.max(8, toU.body.radius * this.camera.pxPerMm) + 5;
+        const rTo = Math.max(8, toU.body.radius * this.camera.pxPerMm) + 6;
         const ux = dx / dist;
         const uy = dy / dist;
 
+        const baseArrivalAng = Math.atan2(p1.y - p2.y, p1.x - p2.x);
+        const toHeadingAng = Math.atan2(toU.heading.z, toU.heading.x);
+        let arrAng = baseArrivalAng + getRimPortOffsetAngle(edge);
+        // Push arrowhead slightly away if colliding straight onto the unit's facing triangle!
+        const angDiff = Math.atan2(Math.sin(arrAng - toHeadingAng), Math.cos(arrAng - toHeadingAng));
+        if (Math.abs(angDiff) < 0.22) {
+          arrAng += angDiff >= 0 ? 0.28 : -0.28;
+        }
+
         const sx = p1.x + ux * rFrom + nx * offset;
         const sy = p1.y + uy * rFrom + ny * offset;
-        const ex = p2.x - ux * rTo + nx * offset;
-        const ey = p2.y - uy * rTo + ny * offset;
+        const ex = p2.x + Math.cos(arrAng) * rTo;
+        const ey = p2.y + Math.sin(arrAng) * rTo;
 
         ctx.save();
         ctx.globalAlpha = alpha;
@@ -1686,7 +2258,8 @@ export class TopDownCombatView {
   private drawVisualEvents(
     ctx: CanvasRenderingContext2D,
     obs: Observation,
-    visuals: ReadonlyArray<VisualEvent>
+    visuals: ReadonlyArray<VisualEvent>,
+    byId: Map<string, UnitObservation>
   ): void {
     for (const v of visuals) {
       const age = obs.tick - v.tick;
@@ -1694,49 +2267,66 @@ export class TopDownCombatView {
       ctx.save();
       ctx.globalAlpha = Math.max(0.22, frac);
 
+      const tgtUnit = v.targetId ? byId.get(v.targetId) : undefined;
+      const tgtRim = tgtUnit ? Math.max(8, tgtUnit.body.radius * this.camera.pxPerMm) + 2 : 0;
+
       if (v.kind === 'melee_slash' && v.from && v.to) {
         const a = this.worldToScreen(v.from.x, v.from.z);
         const b = this.worldToScreen(v.to.x, v.to.z);
         const ang = Math.atan2(b.y - a.y, b.x - a.x);
-        const dist = Math.max(14, Math.hypot(b.x - a.x, b.y - a.y) * 0.72);
+        const fullDist = Math.hypot(b.x - a.x, b.y - a.y);
+        const rimDist = Math.max(12, fullDist - tgtRim);
         const isEnemy = v.actorId?.startsWith('enemy_');
         ctx.strokeStyle = isEnemy ? '#ff8b85' : '#9ce7ff';
-        ctx.lineWidth = 4;
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
-        ctx.arc(a.x, a.y, dist, ang - 0.7, ang + 0.7);
+        ctx.arc(a.x, a.y, rimDist, ang - 0.65, ang + 0.65);
         ctx.stroke();
-        ctx.fillStyle = '#ffffff';
+
+        // Rim-offset impact spark ring (NOT covering victim's letter!)
+        const rx = b.x - Math.cos(ang) * tgtRim;
+        const ry = b.y - Math.sin(ang) * tgtRim;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(b.x, b.y, 5 * frac, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(rx, ry, 4.5 * frac + 2, 0, Math.PI * 2);
+        ctx.stroke();
       } else if (v.kind === 'ranged_tracer' && v.from && v.to) {
         const a = this.worldToScreen(v.from.x, v.from.z);
         const b = this.worldToScreen(v.to.x, v.to.z);
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        const rx = b.x - Math.cos(ang) * tgtRim;
+        const ry = b.y - Math.sin(ang) * tgtRim;
         const isEnemy = v.actorId?.startsWith('enemy_');
         ctx.strokeStyle = isEnemy ? '#ff8c66' : '#7ae7ff';
-        ctx.lineWidth = 2.6;
+        ctx.lineWidth = 2.4;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(rx, ry);
         ctx.stroke();
-        ctx.fillStyle = '#ffffff';
+        // Hollow rim spark (no white dot on top of letter!)
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.6;
         ctx.beginPath();
-        ctx.arc(b.x, b.y, 4.5 * frac, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(rx, ry, 4 * frac + 1.5, 0, Math.PI * 2);
+        ctx.stroke();
       } else if (v.kind === 'heal_beam' && v.from && v.to) {
         const a = this.worldToScreen(v.from.x, v.from.z);
         const b = this.worldToScreen(v.to.x, v.to.z);
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        const rx = b.x - Math.cos(ang) * tgtRim;
+        const ry = b.y - Math.sin(ang) * tgtRim;
         ctx.strokeStyle = COLORS.heal;
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
+        ctx.lineTo(rx, ry);
         ctx.stroke();
       } else if (v.kind === 'dash_trail' && v.from && v.to) {
         const a = this.worldToScreen(v.from.x, v.from.z);
         const b = this.worldToScreen(v.to.x, v.to.z);
         ctx.strokeStyle = v.actorId?.startsWith('enemy_') ? COLORS.danger : COLORS.allyArea;
-        ctx.lineWidth = 7;
+        ctx.lineWidth = 6;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -1746,9 +2336,9 @@ export class TopDownCombatView {
         const c = this.worldToScreen(v.footprint.center.x, v.footprint.center.z);
         const r = (v.footprint.radius + v.footprint.originRadius) * this.camera.pxPerMm;
         const isEnemy = v.actorId?.startsWith('enemy_');
-        ctx.fillStyle = isEnemy ? 'rgba(255, 75, 85, 0.30)' : 'rgba(85, 223, 255, 0.28)';
+        ctx.fillStyle = isEnemy ? 'rgba(255, 75, 85, 0.28)' : 'rgba(85, 223, 255, 0.26)';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
         ctx.fill();
@@ -1757,9 +2347,9 @@ export class TopDownCombatView {
         const o = this.worldToScreen(v.footprint.origin.x, v.footprint.origin.z);
         const r = (v.footprint.range + v.footprint.originRadius) * this.camera.pxPerMm;
         const ang = Math.atan2(v.footprint.heading.z, v.footprint.heading.x);
-        ctx.fillStyle = 'rgba(255, 90, 90, 0.35)';
+        ctx.fillStyle = 'rgba(255, 90, 90, 0.32)';
         ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2.5;
+        ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(o.x, o.y);
         ctx.arc(o.x, o.y, r, ang - Math.PI / 4, ang + Math.PI / 4);
@@ -1770,7 +2360,7 @@ export class TopDownCombatView {
         const c = this.worldToScreen(v.from.x, v.from.z);
         const expand = 16 + (1 - frac) * 90;
         ctx.strokeStyle = COLORS.taunt;
-        ctx.lineWidth = 2.8;
+        ctx.lineWidth = 2.6;
         ctx.beginPath();
         ctx.arc(c.x, c.y, expand, 0, Math.PI * 2);
         ctx.stroke();
@@ -1785,9 +2375,9 @@ export class TopDownCombatView {
             : v.kind === 'interrupt_flash'
               ? COLORS.allyArea
               : COLORS.danger;
-        ctx.lineWidth = 3.2;
+        ctx.lineWidth = 3;
         ctx.beginPath();
-        ctx.arc(c.x, c.y, 18 + (1 - frac) * 22, 0, Math.PI * 2);
+        ctx.arc(c.x, c.y, 18 + (1 - frac) * 20, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
@@ -1803,45 +2393,47 @@ export class TopDownCombatView {
     const { u, lines, compact, dimmed } = job;
     const isSelected = u.id === state.selectedActorId;
     const isAlly = u.team === 'ally';
+    const p = rect.strokePad;
+    const ix = rect.x + p;
+    const iy = rect.y + p;
+    const iw = rect.w - p * 2;
+    const ih = rect.h - p * 2;
 
     ctx.save();
     if (dimmed) ctx.globalAlpha = 0.3;
 
-    if (rect.displaced) {
-      ctx.strokeStyle = 'rgba(200, 225, 250, 0.5)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(job.anchorX, job.anchorY - Math.min(job.anchorRadius, 14));
-      ctx.lineTo(rect.x + rect.w / 2, rect.y + rect.h / 2);
-      ctx.stroke();
-    }
-
-    ctx.fillStyle = 'rgba(11, 18, 28, 0.90)';
+    ctx.fillStyle = 'rgba(11, 18, 28, 0.92)';
     ctx.strokeStyle = isSelected
       ? COLORS.selectedRing
-      : u.forcedTargetId
-        ? COLORS.taunt
-        : isAlly
-          ? 'rgba(88, 185, 255, 0.55)'
-          : 'rgba(255, 102, 95, 0.55)';
+      : lines.exposedTag
+        ? COLORS.danger
+        : u.forcedTargetId
+          ? COLORS.taunt
+          : isAlly
+            ? 'rgba(88, 185, 255, 0.58)'
+            : 'rgba(255, 102, 95, 0.58)';
     ctx.lineWidth = isSelected ? 1.6 : 1;
-    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
+    ctx.fillRect(ix, iy, iw, ih);
+    ctx.strokeRect(ix, iy, iw, ih);
 
-    const x = rect.x + 5;
-    const innerW = rect.w - 10;
-    let y = rect.y + 10;
+    const x = ix + 5;
+    const innerW = iw - 10;
+    let y = iy + 10;
 
-    // Name + HP
     ctx.font = `700 9.5px ${FONT_MONO}`;
+    ctx.textBaseline = 'alphabetic';
     ctx.textAlign = 'left';
     ctx.fillStyle = isAlly ? COLORS.ally : COLORS.enemy;
     ctx.fillText(lines.name, x, y);
+    if (lines.exposedTag) {
+      const nw = ctx.measureText(lines.name + ' ').width;
+      ctx.fillStyle = COLORS.danger;
+      ctx.fillText(lines.exposedTag, x + nw, y);
+    }
     ctx.textAlign = 'right';
     ctx.fillStyle = COLORS.textPrimary;
-    ctx.fillText(lines.hpText, rect.x + rect.w - 5, y);
+    ctx.fillText(lines.hpText, ix + iw - 5, y);
 
-    // Bars
     y += 4;
     this.drawMiniBar(ctx, x, y, innerW, 4, u.resources.hp / u.resources.maxHp, COLORS.hp);
     y += 6;
@@ -1879,11 +2471,11 @@ export class TopDownCombatView {
           y += 10;
           ctx.textAlign = 'left';
           ctx.fillStyle = lines.statusTags[0].color;
-          ctx.fillText(tagText, x, y, innerW);
+          ctx.fillText(tagText, x, y);
         } else {
           ctx.textAlign = 'right';
           ctx.fillStyle = lines.statusTags[0].color;
-          ctx.fillText(tagText, rect.x + rect.w - 5, y);
+          ctx.fillText(tagText, ix + iw - 5, y);
         }
       }
     }
@@ -1893,11 +2485,11 @@ export class TopDownCombatView {
       ctx.textAlign = 'left';
       ctx.font = `700 8.5px ${FONT_MONO}`;
       ctx.fillStyle = lines.actionColor;
-      ctx.fillText(lines.actionLine, x, y, innerW);
+      ctx.fillText(lines.actionLine, x, y);
       if (lines.actionSub) {
         y += 10;
         ctx.fillStyle = COLORS.textPrimary;
-        ctx.fillText(lines.actionSub, x, y, innerW);
+        ctx.fillText(lines.actionSub, x, y);
       }
       if (lines.actionPct !== null) {
         y += 3;

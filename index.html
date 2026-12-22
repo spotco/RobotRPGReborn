@@ -142,7 +142,45 @@
             Flank Sentinel (F)
           </button>
         </div>
-        <div id="action-monitor-body" class="action-monitor-body"></div>
+        <div id="monitor-pinned" class="monitor-pinned"></div>
+        <div class="monitor-tabs" role="tablist" aria-label="Monitor detail view">
+          <button
+            id="tab-inspect"
+            type="button"
+            role="tab"
+            class="mon-tab active"
+            data-testid="tab-inspect"
+            aria-selected="true"
+            aria-controls="panel-inspect"
+          >INSPECT</button>
+          <button
+            id="tab-hits"
+            type="button"
+            role="tab"
+            class="mon-tab"
+            data-testid="tab-hits"
+            aria-selected="false"
+            aria-controls="panel-hits"
+          >HITS (0)</button>
+        </div>
+        <div id="monitor-secondary-scroll" class="monitor-secondary-scroll">
+          <div
+            id="panel-inspect"
+            role="tabpanel"
+            tabindex="0"
+            aria-labelledby="tab-inspect"
+            class="unit-inspector"
+            data-testid="unit-inspector"
+          ></div>
+          <div
+            id="panel-hits"
+            role="tabpanel"
+            tabindex="0"
+            aria-labelledby="tab-hits"
+            class="recent-hits-list hidden"
+            data-testid="recent-hits"
+          ></div>
+        </div>
       </aside>
 
       <footer id="hud-bottom" class="hud-bottom">

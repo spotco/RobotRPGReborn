@@ -2,6 +2,12 @@
  * Unified CSS-px collision-avoidance occupancy layout solver (§4.4).
  * Uses a single occupancy list across aim tooltip, enemy deadlines, allied telegraphs,
  * unit plates, taunt/terrain labels, decisive alerts, and routine combat text.
+ *
+ * Guarantees:
+ * - Strict N-first 8-direction ring search (N, NE, E, SE, S, SW, W, NW) at extra radii 0..72 px
+ * - Safe-area 8 px grid fallback ordered by (distSq, y, x)
+ * - ZERO unsafe fallbacks ignoring disk exclusions or committing unchecked overlaps
+ * - Exact painted outer bounds (including stroke half-width)
  */
 
 export interface LayoutRect {
@@ -34,6 +40,7 @@ export interface PlacedLabel extends LayoutRect {
   anchorX: number;
   anchorY: number;
   displaced: boolean;
+  strokePad: number;
 }
 
 export interface DomExclusion extends LayoutRect {
@@ -45,8 +52,10 @@ export interface LayoutSnapshot {
   viewport: { width: number; height: number };
   safeBounds: LayoutRect;
   domExclusions: DomExclusion[];
+  diskExclusions: CircleExclusion[];
   placed: PlacedLabel[];
   suppressed: Array<{ kind: LabelKind; id: string; reason: string }>;
+  overflowList: Array<{ kind: LabelKind; id: string; reason: string }>;
 }
 
 const VIEWPORT_MARGIN = 8;
@@ -55,7 +64,7 @@ const ROUTINE_TELEGRAPH_GAP = 12;
 const ANCHOR_START_OFFSET = 8;
 const EXTRA_RADII = [0, 12, 24, 36, 48, 60, 72] as const;
 
-// Directions: N, NE, E, SE, S, SW, W, NW
+// Canonical N-first 8-direction order (§4.4): N, NE, E, SE, S, SW, W, NW
 const DIRS: ReadonlyArray<{ dx: number; dy: number }> = [
   { dx: 0, dy: -1 },
   { dx: 1, dy: -1 },
@@ -107,7 +116,6 @@ export function computeSafeBounds(
   let bottom = height - VIEWPORT_MARGIN;
 
   for (const r of domRects) {
-    // Only use major structural chrome panels to shrink fitArena bounds
     if (r.id === 'hud-top') {
       top = Math.max(top, r.y + r.h + 8);
     } else if (r.id === 'hud-bottom') {
@@ -115,7 +123,6 @@ export function computeSafeBounds(
     } else if (r.id === 'action-monitor') {
       right = Math.min(right, r.x - 8);
     } else if (r.id === 'autopause-banner') {
-      // Keep top-left area below banner unobstructed during autopause
       if (r.y < height / 3) {
         top = Math.max(top, r.y + r.h + 6);
       }
@@ -135,20 +142,24 @@ export class OccupancySolver {
   private readonly height: number;
   private readonly domExclusions: DomExclusion[];
   private readonly circleExclusions: CircleExclusion[];
+  private readonly obstacleExclusions: LayoutRect[];
   private readonly reservedTelegraphAndAim: LayoutRect[] = [];
   readonly placed: PlacedLabel[] = [];
   readonly suppressed: Array<{ kind: LabelKind; id: string; reason: string }> = [];
+  readonly overflowList: Array<{ kind: LabelKind; id: string; reason: string }> = [];
 
   constructor(
     width: number,
     height: number,
     domExclusions: ReadonlyArray<DomExclusion>,
-    circleExclusions: ReadonlyArray<CircleExclusion>
+    circleExclusions: ReadonlyArray<CircleExclusion>,
+    obstacleExclusions: ReadonlyArray<LayoutRect> = []
   ) {
     this.width = width;
     this.height = height;
     this.domExclusions = domExclusions.map((r) => ({ ...r }));
     this.circleExclusions = circleExclusions.map((c) => ({ ...c }));
+    this.obstacleExclusions = obstacleExclusions.map((o) => ({ ...o }));
   }
 
   private isInsideViewport(rect: LayoutRect): boolean {
@@ -160,11 +171,7 @@ export class OccupancySolver {
     );
   }
 
-  private isLegal(
-    rect: LayoutRect,
-    kind: LabelKind,
-    ignoreCircle?: CircleExclusion
-  ): boolean {
+  private isLegal(rect: LayoutRect, kind: LabelKind): boolean {
     if (!this.isInsideViewport(rect)) return false;
 
     for (const d of this.domExclusions) {
@@ -182,8 +189,12 @@ export class OccupancySolver {
     }
 
     for (const c of this.circleExclusions) {
-      if (ignoreCircle && c === ignoreCircle) continue;
       if (rectIntersectsCircle(rect, c, 0)) return false;
+    }
+
+    // Reserve highlighted obstacle silhouettes (e.g. intersected wall/cover during aim)
+    for (const obsRect of this.obstacleExclusions) {
+      if (rectsOverlap(rect, obsRect, BOX_GAP)) return false;
     }
 
     return true;
@@ -193,8 +204,9 @@ export class OccupancySolver {
    * Place a label according to §4.4:
    * - Starting 8px beyond anchor bounds, try N, NE, E, SE, S, SW, W, NW at extra radii 0..72px
    * - First legal placement wins
-   * - Fallback: 8px safe-area grid ordered by (distSq, y, x)
-   * - Routine floats are suppressed if no legal space (never evicting higher priorities).
+   * - Safe-area 8px grid fallback ordered by (distSq, y, x)
+   * - ZERO illegal fallbacks: if no legal spot exists, return null and record in overflowList (or suppressed for optional text).
+   * - Stored rect coordinates are the EXACT painted outer bounds including strokePad.
    */
   place(opts: {
     kind: LabelKind;
@@ -204,9 +216,9 @@ export class OccupancySolver {
     anchorRadius?: number;
     w: number;
     h: number;
-    preferredCenter?: { x: number; y: number };
+    strokeWidth?: number;
     allowGridFallback?: boolean;
-    preferredDirOrder?: ReadonlyArray<{ dx: number; dy: number }>;
+    recordOverflowOnFail?: boolean;
   }): PlacedLabel | null {
     const {
       kind,
@@ -216,63 +228,54 @@ export class OccupancySolver {
       anchorRadius = 0,
       w,
       h,
-      preferredCenter,
+      strokeWidth = 0,
       allowGridFallback = kind !== 'routine_float',
-      preferredDirOrder = DIRS,
+      recordOverflowOnFail = kind !== 'routine_float' && kind !== 'terrain_label' && kind !== 'taunt_label',
     } = opts;
 
-    // Try exact preferred position first (e.g. centered telegraph label if totally clear)
-    if (preferredCenter) {
-      const pref: LayoutRect = {
-        x: Math.round(preferredCenter.x - w / 2),
-        y: Math.round(preferredCenter.y - h / 2),
-        w,
-        h,
-      };
-      if (this.isLegal(pref, kind)) {
-        return this.commit(pref, kind, id, anchorX, anchorY, false);
-      }
-    }
+    const strokePad = Math.ceil(strokeWidth / 2);
+    const outerW = w + strokePad * 2;
+    const outerH = h + strokePad * 2;
 
-    // Ring search around anchor bounds
+    // 1. Strict N-first 8-direction ring search at extra radii 0..72 px
     for (const extra of EXTRA_RADII) {
       const dist = anchorRadius + ANCHOR_START_OFFSET + extra;
-      for (const dir of preferredDirOrder) {
+      for (const dir of DIRS) {
         let rx: number;
         let ry: number;
         if (dir.dx === 0) {
-          rx = anchorX - w / 2;
+          rx = anchorX - outerW / 2;
         } else if (dir.dx > 0) {
           rx = anchorX + dist;
         } else {
-          rx = anchorX - dist - w;
+          rx = anchorX - dist - outerW;
         }
         if (dir.dy === 0) {
-          ry = anchorY - h / 2;
+          ry = anchorY - outerH / 2;
         } else if (dir.dy > 0) {
           ry = anchorY + dist;
         } else {
-          ry = anchorY - dist - h;
+          ry = anchorY - dist - outerH;
         }
-        const cand: LayoutRect = { x: Math.round(rx), y: Math.round(ry), w, h };
+        const cand: LayoutRect = { x: Math.round(rx), y: Math.round(ry), w: outerW, h: outerH };
         if (this.isLegal(cand, kind)) {
-          return this.commit(cand, kind, id, anchorX, anchorY, extra > 0 || !preferredCenter);
+          return this.commit(cand, kind, id, anchorX, anchorY, extra > 0 || dir.dx !== 0 || dir.dy !== -1, strokePad);
         }
       }
     }
 
-    // Grid fallback ordered by (distSq, y, x)
+    // 2. Safe-area 8px grid fallback ordered by (distSq, y, x)
     if (allowGridFallback) {
       let best: LayoutRect | null = null;
       let bestDistSq = Infinity;
       const step = 8;
       const minX = VIEWPORT_MARGIN;
-      const maxX = this.width - VIEWPORT_MARGIN - w;
+      const maxX = this.width - VIEWPORT_MARGIN - outerW;
       const minY = VIEWPORT_MARGIN;
-      const maxY = this.height - VIEWPORT_MARGIN - h;
+      const maxY = this.height - VIEWPORT_MARGIN - outerH;
       for (let y = minY; y <= maxY; y += step) {
         for (let x = minX; x <= maxX; x += step) {
-          const cand: LayoutRect = { x, y, w, h };
+          const cand: LayoutRect = { x, y, w: outerW, h: outerH };
           if (!this.isLegal(cand, kind)) continue;
           const dSq = rectCenterDistSq(cand, anchorX, anchorY);
           if (
@@ -285,53 +288,23 @@ export class OccupancySolver {
         }
       }
       if (best) {
-        return this.commit(best, kind, id, anchorX, anchorY, true);
-      }
-
-      // Last-resort fallback for high-priority non-routine labels: ignore circles so essential info stays visible
-      if (kind === 'aim_tooltip' || kind === 'enemy_telegraph') {
-        const clampedX = Math.max(VIEWPORT_MARGIN, Math.min(this.width - VIEWPORT_MARGIN - w, Math.round(anchorX + 12)));
-        const clampedY = Math.max(VIEWPORT_MARGIN, Math.min(this.height - VIEWPORT_MARGIN - h, Math.round(anchorY - h / 2)));
-        // Try shifting inside DOM-clear area on 12px grid
-        let domBest: LayoutRect | null = null;
-        let domDist = Infinity;
-        for (let y = minY; y <= maxY; y += 12) {
-          for (let x = minX; x <= maxX; x += 12) {
-            const cand: LayoutRect = { x, y, w, h };
-            let bad = false;
-            for (const d of this.domExclusions) {
-              if (rectsOverlap(cand, d, BOX_GAP)) {
-                bad = true;
-                break;
-              }
-            }
-            if (!bad) {
-              for (const p of this.placed) {
-                if (rectsOverlap(cand, p, BOX_GAP)) {
-                  bad = true;
-                  break;
-                }
-              }
-            }
-            if (!bad) {
-              const dSq = rectCenterDistSq(cand, anchorX, anchorY);
-              if (dSq < domDist) {
-                domDist = dSq;
-                domBest = cand;
-              }
-            }
-          }
-        }
-        const finalRect = domBest ?? { x: clampedX, y: clampedY, w, h };
-        return this.commit(finalRect, kind, id, anchorX, anchorY, true);
+        return this.commit(best, kind, id, anchorX, anchorY, true, strokePad);
       }
     }
 
-    this.suppressed.push({
-      kind,
-      id,
-      reason: kind === 'routine_float' ? 'no_legal_space_or_near_telegraph' : 'no_legal_space',
-    });
+    if (recordOverflowOnFail) {
+      this.overflowList.push({
+        kind,
+        id,
+        reason: 'no_legal_space',
+      });
+    } else {
+      this.suppressed.push({
+        kind,
+        id,
+        reason: kind === 'routine_float' ? 'no_legal_space_or_near_telegraph' : 'no_legal_space',
+      });
+    }
     return null;
   }
 
@@ -341,7 +314,8 @@ export class OccupancySolver {
     id: string,
     anchorX: number,
     anchorY: number,
-    displaced: boolean
+    displaced: boolean,
+    strokePad: number
   ): PlacedLabel {
     const label: PlacedLabel = {
       ...rect,
@@ -350,6 +324,7 @@ export class OccupancySolver {
       anchorX,
       anchorY,
       displaced,
+      strokePad,
     };
     this.placed.push(label);
     if (kind === 'aim_tooltip' || kind === 'enemy_telegraph' || kind === 'ally_telegraph') {

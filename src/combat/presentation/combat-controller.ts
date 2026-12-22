@@ -151,6 +151,8 @@ export class CombatBrowserController {
 
   private selectedActorId = 'ally_ren';
   private inspectedUnitId: string | null = null;
+  private monitorTab: 'inspect' | 'hits' = 'inspect';
+  private monitorTabScroll: { inspect: number; hits: number } = { inspect: 0, hits: 0 };
   private hoverUnitId: string | null = null;
   private hoverWorld: Vec2 | null = null;
   private cursorScreen: { x: number; y: number } | null = null;
@@ -180,7 +182,12 @@ export class CombatBrowserController {
   private elFlankBtn = document.getElementById('btn-flank') as HTMLButtonElement;
   private elSquadDeck = document.getElementById('squad-deck')!;
   private elActionMonitorAside = document.getElementById('action-monitor')!;
-  private elActionMonitor = document.getElementById('action-monitor-body')!;
+  private elMonitorPinned = document.getElementById('monitor-pinned')!;
+  private elTabInspect = document.getElementById('tab-inspect') as HTMLButtonElement;
+  private elTabHits = document.getElementById('tab-hits') as HTMLButtonElement;
+  private elMonitorSecondary = document.getElementById('monitor-secondary-scroll')!;
+  private elUnitInspector = document.getElementById('panel-inspect')!;
+  private elRecentHits = document.getElementById('panel-hits')!;
   private elOutcomeModal = document.getElementById('outcome-modal')!;
   private elOutcomeTitle = document.getElementById('outcome-title')!;
   private elOutcomeSummary = document.getElementById('outcome-summary')!;
@@ -772,6 +779,60 @@ export class CombatBrowserController {
     // Flank button mirrors F including Shift-queue (§4.4)
     this.elFlankBtn.addEventListener('click', (e) => {
       this.triggerFlank(e.shiftKey);
+    });
+
+    // Monitor secondary tabs (INSPECT | HITS) with independent scroll preservation
+    const setTab = (next: 'inspect' | 'hits') => {
+      if (this.monitorTab === next) return;
+      this.monitorTabScroll[this.monitorTab] = this.elMonitorSecondary.scrollTop;
+      this.monitorTab = next;
+      this.syncUi();
+      this.elMonitorSecondary.scrollTop = this.monitorTabScroll[this.monitorTab];
+      this.renderFrame();
+    };
+    this.elTabInspect.addEventListener('click', () => setTab('inspect'));
+    this.elTabHits.addEventListener('click', () => setTab('hits'));
+    this.elMonitorSecondary.addEventListener('scroll', () => {
+      this.monitorTabScroll[this.monitorTab] = this.elMonitorSecondary.scrollTop;
+    });
+
+    // Delegated click / keyboard inspection for enemy rows & inspector chips
+    this.elMonitorPinned.addEventListener('click', (e) => {
+      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-enemy-monitor]');
+      if (!row) return;
+      const id = row.getAttribute('data-enemy-monitor');
+      if (id) {
+        this.inspectedUnitId = id;
+        this.monitorTab = 'inspect';
+        this.syncUi();
+        this.renderFrame();
+      }
+    });
+    this.elMonitorPinned.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-enemy-monitor]');
+      if (!row) return;
+      e.preventDefault();
+      const id = row.getAttribute('data-enemy-monitor');
+      if (id) {
+        this.inspectedUnitId = id;
+        this.monitorTab = 'inspect';
+        this.syncUi();
+        this.renderFrame();
+      }
+    });
+    this.elUnitInspector.addEventListener('click', (e) => {
+      const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-inspect-id]');
+      if (!chip) return;
+      const id = chip.getAttribute('data-inspect-id');
+      if (!id) return;
+      if (id.startsWith('ally_')) {
+        this.inspectedUnitId = id;
+      } else {
+        this.inspectedUnitId = id;
+      }
+      this.syncUi();
+      this.renderFrame();
     });
 
     // Playback speed buttons (§2.1)
@@ -1495,7 +1556,7 @@ export class CombatBrowserController {
       const hpPct = Math.round((u.resources.hp / u.resources.maxHp) * 100);
       const enPct = Math.round((u.resources.energy / u.resources.maxEnergy) * 100);
       const brPct = Math.round((u.resources.break / u.resources.maxBreak) * 100);
-      const tgtName = u.targetId ? byId.get(u.targetId)?.displayName ?? u.targetId : '-';
+      const tgtName = u.targetId ? byId.get(u.targetId)?.displayName ?? u.targetId : 'No target';
       const isBroken = u.statuses.some((s) => s.id === 'broken');
       const isThreatened = u.threatenedBy.length > 0;
 
@@ -1520,11 +1581,12 @@ export class CombatBrowserController {
       const enVal = card.querySelector('[data-val="en"]');
       const brVal = card.querySelector('[data-val="br"]');
       if (hpVal) hpVal.textContent = `${u.resources.hp}/${u.resources.maxHp}`;
-      if (enVal) enVal.textContent = `${u.resources.energy}`;
+      if (enVal) enVal.textContent = `${u.resources.energy}/${u.resources.maxEnergy}`;
       if (brVal) brVal.textContent = `${u.resources.break}/${u.resources.maxBreak}`;
 
       const elAction = card.querySelector('.card-action');
       if (elAction) {
+        const parts: string[] = [];
         if (u.actions.foreground) {
           const tl = computeActionTimeline(u.actions.foreground, obs.tick, this.engine.tuning);
           const remTxt = tl.phaseRemainingTicks !== null ? formatTickDuration(tl.phaseRemainingTicks) : '∞';
@@ -1532,12 +1594,16 @@ export class CombatBrowserController {
             !tl.isRecovering && tl.nextImpactTick !== null
               ? ` · ${tl.isSweep ? 'SWEEP' : 'HIT'} ${formatTickDuration(Math.max(0, tl.nextImpactTick - obs.tick))}`
               : '';
+          parts.push(`${u.actions.foreground.displayName} · ${u.actions.foreground.phase.toUpperCase()} ${remTxt}${hitTxt}`);
           elAction.className = `card-action ${u.actions.foreground.phase}`;
-          elAction.textContent = `${u.actions.foreground.displayName} · ${u.actions.foreground.phase.toUpperCase()} ${remTxt}${hitTxt}`;
-        } else if (u.actions.aura) {
+        }
+        if (u.actions.aura) {
           const held = u.actions.aura.footprint.kind === 'aura' ? u.actions.aura.footprint.affectedIds.length : 0;
-          elAction.className = 'card-action aura';
-          elAction.textContent = `AoE Taunt Channel ∞ (${held} held)`;
+          parts.push(`Taunt ∞ (${held} held)`);
+          if (!u.actions.foreground) elAction.className = 'card-action aura';
+        }
+        if (parts.length > 0) {
+          elAction.textContent = parts.join(' | ');
         } else {
           elAction.className = 'card-action idle';
           elAction.textContent = `${u.movement.kind.toUpperCase()}${u.queue.length > 0 ? ` · +${u.queue.length} queued` : ''}`;
@@ -1550,11 +1616,16 @@ export class CombatBrowserController {
         const sk = u.skills[slot];
         const isTargeting =
           this.targetingMode?.actorId === u.id && this.targetingMode?.slot === slot;
-        const status = sk.active
+        const readiness = sk.active
           ? 'ACTIVE'
           : sk.cooldownRemainingTicks > 0
             ? `CD ${formatTickDuration(sk.cooldownRemainingTicks)}`
-            : `${sk.energyCost} EN`;
+            : isBroken
+              ? 'BROKEN'
+              : !sk.affordable
+                ? 'LOW EN'
+                : 'READY';
+        const status = `${sk.energyCost} EN · ${readiness}`;
         btn.classList.toggle('active', sk.active);
         btn.classList.toggle('targeting', isTargeting);
         btn.classList.toggle('disabled', !sk.ready && !sk.active);
@@ -1574,6 +1645,7 @@ export class CombatBrowserController {
       const tl = computeActionTimeline(fg, obs.tick, this.engine.tuning);
       const pct = fg.totalTicks ? Math.round((fg.elapsedTicks / fg.totalTicks) * 100) : 100;
       const rem = tl.phaseRemainingTicks !== null ? formatTickDuration(tl.phaseRemainingTicks) : '∞';
+      const noThreat = !isAlly && (tl.isRecovering || tl.remainingImpactCount <= 0);
 
       const mark = this.originalMarks.get(fg.instanceId);
       let markLine = '';
@@ -1586,9 +1658,8 @@ export class CombatBrowserController {
         markLine = `<div class="mon-sub mark-line">Marked: ${escapeHtml(origName)}</div>`;
       }
 
-      // Currently threatened units via threatenedBy (§4.1)
       let dangerLine = '';
-      if (!isAlly && !tl.isRecovering) {
+      if (!noThreat && !isAlly) {
         const threatenedNames = obs.units
           .filter((u) => u.alive && u.team === 'ally' && u.threatenedBy.includes(owner.id))
           .map((u) => u.displayName);
@@ -1598,30 +1669,44 @@ export class CombatBrowserController {
       }
 
       let impactLine = '';
-      if (!tl.isRecovering && tl.nextImpactTick !== null) {
+      if (!noThreat && tl.nextImpactTick !== null) {
         const d = Math.max(0, tl.nextImpactTick - obs.tick);
         const label = tl.isSweep ? 'SWEEP' : 'HIT';
         const ticksList = tl.remainingImpactTicks.map((t) => formatTickBoundary(t)).join(', ');
         const tail = tl.isSweep ? `${tl.remainingImpactCount} checks` : `${tl.remainingImpactCount} left [${ticksList}]`;
         impactLine = `<div class="mon-loc">${label} ${formatTickDuration(d)} (${formatRealSeconds(d, speed)}) · ${tail}</div>`;
       } else if (tl.isRecovering && tl.recoveryEndTick !== null) {
-        impactLine = `<div class="mon-loc">Recovery until ${formatTickBoundary(tl.recoveryEndTick)}</div>`;
+        impactLine = `<div class="mon-loc muted">No remaining threat · Rec until ${formatTickBoundary(tl.recoveryEndTick)}</div>`;
+      } else if (noThreat) {
+        impactLine = `<div class="mon-loc muted">No remaining threat</div>`;
       }
 
-      const cls = isAlly ? 'ally-sk' : fg.phase === 'recover' ? 'recover' : 'danger';
+      const cls = isAlly ? 'ally-sk' : noThreat ? 'recover' : 'danger';
+      const fillCls = isAlly ? ' ally' : noThreat ? ' muted' : '';
       return `<div class="mon-skill ${cls}">
         <div class="mon-skill-top"><span>${escapeHtml(fg.displayName)}</span><span>${fg.phase.toUpperCase()} ${rem}</span></div>
-        <div class="mon-bar"><div class="mon-bar-fill${isAlly ? ' ally' : ''}" style="width:${pct}%"></div></div>
+        <div class="mon-bar"><div class="mon-bar-fill${fillCls}" style="width:${pct}%"></div></div>
         ${markLine}
         ${dangerLine}
         ${impactLine}
       </div>`;
     };
 
+    const livingEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive);
+    const livingAllies = allies.filter((u) => u.alive);
+    const activeInspectedUnit =
+      (this.inspectedUnitId
+        ? obs.units.find((u) => u.id === this.inspectedUnitId && u.alive)
+        : undefined) ??
+      obs.units.find((u) => u.id === this.selectedActorId && u.alive) ??
+      livingEnemies[0] ??
+      livingAllies[0] ??
+      null;
+
     const enemyRows: string[] = [];
-    for (const e of obs.units.filter((u) => u.team === 'enemy' && u.alive)) {
+    for (const e of livingEnemies) {
       const tgtId = e.forcedTargetId ?? e.targetId;
-      const tgtName = tgtId ? byId.get(tgtId)?.displayName ?? tgtId : '-';
+      const tgtName = tgtId ? byId.get(tgtId)?.displayName ?? tgtId : 'No target';
       const tauntBadge = e.forcedTargetId ? '<span class="mon-badge taunt">TAUNTED</span>' : '';
       const brkSt = e.statuses.find((s) => s.id === 'broken');
       const vulnSt = e.statuses.find((s) => s.id === 'vulnerable');
@@ -1631,25 +1716,26 @@ export class CombatBrowserController {
       const vulnBadge = vulnSt
         ? `<span class="mon-badge vuln">VULN ${formatTickDuration(Math.max(0, vulnSt.untilTick - obs.tick))}</span>`
         : '';
+      const isInspected = activeInspectedUnit?.id === e.id;
 
       let actionHtml = `<div class="mon-sub">Target: ${escapeHtml(tgtName)} · HP ${e.resources.hp}/${e.resources.maxHp} · BR ${e.resources.break}/${e.resources.maxBreak}</div>`;
       if (e.actions.foreground) {
         actionHtml += renderFgMonitorBlock(e, e.actions.foreground, false);
       }
       enemyRows.push(
-        `<div class="mon-item enemy" data-enemy-monitor="${e.id}"><div class="mon-head"><b>${escapeHtml(e.displayName)}</b> ${tauntBadge}${brokenBadge}${vulnBadge}</div>${actionHtml}</div>`
+        `<div class="mon-item enemy${isInspected ? ' inspected' : ''}" data-enemy-monitor="${e.id}" role="button" tabindex="0" aria-label="Inspect ${escapeHtml(e.displayName)}"><div class="mon-head"><b>${escapeHtml(e.displayName)}</b> ${tauntBadge}${brokenBadge}${vulnBadge}</div>${actionHtml}</div>`
       );
     }
 
     const allyRows: string[] = [];
-    for (const a of allies.filter((u) => u.alive)) {
+    for (const a of livingAllies) {
       if (a.actions.aura) {
         const aff =
           a.actions.aura.footprint.kind === 'aura' && a.actions.aura.footprint.affectedIds.length > 0
             ? a.actions.aura.footprint.affectedIds.map((id) => byId.get(id)?.displayName ?? id).join(', ')
             : 'none in range';
         allyRows.push(
-          `<div class="mon-item ally"><div class="mon-head"><b>${escapeHtml(a.displayName)}</b> <span class="mon-badge taunt">CHANNEL ∞</span></div><div class="mon-sub">AoE Taunt Channel · Holding: ${escapeHtml(aff)}</div></div>`
+          `<div class="mon-item ally"><div class="mon-head"><b>${escapeHtml(a.displayName)}</b> <span class="mon-badge taunt">CHANNEL ∞</span></div><div class="mon-sub">AoE Taunt · Holding: ${escapeHtml(aff)}</div></div>`
         );
       }
       if (a.actions.foreground) {
@@ -1659,39 +1745,236 @@ export class CombatBrowserController {
       }
     }
 
-    const recentHtml =
-      this.recentHits.length > 0
-        ? `<div class="mon-section-title">RECENT HITS</div><div class="recent-hits-list" data-testid="recent-hits">${this.recentHits
-            .slice()
-            .reverse()
-            .map((h) => `<div class="recent-hit-row ${h.kind}">${escapeHtml(h.text)}</div>`)
-            .join('')}</div>`
-        : '';
-
-    const prevMonitorScroll = this.elActionMonitor.scrollTop;
-    const prevRecentScroll = this.elActionMonitor.querySelector('.recent-hits-list')?.scrollTop ?? 0;
-    this.elActionMonitor.innerHTML = `
+    this.elMonitorPinned.innerHTML = `
       <div class="mon-section-title">ENEMY ACTIONS</div>
       ${enemyRows.join('') || '<div class="mon-empty">All hostiles eliminated</div>'}
       <div class="mon-section-title">ALLY ACTIONS</div>
       ${allyRows.join('') || '<div class="mon-empty">Auto-engaging</div>'}
-      ${recentHtml}
     `;
-    this.elActionMonitor.scrollTop = prevMonitorScroll;
-    const newRecentList = this.elActionMonitor.querySelector('.recent-hits-list');
-    if (newRecentList) newRecentList.scrollTop = prevRecentScroll;
 
-    // Dynamically keep action monitor clear of bottom squad deck
+    // Sync secondary tabs (INSPECT | HITS) without resetting scroll position!
+    this.elTabInspect.classList.toggle('active', this.monitorTab === 'inspect');
+    this.elTabInspect.setAttribute('aria-selected', String(this.monitorTab === 'inspect'));
+    this.elTabHits.classList.toggle('active', this.monitorTab === 'hits');
+    this.elTabHits.setAttribute('aria-selected', String(this.monitorTab === 'hits'));
+    this.elTabHits.textContent = `HITS (${this.recentHits.length})`;
+
+    this.elUnitInspector.classList.toggle('hidden', this.monitorTab !== 'inspect');
+    this.elRecentHits.classList.toggle('hidden', this.monitorTab !== 'hits');
+
+    // Render full keyboard-accessible Unit Inspector (§§2.2, 4.1)
+    if (activeInspectedUnit) {
+      const u = activeInspectedUnit;
+      const livingAll = obs.units.filter((x) => x.alive);
+      const chipHtml = livingAll
+        .map((x) => {
+          const isCur = x.id === u.id;
+          const shortLbl =
+            x.id === 'ally_ren'
+              ? '1'
+              : x.id === 'ally_kurumi'
+                ? '2'
+                : x.id === 'ally_manami'
+                  ? '3'
+                  : x.id === 'ally_simone'
+                    ? '4'
+                    : x.displayName.slice(0, 1).toUpperCase();
+          return `<button type="button" class="insp-chip ${x.team}${isCur ? ' active' : ''}" data-inspect-id="${x.id}" aria-pressed="${isCur}">${escapeHtml(shortLbl)} ${escapeHtml(x.displayName)}</button>`;
+        })
+        .join('');
+
+      const forcedName = u.forcedTargetId ? (byId.get(u.forcedTargetId)?.displayName ?? u.forcedTargetId) : 'None';
+      const currentName = u.targetId ? (byId.get(u.targetId)?.displayName ?? u.targetId) : 'No target';
+
+      const fg = u.actions.foreground;
+      let committedDesc = 'None';
+      let origMarkDesc = 'None';
+      let actionDetailHtml = '<div class="insp-row muted">No active foreground action</div>';
+      if (fg) {
+        const tl = computeActionTimeline(fg, obs.tick, this.engine.tuning);
+        const mark = this.originalMarks.get(fg.instanceId);
+        if (mark?.targetId) {
+          const mn = byId.get(mark.targetId)?.displayName ?? mark.targetId;
+          origMarkDesc = mark.targetPos
+            ? `${mn} → (${formatMm(mark.targetPos.x)}, ${formatMm(mark.targetPos.z)})`
+            : mn;
+        }
+        if (fg.footprint.kind === 'circle' && fg.footprint.originRadius === 0) {
+          committedDesc = `Fixed point (${formatMm(fg.footprint.center.x)}, ${formatMm(fg.footprint.center.z)})`;
+        } else if (fg.targetId) {
+          committedDesc = `Unit: ${byId.get(fg.targetId)?.displayName ?? fg.targetId}`;
+        } else if (fg.lockedHeading) {
+          committedDesc = `Locked dir (${fg.lockedHeading.x}, ${fg.lockedHeading.z})`;
+        } else if (fg.targetPos) {
+          committedDesc = `Point (${formatMm(fg.targetPos.x)}, ${formatMm(fg.targetPos.z)})`;
+        }
+        const phRem = tl.phaseRemainingTicks ?? 0;
+        const nextImpactHtml =
+          !tl.isRecovering && tl.nextImpactTick !== null
+            ? (() => {
+                const d = Math.max(0, tl.nextImpactTick - obs.tick);
+                const list = tl.remainingImpactTicks.map((t) => formatTickBoundary(t)).join(', ');
+                return `<div class="insp-row danger">Next ${tl.isSweep ? 'sweep' : 'impact'}: ${formatTickBoundary(tl.nextImpactTick)} (${formatTickDuration(d)} / ${formatSimSeconds(d)} / ${formatRealSeconds(d, speed)})</div>
+                        <div class="insp-row">${tl.isSweep ? 'Checks' : 'Remaining'}: [${list}]</div>`;
+              })()
+            : `<div class="insp-row muted">No remaining threat</div>`;
+        const recHtml =
+          tl.recoveryEndTick !== null
+            ? `<div class="insp-row muted">Total through recovery: ${formatTickBoundary(tl.recoveryEndTick)} (${formatTickDuration(Math.max(0, tl.recoveryEndTick - obs.tick))} left)</div>`
+            : '';
+        actionDetailHtml = `
+          <div class="insp-row"><b>${escapeHtml(fg.displayName)}</b> · ${fg.phase.toUpperCase()}</div>
+          <div class="insp-row">Phase rem: ${formatTickDuration(phRem)} / ${formatSimSeconds(phRem)} / ${formatRealSeconds(phRem, speed)}</div>
+          ${nextImpactHtml}
+          ${recHtml}
+        `;
+      }
+
+      const auraHtml = u.actions.aura
+        ? `<div class="insp-row warn">Aura: AoE Taunt Channel ∞ · Holding: ${escapeHtml(
+            u.actions.aura.footprint.kind === 'aura' && u.actions.aura.footprint.affectedIds.length > 0
+              ? u.actions.aura.footprint.affectedIds.map((id) => byId.get(id)?.displayName ?? id).join(', ')
+              : 'none in range'
+          )}</div>`
+        : '';
+
+      const statusHtml =
+        u.statuses.length > 0
+          ? u.statuses
+              .map((s) => {
+                const rem = Math.max(0, s.untilTick - obs.tick);
+                const lbl = s.id === 'broken' ? 'BRK' : 'VULN';
+                return `<div class="insp-row ${s.id === 'broken' ? 'warn' : ''}">${lbl} ${formatTickDuration(rem)} (until ${formatTickBoundary(s.untilTick)})</div>`;
+              })
+              .join('')
+          : '<div class="insp-row muted">No active statuses</div>';
+
+      const skillsHtml = (['Q', 'E'] as const)
+        .map((slot) => {
+          const sk = u.skills[slot];
+          const afford = sk.affordable ? 'AFFORDABLE' : 'LOW EN';
+          const readyStr = sk.active
+            ? 'ACTIVE'
+            : sk.cooldownRemainingTicks > 0
+              ? `CD ${formatTickDuration(sk.cooldownRemainingTicks)}`
+              : 'READY';
+          return `<div class="insp-row"><b>[${slot}] ${escapeHtml(sk.displayName)}</b><br/>${sk.energyCost} EN · ${readyStr} · ${afford}</div>`;
+        })
+        .join('');
+
+      const exposedHtml =
+        u.team === 'enemy'
+          ? (() => {
+              const names = obs.units
+                .filter((x) => x.alive && x.team === 'ally' && x.threatenedBy.includes(u.id))
+                .map((x) => x.displayName);
+              return `<div class="insp-row${names.length > 0 ? ' danger' : ' muted'}">Exposed allies: ${escapeHtml(names.length > 0 ? names.join(', ') : 'None')}</div>`;
+            })()
+          : `<div class="insp-row${u.threatenedBy.length > 0 ? ' danger' : ' muted'}">In danger from: ${escapeHtml(
+              u.threatenedBy.length > 0
+                ? u.threatenedBy.map((id) => byId.get(id)?.displayName ?? id).join(', ')
+                : 'None'
+            )}</div>`;
+
+      const queueHtml =
+        u.queue.length > 0
+          ? u.queue
+              .map((qCmd, i) => {
+                const raw = qCmd.kind === 'queue' ? qCmd.command : qCmd;
+                let desc: string = raw.kind.toUpperCase();
+                if (raw.kind === 'move') desc = `MOVE (${formatMm(raw.pos.x)}, ${formatMm(raw.pos.z)})`;
+                else if (raw.kind === 'focus' || raw.kind === 'flank' || raw.kind === 'kite') {
+                  desc = `${raw.kind.toUpperCase()} ${byId.get(raw.targetId)?.displayName ?? raw.targetId}`;
+                } else if (raw.kind === 'cast') {
+                  const tDesc =
+                    raw.target.kind === 'self'
+                      ? 'self'
+                      : raw.target.kind === 'point'
+                        ? `(${formatMm(raw.target.pos.x)}, ${formatMm(raw.target.pos.z)})`
+                        : byId.get(raw.target.id)?.displayName ?? raw.target.id;
+                  desc = `CAST ${raw.slot} → ${tDesc}`;
+                }
+                return `<div class="insp-row">${i + 1}. ${escapeHtml(desc)}</div>`;
+              })
+              .join('')
+          : '<div class="insp-row muted">Queue empty</div>';
+
+      const inbound = obs.targeting.filter((e) => e.toId === u.id);
+      const outbound = obs.targeting.filter((e) => e.fromId === u.id);
+      const connHtml =
+        inbound.length === 0 && outbound.length === 0
+          ? '<div class="insp-row muted">No active edges</div>'
+          : [
+              ...outbound.map(
+                (e) =>
+                  `<div class="insp-row">OUT ${escapeHtml(e.kind)} → ${escapeHtml(byId.get(e.toId)?.displayName ?? e.toId)}</div>`
+              ),
+              ...inbound.map(
+                (e) =>
+                  `<div class="insp-row muted">IN ${escapeHtml(e.kind)} ← ${escapeHtml(byId.get(e.fromId)?.displayName ?? e.fromId)}</div>`
+              ),
+            ].join('');
+
+      this.elUnitInspector.innerHTML = `
+        <div class="insp-chips">${chipHtml}</div>
+        <div class="insp-block">
+          <div class="insp-label">${escapeHtml(u.displayName)} (${escapeHtml(u.team.toUpperCase())})</div>
+          <div class="insp-row">HP ${u.resources.hp}/${u.resources.maxHp} · EN ${u.resources.energy}/${u.resources.maxEnergy} · BR ${u.resources.break}/${u.resources.maxBreak}</div>
+          ${statusHtml}
+        </div>
+        <div class="insp-block">
+          <div class="insp-label">ACTION & TIMELINE</div>
+          ${actionDetailHtml}
+          ${auraHtml}
+        </div>
+        <div class="insp-block">
+          <div class="insp-label">TARGETING & EXPOSURE</div>
+          <div class="insp-row">Forced target: ${escapeHtml(forcedName)}</div>
+          <div class="insp-row">Current target: ${escapeHtml(currentName)}</div>
+          <div class="insp-row">Committed: ${escapeHtml(committedDesc)}</div>
+          <div class="insp-row warn">Original mark: ${escapeHtml(origMarkDesc)}</div>
+          ${exposedHtml}
+        </div>
+        <div class="insp-block">
+          <div class="insp-label">SKILLS</div>
+          ${skillsHtml}
+        </div>
+        <div class="insp-block">
+          <div class="insp-label">QUEUED COMMANDS (FIFO)</div>
+          ${queueHtml}
+        </div>
+        <div class="insp-block">
+          <div class="insp-label">CONNECTIONS</div>
+          ${connHtml}
+        </div>
+      `;
+    } else {
+      this.elUnitInspector.innerHTML = '<div class="mon-empty">No living unit to inspect</div>';
+    }
+
+    this.elRecentHits.innerHTML =
+      this.recentHits.length > 0
+        ? this.recentHits
+            .slice()
+            .reverse()
+            .map((h) => `<div class="recent-hit-row ${h.kind}">${escapeHtml(h.text)}</div>`)
+            .join('')
+        : '<div class="mon-empty">No hits recorded yet</div>';
+
+    this.elMonitorSecondary.scrollTop = this.monitorTabScroll[this.monitorTab];
+
+    // Dynamically size non-scrolling outer monitor strictly between top & bottom chrome!
     const topRect = document.getElementById('hud-top')?.getBoundingClientRect();
     const bottomRect = document.getElementById('hud-bottom')?.getBoundingClientRect();
     if (topRect && bottomRect) {
-      const topPx = Math.ceil(topRect.bottom + 6);
-      const maxH = Math.max(160, Math.floor(bottomRect.top - topPx - 6));
+      const topPx = Math.ceil(topRect.bottom + 4);
+      const maxH = Math.max(160, Math.floor(bottomRect.top - topPx - 4));
       this.elActionMonitorAside.style.top = `${topPx}px`;
+      this.elActionMonitorAside.style.height = `${maxH}px`;
       this.elActionMonitorAside.style.maxHeight = `${maxH}px`;
       this.elAutopauseBanner.style.top = `${topPx}px`;
-      this.elContextHint.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 8)}px`;
-      this.elToast.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 38)}px`;
+      this.elContextHint.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 6)}px`;
+      this.elToast.style.bottom = `${Math.ceil(window.innerHeight - bottomRect.top + 34)}px`;
     }
 
     // Outcome modal
