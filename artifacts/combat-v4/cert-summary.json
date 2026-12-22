@@ -1,7 +1,7 @@
 {
   "ruleset": "tactical-v4",
   "schemaVersion": 4,
-  "commit": "fc2996b74d0d33753c9c42d88e7f086a0ee3983f",
+  "commit": "11cb435edda4aa71ad9fa8ab3f50969d0a34bf57",
   "contentHashes": {
     "tuning": "6da182761bc3cc64278d59c05f6c2170a6668ee51b7d3827ec42967cdb9e29ff",
     "scenario": "cd73ee3948e21b1e62992ffb1c95e8837881a6786a396138094a18cd1a71da60"

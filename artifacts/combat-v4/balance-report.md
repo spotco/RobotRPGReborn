@@ -1,6 +1,6 @@
 # First Breach v4 — Certification & Balance Report
 
-- **Commit:** `fc2996b74d0d33753c9c42d88e7f086a0ee3983f`
+- **Commit:** `11cb435edda4aa71ad9fa8ab3f50969d0a34bf57`
 - **Ruleset / Schema:** `tactical-v4` / `schemaVersion: 4`
 - **Protected v3 Base Equality (`9a95bc1`):** PASS (all legacy HP, damage, Break, heal, energy, cooldown, phase, range, spawn, anchor, and obstacle numbers preserved)
 - **v3 Artifacts Immutability:** PASS (`artifacts/combat-v3/` byte-identical; owner blob `1e04596e5c9d4f8d44067120b5b79015c19ede53` rejected pre-simulation at `/schemaVersion`)
