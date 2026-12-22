@@ -1088,7 +1088,13 @@ export class TopDownCombatView {
 
         const actionDeliveries = obs.deliveries.filter((d) => d.actionId === fg.instanceId);
         const firstDel = actionDeliveries.length > 0 ? actionDeliveries[0] : null;
-        const fp = firstDel ? firstDel.footprint : fg.footprint;
+        // For dashes, fg.footprint carries the COMPLETE remaining swept lane (not a single tick slice)!
+        const fp =
+          fg.footprint.kind === 'capsule' || firstDel?.type === 'dash'
+            ? fg.footprint
+            : firstDel
+              ? firstDel.footprint
+              : fg.footprint;
         if (fp.kind === 'none' || fp.kind === 'aura') continue;
 
         const stroke = isEnemy ? COLORS.danger : COLORS.allyArea;
@@ -1197,6 +1203,14 @@ export class TopDownCombatView {
         } else if (fp.kind === 'circle') {
           const c = this.worldToScreen(fp.center.x, fp.center.z);
           const r = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
+          const intendedLockCenter =
+            fg.footprint.kind === 'circle' && fg.footprint.originRadius === 0
+              ? fg.footprint.center
+              : null;
+          const isShortIntercept =
+            intendedLockCenter !== null &&
+            (intendedLockCenter.x !== fp.center.x || intendedLockCenter.z !== fp.center.z);
+
           ctx.fillStyle = fill;
           ctx.strokeStyle = stroke;
           ctx.lineWidth = 2.5;
@@ -1207,6 +1221,9 @@ export class TopDownCombatView {
           dangerContours.push({ kind: 'circle', cx: c.x, cy: c.y, r });
 
           if (fp.originRadius === 0) {
+            const lockWorld = intendedLockCenter ?? fp.center;
+            const lockScr = this.worldToScreen(lockWorld.x, lockWorld.z);
+
             ctx.strokeStyle = isEnemy ? 'rgba(255, 75, 85, 0.72)' : 'rgba(85, 223, 255, 0.72)';
             ctx.lineWidth = 1.5;
             ctx.setLineDash([5, 4]);
@@ -1216,16 +1233,37 @@ export class TopDownCombatView {
             ctx.stroke();
             ctx.setLineDash([]);
 
-            // Ground-lock marker at exact projected impact center from delivery forecast
+            if (isShortIntercept) {
+              // Separate original ground LOCK from actual early contact burst!
+              ctx.strokeStyle = 'rgba(255, 184, 77, 0.82)';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(c.x, c.y);
+              ctx.lineTo(lockScr.x, lockScr.y);
+              ctx.stroke();
+              ctx.setLineDash([]);
+              // Small impact contact cross at actual burst center
+              ctx.strokeStyle = COLORS.breakBar;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.moveTo(c.x - 5, c.y - 5);
+              ctx.lineTo(c.x + 5, c.y + 5);
+              ctx.moveTo(c.x + 5, c.y - 5);
+              ctx.lineTo(c.x - 5, c.y + 5);
+              ctx.stroke();
+            }
+
+            // Ground-lock marker ALWAYS stays at the original intended ground LOCK center!
             groundLockMarkers.push({
               id: `lock_${u.id}_${fg.instanceId}`,
-              x: c.x,
-              y: c.y,
+              x: lockScr.x,
+              y: lockScr.y,
               color: stroke,
               isEnemy,
-              summary: `${u.displayName} (${formatMm(fp.center.x)}, ${formatMm(fp.center.z)})`,
+              summary: `${u.displayName} (${formatMm(lockWorld.x)}, ${formatMm(lockWorld.z)})`,
             });
-            telegraphMarkers.push({ x: c.x, y: c.y, r: 10 });
+            telegraphMarkers.push({ x: lockScr.x, y: lockScr.y, r: 10 });
           }
           labelAnchor = { x: c.x, y: c.y };
         } else if (fp.kind === 'cone') {
@@ -1476,8 +1514,10 @@ export class TopDownCombatView {
             const mark = state.originalMarks.get(d.actionId);
             if (mark?.targetId) {
               const mn = byId.get(mark.targetId)?.displayName ?? mark.targetId;
+              const liveProj = obs.projectiles.find((p) => p.id === d.projectileId);
+              const lockPt = mark.targetPos ?? liveProj?.aim ?? d.footprint.center;
               rawLines.push({
-                text: `Mark: ${mn} (${formatMm(d.footprint.center.x)}, ${formatMm(d.footprint.center.z)})`,
+                text: `Mark: ${mn} (${formatMm(lockPt.x)}, ${formatMm(lockPt.z)})`,
                 color: '#ffd166',
               });
             }
@@ -1649,7 +1689,10 @@ export class TopDownCombatView {
           });
         }
       };
-      if (prev.deliveries.length > 0) {
+      // For dashes, register the COMPLETE swept lane prev.footprint (not the single first-tick slice!)
+      if (prev.footprint.kind === 'capsule') {
+        registerFootprintContour(prev.footprint);
+      } else if (prev.deliveries.length > 0) {
         registerFootprintContour(prev.deliveries[0].footprint);
       } else {
         registerFootprintContour(prev.footprint);

@@ -1,7 +1,7 @@
 {
   "ruleset": "tactical-v4",
   "schemaVersion": 4,
-  "commit": "11cb435edda4aa71ad9fa8ab3f50969d0a34bf57",
+  "commit": "f2771a712db9f2e3fad7774eff480a63bcaf9cab",
   "contentHashes": {
     "tuning": "6da182761bc3cc64278d59c05f6c2170a6668ee51b7d3827ec42967cdb9e29ff",
     "scenario": "cd73ee3948e21b1e62992ffb1c95e8837881a6786a396138094a18cd1a71da60"
@@ -109,6 +109,8 @@
       "remainingAllyHp": 1399,
       "commands": 28,
       "tauntStarts": 1,
+      "totalSkillDamage": 2186,
+      "totalAutoDamage": 444,
       "skillSharePct": 83.1,
       "meaningfulPilots": [
         "ally_ren",
@@ -253,84 +255,91 @@
           "fromFiringPos": true
         }
       ],
-      "manamiMoves": [
-        {
-          "tick": 0,
-          "pos": {
-            "x": 5500,
-            "z": 7500
-          }
-        },
-        {
-          "tick": 376,
-          "pos": {
-            "x": 8000,
-            "z": 10200
-          }
-        },
-        {
-          "tick": 596,
-          "pos": {
-            "x": 10500,
-            "z": 5500
-          }
-        }
-      ],
-      "manamiQShotSegments": [
-        {
+      "manamiStartPos": {
+        "x": 3300,
+        "z": 9300
+      },
+      "manamiQLaunchPositions": {
+        "4": {
           "tick": 92,
-          "projectileId": 4,
-          "from": {
-            "x": 5500,
-            "y": 1000,
-            "z": 7500
-          },
-          "to": {
-            "x": 9748,
-            "y": 1000,
-            "z": 6758
-          }
+          "x": 5500,
+          "z": 7500
         },
-        {
+        "15": {
           "tick": 292,
-          "projectileId": 15,
+          "x": 5500,
+          "z": 7500
+        },
+        "29": {
+          "tick": 472,
+          "x": 8000,
+          "z": 10200
+        },
+        "42": {
+          "tick": 724,
+          "x": 10500,
+          "z": 5500
+        }
+      },
+      "manamiQTraveledSegments": [
+        {
+          "projectileId": 4,
+          "launchTick": 92,
+          "impactTick": 94,
           "from": {
             "x": 5500,
             "y": 1000,
             "z": 7500
           },
           "to": {
-            "x": 10295,
+            "x": 9182,
             "y": 1000,
-            "z": 8000
+            "z": 6857
           }
         },
         {
-          "tick": 472,
+          "projectileId": 15,
+          "launchTick": 292,
+          "impactTick": 294,
+          "from": {
+            "x": 5500,
+            "y": 1000,
+            "z": 7500
+          },
+          "to": {
+            "x": 8153,
+            "y": 1000,
+            "z": 7776
+          }
+        },
+        {
           "projectileId": 29,
+          "launchTick": 472,
+          "impactTick": 473,
           "from": {
             "x": 8000,
             "y": 1000,
             "z": 10200
           },
           "to": {
-            "x": 10295,
+            "x": 9663,
             "y": 1000,
-            "z": 8000
+            "z": 8606
           }
         },
         {
-          "tick": 724,
           "projectileId": 42,
+          "launchTick": 724,
+          "impactTick": 727,
           "from": {
             "x": 10500,
             "y": 1000,
             "z": 5500
           },
           "to": {
-            "x": 16950,
+            "x": 15149,
             "y": 1000,
-            "z": 8337
+            "z": 7545
           }
         }
       ],
@@ -364,6 +373,148 @@
         }
       ],
       "amplifiedHits": [],
+      "vulnAmplifiedHits": [
+        {
+          "tick": 85,
+          "targetId": "enemy_sentinel",
+          "skillId": "kurumi_interrupt",
+          "damage": 82,
+          "gain": 27
+        },
+        {
+          "tick": 85,
+          "targetId": "enemy_hound",
+          "skillId": "kurumi_interrupt",
+          "damage": 82,
+          "gain": 27
+        },
+        {
+          "tick": 94,
+          "targetId": "enemy_sentinel",
+          "skillId": "manami_ranged",
+          "damage": 202,
+          "gain": 67
+        },
+        {
+          "tick": 94,
+          "targetId": "enemy_hound",
+          "skillId": "manami_ranged",
+          "damage": 202,
+          "gain": 67
+        },
+        {
+          "tick": 96,
+          "targetId": "enemy_hound",
+          "skillId": null,
+          "damage": 12,
+          "gain": 4
+        },
+        {
+          "tick": 110,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 110,
+          "targetId": "enemy_hound",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 113,
+          "targetId": "enemy_sentinel",
+          "skillId": "ren_back_melee",
+          "damage": 157,
+          "gain": 52
+        },
+        {
+          "tick": 155,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 158,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 159,
+          "targetId": "enemy_sentinel",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 171,
+          "targetId": "enemy_sentinel",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 183,
+          "targetId": "enemy_sentinel",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 191,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 206,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 409,
+          "targetId": "enemy_sentinel",
+          "skillId": "ren_back_melee",
+          "damage": 247,
+          "gain": 82
+        },
+        {
+          "tick": 414,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 430,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 462,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 473,
+          "targetId": "enemy_sentinel",
+          "skillId": "manami_ranged",
+          "damage": 202,
+          "gain": 67
+        }
+      ],
       "multiMeleeAuto": [
         {
           "route": "tactical-a",
@@ -435,6 +586,8 @@
       "remainingAllyHp": 891,
       "commands": 32,
       "tauntStarts": 1,
+      "totalSkillDamage": 2007,
+      "totalAutoDamage": 623,
       "skillSharePct": 76.3,
       "meaningfulPilots": [
         "ally_ren",
@@ -552,91 +705,111 @@
         }
       ],
       "barrageOverWallSouth": [],
-      "manamiMoves": [
-        {
-          "tick": 0,
-          "pos": {
-            "x": 11500,
-            "z": 5300
-          }
-        },
-        {
-          "tick": 364,
-          "pos": {
-            "x": 6000,
-            "z": 10500
-          }
-        }
-      ],
-      "manamiQShotSegments": [
-        {
+      "manamiStartPos": {
+        "x": 3300,
+        "z": 9300
+      },
+      "manamiQLaunchPositions": {
+        "9": {
           "tick": 152,
+          "x": 11500,
+          "z": 5300
+        },
+        "27": {
+          "tick": 464,
+          "x": 6888,
+          "z": 7198
+        },
+        "39": {
+          "tick": 708,
+          "x": 6000,
+          "z": 10500
+        },
+        "43": {
+          "tick": 868,
+          "x": 6000,
+          "z": 10500
+        },
+        "48": {
+          "tick": 1028,
+          "x": 6000,
+          "z": 10500
+        }
+      },
+      "manamiQTraveledSegments": [
+        {
           "projectileId": 9,
+          "launchTick": 152,
+          "impactTick": 155,
           "from": {
             "x": 11500,
             "y": 1000,
             "z": 5300
           },
           "to": {
-            "x": 16950,
+            "x": 16362,
             "y": 1000,
-            "z": 8383
+            "z": 8051
           }
         },
         {
-          "tick": 464,
           "projectileId": 27,
+          "launchTick": 464,
+          "impactTick": 465,
           "from": {
             "x": 6888,
             "y": 1000,
             "z": 7198
           },
           "to": {
-            "x": 7671,
+            "x": 7192,
             "y": 1000,
-            "z": 7718
+            "z": 7400
           }
         },
         {
-          "tick": 708,
           "projectileId": 39,
+          "launchTick": 708,
+          "impactTick": 709,
           "from": {
             "x": 6000,
             "y": 1000,
             "z": 10500
           },
           "to": {
-            "x": 9575,
+            "x": 7494,
             "y": 1000,
-            "z": 8190
+            "z": 9535
           }
         },
         {
-          "tick": 868,
           "projectileId": 43,
+          "launchTick": 868,
+          "impactTick": 869,
           "from": {
             "x": 6000,
             "y": 1000,
             "z": 10500
           },
           "to": {
-            "x": 9575,
+            "x": 7845,
             "y": 1000,
-            "z": 8190
+            "z": 9308
           }
         },
         {
-          "tick": 1028,
           "projectileId": 48,
+          "launchTick": 1028,
+          "impactTick": 1029,
           "from": {
             "x": 6000,
             "y": 1000,
             "z": 10500
           },
           "to": {
-            "x": 9575,
+            "x": 7845,
             "y": 1000,
-            "z": 8190
+            "z": 9308
           }
         }
       ],
@@ -667,6 +840,71 @@
         }
       ],
       "amplifiedHits": [],
+      "vulnAmplifiedHits": [
+        {
+          "tick": 155,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_ranged",
+          "damage": 202,
+          "gain": 67
+        },
+        {
+          "tick": 172,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 176,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 16,
+          "gain": 5
+        },
+        {
+          "tick": 193,
+          "targetId": "enemy_mortar",
+          "skillId": "ren_back_melee",
+          "damage": 247,
+          "gain": 82
+        },
+        {
+          "tick": 214,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 225,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 237,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 486,
+          "targetId": "enemy_hound",
+          "skillId": null,
+          "damage": 16,
+          "gain": 5
+        },
+        {
+          "tick": 567,
+          "targetId": "enemy_hound",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        }
+      ],
       "multiMeleeAuto": [
         {
           "route": "tactical-b",
@@ -745,6 +983,8 @@
       "remainingAllyHp": 1098,
       "commands": 31,
       "tauntStarts": 1,
+      "totalSkillDamage": 2039,
+      "totalAutoDamage": 591,
       "skillSharePct": 77.5,
       "meaningfulPilots": [
         "ally_ren",
@@ -867,77 +1107,91 @@
         }
       ],
       "barrageOverWallSouth": [],
-      "manamiMoves": [
-        {
-          "tick": 0,
-          "pos": {
-            "x": 5500,
-            "z": 5500
-          }
-        },
-        {
-          "tick": 704,
-          "pos": {
-            "x": 11500,
-            "z": 5300
-          }
-        }
-      ],
-      "manamiQShotSegments": [
-        {
+      "manamiStartPos": {
+        "x": 3300,
+        "z": 9300
+      },
+      "manamiQLaunchPositions": {
+        "5": {
           "tick": 92,
-          "projectileId": 5,
-          "from": {
-            "x": 5500,
-            "y": 1000,
-            "z": 5500
-          },
-          "to": {
-            "x": 9748,
-            "y": 1000,
-            "z": 6758
-          }
+          "x": 5500,
+          "z": 5500
         },
-        {
+        "24": {
           "tick": 440,
-          "projectileId": 24,
-          "from": {
-            "x": 5500,
-            "y": 1000,
-            "z": 5500
-          },
-          "to": {
-            "x": 10295,
-            "y": 1000,
-            "z": 8000
-          }
+          "x": 5500,
+          "z": 5500
         },
-        {
+        "35": {
           "tick": 604,
-          "projectileId": 35,
+          "x": 5500,
+          "z": 5500
+        },
+        "58": {
+          "tick": 1020,
+          "x": 11500,
+          "z": 5300
+        }
+      },
+      "manamiQTraveledSegments": [
+        {
+          "projectileId": 5,
+          "launchTick": 92,
+          "impactTick": 94,
           "from": {
             "x": 5500,
             "y": 1000,
             "z": 5500
           },
           "to": {
-            "x": 10295,
+            "x": 9197,
             "y": 1000,
-            "z": 8000
+            "z": 6595
           }
         },
         {
-          "tick": 1020,
+          "projectileId": 24,
+          "launchTick": 440,
+          "impactTick": 441,
+          "from": {
+            "x": 5500,
+            "y": 1000,
+            "z": 5500
+          },
+          "to": {
+            "x": 6124,
+            "y": 1000,
+            "z": 5826
+          }
+        },
+        {
+          "projectileId": 35,
+          "launchTick": 604,
+          "impactTick": 605,
+          "from": {
+            "x": 5500,
+            "y": 1000,
+            "z": 5500
+          },
+          "to": {
+            "x": 6124,
+            "y": 1000,
+            "z": 5826
+          }
+        },
+        {
           "projectileId": 58,
+          "launchTick": 1020,
+          "impactTick": 1022,
           "from": {
             "x": 11500,
             "y": 1000,
             "z": 5300
           },
           "to": {
-            "x": 16950,
+            "x": 14573,
             "y": 1000,
-            "z": 8337
+            "z": 7012
           }
         }
       ],
@@ -980,6 +1234,113 @@
           "targetId": "enemy_sentinel",
           "skillId": null,
           "damage": 22
+        }
+      ],
+      "vulnAmplifiedHits": [
+        {
+          "tick": 302,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 353,
+          "targetId": "enemy_sentinel",
+          "skillId": "kurumi_interrupt",
+          "damage": 82,
+          "gain": 27
+        },
+        {
+          "tick": 356,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 22,
+          "gain": 7
+        },
+        {
+          "tick": 373,
+          "targetId": "enemy_sentinel",
+          "skillId": "ren_back_melee",
+          "damage": 371,
+          "gain": 124
+        },
+        {
+          "tick": 378,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 20,
+          "gain": 7
+        },
+        {
+          "tick": 394,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 22,
+          "gain": 7
+        },
+        {
+          "tick": 862,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 873,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 885,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 894,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 897,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 898,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 934,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 942,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 970,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
         }
       ],
       "multiMeleeAuto": [
@@ -1027,6 +1388,8 @@
       "remainingAllyHp": 601,
       "commands": 28,
       "tauntStarts": 1,
+      "totalSkillDamage": 1854,
+      "totalAutoDamage": 776,
       "skillSharePct": 70.5,
       "meaningfulPilots": [
         "ally_ren",
@@ -1124,77 +1487,91 @@
         }
       ],
       "barrageOverWallSouth": [],
-      "manamiMoves": [
-        {
-          "tick": 0,
-          "pos": {
-            "x": 11200,
-            "z": 9300
-          }
-        },
-        {
-          "tick": 436,
-          "pos": {
-            "x": 4500,
-            "z": 11500
-          }
-        }
-      ],
-      "manamiQShotSegments": [
-        {
+      "manamiStartPos": {
+        "x": 3300,
+        "z": 9300
+      },
+      "manamiQLaunchPositions": {
+        "17": {
           "tick": 228,
+          "x": 11436,
+          "z": 7592
+        },
+        "27": {
+          "tick": 520,
+          "x": 10335,
+          "z": 12422
+        },
+        "43": {
+          "tick": 792,
+          "x": 4500,
+          "z": 11500
+        },
+        "50": {
+          "tick": 952,
+          "x": 4500,
+          "z": 11500
+        }
+      },
+      "manamiQTraveledSegments": [
+        {
           "projectileId": 17,
+          "launchTick": 228,
+          "impactTick": 230,
           "from": {
             "x": 11436,
             "y": 1000,
             "z": 7592
           },
           "to": {
-            "x": 16950,
+            "x": 16282,
             "y": 1000,
-            "z": 8383
+            "z": 8287
           }
         },
         {
-          "tick": 520,
           "projectileId": 27,
+          "launchTick": 520,
+          "impactTick": 521,
           "from": {
             "x": 10335,
             "y": 1000,
             "z": 12422
           },
           "to": {
-            "x": 7084,
+            "x": 10090,
             "y": 1000,
-            "z": 7813
+            "z": 12075
           }
         },
         {
-          "tick": 792,
           "projectileId": 43,
+          "launchTick": 792,
+          "impactTick": 794,
           "from": {
             "x": 4500,
             "y": 1000,
             "z": 11500
           },
           "to": {
-            "x": 8071,
+            "x": 7360,
             "y": 1000,
-            "z": 8935
+            "z": 9446
           }
         },
         {
-          "tick": 952,
           "projectileId": 50,
+          "launchTick": 952,
+          "impactTick": 954,
           "from": {
             "x": 4500,
             "y": 1000,
             "z": 11500
           },
           "to": {
-            "x": 8071,
+            "x": 7360,
             "y": 1000,
-            "z": 8935
+            "z": 9446
           }
         }
       ],
@@ -1263,6 +1640,204 @@
           "targetId": "enemy_sentinel",
           "skillId": null,
           "damage": 20
+        }
+      ],
+      "vulnAmplifiedHits": [
+        {
+          "tick": 134,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 146,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 158,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 170,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 172,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 180,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 16,
+          "gain": 5
+        },
+        {
+          "tick": 188,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 12,
+          "gain": 4
+        },
+        {
+          "tick": 208,
+          "targetId": "enemy_mortar",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 230,
+          "targetId": "enemy_mortar",
+          "skillId": "manami_ranged",
+          "damage": 202,
+          "gain": 67
+        },
+        {
+          "tick": 233,
+          "targetId": "enemy_mortar",
+          "skillId": "ren_back_melee",
+          "damage": 186,
+          "gain": 21
+        },
+        {
+          "tick": 510,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 22,
+          "gain": 7
+        },
+        {
+          "tick": 522,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 20,
+          "gain": 7
+        },
+        {
+          "tick": 522,
+          "targetId": "enemy_hound",
+          "skillId": null,
+          "damage": 20,
+          "gain": 7
+        },
+        {
+          "tick": 543,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 24,
+          "gain": 8
+        },
+        {
+          "tick": 546,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 22,
+          "gain": 7
+        },
+        {
+          "tick": 570,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 20,
+          "gain": 7
+        },
+        {
+          "tick": 570,
+          "targetId": "enemy_hound",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 582,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 583,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 16,
+          "gain": 5
+        },
+        {
+          "tick": 583,
+          "targetId": "enemy_hound",
+          "skillId": null,
+          "damage": 16,
+          "gain": 5
+        },
+        {
+          "tick": 601,
+          "targetId": "enemy_sentinel",
+          "skillId": "ren_back_melee",
+          "damage": 247,
+          "gain": 82
+        },
+        {
+          "tick": 618,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 618,
+          "targetId": "enemy_hound",
+          "skillId": null,
+          "damage": 13,
+          "gain": 4
+        },
+        {
+          "tick": 622,
+          "targetId": "enemy_sentinel",
+          "skillId": null,
+          "damage": 15,
+          "gain": 5
+        },
+        {
+          "tick": 627,
+          "targetId": "enemy_sentinel",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 627,
+          "targetId": "enemy_hound",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 639,
+          "targetId": "enemy_sentinel",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
+        },
+        {
+          "tick": 639,
+          "targetId": "enemy_hound",
+          "skillId": "manami_barrage",
+          "damage": 63,
+          "gain": 21
         }
       ],
       "multiMeleeAuto": [

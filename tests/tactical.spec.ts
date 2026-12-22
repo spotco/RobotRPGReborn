@@ -170,6 +170,8 @@ async function assertHudIntegrity(
         'flank-button',
         'pause-toggle',
         'autopause-settings',
+        'tab-inspect',
+        'tab-hits',
         'playback-speed-0.25',
         'playback-speed-0.5',
         'playback-speed-1',
@@ -290,10 +292,65 @@ async function assertHudIntegrity(
         const dy = Math.max(Math.abs(py - r.y), Math.abs(py - (r.y + r.h)));
         return dx * dx + dy * dy;
       };
+      const distSqPtSeg = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const l2 = dx * dx + dy * dy;
+        if (l2 <= 1e-9) return (px - ax) * (px - ax) + (py - ay) * (py - ay);
+        const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+        const cx = ax + t * dx;
+        const cy = ay + t * dy;
+        return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+      };
+      const segHitsRect = (
+        ax: number,
+        ay: number,
+        bx: number,
+        by: number,
+        r: { x: number; y: number; w: number; h: number },
+        pad: number
+      ) => {
+        const minX = r.x - pad;
+        const maxX = r.x + r.w + pad;
+        const minY = r.y - pad;
+        const maxY = r.y + r.h + pad;
+        let t0 = 0;
+        let t1 = 1;
+        const dx = bx - ax;
+        const dy = by - ay;
+        if (Math.abs(dx) < 1e-9) {
+          if (ax < minX || ax > maxX) return false;
+        } else {
+          const tx1 = (minX - ax) / dx;
+          const tx2 = (maxX - ax) / dx;
+          t0 = Math.max(t0, Math.min(tx1, tx2));
+          t1 = Math.min(t1, Math.max(tx1, tx2));
+          if (t0 > t1) return false;
+        }
+        if (Math.abs(dy) < 1e-9) {
+          if (ay < minY || ay > maxY) return false;
+        } else {
+          const ty1 = (minY - ay) / dy;
+          const ty2 = (maxY - ay) / dy;
+          t0 = Math.max(t0, Math.min(ty1, ty2));
+          t1 = Math.min(t1, Math.max(ty1, ty2));
+          if (t0 > t1) return false;
+        }
+        return true;
+      };
+      const angleInArc = (ang: number, sA: number, eA: number) => {
+        const twoPi = Math.PI * 2;
+        const span = Math.min(twoPi, Math.max(0, eA - sA));
+        const diff = (((ang - sA) % twoPi) + twoPi) % twoPi;
+        return diff <= span + 1e-9;
+      };
+      const ptInRect = (px: number, py: number, r: { x: number; y: number; w: number; h: number }, pad: number) =>
+        px >= r.x - pad && px <= r.x + r.w + pad && py >= r.y - pad && py <= r.y + r.h + pad;
+
       const hitsContour = (
         r: { x: number; y: number; w: number; h: number },
         c: (typeof contours)[number],
-        pad = 2.5
+        pad = 2.95
       ) => {
         if (c.kind === 'circle') {
           const outer = c.r + pad;
@@ -303,7 +360,90 @@ async function assertHudIntegrity(
           const maxD2 = maxDistSqPtRect(c.cx, c.cy, r);
           return maxD2 >= inner * inner;
         }
-        return false;
+        if (c.kind === 'cone') {
+          const x1 = c.ox + Math.cos(c.startAngle) * c.r;
+          const y1 = c.oy + Math.sin(c.startAngle) * c.r;
+          const x2 = c.ox + Math.cos(c.endAngle) * c.r;
+          const y2 = c.oy + Math.sin(c.endAngle) * c.r;
+          if (segHitsRect(c.ox, c.oy, x1, y1, r, pad)) return true;
+          if (segHitsRect(c.ox, c.oy, x2, y2, r, pad)) return true;
+          const outer = c.r + pad;
+          const inner = Math.max(0, c.r - pad);
+          const minD2 = distSqPtRect(c.ox, c.oy, r);
+          if (minD2 > outer * outer) return false;
+          const maxD2 = maxDistSqPtRect(c.ox, c.oy, r);
+          if (maxD2 < inner * inner) return false;
+          for (const ca of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+            if (angleInArc(ca, c.startAngle, c.endAngle)) {
+              if (ptInRect(c.ox + Math.cos(ca) * c.r, c.oy + Math.sin(ca) * c.r, r, pad)) return true;
+            }
+          }
+          const corners: Array<[number, number]> = [
+            [r.x, r.y],
+            [r.x + r.w, r.y],
+            [r.x, r.y + r.h],
+            [r.x + r.w, r.y + r.h],
+          ];
+          for (const [cx, cy] of corners) {
+            const d = Math.hypot(cx - c.ox, cy - c.oy);
+            if (d >= inner && d <= outer && angleInArc(Math.atan2(cy - c.oy, cx - c.ox), c.startAngle, c.endAngle)) {
+              return true;
+            }
+          }
+          const radii = inner > 0 ? [c.r, outer, inner] : [c.r, outer];
+          for (const [ey, xMin, xMax] of [
+            [r.y, r.x, r.x + r.w],
+            [r.y + r.h, r.x, r.x + r.w],
+          ]) {
+            const dy = ey - c.oy;
+            for (const rad of radii) {
+              const disc = rad * rad - dy * dy;
+              if (disc < 0) continue;
+              const sq = Math.sqrt(disc);
+              for (const ix of [c.ox - sq, c.ox + sq]) {
+                if (ix >= xMin && ix <= xMax && angleInArc(Math.atan2(dy, ix - c.ox), c.startAngle, c.endAngle)) {
+                  return true;
+                }
+              }
+            }
+          }
+          for (const [ex, yMin, yMax] of [
+            [r.x, r.y, r.y + r.h],
+            [r.x + r.w, r.y, r.y + r.h],
+          ]) {
+            const dx = ex - c.ox;
+            for (const rad of radii) {
+              const disc = rad * rad - dx * dx;
+              if (disc < 0) continue;
+              const sq = Math.sqrt(disc);
+              for (const iy of [c.oy - sq, c.oy + sq]) {
+                if (iy >= yMin && iy <= yMax && angleInArc(Math.atan2(iy - c.oy, dx), c.startAngle, c.endAngle)) {
+                  return true;
+                }
+              }
+            }
+          }
+          return false;
+        }
+        // Capsule contour
+        const outer = c.r + pad;
+        const inner = Math.max(0, c.r - pad);
+        const corners: Array<[number, number]> = [
+          [r.x, r.y],
+          [r.x + r.w, r.y],
+          [r.x, r.y + r.h],
+          [r.x + r.w, r.y + r.h],
+        ];
+        const minD2 = segHitsRect(c.ax, c.ay, c.bx, c.by, r, 0)
+          ? 0
+          : Math.min(
+              distSqPtRect(c.ax, c.ay, r),
+              distSqPtRect(c.bx, c.by, r),
+              ...corners.map(([cx, cy]) => distSqPtSeg(cx, cy, c.ax, c.ay, c.bx, c.by))
+            );
+        if (minD2 > outer * outer) return false;
+        const maxD2 = Math.max(...corners.map(([cx, cy]) => distSqPtSeg(cx, cy, c.ax, c.ay, c.bx, c.by)));
+        return maxD2 >= inner * inner;
       };
 
       const isTaOrAim = (k: string) =>
@@ -338,7 +478,7 @@ async function assertHudIntegrity(
           }
         }
         for (const ct of contours) {
-          if (hitsContour(a, ct, 2.5)) {
+          if (hitsContour(a, ct, 2.95)) {
             issues.push(`Canvas label crosses danger/projected contour: ${a.id}`);
           }
         }
@@ -617,7 +757,7 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
       const l50 = (window as any).__ROBOT_RPG_LAYOUT__();
       const d50 = l50.diskExclusions[0].x;
 
-      // Final segment of a direct projectile retains moving core through impact fraction & produces exactly 1 shockwave
+      // Final segment of a direct projectile retains moving core through exact from->to impact fraction & produces exactly 1 visual shockwave
       api.reset();
       api.setPlaybackSpeed(1);
       api.exec('manami cast Q sentinel\nadvance 36');
@@ -626,21 +766,53 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
         api.exec(`advance ${qDel.impactTick - 1 - 36}`);
       }
       const projBefore = api.observe().projectiles.find((p: any) => p.skillId === 'manami_ranged');
+      const canvas = document.querySelector('[data-testid="combat-canvas"]') as HTMLCanvasElement;
+      const cw = canvas.getBoundingClientRect().width;
+      const ch = canvas.getBoundingClientRect().height;
       api.resume();
       clk.stepMs(100); // crosses into impact tick (alpha=0)
-      const finalAt0 = (window as any).__ROBOT_RPG_LAYOUT__().renderedProjectiles.find((x: any) => x.id === projBefore?.id);
+      const l0Imp = (window as any).__ROBOT_RPG_LAYOUT__();
+      const finalAt0 = l0Imp.renderedProjectiles.find((x: any) => x.id === projBefore?.id);
       clk.stepMs(50); // alpha=0.5 on impact tick
-      const finalAt50 = (window as any).__ROBOT_RPG_LAYOUT__().renderedProjectiles.find((x: any) => x.id === projBefore?.id);
-      const impactEvents = api.observe().events.filter((e: any) => e.type === 'projectile_impact' && e.projectileId === projBefore?.id);
+      const l50Imp = (window as any).__ROBOT_RPG_LAYOUT__();
+      const finalAt50 = l50Imp.renderedProjectiles.find((x: any) => x.id === projBefore?.id);
+      const obsImp = api.observe();
+      const impactEv = obsImp.events.find((e: any) => e.type === 'projectile_impact' && e.projectileId === projBefore?.id);
+      const shockwaves = obsImp.visualEvents.filter((v: any) => v.kind === 'area_impact' && v.projectileId === projBefore?.id);
+      let finalSegErrPx = 999;
+      if (impactEv?.from && impactEv?.to && finalAt0 && finalAt50) {
+        const exp0X = cw / 2 + (impactEv.from.x - l0Imp.camera.centerX) * l0Imp.camera.pxPerMm;
+        const exp0Y = ch / 2 + (impactEv.from.z - l0Imp.camera.centerZ) * l0Imp.camera.pxPerMm;
+        const midX = impactEv.from.x + (impactEv.to.x - impactEv.from.x) * 0.5;
+        const midZ = impactEv.from.z + (impactEv.to.z - impactEv.from.z) * 0.5;
+        const exp50X = cw / 2 + (midX - l50Imp.camera.centerX) * l50Imp.camera.pxPerMm;
+        const exp50Y = ch / 2 + (midZ - l50Imp.camera.centerZ) * l50Imp.camera.pxPerMm;
+        finalSegErrPx = Math.max(
+          Math.abs(finalAt0.x - exp0X),
+          Math.abs(finalAt0.y - exp0Y),
+          Math.abs(finalAt50.x - exp50X),
+          Math.abs(finalAt50.y - exp50Y)
+        );
+      }
+
+      // Hidden tab freezes simulation advancement cleanly
+      const tickBeforeHidden = api.observe().tick;
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      clk.stepMs(500);
+      const tickDuringHidden = api.observe().tick;
+      Object.defineProperty(document, 'hidden', { value: false, configurable: true });
+
       return {
         monotonicMove: d0 <= d25 && d25 <= d50 && d50 > d0,
-        finalSegPresent: Boolean(projBefore && finalAt0 && finalAt50 && finalAt50.x >= finalAt0.x),
-        singleBurst: impactEvents.length === 1,
+        finalSegErrPx,
+        singleVisualShockwave: shockwaves.length === 1,
+        hiddenFrozen: tickDuringHidden === tickBeforeHidden,
       };
     });
     expect(alphaZeroAndFinal.monotonicMove).toBe(true);
-    expect(alphaZeroAndFinal.finalSegPresent).toBe(true);
-    expect(alphaZeroAndFinal.singleBurst).toBe(true);
+    expect(alphaZeroAndFinal.finalSegErrPx).toBeLessThan(1.0);
+    expect(alphaZeroAndFinal.singleVisualShockwave).toBe(true);
+    expect(alphaZeroAndFinal.hiddenFrozen).toBe(true);
 
     // 5-step cap + carry + half-interval speed switch + hidden freeze
     const clockChecks = await page.evaluate(() => {
@@ -708,6 +880,60 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     }
     expect(stops.map((s) => s.tick)).toEqual([21, 61, 101]);
     expect(stops.map((s) => s.eventTick)).toEqual([20, 60, 100]);
+
+    // Verify full committed Hound dash capsule at T=21 (NOT collapsed 249mm single-tick slice!) AND aimed Ren E full capsule contour
+    const dashCapsCheck = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 21');
+      const layout = (window as any).__ROBOT_RPG_LAYOUT__();
+      const cap = layout.dangerContours.find((c: any) => c.kind === 'capsule');
+      const lenPx = cap ? Math.hypot(cap.bx - cap.ax, cap.by - cap.ay) : 0;
+      return { hasCap: Boolean(cap), lenPx };
+    });
+    expect(dashCapsCheck.hasCap).toBe(true);
+    expect(dashCapsCheck.lenPx).toBeGreaterThan(80);
+
+    // Aim Kurumi E at Hound at T=61 -> TOO LATE tooltip must separate finished-before-E checks from surviving released threats!
+    const houndAt61 = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nadvance 61');
+      return api.observe().units.find((u: any) => u.id === 'enemy_hound').body;
+    });
+    const hScr61 = await worldToCanvasClient(page, houndAt61.x, houndAt61.z);
+    await page.keyboard.press('2');
+    await page.keyboard.press('e');
+    await page.mouse.move(hScr61.x, hScr61.y);
+    const houndIntTip = await page.evaluate(() => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' '));
+    expect(houndIntTip).toContain('TOO LATE for Dash Forward Attack');
+    expect(houndIntTip).toContain('before E');
+    expect(houndIntTip).not.toContain('released survive');
+    await page.keyboard.press('Escape');
+
+    // Friendly interception (Manami Q intercepted by Kurumi), shared support splash (Simone Q -> 2 allies), & 3 simultaneous airborne shells!
+    const browserScenarioProbes = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec('kurumi move 8 8\nmanami move 4 8\nadvance 45');
+      const friendlyPrev = api.preview('manami cast Q sentinel');
+      const friendlyIntercept = friendlyPrev.deliveries?.[0]?.contactId === 'ally_kurumi';
+
+      // Shared support splash: Ren & Kurumi within 1.25m of each other, Simone Q hits both allies!
+      api.reset();
+      api.exec('ren move 6 8\nkurumi move 6.5 8\nadvance 30');
+      const healPrev = api.preview('simone cast Q kurumi');
+      const sharedHealSplash = (healPrev.affectedIds ?? []).length >= 2;
+
+      // 3 simultaneous airborne projectiles (2 Manami Barrage shells + 1 Simone Vuln bullet at T=49)
+      api.reset();
+      api.exec('manami cast E 13.5 8\nadvance 28\nsimone cast E sentinel\nadvance 21');
+      const airborneCount = api.observe().projectiles.length;
+      return { friendlyIntercept, sharedHealSplash, airborneCount };
+    });
+    expect(browserScenarioProbes.friendlyIntercept).toBe(true);
+    expect(browserScenarioProbes.sharedHealSplash).toBe(true);
+    expect(browserScenarioProbes.airborneCount).toBeGreaterThanOrEqual(3);
 
     // Mid-flight replay load does NOT retro-trigger autopause AND preserves lastStepEvents for DSL assertions!
     const midFlightLoad = await page.evaluate(() => {
@@ -1166,13 +1392,14 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
       };
     });
     expect(overflowCheck.overflowCount).toBeGreaterThan(0);
-    if (overflowCheck.target === 'dom') {
-      expect(overflowCheck.domVisible).toBe(true);
-      expect(overflowCheck.domText).toContain('OVERFLOW DETAILS');
-      expect(overflowCheck.domText).toContain('HP ');
-      expect(overflowCheck.domText).toContain('Frontal Cleave Attack');
-      expect(overflowCheck.domText).toContain('Mark: Kurumi');
-    }
+    expect(overflowCheck.target).toBe('dom');
+    expect(overflowCheck.domVisible).toBe(true);
+    expect(overflowCheck.domText).toContain('OVERFLOW DETAILS');
+    expect(overflowCheck.domText).toContain('HP ');
+    expect(overflowCheck.domText).toContain('Frontal Cleave Attack');
+    expect(overflowCheck.domText).toContain('HIT');
+    expect(overflowCheck.domText).toContain('Mark: Kurumi');
+    expect(overflowCheck.domText).toContain('INTERRUPTS');
     await page.setViewportSize({ width: 1440, height: 900 });
 
     expect(errors).toEqual([]);
@@ -1247,6 +1474,18 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(covTip).toContain('cover_north');
     await assertHudIntegrity(page, 'laptop_04_aim_manami_q_cover', 'aiming');
     await saveShot('laptop_04_aim_manami_q_cover.png');
+
+    // Laptop 05: Dense post-confirmation Tactical A at T=72 right after `kurumi cast E sentinel` (zero monitor overflow, tabs clickable!)
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec(
+        'kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nmanami move 5.5 7.5\nadvance 56\nsimone cast E hound\nmanami cast Q hound\nadvance 16\nkurumi cast E sentinel'
+      );
+    });
+    await assertHudIntegrity(page, 'laptop_05_after_cast_dense', 'paused');
+    await saveShot('laptop_05_after_cast_dense.png');
 
     expect(errors).toEqual([]);
   });

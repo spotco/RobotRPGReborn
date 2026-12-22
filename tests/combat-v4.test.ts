@@ -942,43 +942,8 @@ test('V4-08 — 1mm box, tangent cylinder, nearer higher-ID victim, allied scree
   assert.equal(impScr.contactId, 'ally_kurumi');
   assert.equal(eScreen.getAllEvents().filter((e) => e.type === 'hit' && e.skillId === 'manami_ranged').length, 0);
 
-  // 3. Open Manami Q miss along +X from x=2000: target sidesteps after launch -> ends x=12450 at L+5 (T=41), single burst!
+  // 3. Open Manami Q miss along +X from x=2000: Hound wakes from Break at T=36 and sidesteps north -> range detonation at x=12450, L+5 (T=41)
   const fMiss = makeFixture({
-    allies: {
-      ally_manami: { x: 2000, z: 6000 },
-      ally_kurumi: { x: 9000, z: 1000 }, // pulls Hound north away from z=6000!
-    },
-    enemies: [{ id: 'enemy_h', unit: 'hound', x: 9000, z: 6000, facing: { x: 0, z: -10000 } }],
-    tuningMut: (t) => {
-      quietEnemyTuning(t);
-      t.units.manami.auto.range = 0;
-      t.units.kurumi.auto.range = 0;
-      t.units.hound.speed = 600;
-    },
-  });
-  const eMiss = createCombat(fMiss.tuning, fMiss.scenario);
-  eMiss.issue({ kind: 'hold', actorId: 'ally_kurumi' });
-  // Release at T=36? Actually have hound sidestep right AFTER launch T=36!
-  // Let's keep Hound at (9000, 6000) until T=36 by giving Kurumi taunt only at T=36:
-  const fMiss2 = makeFixture({
-    allies: {
-      ally_manami: { x: 2000, z: 6000 },
-      ally_kurumi: { x: 9000, z: 2000 },
-    },
-    enemies: [{ id: 'enemy_h', unit: 'hound', x: 9000, z: 6000, facing: { x: -10000, z: 0 } }],
-    tuningMut: (t) => {
-      quietEnemyTuning(t);
-      t.units.manami.auto.range = 0;
-      t.units.kurumi.auto.range = 0;
-      t.units.hound.speed = 1000;
-    },
-  });
-  // Keep Hound frozen until T=36 by making it Broken [0..36) or just aim at a target that dies/moves!
-  // Better: place Hound at (9000, 6000), give speed 1000, wait — at T=0 Manami casts Q with castTicks=0? No, keep default castTicks=28,
-  // place Kurumi at (9000, 3000) and have Hound start at (9000, 6000) with speed 1000? No, Hound moves at T=1!
-  // Easiest exact way: start Hound at (9000, 6000) with startHp=11 so Manami auto kills it at T=3? No, death cancels before release!
-  // Kill Hound at T=37 (AFTER T=36 launch!) using a delayed auto or Ren, OR start Hound at (9000, 6000) and let Manami Q launch at L=36, then Hound runs north at speed 1200 after waking from Break at T=36!
-  const fMiss3 = makeFixture({
     allies: {
       ally_manami: { x: 2000, z: 6000 },
       ally_ren: { x: 8000, z: 6000 },
@@ -987,22 +952,21 @@ test('V4-08 — 1mm box, tangent cylinder, nearer higher-ID victim, allied scree
     enemies: [{ id: 'enemy_h', unit: 'hound', x: 9000, z: 6000, facing: { x: -10000, z: 0 }, startBreak: 88 }],
     tuningMut: (t) => {
       quietEnemyTuning(t);
-      t.constants.brokenDurationTicks = 34; // Ren auto breaks at T=2 -> Broken [2, 36), wakes at T=36!
+      t.constants.brokenDurationTicks = 34; // Ren auto breaks at T=2 -> Broken [2, 36), wakes at T=36
       t.units.manami.auto.range = 0;
       t.units.kurumi.auto.range = 0;
       t.units.ren.auto.intervalTicks = 100;
       t.units.hound.speed = 1000;
     },
   });
-  const eMiss3 = createCombat(fMiss3.tuning, fMiss3.scenario);
-  eMiss3.issue({ kind: 'hold', actorId: 'ally_kurumi' });
-  eMiss3.issue({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_h' } });
-  eMiss3.advance(2); // T=2: Hound broken at (9000,6000) until T=36!
-  eMiss3.issue({ kind: 'move', actorId: 'ally_ren', pos: { x: 2000, z: 12000 } }); // move Ren clear of lane!
-  eMiss3.advance(34); // T=36: Hound wakes up, Manami Q launches along +X toward (9000, 6000)!
-  // At T=37..39 Hound runs north to Kurumi (z=5000, 4000, 3000) so Manami Q misses cleanly!
-  eMiss3.advance(6); // T=42
-  const impRange = eMiss3.getAllEvents().filter((e) => e.type === 'projectile_impact' && e.skillId === 'manami_ranged');
+  const eMiss = createCombat(fMiss.tuning, fMiss.scenario);
+  eMiss.issue({ kind: 'hold', actorId: 'ally_kurumi' });
+  eMiss.issue({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_h' } });
+  eMiss.advance(2);
+  eMiss.issue({ kind: 'move', actorId: 'ally_ren', pos: { x: 2000, z: 12000 } });
+  eMiss.advance(34);
+  eMiss.advance(6);
+  const impRange = eMiss.getAllEvents().filter((e) => e.type === 'projectile_impact' && e.skillId === 'manami_ranged');
   assert.equal(impRange.length, 1);
   assert.equal(impRange[0].tick, 41); // L=36 + F=5 = 41
   assert.equal(impRange[0].contact, 'range');
@@ -1220,13 +1184,7 @@ test('V4-09 — Every §7 numeric probe, roof entry vs rising exit, apex 4000 in
   assert.deepEqual(launches.map((e) => e.tick), [sTick + 76, sTick + 92, sTick + 108]);
   assert.deepEqual(impacts.map((e) => e.tick), [sTick + 90, sTick + 106, sTick + 122]);
 
-  // 7. Descending chord whose XZ is already inside tall cylinder enters through its roof (y=1500), whereas rising exit misses!
-  const fRoof = makeFixture({
-    allies: { ally_manami: { x: 8000, z: 8000 } },
-    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 13600, z: 8000, facing: { x: -10000, z: 0 } }], // r=750, h=1500
-    tuningMut: (t) => quietEnemyTuning(t),
-  });
-  // Aim directly at Sentinel center (13600,8000), dx=5600 -> F=7! At k=6, x=12800 (dist 800 > 750? Use dx=5200 -> F=7: x_k=6 = 8000+5200*6/7=12457, dist to 13200 = 743 < 750, y_k=6 = 1000? Wait: k=5 y=2750, k=6 y=1562 > 1500 -> enters strictly through roof y=1500!)
+  // 7. Descending chord whose XZ is already inside tall cylinder enters through its roof (y=1500), whereas rising exit misses
   const fRoofExact = makeFixture({
     allies: { ally_manami: { x: 8000, z: 8000 } },
     enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 13200, z: 8000, facing: { x: -10000, z: 0 } }],
@@ -1241,7 +1199,6 @@ test('V4-09 — Every §7 numeric probe, roof entry vs rising exit, apex 4000 in
   assert.equal(pRoof.deliveries[0].contact, 'unit');
   assert.equal(pRoof.deliveries[0].contactId, 'enemy_sentinel');
   assert.equal(pRoof.deliveries[0].impactPos.y, 1500, 'Descending chord entered through Sentinel roof y=1500');
-  // Rising exit: place tall enemy near caster (dx=200 from caster? Start y=1750 > sentinel h=1500, rising to 4000 -> never enters!)
   const fRise = makeFixture({
     allies: { ally_manami: { x: 8000, z: 8000 } },
     enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 9250, z: 8000, facing: { x: -10000, z: 0 } }],
@@ -1254,7 +1211,6 @@ test('V4-09 — Every §7 numeric probe, roof entry vs rising exit, apex 4000 in
     target: { kind: 'point', pos: { x: 13600, z: 8000 } },
   });
   assert.equal(pRise.deliveries[0].contact, 'ground', 'Rising chord above roof clears tall body');
-  void fRoof;
 });
 
 // ==================== V4-10: Barrage Cover Demolition & Dynamic Unshielding ====================
@@ -1456,14 +1412,7 @@ test('V4-11 — Simone Q, autoHeal & E faction filters, multi-recipient splashes
 // ==================== V4-12: Same-Tick Order, Multipliers, Dead Source & Terminal Freeze ====================
 
 test('V4-12 — Same-tick vuln then Q (202) vs reverse ID order (135), Broken+vuln (303 Q / 371 rear), dead source after launch & frozen terminal', () => {
-  // Same-tick order: lower projectile ID resolves first!
-  // Manami at x=4000, Simone at x=6000 -> Sentinel at x=10000:
-  // Manami Q flight from 4000 to 10000: 6000-750-125 = 5125 / 2500 -> 3 ticks! (L -> L+3)
-  // Simone E flight from 6000 to 10000: 4000-750-125 = 3125 / 2000 -> 2 ticks! (L -> L+2)
-  // Case A (Vuln launched BEFORE Q): Simone casts E at T=17 (L=37 -> hits T=39, projId=1), Manami casts Q at T=0 (L=36 -> hits T=39, projId=2? Wait: L=36 gets id=1, L=37 gets id=2!).
-  // So to make Vuln have projId=1 and Q have projId=2 landing on the SAME tick T=40:
-  // Simone E from x=4000 (flight 3t: 5125/2000=3t): cast at T=17 -> L=37, lands T=40 (projId=1)
-  // Manami Q from x=6000 (flight 2t: 3125/2500=2t): cast at T=2 -> L=38, lands T=40 (projId=2) -> 202!
+  // Same-tick order: lower projectile ID resolves first (Simone E launched at L=37 F=3 -> T=40 vs Manami Q L=38 F=2 -> T=40 gives 202; reverse ID order gives 135)
   const runSameTick = (vulnFirst: boolean) => {
     const { tuning, scenario } = makeFixture({
       allies: vulnFirst
@@ -1513,39 +1462,31 @@ test('V4-12 — Same-tick vuln then Q (202) vs reverse ID order (135), Broken+vu
   e303.advance(42);
   assert.equal(e303.getAllEvents().find((e) => e.type === 'hit' && e.skillId === 'manami_ranged')?.damage, 303);
 
-  // Dead source after launch: Manami fires Q at L=36, dies at T=37, projectile STILL hits at T=39 and credits ally_manami!
+  // Dead source after launch: Manami fires Q at L=36, dies to Hound auto at T=38, projectile still hits Sentinel at T=39 and credits ally_manami
   const fDeadSrc = makeFixture({
-    allies: { ally_manami: { x: 4000, z: 5000, startHp: 10 } },
+    allies: { ally_manami: { x: 4000, z: 5000, startHp: 25 } },
     enemies: [
       { id: 'enemy_sentinel', unit: 'sentinel', x: 10000, z: 5000, facing: { x: -10000, z: 0 } },
-      { id: 'enemy_hound', unit: 'hound', x: 4950, z: 5000, facing: { x: -10000, z: 0 } },
+      { id: 'enemy_hound', unit: 'hound', x: 4000, z: 5950, facing: { x: 0, z: -10000 } },
     ],
     tuningMut: (t) => {
       quietEnemyTuning(t);
       t.units.manami.auto.range = 0;
-      t.units.hound.auto.intervalTicks = 36; // hound swings at T=36 -> hits & kills Manami at T=37? Wait: first auto is at T=1!
-      // Instead let Hound start far and use a skill or just kill Manami with Hound auto when Manami has 25 HP -> T=2 (13), T=38 (kills Manami at T=38, before Q lands at T=39!)
-      t.units.hound.auto.intervalTicks = 36;
+      t.units.hound.auto.intervalTicks = 36; // hits at T=2 (13 dmg) and T=38 (kills Manami)
     },
   });
-  fDeadSrc.scenario.allies.find((a) => a.id === 'ally_manami')!.startHp = 25;
   const eDeadSrc = createCombat(fDeadSrc.tuning, fDeadSrc.scenario);
   eDeadSrc.issue({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } });
-  eDeadSrc.advance(38); // T=36 Q launched, T=38 Hound kills Manami!
-  // Note: Hound at x=4950 is in the lane to Sentinel (x=10000) so let's put Hound north of Manami at (4000, 5950)!
-  fDeadSrc.scenario.enemies[1] = { id: 'enemy_hound', unit: 'hound', x: 4000, z: 5950, facing: { x: 0, z: -10000 } };
-  const eDeadSrc2 = createCombat(fDeadSrc.tuning, fDeadSrc.scenario);
-  eDeadSrc2.issue({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } });
-  eDeadSrc2.advance(38);
-  assert.equal(eDeadSrc2.observe().units.find((u) => u.id === 'ally_manami')!.alive, false);
-  assert.equal(eDeadSrc2.observe().projectiles.length, 1);
-  eDeadSrc2.step(); // T=39: projectile still impacts and credits dead Manami!
-  const deadHit = eDeadSrc2.getAllEvents().find((e) => e.type === 'hit' && e.skillId === 'manami_ranged')!;
+  eDeadSrc.advance(38);
+  assert.equal(eDeadSrc.observe().units.find((u) => u.id === 'ally_manami')!.alive, false);
+  assert.equal(eDeadSrc.observe().projectiles.length, 1);
+  eDeadSrc.step();
+  const deadHit = eDeadSrc.getAllEvents().find((e) => e.type === 'hit' && e.skillId === 'manami_ranged')!;
   assert.equal(deadHit.tick, 39);
   assert.equal(deadHit.damage, 135);
-  assert.equal(eDeadSrc2.observe().metrics.units.ally_manami.skillDamage, 135);
+  assert.equal(eDeadSrc.observe().metrics.units.ally_manami.skillDamage, 135);
 
-  // Phase 1 separation: status expiry on energy regen boundary (T=160) emits ALL status_expired BEFORE ANY energy_regen!
+  // Phase 1 separation: status expiry on energy regen boundary (T=20) emits ALL status_expired BEFORE ANY energy_regen
   const fPhase1 = makeFixture({
     allies: { ally_simone: { x: 4000, z: 5000 } },
     enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 6000, z: 5000, facing: { x: -10000, z: 0 } }],
@@ -1553,9 +1494,9 @@ test('V4-12 — Same-tick vuln then Q (202) vs reverse ID order (135), Broken+vu
       quietEnemyTuning(t);
       t.units.simone.auto.range = 0;
       t.skills.simone_vulnerability.castTicks = 0;
-      t.skills.simone_vulnerability.pulseTicks = [1]; // launches T=1 -> hits T=2 (untilTick = 142? Make durationTicks=18 -> untilTick = 20, exact regen boundary!)
+      t.skills.simone_vulnerability.pulseTicks = [1];
       t.skills.simone_vulnerability.channelTicks = 2;
-      t.skills.simone_vulnerability.durationTicks = 18;
+      t.skills.simone_vulnerability.durationTicks = 18; // hits T=2 -> expires T=20
     },
   });
   const ePhase1 = createCombat(fPhase1.tuning, fPhase1.scenario);
@@ -1583,18 +1524,34 @@ test('V4-12 — Same-tick vuln then Q (202) vs reverse ID order (135), Broken+vu
   const vis = eProv.observe().visualEvents.find((v) => v.eventId === brkEv.id);
   assert.equal(vis?.zoneId, brkEv.zoneId, 'VisualEvent must map originating zoneId');
 
-  // Terminal freeze: after mutual/last elimination, further step() freezes tick & objects
-  const fTerm = makeFixture({
-    allies: { ally_manami: { x: 4000, z: 5000 } },
-    enemies: [{ id: 'enemy_h', unit: 'hound', x: 8000, z: 5000, facing: { x: -10000, z: 0 }, startHp: 11 }],
-    tuningMut: (t) => quietEnemyTuning(t),
+  // Mutual elimination on the same tick -> defeat (defeat wins over victory) and frozen terminal objects!
+  const fMutual = makeFixture({
+    allies: {
+      ally_ren: { x: 6000, z: 5000, startHp: 10 },
+      ally_kurumi: { x: 6000, z: 5000, startHp: 10 },
+      ally_manami: { x: 6000, z: 5000, startHp: 10 },
+      ally_simone: { x: 6000, z: 5000, startHp: 10 },
+    },
+    enemies: [{ id: 'enemy_h', unit: 'hound', x: 7200, z: 5000, facing: { x: -10000, z: 0 }, startHp: 10 }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.hound.auto.intervalTicks = 20;
+      t.units.hound.auto.damage = 50; // Hound swing at T=1 hits & kills all 4 allies stacked at (6000,5000) on T=2!
+      t.units.ren.auto.damage = 50; // Ren swing at T=1 hits & kills Hound on T=2!
+      t.units.kurumi.auto.range = 0;
+      t.units.manami.auto.range = 0;
+      t.units.simone.auto.range = 0;
+      t.units.simone.autoHeal!.range = 0;
+    },
   });
-  const eTerm = createCombat(fTerm.tuning, fTerm.scenario);
-  eTerm.advance(20);
-  assert.equal(eTerm.observe().result, 'victory');
-  const termSnap = canonicalStringify(eTerm.getState());
-  eTerm.step();
-  assert.equal(canonicalStringify(eTerm.getState()), termSnap, 'Terminal state must remain completely frozen');
+  const eMutual = createCombat(fMutual.tuning, fMutual.scenario);
+  eMutual.advance(5);
+  assert.equal(eMutual.observe().result, 'defeat', 'Mutual elimination on same tick must resolve to defeat');
+  assert.equal(eMutual.observe().units.every((u) => !u.alive), true);
+  assert.ok(eMutual.getState().activeZones.length >= 1, 'Active zones remain frozen on terminal tick');
+  const mutSnap = canonicalStringify(eMutual.getState());
+  eMutual.step();
+  assert.equal(canonicalStringify(eMutual.getState()), mutSnap, 'Terminal objects must remain frozen');
 });
 
 // ==================== V4-13: Preview/Observe Purity & Live Forecast ====================

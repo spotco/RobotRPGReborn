@@ -6,7 +6,7 @@ import {
   isUnitInRange,
   pointCloserThanSegment,
 } from './geometry';
-import { asciiCompare, normalize } from './math';
+import { asciiCompare, ceilDiv, ceilSqrt, normalize } from './math';
 import { computeDashStep, getSolidBodiesForActor } from './navigation';
 import {
   collectBurstRecipients,
@@ -681,8 +681,10 @@ export function simulateCommitmentForecast(
     });
   };
 
-  // Dynamic finite horizon bounded strictly by physics (zero arbitrary 400-step cap, §9.1)
-  const arenaDiag = Math.ceil(Math.hypot(arena.width, arena.depth)) + 2000;
+  // Dynamic finite horizon derived purely from exact integer flight parameters (zero floating point, §9.1)
+  const wBig = BigInt(arena.width);
+  const dBig = BigInt(arena.depth);
+  const arenaDiag = ceilSqrt(wBig * wBig + dBig * dBig) + 2000;
   let maxSimSteps = 64;
   if (fg && fgSkill) {
     const remCast = fg.phase === 'cast' ? Math.max(0, (fg.totalTicks ?? 0) - fg.elapsedTicks) : 0;
@@ -696,9 +698,10 @@ export function simulateCommitmentForecast(
     const dCfg = fgSkill.delivery;
     if (dCfg.type === 'direct') {
       const maxFlightDist = Math.max(arenaDiag, fgSkill.range + 4000);
-      delSpan = Math.ceil(maxFlightDist / Math.max(1, dCfg.speedMmPerTick)) + 8;
+      delSpan = ceilDiv(maxFlightDist, Math.max(1, dCfg.speedMmPerTick)) + 8;
     } else if (dCfg.type === 'arc') {
-      delSpan = Math.ceil(arenaDiag / Math.max(1, dCfg.speedMmPerTick)) * 7 + 16;
+      const qUnit = Math.max(1, dCfg.speedMmPerTick * 7);
+      delSpan = ceilDiv(arenaDiag, qUnit) * 7 + 16;
     } else if (dCfg.type === 'swing' || dCfg.type === 'lunge' || dCfg.type === 'wave') {
       delSpan = dCfg.travelTicks + dCfg.activeTicks + 4;
     }
@@ -709,7 +712,7 @@ export function simulateCommitmentForecast(
     const span =
       p.type === 'arc'
         ? Math.max(0, p.remainingTicks) + 4
-        : Math.ceil(Math.max(arenaDiag, p.maxDistance + 4000) / Math.max(1, p.speedMmPerTick)) + 8;
+        : ceilDiv(Math.max(arenaDiag, p.maxDistance + 4000), Math.max(1, p.speedMmPerTick)) + 8;
     maxSimSteps = Math.max(maxSimSteps, span);
   }
   for (const sz of simZones) {

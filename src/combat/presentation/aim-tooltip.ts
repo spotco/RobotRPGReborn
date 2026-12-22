@@ -369,28 +369,48 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
             const vRows = vFg
               ? obs.deliveries.filter((d) => d.actionId === vFg.instanceId)
               : [];
-            const survivingRows = vRows.filter(
+            const isDashSkill = vSkill?.delivery.type === 'dash';
+            // 3-way separation:
+            // (a) already finishes at or before interrupt hitTick (not surviving threats!)
+            const completedBefore = vRows.filter((d) => d.impactTick <= intr.hitTick);
+            // (b) already released (or releasing <= hitTick) whose impact STILL arrives AFTER hitTick!
+            const survivingReleased = vRows.filter(
               (d) =>
-                d.projectileId !== null ||
-                d.zoneId !== null ||
-                (vSkill?.delivery.type === 'dash' ? d.impactTick <= intr.hitTick : d.launchTick <= intr.hitTick)
+                d.impactTick > intr.hitTick &&
+                (d.projectileId !== null ||
+                  d.zoneId !== null ||
+                  (!isDashSkill && d.launchTick <= intr.hitTick))
             );
-            const survivingTicks = survivingRows.map((d) => formatTickBoundary(d.impactTick));
-            const partialNote =
+            const chEndTxt =
+              intr.channelEndTick !== null ? `ch end ${formatTickBoundary(intr.channelEndTick)}` : '';
+            const firstPendTxt =
+              intr.nextEnemyImpactTick !== null ? `1st ${formatTickBoundary(intr.nextEnemyImpactTick)}` : '';
+            const timingCtx = [firstPendTxt, chEndTxt].filter(Boolean).join(' · ');
+            const ctxSuffix = timingCtx ? ` (${timingCtx})` : '';
+
+            const completedNote =
+              completedBefore.length > 0
+                ? isDashSkill
+                  ? ` · ${completedBefore.length} checks finish by ${formatTickBoundary(completedBefore[completedBefore.length - 1].impactTick)} before E`
+                  : ` · ${completedBefore.length} land before E [${completedBefore.map((d) => formatTickBoundary(d.impactTick)).join(', ')}]`
+                : '';
+            const survivingTicks = survivingReleased.map((d) => formatTickBoundary(d.impactTick));
+            const survivingNote =
               survivingTicks.length > 0
                 ? ` · ${survivingTicks.length} released survive [${survivingTicks.join(', ')}]`
                 : '';
-            const totalPending = intr.preventedTicks.length + survivingTicks.length;
+
             const prevCount = intr.preventedTicks.length;
+            const totalAfterE = prevCount + survivingTicks.length;
             const prevList = intr.preventedTicks.map((t) => formatTickBoundary(t)).join(', ');
             const scopeNote =
               prevCount > 0 && survivingTicks.length > 0
-                ? `stops ${prevCount}/${totalPending} [${prevList}]`
+                ? `stops ${prevCount}/${totalAfterE} post-hit [${prevList}]`
                 : `stops ${prevCount} [${prevList}]`;
 
             if (intr.verdict === 'tooLate') {
               lines.push({
-                text: `${vName}: TOO LATE for ${skName} · E hits ${eHitT} (${formatTickDuration(eIn)})${partialNote}`,
+                text: `${vName}: TOO LATE for ${skName}${ctxSuffix} · E hits ${eHitT} (${formatTickDuration(eIn)})${completedNote}${survivingNote}`,
                 tone: 'error',
               });
             } else {
@@ -401,7 +421,7 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
                     ? 'BREAK cancels'
                     : 'INTERRUPTS';
               lines.push({
-                text: `${vName}: ${verb} ${skName} · E hits ${eHitT} (${formatTickDuration(eIn)}) · ${scopeNote}${partialNote}`,
+                text: `${vName}: ${verb} ${skName}${ctxSuffix} · E hits ${eHitT} (${formatTickDuration(eIn)}) · ${scopeNote}${completedNote}${survivingNote}`,
                 tone: intr.verdict === 'break' ? 'warn' : 'accent',
               });
             }
