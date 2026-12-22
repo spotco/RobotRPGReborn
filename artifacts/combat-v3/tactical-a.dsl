@@ -9,7 +9,7 @@ advance 15
 kurumi cast E sentinel
 manami cast E 9.6 7.6
 
-# Tick 34 - Heal the bomb hit and strike from behind.
+# Tick 34 - Heal Kurumi before Bomb and strike from behind.
 advance 16
 assert dead hound
 ren cast Q sentinel
@@ -48,7 +48,7 @@ manami cast E 17.2 8
 advance 20
 manami move 8 7.5
 
-# Tick 157 - Break Mortar's cast and finish.
+# Tick 157 - E causes Break at 160 and finish.
 advance 19
 kurumi cast E mortar
 manami cast Q mortar

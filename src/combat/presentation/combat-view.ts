@@ -51,6 +51,7 @@ export interface TargetingModeUI {
   hoverWorld: Vec2 | null;
   hoverUnitId: string | null;
   preview: PreviewResult | null;
+  queuePreview?: PreviewResult | null;
 }
 
 export interface ViewRenderState {
@@ -1258,31 +1259,40 @@ export class TopDownCombatView {
     const targetPt = prev?.targetPos ?? tm.hoverWorld;
     if (targetPt) {
       const sp = this.worldToScreen(targetPt.x, targetPt.z);
-      const ok = prev ? prev.ok : true;
-      const stroke = ok ? COLORS.allyArea : COLORS.danger;
+      if (!prev) {
+        // Explicit invalid/unselected hover state: never draw a valid-looking cyan aiming line.
+        if (tm.targetMode === 'point') {
+          ctx.strokeStyle = COLORS.danger;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        const ok = prev.ok;
+        const stroke = ok ? COLORS.allyArea : COLORS.danger;
 
-      // Connecting trajectory line
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2;
-      if (prev?.terrain?.trajectoryKind === 'arc') {
-        ctx.setLineDash([6, 4]);
-      } else if (!ok) {
-        ctx.setLineDash([4, 4]);
-      }
-      ctx.beginPath();
-      ctx.moveTo(ac.x, ac.y);
-      ctx.lineTo(sp.x, sp.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
+        // Connecting trajectory line
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 2;
+        if (prev.terrain?.trajectoryKind === 'arc') {
+          ctx.setLineDash([6, 4]);
+        } else if (!ok) {
+          ctx.setLineDash([4, 4]);
+        }
+        ctx.beginPath();
+        ctx.moveTo(ac.x, ac.y);
+        ctx.lineTo(sp.x, sp.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
 
-      // Endpoint marker
-      ctx.fillStyle = stroke;
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
-      ctx.fill();
+        // Endpoint marker
+        ctx.fillStyle = stroke;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
 
-      // Footprint with translucent fill so underlying plates/facing stay visible
-      if (prev) {
+        // Footprint with translucent fill so underlying plates/facing stay visible
         const fp = prev.footprint;
         if (fp.kind === 'circle') {
           const c = this.worldToScreen(fp.center.x, fp.center.z);

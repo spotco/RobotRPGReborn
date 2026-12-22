@@ -135,9 +135,9 @@ export function validateAutopausePatch(patch: unknown): Partial<BrowserAutopause
   }
   const src = patch as Record<string, unknown>;
   const out: Partial<BrowserAutopause> = {};
-  for (const key of Object.keys(src)) {
-    if (!(AUTOPAUSE_KEYS as readonly string[]).includes(key)) {
-      throw new TypeError(`Unknown autopause config key: "${key}"`);
+  for (const key of Reflect.ownKeys(src)) {
+    if (typeof key !== 'string' || !(AUTOPAUSE_KEYS as readonly string[]).includes(key)) {
+      throw new TypeError(`Unknown autopause config key: "${String(key)}"`);
     }
     const val = src[key];
     if (typeof val !== 'boolean') {

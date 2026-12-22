@@ -100,11 +100,18 @@ export class PlaybackClock {
   }
 
   /**
-   * Resume playback only if battle is running; clear accrued time and rebase timestamp.
+   * Resume playback only if battle is running and visible.
+   * Redundant resume while already running is a no-op so accumulated frame time is preserved.
    */
-  resume(nowMs: number, running: boolean): boolean {
+  resume(nowMs: number, running: boolean, visible = true): boolean {
     if (!running) {
       this.pause(nowMs);
+      return false;
+    }
+    if (!visible) {
+      return false;
+    }
+    if (!this.paused) {
       return false;
     }
     this.paused = false;

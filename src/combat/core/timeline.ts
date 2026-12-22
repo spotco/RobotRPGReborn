@@ -15,6 +15,7 @@ export interface ActionTimeline {
   isSweep: boolean;
   isIndefinite: boolean;
   isRecovering: boolean;
+  dashStopped?: boolean;
 }
 
 /**
@@ -95,13 +96,12 @@ export function computeActionTimeline(
       : Math.max(0, channelEndTick - currentTick);
   const totalRemainingTicks = Math.max(0, recoveryEndTick - currentTick);
 
-  // Dashes perform sweep contact checks on ticks C+1 .. C+channelTicks inclusive
+  // Dashes perform sweep contact checks on ticks C+1 .. C+channelTicks inclusive,
+  // even after displacement stops (dashStopped=true tests startPos -> startPos excluding hitIds).
   if (skill.kind === 'dash') {
     const sweepTicks: number[] = [];
-    if (!action.dashStopped) {
-      for (let t = castEndTick + 1; t <= channelEndTick; t++) {
-        if (t > currentTick) sweepTicks.push(t);
-      }
+    for (let t = castEndTick + 1; t <= channelEndTick; t++) {
+      if (t > currentTick) sweepTicks.push(t);
     }
     return {
       phase: action.phase,
@@ -116,6 +116,7 @@ export function computeActionTimeline(
       isSweep: true,
       isIndefinite: false,
       isRecovering: false,
+      dashStopped: Boolean(action.dashStopped),
     };
   }
 

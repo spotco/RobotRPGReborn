@@ -2042,7 +2042,7 @@ test('V3.1-01 — Pure action timeline helper & unified time-unit formatters (§
   assert.equal(t82.remainingImpactCount, 0);
   assert.equal(t82.recoveryEndTick, 88);
 
-  // Dash sweep checks: C+1 .. C+channelTicks inclusive; dashStopped empties remaining sweeps
+  // Dash sweep checks: C+1 .. C+channelTicks inclusive; dashStopped keeps remaining checks at stopped footprint
   const dashBase = {
     instanceId: 3,
     skillId: 'hound_dash',
@@ -2062,6 +2062,7 @@ test('V3.1-01 — Pure action timeline helper & unified time-unit formatters (§
     tuning
   );
   assert.equal(d6.isSweep, true);
+  assert.equal(d6.dashStopped, false);
   assert.deepEqual(d6.remainingImpactTicks, [14, 15, 16, 17, 18]);
   assert.equal(d6.remainingImpactCount, 5);
   const dStopped = computeActionTimeline(
@@ -2069,8 +2070,10 @@ test('V3.1-01 — Pure action timeline helper & unified time-unit formatters (§
     14,
     tuning
   );
-  assert.deepEqual(dStopped.remainingImpactTicks, []);
-  assert.equal(dStopped.remainingImpactCount, 0);
+  assert.equal(dStopped.isSweep, true);
+  assert.equal(dStopped.dashStopped, true);
+  assert.deepEqual(dStopped.remainingImpactTicks, [15, 16, 17, 18]);
+  assert.equal(dStopped.remainingImpactCount, 4);
 
   // Taunt indefinite channel
   const taunt = computeActionTimeline(
@@ -2787,4 +2790,419 @@ test('V3.1-07 — §5.3 Terrain-removal matched controls (M vs B, Demolition D, 
   assert.equal(prEmpty.pQ.trajectory, 'clear');
   assert.equal(prEmpty.pQ.predictedDamage.enemy_mortar, 135);
   assert.equal(prEmpty.pE.predictedDamage.enemy_mortar, 126);
+});
+
+test('V3.1-08 — Stopped-dash sweep checks, post-stop entrant, hitIds exclusion & tie interrupt (MUST_FIX #3)', () => {
+  // Hound starts dash at T=0 (cast 2 -> channel 3..7), hits Ren on T=3/4 and stops against Ren.
+  // Kurumi stands out of contact initially, moves into the stopped footprint during remaining sweep -> MUST get hit.
+  // Ren (in hitIds) MUST NOT get hit twice.
+  const f = makeFixture({
+    allies: {
+      ally_ren: { x: 8000, z: 5000 },
+      ally_kurumi: { x: 8000, z: 6800 },
+      ally_simone: { x: 18000, z: 12000 },
+    },
+    enemies: [{ id: 'enemy_hound', unit: 'hound', x: 10600, z: 5000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      t.units.hound.speed = 1;
+      t.units.ren.speed = 1;
+      t.skills.hound_dash.initialReadyTick = 0;
+      t.skills.hound_dash.castTicks = 2;
+      t.skills.hound_dash.channelTicks = 6;
+      t.skills.hound_bite.initialReadyTick = 500;
+    },
+  });
+  const eng = createCombat(f.tuning, f.scenario);
+  assert.equal(eng.issue({ kind: 'hold', actorId: 'ally_simone' }).ok, true);
+  assert.equal(eng.issue({ kind: 'hold', actorId: 'ally_ren' }).ok, true);
+  assert.equal(eng.issue({ kind: 'hold', actorId: 'ally_kurumi' }).ok, true);
+  let stoppedAt = -1;
+  for (let i = 0; i < 8; i++) {
+    eng.step();
+    const h = eng.observe().units.find((u) => u.id === 'enemy_hound')!;
+    if (h.actions.foreground?.dashStopped) {
+      stoppedAt = eng.observe().tick;
+      break;
+    }
+  }
+  assert.ok(stoppedAt > 0, 'Hound dash should stop against Ren');
+  const hStopped = eng.observe().units.find((u) => u.id === 'enemy_hound')!;
+  assert.ok(hStopped.actions.foreground!.hitIds.includes('ally_ren'));
+
+  const tlStopped = computeActionTimeline(hStopped.actions.foreground!, stoppedAt, f.tuning);
+  assert.equal(tlStopped.isSweep, true);
+  assert.equal(tlStopped.dashStopped, true);
+  assert.ok(tlStopped.remainingImpactTicks.length >= 2, 'Stopped dash must retain remaining sweep checks');
+
+  // Fork A: Kurumi tie-interrupts the stopped dash on its remaining sweep ticks -> verdict 'interrupt' (not 'tooLate'!)
+  const fIntr = makeFixture({
+    allies: {
+      ally_ren: { x: 8000, z: 5000 },
+      ally_kurumi: { x: 8000, z: 6800 },
+    },
+    enemies: [{ id: 'enemy_hound', unit: 'hound', x: 10600, z: 5000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      t.units.hound.speed = 1;
+      t.units.ren.speed = 1;
+      t.skills.hound_dash.initialReadyTick = 0;
+      t.skills.hound_dash.castTicks = 2;
+      t.skills.hound_dash.channelTicks = 6;
+      t.skills.hound_bite.initialReadyTick = 500;
+      t.skills.kurumi_interrupt.castTicks = 0;
+      t.skills.kurumi_interrupt.pulseTicks = [1]; // hits in 1t
+    },
+  });
+  const eIntr = createCombat(fIntr.tuning, fIntr.scenario);
+  assert.equal(eIntr.issue({ kind: 'hold', actorId: 'ally_ren' }).ok, true);
+  assert.equal(eIntr.issue({ kind: 'hold', actorId: 'ally_kurumi' }).ok, true);
+  let intrStoppedAt = -1;
+  for (let i = 0; i < 8; i++) {
+    eIntr.step();
+    if (eIntr.observe().units.find((u) => u.id === 'enemy_hound')?.actions.foreground?.dashStopped) {
+      intrStoppedAt = eIntr.observe().tick;
+      break;
+    }
+  }
+  assert.ok(intrStoppedAt > 0, 'Hound dash should stop in interrupt fork');
+  const hIntr = eIntr.observe().units.find((u) => u.id === 'enemy_hound')!;
+  assert.ok(hIntr.actions.foreground!.dashStopped);
+  const pIntr = eIntr.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'E', target: { kind: 'unit', id: 'enemy_hound' } });
+  assert.equal(pIntr.ok, true);
+  assert.equal(pIntr.interrupt?.verdict, 'interrupt');
+  assert.ok((pIntr.interrupt?.preventedTicks.length ?? 0) > 0);
+  assert.equal(pIntr.interrupt?.hitTick, eIntr.observe().tick + 1);
+
+  // Move Kurumi directly toward the stopped Hound footprint; Ren must NOT be hit a second time
+  const targetPos = { x: hStopped.body.x, z: hStopped.body.z };
+  assert.equal(eng.issue({ kind: 'move', actorId: 'ally_kurumi', pos: targetPos }).ok, true);
+  eng.advance(4);
+  const dashHits = eng
+    .getAllEvents()
+    .filter((ev) => ev.type === 'hit' && ev.skillId === 'hound_dash');
+  const renHits = dashHits.filter((ev) => ev.targetId === 'ally_ren');
+  const kurumiHits = dashHits.filter((ev) => ev.targetId === 'ally_kurumi');
+  assert.equal(renHits.length, 1, 'Previously-hit victim (hitIds) must remain excluded');
+  assert.equal(kurumiHits.length, 1, 'Post-stop entrant into stopped dash footprint must get hit');
+
+  // Verify real A14 Hound stopped dash retains remaining checks [15, 16, 17, 18]
+  const aScript = fs.readFileSync(path.join(process.cwd(), 'artifacts/combat-v3/tactical-a.dsl'), 'utf8');
+  const aLines = aScript.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
+  const eA14 = createCombat(cloneTuning(), cloneScenario());
+  const dA14 = new DslController(eA14);
+  // Execute opening commands up to T=3, then advance 11 to reach T=14
+  for (const line of aLines) {
+    if (line.trim().startsWith('advance 15')) break;
+    assert.equal(dA14.exec(line).ok, true);
+  }
+  eA14.advance(11);
+  assert.equal(eA14.observe().tick, 14);
+  const houndA14 = eA14.observe().units.find((u) => u.id === 'enemy_hound')!;
+  if (houndA14.actions.foreground?.dashStopped) {
+    const tlA14 = computeActionTimeline(houndA14.actions.foreground, 14, cloneTuning());
+    assert.deepEqual(tlA14.remainingImpactTicks, [15, 16, 17, 18]);
+    assert.equal(tlA14.dashStopped, true);
+  }
+
+  // Dash aim preview reports per-victim contact ticks
+  const fDashAim = makeFixture({
+    allies: { ally_ren: { x: 4000, z: 5000 } },
+    enemies: [
+      { id: 'enemy_hound', unit: 'hound', x: 5500, z: 5000, facing: { x: -10000, z: 0 } },
+      { id: 'enemy_mortar', unit: 'mortar', x: 6800, z: 5000, facing: { x: -10000, z: 0 } },
+    ],
+  });
+  const eDashAim = createCombat(fDashAim.tuning, fDashAim.scenario);
+  const pDash = eDashAim.preview({ kind: 'cast', actorId: 'ally_ren', slot: 'E', target: { kind: 'point', pos: { x: 7500, z: 5000 } } });
+  assert.equal(pDash.ok, true);
+  assert.ok(pDash.impacts && pDash.impacts.length >= 1);
+  const houndImp = pDash.impacts!.find((x) => x.targetId === 'enemy_hound')!;
+  assert.equal(houndImp.effectTicks.length, 1);
+  const mortarImp = pDash.impacts!.find((x) => x.targetId === 'enemy_mortar');
+  if (mortarImp) {
+    assert.ok(mortarImp.firstImpactTick >= houndImp.firstImpactTick);
+  }
+});
+
+test('V3.1-09 — Invalid cast geometry, arc blocker order, partial Triple, Break->lethal & support cover (Tests #3)', () => {
+  // 1. Invalid ACTOR_BROKEN cast STILL returns terrain diagnostics with NO impacts/interrupt,
+  //    and invalid self cast does NOT leak diagTargetPos onto legacy targetPos!
+  const fBrk2 = makeFixture({
+    allies: { ally_kurumi: { x: 5000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 6600, z: 5000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      t.units.kurumi.maxBreak = 10;
+      t.units.sentinel.auto.intervalTicks = 1;
+      t.units.sentinel.auto.damage = 1;
+      t.units.sentinel.auto.break = 20;
+      t.skills.sentinel_cleave.initialReadyTick = 500;
+      t.skills.sentinel_slam.initialReadyTick = 500;
+    },
+  });
+  const eBrk2 = createCombat(fBrk2.tuning, fBrk2.scenario);
+  for (let i = 0; i < 6; i++) {
+    eBrk2.step();
+    const k = eBrk2.observe().units.find((u) => u.id === 'ally_kurumi')!;
+    if (k.statuses.some((s) => s.id === 'broken')) break;
+  }
+  assert.ok(eBrk2.observe().units.find((u) => u.id === 'ally_kurumi')!.statuses.some((s) => s.id === 'broken'));
+  const pBrkUnit = eBrk2.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'E', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(pBrkUnit.ok, false);
+  assert.equal(pBrkUnit.code, 'ACTOR_BROKEN');
+  assert.ok(pBrkUnit.terrain, 'Invalid ACTOR_BROKEN unit cast must still return terrain');
+  assert.equal(pBrkUnit.impacts, undefined);
+  assert.equal(pBrkUnit.interrupt, undefined);
+
+  const pBrkSelf = eBrk2.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'Q', target: { kind: 'self' } });
+  assert.equal(pBrkSelf.ok, false);
+  assert.equal(pBrkSelf.code, 'ACTOR_BROKEN');
+  assert.equal(pBrkSelf.targetPos, null, 'Invalid self cast must not leak diagnostic position into targetPos');
+  assert.ok(pBrkSelf.terrain, 'Invalid self cast must still attach terrain');
+  assert.equal(pBrkSelf.impacts, undefined);
+  assert.equal(pBrkSelf.interrupt, undefined);
+
+  // 2. Invalid COOLDOWN + blocked wall (A118 Q): primary error COOLDOWN AND terrain.blockedBy === 'wall_south'
+  const aScript = fs.readFileSync(path.join(process.cwd(), 'artifacts/combat-v3/tactical-a.dsl'), 'utf8');
+  const aLines = aScript.split('\n').filter((l) => !l.trim().startsWith('#'));
+  const eA = createCombat(cloneTuning(), cloneScenario());
+  const dA = new DslController(eA);
+  // Run through T=118 (just before Manami E)
+  for (const line of aLines) {
+    if (line.trim().startsWith('manami cast E 17.2')) break;
+    assert.equal(dA.exec(line).ok, true, `Failed line: ${line}`);
+  }
+  assert.equal(eA.observe().tick, 118);
+  const pA118Q = eA.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'Q', target: { kind: 'unit', id: 'enemy_mortar' } });
+  assert.equal(pA118Q.ok, false);
+  assert.equal(pA118Q.code, 'COOLDOWN');
+  assert.equal(pA118Q.terrain?.blockedBy, 'wall_south');
+  assert.equal(pA118Q.impacts, undefined);
+
+  // 3. Arc blocker ordering: earlier high wall blocking flight wins over later obstacle blocking landing
+  const fArcOrd = makeFixture({
+    allies: { ally_manami: { x: 4000, z: 5000 } },
+    enemies: [{ id: 'enemy_mortar', unit: 'mortar', x: 18000, z: 5000, facing: { x: -10000, z: 0 } }],
+    obstacles: [
+      { id: 'early_tall_wall', kind: 'high', minX: 7000, maxX: 8000, minZ: 4000, maxZ: 6000, height: 5000, maxHp: 0 },
+      { id: 'later_land_block', kind: 'low', minX: 11000, maxX: 13000, minZ: 4000, maxZ: 6000, height: 800, maxHp: 105 },
+    ],
+  });
+  const eArcOrd = createCombat(fArcOrd.tuning, fArcOrd.scenario);
+  const pArcOrd = eArcOrd.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'E', target: { kind: 'point', pos: { x: 12000, z: 5000 } } });
+  assert.equal(pArcOrd.ok, false);
+  assert.equal(pArcOrd.code, 'BLOCKED');
+  assert.equal(pArcOrd.terrain?.blockedBy, 'early_tall_wall');
+
+  // 4. Partial Triple stop: nextEnemyImpactTick < hitTick with later pulses preventable -> preventedTicks non-empty
+  const fPartial = makeFixture({
+    allies: { ally_kurumi: { x: 5000, z: 5000 } },
+    enemies: [{ id: 'enemy_mortar', unit: 'mortar', x: 7000, z: 5000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      t.units.mortar.speed = 1;
+      t.skills.mortar_bomb.initialReadyTick = 500;
+      t.skills.mortar_triple.initialReadyTick = 0;
+      t.skills.mortar_triple.castTicks = 2;
+      t.skills.mortar_triple.pulseTicks = [1, 5, 9]; // hits at 3, 7, 11 (started at 0 -> castEnds 2)
+      t.skills.mortar_triple.channelTicks = 9;
+      t.skills.kurumi_interrupt.castTicks = 0;
+      t.skills.kurumi_interrupt.pulseTicks = [2]; // hits in 2t
+    },
+  });
+  const ePartial = createCombat(fPartial.tuning, fPartial.scenario);
+  ePartial.advance(2); // T=2: cast ends at 2, pulses at 3, 7, 11
+  const pPartial = ePartial.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'E', target: { kind: 'unit', id: 'enemy_mortar' } });
+  assert.equal(pPartial.ok, true);
+  assert.equal(pPartial.interrupt?.nextEnemyImpactTick, 3);
+  assert.equal(pPartial.interrupt?.hitTick, 4);
+  assert.deepEqual(pPartial.interrupt?.preventedTicks, [7, 11]);
+  assert.equal(pPartial.interrupt?.verdict, 'interrupt');
+
+  // 5. Surviving Break on earlier pulse followed by lethal hit on later pulse
+  const fBrkKill = makeFixture({
+    allies: { ally_manami: { x: 4000, z: 5000 } },
+    enemies: [{ id: 'enemy_mortar', unit: 'mortar', x: 9000, z: 5000, facing: { x: -10000, z: 0 }, startHp: 110, startBreak: 100 }],
+    tuningMut: (t) => {
+      t.units.mortar.maxBreak = 110;
+      t.skills.manami_barrage.damage = 45;
+      t.skills.manami_barrage.break = 15;
+      t.skills.manami_barrage.pulseTicks = [1, 4, 7];
+    },
+  });
+  const eBrkKill = createCombat(fBrkKill.tuning, fBrkKill.scenario);
+  const pBrkKill = eBrkKill.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'E', target: { kind: 'point', pos: { x: 9000, z: 5000 } } });
+  assert.equal(pBrkKill.ok, true);
+  const bkImp = pBrkKill.impacts![0];
+  assert.ok(bkImp.breakTick !== null && bkImp.lethalTick !== null && bkImp.breakTick < bkImp.lethalTick);
+
+  // 6. Status expiry equality & already-expired windows omitted
+  const fExp = makeFixture({
+    allies: { ally_ren: { x: 5000, z: 5000 }, ally_simone: { x: 3000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 6400, z: 5000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      t.units.sentinel.speed = 1;
+      t.skills.simone_vulnerability.castTicks = 0;
+      t.skills.simone_vulnerability.pulseTicks = [1];
+      t.skills.simone_vulnerability.durationTicks = 3; // applied at T=1, active [1, 4) -> expires at T=4!
+      t.skills.ren_back_melee.castTicks = 2;
+      t.skills.ren_back_melee.pulseTicks = [1]; // from T=1 hits at T=4 (exact expiry equality!)
+    },
+  });
+  const eExp = createCombat(fExp.tuning, fExp.scenario);
+  assert.equal(eExp.issue({ kind: 'hold', actorId: 'ally_ren' }).ok, true);
+  assert.equal(eExp.issue({ kind: 'cast', actorId: 'ally_simone', slot: 'E', target: { kind: 'unit', id: 'enemy_sentinel' } }).ok, true);
+  eExp.step(); // T=1: Vulnerable applied with untilTick = 4
+  assert.equal(eExp.observe().tick, 1);
+  const pExp = eExp.preview({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(pExp.ok, true);
+  const wEq = pExp.impacts![0].windows.find((w) => w.id === 'vulnerable')!;
+  assert.equal(wEq.untilTick, 4);
+  assert.equal(wEq.activeAtFirstImpact, false);
+  assert.deepEqual(wEq.activeEffectTicks, []);
+
+  // After expiry at T=4, already-expired window is omitted from preview.impacts[0].windows
+  eExp.advance(3);
+  assert.equal(eExp.observe().tick, 4);
+  const pAfterExp = eExp.preview({ kind: 'cast', actorId: 'ally_ren', slot: 'Q', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(pAfterExp.ok, true);
+  assert.equal(pAfterExp.impacts![0].windows.find((w) => w.id === 'vulnerable'), undefined);
+
+  // 7. Support skill (Simone Q / E) through low cover: coveredBy populated, heal/vuln unaffected
+  const fSup = makeFixture({
+    allies: { ally_simone: { x: 4000, z: 5000 }, ally_ren: { x: 9000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 9000, z: 6500, facing: { x: -10000, z: 0 } }],
+    obstacles: [
+      { id: 'low_mid', kind: 'low', minX: 6000, maxX: 7000, minZ: 4500, maxZ: 7000, height: 800, maxHp: 105 },
+    ],
+  });
+  fSup.scenario.allies.find((a) => a.id === 'ally_ren')!.startHp = 100;
+  const eSup = createCombat(fSup.tuning, fSup.scenario);
+  const pSupQ = eSup.preview({ kind: 'cast', actorId: 'ally_simone', slot: 'Q', target: { kind: 'unit', id: 'ally_ren' } });
+  assert.equal(pSupQ.ok, true);
+  assert.deepEqual(pSupQ.terrain?.coveredBy, ['low_mid']);
+  assert.equal(pSupQ.predictedHealing.ally_ren, (fSup.tuning.skills.simone_heal.heal ?? 0) * fSup.tuning.skills.simone_heal.pulseTicks.length);
+  const pSupE = eSup.preview({ kind: 'cast', actorId: 'ally_simone', slot: 'E', target: { kind: 'unit', id: 'enemy_sentinel' } });
+  assert.equal(pSupE.ok, true);
+  assert.deepEqual(pSupE.terrain?.coveredBy, ['low_mid']);
+
+  // 8. Empty-target Manami Barrage: impacts=[], scheduled pulseTicks intact
+  const fEmpty = makeFixture({
+    allies: { ally_manami: { x: 4000, z: 5000 } },
+    enemies: [{ id: 'enemy_mortar', unit: 'mortar', x: 18000, z: 12000, facing: { x: -10000, z: 0 } }],
+  });
+  const eEmpty = createCombat(fEmpty.tuning, fEmpty.scenario);
+  const pEmpty = eEmpty.preview({ kind: 'cast', actorId: 'ally_manami', slot: 'E', target: { kind: 'point', pos: { x: 8000, z: 5000 } } });
+  assert.equal(pEmpty.ok, true);
+  assert.deepEqual(pEmpty.impacts, []);
+  assert.equal(pEmpty.pulseTicks.length, 3);
+});
+
+test('V3.1-10 — Clock redundant/hidden resume & autopause own-key atomic validation (Tests #4)', () => {
+  // 1. Redundant resume preserves accumulated ms (90ms + resume + 10ms -> 1 tick at 1x)
+  const clk = new PlaybackClock();
+  clk.setSpeed(1, 0, true, true);
+  assert.equal(clk.resume(0, true, true), true);
+  assert.equal(clk.advanceFrame(90, true, true, () => false).steps, 0);
+  assert.equal(clk.getAccumulatorMs(), 90);
+  assert.equal(clk.resume(90, true, true), false); // redundant resume = no-op!
+  assert.equal(clk.getAccumulatorMs(), 90);
+  assert.equal(clk.advanceFrame(100, true, true, () => false).steps, 1);
+
+  // 2. Hidden resume is refused (remains paused on return until explicit visible resume)
+  const hidClk = new PlaybackClock();
+  hidClk.setSpeed(1, 0, true, true);
+  assert.equal(hidClk.resume(0, true, false), false);
+  assert.equal(hidClk.isPaused(), true);
+  assert.equal(hidClk.advanceFrame(500, true, true, () => false).steps, 0);
+  assert.equal(hidClk.resume(500, true, true), true);
+  assert.equal(hidClk.isPaused(), false);
+  assert.equal(hidClk.advanceFrame(600, true, true, () => false).steps, 1);
+
+  // 3. Atomic own-key validation rejects Symbol and non-enumerable unknown own keys
+  const ap = new BrowserAutopauseEvaluator();
+  const sym = Symbol('secret');
+  const symPatch: Record<PropertyKey, unknown> = { enemyBreak: true, [sym]: true };
+  assert.throws(() => ap.setConfig(symPatch), TypeError);
+  assert.equal(ap.getConfig().enemyBreak, false, 'Symbol rejection must be atomic');
+
+  const nonEnumPatch: Record<string, unknown> = { enemyBreak: true };
+  Object.defineProperty(nonEnumPatch, 'hiddenKey', { value: true, enumerable: false });
+  assert.throws(() => ap.setConfig(nonEnumPatch), TypeError);
+  assert.equal(ap.getConfig().enemyBreak, false, 'Non-enumerable rejection must be atomic');
+
+  // 4. Break recovery & re-entry + multi-statement DSL reset + trigger
+  const f = makeFixture({
+    allies: { ally_ren: { x: 4000, z: 5000 } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 6000, z: 5000, facing: { x: -10000, z: 0 } }],
+  });
+  const eng = createCombat(f.tuning, f.scenario);
+  const dsl = new DslController(eng);
+  const ap2 = new BrowserAutopauseEvaluator(eng.observe());
+  ap2.setConfig({ enemyBreak: true });
+
+  const makeBrkEv = (id: number, tick: number) => ({
+    id,
+    tick,
+    type: 'break_start' as const,
+    actorId: 'ally_ren',
+    targetId: 'enemy_sentinel',
+    obstacleId: null,
+    skillId: null,
+    displayName: null,
+    actionId: null,
+    phase: null,
+    from: null,
+    to: null,
+    footprint: null,
+    amount: null,
+    damage: null,
+    breakDamage: null,
+    healing: null,
+    hpAfter: null,
+    breakAfter: 180,
+    energyAfter: null,
+    statusId: 'broken' as const,
+    untilTick: tick + 25,
+    positionClass: null,
+    trajectory: null,
+    visual: 'break_flash' as const,
+    durationTicks: 5,
+    reason: null,
+    relatedIds: [],
+  });
+  const oBase = eng.observe();
+  const oBrk = JSON.parse(JSON.stringify(oBase));
+  oBrk.tick = 10;
+  oBrk.units.find((u: { id: string }) => u.id === 'enemy_sentinel').statuses = [
+    { id: 'broken', sourceId: 'ally_ren', startTick: 10, untilTick: 35, magnitudeBps: 15000 },
+  ];
+  const oRec = JSON.parse(JSON.stringify(oBase));
+  oRec.tick = 35;
+  const oRe = JSON.parse(JSON.stringify(oBase));
+  oRe.tick = 40;
+  oRe.units.find((u: { id: string }) => u.id === 'enemy_sentinel').statuses = [
+    { id: 'broken', sourceId: 'ally_ren', startTick: 40, untilTick: 65, magnitudeBps: 15000 },
+  ];
+
+  const ev1 = ap2.evaluateStep(oBrk, [makeBrkEv(1, 10)], f.tuning, { startTick: 9, endTick: 10, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] });
+  assert.equal(ev1?.causes[0].rule, 'enemyBreak');
+  // Duplicate event ID ignored
+  assert.equal(ap2.evaluateStep(oBrk, [makeBrkEv(1, 10)], f.tuning, { startTick: 10, endTick: 11, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] }), null);
+  // Recovery clears status; no pause
+  assert.equal(ap2.evaluateStep(oRec, [], f.tuning, { startTick: 34, endTick: 35, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] }), null);
+  // Re-entry with new event ID triggers again!
+  const ev2 = ap2.evaluateStep(oRe, [makeBrkEv(2, 40)], f.tuning, { startTick: 39, endTick: 40, advancedTicks: 1, reason: 'budget', triggerIds: [], events: [] });
+  assert.equal(ev2?.causes[0].rule, 'enemyBreak');
+  assert.equal(ev2?.causes[0].eventId, 2);
+
+  // Multi-statement DSL reset + autopause + advance 50 preserves trigger
+  const rExec = dsl.exec('reset\nautopause add casting sentinel\nadvance 50');
+  assert.equal(rExec.ok, true);
+  assert.ok(rExec.results.some((r) => typeof r === 'object' && r !== null && (r as { kind?: string }).kind === 'reset'));
+  const advRes = rExec.results.find(
+    (r) => typeof r === 'object' && r !== null && (r as { reason?: string }).reason === 'autopause'
+  ) as { endTick: number; triggerIds: number[]; reason: string } | undefined;
+  assert.ok(advRes && advRes.triggerIds.length > 0);
+  const apDsl = new BrowserAutopauseEvaluator(eng.observe());
+  const dslEv = apDsl.recordDslAutopause(advRes as unknown as Parameters<BrowserAutopauseEvaluator['recordDslAutopause']>[0]);
+  assert.equal(dslEv?.tick, advRes!.endTick);
+  assert.deepEqual(dslEv?.causes.map((c) => c.rule), ['dsl']);
 });

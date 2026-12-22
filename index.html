@@ -60,31 +60,31 @@
               <div class="ap-title">BROWSER AUTOPAUSE</div>
               <div class="ap-row">
                 <div class="ap-info">
-                  <span class="ap-label">Dangerous enemy casts</span>
-                  <span class="ap-desc">hound_dash, sentinel_cleave, sentinel_slam, mortar_bomb, mortar_triple</span>
+                  <span id="ap-label-dangerousCasts" class="ap-label">Dangerous enemy casts</span>
+                  <span id="ap-desc-dangerousCasts" class="ap-desc">Dash Forward Attack, Frontal Cleave Attack, Area Slam Attack, Arcing Area Bomb, Three Arcing Area Bombs</span>
                 </div>
-                <button type="button" role="switch" aria-checked="true" class="ap-switch on" data-ap-key="dangerousCasts" data-testid="autopause-dangerousCasts">ON</button>
+                <button type="button" role="switch" aria-checked="true" aria-labelledby="ap-label-dangerousCasts" aria-describedby="ap-desc-dangerousCasts" class="ap-switch on" data-ap-key="dangerousCasts" data-testid="autopause-dangerousCasts">ON</button>
               </div>
               <div class="ap-row">
                 <div class="ap-info">
-                  <span class="ap-label">Enemy Break</span>
-                  <span class="ap-desc">Pause when an enemy enters Broken</span>
+                  <span id="ap-label-enemyBreak" class="ap-label">Enemy Break</span>
+                  <span id="ap-desc-enemyBreak" class="ap-desc">Pause when an enemy enters Broken</span>
                 </div>
-                <button type="button" role="switch" aria-checked="false" class="ap-switch" data-ap-key="enemyBreak" data-testid="autopause-enemyBreak">OFF</button>
+                <button type="button" role="switch" aria-checked="false" aria-labelledby="ap-label-enemyBreak" aria-describedby="ap-desc-enemyBreak" class="ap-switch" data-ap-key="enemyBreak" data-testid="autopause-enemyBreak">OFF</button>
               </div>
               <div class="ap-row">
                 <div class="ap-info">
-                  <span class="ap-label">Allied Break</span>
-                  <span class="ap-desc">Pause when an ally enters Broken</span>
+                  <span id="ap-label-alliedBreak" class="ap-label">Allied Break</span>
+                  <span id="ap-desc-alliedBreak" class="ap-desc">Pause when an ally enters Broken</span>
                 </div>
-                <button type="button" role="switch" aria-checked="true" class="ap-switch on" data-ap-key="alliedBreak" data-testid="autopause-alliedBreak">ON</button>
+                <button type="button" role="switch" aria-checked="true" aria-labelledby="ap-label-alliedBreak" aria-describedby="ap-desc-alliedBreak" class="ap-switch on" data-ap-key="alliedBreak" data-testid="autopause-alliedBreak">ON</button>
               </div>
               <div class="ap-row">
                 <div class="ap-info">
-                  <span class="ap-label">Critical ally HP (&le;35%)</span>
-                  <span class="ap-desc">Pause when a living ally crosses to &le;35% HP</span>
+                  <span id="ap-label-criticalHp" class="ap-label">Critical ally HP (&le;35%)</span>
+                  <span id="ap-desc-criticalHp" class="ap-desc">Pause when a living ally crosses to &le;35% HP</span>
                 </div>
-                <button type="button" role="switch" aria-checked="true" class="ap-switch on" data-ap-key="criticalHp" data-testid="autopause-criticalHp">ON</button>
+                <button type="button" role="switch" aria-checked="true" aria-labelledby="ap-label-criticalHp" aria-describedby="ap-desc-criticalHp" class="ap-switch on" data-ap-key="criticalHp" data-testid="autopause-criticalHp">ON</button>
               </div>
             </div>
           </div>

@@ -264,22 +264,86 @@ export function hasGroundLOS(a: Vec2, b: Vec2, obstacles: ReadonlyArray<Obstacle
   return true;
 }
 
+export interface TrajectoryEvidence {
+  result: TrajectoryResult;
+  blockedBy: string | null;
+  coveredBy: string[];
+  arcOverWalls: string[];
+}
+
+export function evaluateDirectTrajectoryEvidence(
+  a: Vec3,
+  b: Vec3,
+  obstacles: ReadonlyArray<ObstacleState>
+): TrajectoryEvidence {
+  // 3D collision wins over low cover; evaluate in caller/scenario order.
+  for (const obs of obstacles) {
+    if (obs.destroyed) continue;
+    if (segmentIntersectsAABB3D(a, b, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)) {
+      return { result: 'blocked', blockedBy: obs.id, coveredBy: [], arcOverWalls: [] };
+    }
+  }
+  const coveredBy: string[] = [];
+  for (const obs of obstacles) {
+    if (obs.destroyed || obs.kind !== 'low') continue;
+    if (segmentIntersectsRectXZ(a, b, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) {
+      coveredBy.push(obs.id);
+    }
+  }
+  return {
+    result: coveredBy.length > 0 ? 'covered' : 'clear',
+    blockedBy: null,
+    coveredBy,
+    arcOverWalls: [],
+  };
+}
+
 export function evaluateDirectTrajectory(
   a: Vec3,
   b: Vec3,
   obstacles: ReadonlyArray<ObstacleState>
 ): TrajectoryResult {
-  let covered = false;
+  return evaluateDirectTrajectoryEvidence(a, b, obstacles).result;
+}
+
+export function evaluateArcTrajectoryEvidence(
+  from: Vec3,
+  targetGround: Vec2,
+  arcHeight: number,
+  directGroundHeight: number,
+  obstacles: ReadonlyArray<ObstacleState>
+): TrajectoryEvidence {
+  const p1: Vec3 = { x: from.x, y: arcHeight, z: from.z };
+  const p2: Vec3 = { x: targetGround.x, y: arcHeight, z: targetGround.z };
+  const p3: Vec3 = { x: targetGround.x, y: 0, z: targetGround.z };
+
+  // Evaluate landing AND all three flight segments per obstacle in scenario order
+  // so the first blocker in scenario order wins across every check.
   for (const obs of obstacles) {
     if (obs.destroyed) continue;
-    if (segmentIntersectsAABB3D(a, b, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)) {
-      return 'blocked';
-    }
-    if (obs.kind === 'low' && segmentIntersectsRectXZ(a, b, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) {
-      covered = true;
+    if (
+      pointInObstacleXZ(targetGround, obs) ||
+      segmentIntersectsAABB3D(from, p1, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ) ||
+      segmentIntersectsAABB3D(p1, p2, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ) ||
+      segmentIntersectsAABB3D(p2, p3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)
+    ) {
+      return { result: 'blocked', blockedBy: obs.id, coveredBy: [], arcOverWalls: [] };
     }
   }
-  return covered ? 'covered' : 'clear';
+
+  // Clear arc crossing a high wall whose direct trace to the same endpoint is blocked by that wall.
+  const tgt3: Vec3 = { x: targetGround.x, y: directGroundHeight, z: targetGround.z };
+  const arcOverWalls: string[] = [];
+  for (const obs of obstacles) {
+    if (obs.destroyed || obs.kind !== 'high') continue;
+    if (
+      segmentIntersectsRectXZ(from, tgt3, obs.minX, obs.maxX, obs.minZ, obs.maxZ) &&
+      segmentIntersectsAABB3D(from, tgt3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)
+    ) {
+      arcOverWalls.push(obs.id);
+    }
+  }
+  return { result: 'clear', blockedBy: null, coveredBy: [], arcOverWalls };
 }
 
 export function evaluateArcTrajectory(
@@ -288,22 +352,37 @@ export function evaluateArcTrajectory(
   arcHeight: number,
   obstacles: ReadonlyArray<ObstacleState>
 ): TrajectoryResult {
-  // Arc cannot land inside an intact obstacle
-  for (const obs of obstacles) {
-    if (obs.destroyed) continue;
-    if (pointInObstacleXZ(targetGround, obs)) return 'blocked';
-  }
-  const p1: Vec3 = { x: from.x, y: arcHeight, z: from.z };
-  const p2: Vec3 = { x: targetGround.x, y: arcHeight, z: targetGround.z };
-  const p3: Vec3 = { x: targetGround.x, y: 0, z: targetGround.z };
+  return evaluateArcTrajectoryEvidence(from, targetGround, arcHeight, 0, obstacles).result;
+}
 
-  for (const obs of obstacles) {
-    if (obs.destroyed) continue;
-    if (segmentIntersectsAABB3D(from, p1, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)) return 'blocked';
-    if (segmentIntersectsAABB3D(p1, p2, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)) return 'blocked';
-    if (segmentIntersectsAABB3D(p2, p3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)) return 'blocked';
+export function evaluateTrajectoryEvidence(
+  trajectory: Trajectory,
+  sourceBody: Body,
+  targetBodyOrPoint: Body | Vec2,
+  isTargetUnit: boolean,
+  directGroundHeight: number,
+  arcHeight: number,
+  obstacles: ReadonlyArray<ObstacleState>
+): TrajectoryEvidence {
+  if (trajectory === 'none') {
+    return { result: 'none', blockedBy: null, coveredBy: [], arcOverWalls: [] };
   }
-  return 'clear';
+  if (trajectory === 'ground') {
+    for (const obs of obstacles) {
+      if (obs.destroyed) continue;
+      if (segmentIntersectsRectXZ(sourceBody, targetBodyOrPoint, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) {
+        return { result: 'blocked', blockedBy: obs.id, coveredBy: [], arcOverWalls: [] };
+      }
+    }
+    return { result: 'clear', blockedBy: null, coveredBy: [], arcOverWalls: [] };
+  }
+  const src3: Vec3 = { x: sourceBody.x, y: sourceBody.height, z: sourceBody.z };
+  if (trajectory === 'direct') {
+    const tgtY = isTargetUnit ? (targetBodyOrPoint as Body).height : directGroundHeight;
+    const tgt3: Vec3 = { x: targetBodyOrPoint.x, y: tgtY, z: targetBodyOrPoint.z };
+    return evaluateDirectTrajectoryEvidence(src3, tgt3, obstacles);
+  }
+  return evaluateArcTrajectoryEvidence(src3, targetBodyOrPoint, arcHeight, directGroundHeight, obstacles);
 }
 
 export function evaluateTrajectory(
@@ -315,17 +394,15 @@ export function evaluateTrajectory(
   arcHeight: number,
   obstacles: ReadonlyArray<ObstacleState>
 ): TrajectoryResult {
-  if (trajectory === 'none') return 'none';
-  if (trajectory === 'ground') {
-    return hasGroundLOS(sourceBody, targetBodyOrPoint, obstacles) ? 'clear' : 'blocked';
-  }
-  const src3: Vec3 = { x: sourceBody.x, y: sourceBody.height, z: sourceBody.z };
-  if (trajectory === 'direct') {
-    const tgtY = isTargetUnit ? (targetBodyOrPoint as Body).height : directGroundHeight;
-    const tgt3: Vec3 = { x: targetBodyOrPoint.x, y: tgtY, z: targetBodyOrPoint.z };
-    return evaluateDirectTrajectory(src3, tgt3, obstacles);
-  }
-  return evaluateArcTrajectory(src3, targetBodyOrPoint, arcHeight, obstacles);
+  return evaluateTrajectoryEvidence(
+    trajectory,
+    sourceBody,
+    targetBodyOrPoint,
+    isTargetUnit,
+    directGroundHeight,
+    arcHeight,
+    obstacles
+  ).result;
 }
 
 /**

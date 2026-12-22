@@ -11,6 +11,7 @@ import {
   circleIntersectsObstacleXZ,
   classifyPosition,
   evaluateTrajectory,
+  evaluateTrajectoryEvidence,
   hasGroundLOS,
   hasRationalGroundLOSFromSegment,
   isIn90DegCone,
@@ -20,9 +21,6 @@ import {
   isPositionStaticLegal,
   isUnitInRange,
   pointCloserThanSegment,
-  pointInObstacleXZ,
-  segmentIntersectsAABB3D,
-  segmentIntersectsRectXZ,
   surfaceGap,
 } from './geometry';
 import { asciiCompare, ceilDiv, ceilSqrt, deepFreeze, distSqBig, normalize, roundDiv } from './math';
@@ -96,7 +94,6 @@ import {
   UnitObservation,
   UnitState,
   Vec2,
-  Vec3,
   VerificationResult,
 } from './types';
 import { validateContent } from './validation';
@@ -3738,7 +3735,9 @@ export class CombatSimulation implements CombatEngine {
     }
 
     const cmd = rawCommand;
-    if (cmd.kind !== 'cancel' && isUnitBrokenAt(actor, this.state.tick)) return baseFail('ACTOR_BROKEN');
+    if (cmd.kind !== 'cancel' && cmd.kind !== 'cast' && isUnitBrokenAt(actor, this.state.tick)) {
+      return baseFail('ACTOR_BROKEN');
+    }
 
     const uCfg = this.tuning.units[actor.unit];
     const T = this.state.tick;
@@ -3906,80 +3905,22 @@ export class CombatSimulation implements CombatEngine {
       obstacleImpacts: PreviewTerrainObstacle[]
     ): PreviewTerrain => {
       let blockedBy: string | null = null;
-      const coveredBy: string[] = [];
-      const arcOverWalls: string[] = [];
-      const isUnit = targetUnit !== null;
+      let coveredBy: string[] = [];
+      let arcOverWalls: string[] = [];
 
       if (sk.trajectory !== 'none' && targetPoint !== null) {
-        const src3: Vec3 = { x: actor.body.x, y: actor.body.height, z: actor.body.z };
-        const tgtY = isUnit ? targetUnit!.body.height : this.tuning.constants.directGroundHeight;
-        const tgt3: Vec3 = { x: targetPoint.x, y: tgtY, z: targetPoint.z };
-
-        if (sk.trajectory === 'ground') {
-          for (const obs of scenarioOrderedObstacles) {
-            if (obs.destroyed) continue;
-            if (segmentIntersectsRectXZ(actor.body, targetPoint, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) {
-              blockedBy = obs.id;
-              break;
-            }
-          }
-        } else if (sk.trajectory === 'direct') {
-          // 3D collision wins over low cover (§4.2)
-          for (const obs of scenarioOrderedObstacles) {
-            if (obs.destroyed) continue;
-            if (segmentIntersectsAABB3D(src3, tgt3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)) {
-              blockedBy = obs.id;
-              break;
-            }
-          }
-          if (blockedBy === null) {
-            for (const obs of scenarioOrderedObstacles) {
-              if (obs.destroyed || obs.kind !== 'low') continue;
-              if (segmentIntersectsRectXZ(src3, tgt3, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) {
-                coveredBy.push(obs.id);
-              }
-            }
-          }
-        } else if (sk.trajectory === 'arc') {
-          const arcH = this.tuning.constants.arcHeight;
-          const p1: Vec3 = { x: src3.x, y: arcH, z: src3.z };
-          const p2: Vec3 = { x: targetPoint.x, y: arcH, z: targetPoint.z };
-          const p3: Vec3 = { x: targetPoint.x, y: 0, z: targetPoint.z };
-
-          // Landing inside an intact obstacle blocks arc
-          for (const obs of scenarioOrderedObstacles) {
-            if (obs.destroyed) continue;
-            if (pointInObstacleXZ(targetPoint, obs)) {
-              blockedBy = obs.id;
-              break;
-            }
-          }
-          if (blockedBy === null) {
-            for (const obs of scenarioOrderedObstacles) {
-              if (obs.destroyed) continue;
-              if (
-                segmentIntersectsAABB3D(src3, p1, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ) ||
-                segmentIntersectsAABB3D(p1, p2, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ) ||
-                segmentIntersectsAABB3D(p2, p3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)
-              ) {
-                blockedBy = obs.id;
-                break;
-              }
-            }
-          }
-          // Clear arc crossing a high wall whose direct trace to the SAME endpoint is blocked by that wall
-          if (blockedBy === null) {
-            for (const obs of scenarioOrderedObstacles) {
-              if (obs.destroyed || obs.kind !== 'high') continue;
-              if (
-                segmentIntersectsRectXZ(src3, tgt3, obs.minX, obs.maxX, obs.minZ, obs.maxZ) &&
-                segmentIntersectsAABB3D(src3, tgt3, obs.minX, obs.maxX, 0, obs.height, obs.minZ, obs.maxZ)
-              ) {
-                arcOverWalls.push(obs.id);
-              }
-            }
-          }
-        }
+        const evidence = evaluateTrajectoryEvidence(
+          sk.trajectory,
+          actor.body,
+          targetUnit !== null ? targetUnit.body : targetPoint,
+          targetUnit !== null,
+          this.tuning.constants.directGroundHeight,
+          this.tuning.constants.arcHeight,
+          scenarioOrderedObstacles
+        );
+        blockedBy = evidence.blockedBy;
+        coveredBy = evidence.coveredBy;
+        arcOverWalls = evidence.arcOverWalls;
       }
 
       return {
@@ -3993,17 +3934,23 @@ export class CombatSimulation implements CombatEngine {
     };
 
     // Determine whether cast geometry can be evaluated even on invalid casts (§4.2)
+    // Keep diagnostic self endpoint strictly local so legacy targetPos stays null for invalid self casts.
     let diagTargetUnit: UnitState | null = null;
+    let geomTargetPos: Vec2 | null = diagTargetPos;
     let canEvalGeometry = false;
     if (skill) {
       if (cmd.target.kind === 'self') {
-        diagTargetPos = { x: actor.body.x, z: actor.body.z };
+        geomTargetPos = { x: actor.body.x, z: actor.body.z };
         canEvalGeometry = true;
       } else if (cmd.target.kind === 'unit') {
         diagTargetUnit = this.unitById(cmd.target.id) ?? null;
-        if (diagTargetUnit) canEvalGeometry = true;
+        if (diagTargetUnit) {
+          geomTargetPos = { x: diagTargetUnit.body.x, z: diagTargetUnit.body.z };
+          canEvalGeometry = true;
+        }
       } else if (cmd.target.kind === 'point') {
         if (Number.isSafeInteger(cmd.target.pos.x) && Number.isSafeInteger(cmd.target.pos.z)) {
+          geomTargetPos = { x: cmd.target.pos.x, z: cmd.target.pos.z };
           canEvalGeometry = true;
         }
       }
@@ -4020,7 +3967,7 @@ export class CombatSimulation implements CombatEngine {
         positionClass: diagPosClass,
       };
       if (skill && canEvalGeometry) {
-        extra.terrain = evaluatePreviewTerrain(skill, diagTargetPos, diagTargetUnit, []);
+        extra.terrain = evaluatePreviewTerrain(skill, geomTargetPos, diagTargetUnit, []);
       }
       return baseFail(v.ok ? 'UNKNOWN_SKILL' : v.code, actor.id, extra);
     }
