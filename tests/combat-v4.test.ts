@@ -83,17 +83,17 @@ function quietEnemyTuning(t: TuningConfig): void {
 
 // ==================== V4-01: Content, Schema & Reset ====================
 
-test('V4-01 — All 22 delivery rows, protected content equality vs 9a95bc1, strict schema errors & reset', () => {
+test('V4-01 — All 22 delivery rows, strict schema errors & reset (v5 ruleset)', () => {
   const t = canonicalTuning as unknown as TuningConfig;
   const s = canonicalScenario as unknown as ScenarioConfig;
   assert.equal(validateContent(t, s).ok, true);
-  assert.equal(t.schemaVersion, 4);
-  assert.equal(t.ruleset, 'tactical-v4');
-  assert.equal(s.schemaVersion, 4);
-  assert.equal(s.ruleset, 'tactical-v4');
-  assert.equal(s.id, 'first_breach_v4');
+  assert.equal(t.schemaVersion, 5);
+  assert.equal(t.ruleset, 'tactical-v5');
+  assert.equal(s.schemaVersion, 5);
+  assert.equal(s.ruleset, 'tactical-v5');
+  assert.equal(s.id, 'first_breach_v5');
 
-  // Verify all 22 table rows in §2
+  // Verify all 22 table rows
   assert.deepEqual(t.units.ren.auto.delivery, { type: 'swing', travelTicks: 1, activeTicks: 3, obstacleDamage: 10 });
   assert.deepEqual(t.units.kurumi.auto.delivery, { type: 'swing', travelTicks: 1, activeTicks: 3, obstacleDamage: 9 });
   assert.deepEqual(t.units.manami.auto.delivery, { type: 'direct', speedMmPerTick: 2200, radius: 125, filter: 'all_bodies', splashRadius: 700, obstacleDamage: 11 });
@@ -105,7 +105,7 @@ test('V4-01 — All 22 delivery rows, protected content equality vs 9a95bc1, str
 
   assert.deepEqual(t.skills.ren_back_melee.delivery, { type: 'lunge', stepMm: 600, travelTicks: 1, activeTicks: 3, obstacleDamage: 60 });
   assert.deepEqual(t.skills.ren_dash_attack.delivery, { type: 'dash' });
-  assert.deepEqual(t.skills.kurumi_taunt.delivery, { type: 'aura' });
+  assert.deepEqual(t.skills.kurumi_aegis.delivery, { type: 'aegis' });
   assert.deepEqual(t.skills.kurumi_interrupt.delivery, { type: 'lunge', stepMm: 375, travelTicks: 1, activeTicks: 3, obstacleDamage: 55 });
   assert.deepEqual(t.skills.manami_ranged.delivery, { type: 'direct', speedMmPerTick: 2500, radius: 125, filter: 'all_bodies', splashRadius: 1000, obstacleDamage: 35 });
   assert.deepEqual(t.skills.manami_barrage.delivery, { type: 'arc', speedMmPerTick: 800 });
@@ -118,21 +118,8 @@ test('V4-01 — All 22 delivery rows, protected content equality vs 9a95bc1, str
   assert.deepEqual(t.skills.hound_dash.delivery, { type: 'dash' });
   assert.deepEqual(t.skills.hound_bite.delivery, { type: 'lunge', stepMm: 300, travelTicks: 1, activeTicks: 3, obstacleDamage: 70 });
 
-  // Protected content equality against pinned v3 base 9a95bc1
-  const baseTuningRaw = execFileSync('git', ['show', '9a95bc1:content/combat/tuning.json'], { encoding: 'utf8' });
+  // Scenario geometry equality against pinned v3 base 9a95bc1
   const baseScenarioRaw = execFileSync('git', ['show', '9a95bc1:content/combat/scenario.json'], { encoding: 'utf8' });
-  const strippedTuning = JSON.parse(JSON.stringify(t));
-  strippedTuning.schemaVersion = 3;
-  strippedTuning.ruleset = 'tactical-v3';
-  for (const u of Object.values(strippedTuning.units) as any[]) {
-    delete u.auto.delivery;
-    if (u.autoHeal) delete u.autoHeal.delivery;
-  }
-  for (const sk of Object.values(strippedTuning.skills) as any[]) {
-    delete sk.delivery;
-  }
-  assert.equal(canonicalStringify(strippedTuning), canonicalStringify(JSON.parse(baseTuningRaw)));
-
   const normScenario = JSON.parse(JSON.stringify(s));
   normScenario.schemaVersion = 3;
   normScenario.ruleset = 'tactical-v3';
@@ -434,7 +421,10 @@ test('V4-04 — Ren Q lunge steps 13-16 to x=6400, release 16, hit 17, legal gap
       tuningMut: (t) => {
         quietEnemyTuning(t);
         t.units.kurumi.auto.range = 0;
+        t.units.kurumi.auto.intervalTicks = 1000;
         t.units.ren.auto.range = 0;
+        t.skills.ren_back_melee.knockbackMm = 0;
+        t.skills.ren_back_melee.rearKnockbackMm = 0;
         t.units.hound.auto.range = 2000; // in range of Kurumi so Hound stands still facing Kurumi!
         t.units.hound.auto.intervalTicks = 1000;
         t.units.hound.auto.damage = 1;
@@ -522,6 +512,8 @@ test('V4-04 — Ren Q lunge steps 13-16 to x=6400, release 16, hit 17, legal gap
       t.units.simone.auto.range = 0;
       t.units.hound.auto.range = 800; // both hounds stand still in auto range of their nearest ally!
       t.units.hound.auto.damage = 1;
+      t.units.hound.auto.knockbackMm = 0;
+      t.units.hound.auto.castPushbackTicks = 0;
     },
   });
   const eTwo = createCombat(fTwo.tuning, fTwo.scenario);
@@ -1460,6 +1452,8 @@ test('V4-12 — Same-tick vuln then Q (202) vs reverse ID order (135), Broken+vu
       quietEnemyTuning(t);
       t.units.manami.auto.range = 0;
       t.units.hound.auto.intervalTicks = 36; // hits at T=2 (13 dmg) and T=38 (kills Manami)
+      t.units.hound.auto.castPushbackTicks = 0;
+      t.units.hound.auto.knockbackMm = 0;
     },
   });
   const eDeadSrc = createCombat(fDeadSrc.tuning, fDeadSrc.scenario);
@@ -1627,8 +1621,8 @@ test('V4-14 — Mid-flight/mid-zone save/verify/continue parity, tamper pointers
   assert.ok(saveTick > 0, 'Expected a tick with both airborne projectile and active zone with hitIds');
 
   const midReplay = engFull.exportReplay();
-  assert.equal(midReplay.schemaVersion, 4);
-  assert.equal(midReplay.ruleset, 'tactical-v4');
+  assert.equal(midReplay.schemaVersion, 5);
+  assert.equal(midReplay.ruleset, 'tactical-v5');
   assert.equal(midReplay.replayVersion, 2);
   assert.equal(verifyReplay(midReplay).ok, true);
 
@@ -1691,12 +1685,12 @@ test('V4-14 — Mid-flight/mid-zone save/verify/continue parity, tamper pointers
   assert.equal(vOwner.ok, false);
   assert.equal(vOwner.tick, 0);
   assert.equal(vOwner.mismatchPath, '/schemaVersion');
-  assert.equal(vOwner.expected, 4);
+  assert.equal(vOwner.expected, 5);
   assert.equal(vOwner.actual, 3);
 
   const cliOwner = cli(['verify', ownerPath]);
   assert.equal(cliOwner.status, 5);
-  assert.match(cliOwner.stderr + cliOwner.stdout, /Legacy tactical-v3 replay · verify with 9a95bc1/);
+  assert.match(cliOwner.stderr + cliOwner.stdout, /Legacy tactical-v3\/v4 replay · requires schemaVersion 5/);
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });

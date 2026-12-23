@@ -135,10 +135,38 @@ export function validateCombatCommandShape(
   allowNestedQueue = true
 ): VerificationResult | null {
   if (!isPlainObject(cmd)) return fail(tick, path, 'CombatCommand object', typeof cmd);
+  if (cmd.kind === 'set_team_auto') {
+    if (!allowNestedQueue) {
+      return fail(tick, `${path}/kind`, 'queuable command', 'set_team_auto');
+    }
+    const kErr = checkExactKeys(cmd, new Set(['kind', 'enabled']), ['kind', 'enabled'], path, tick);
+    if (kErr) return kErr;
+    if (typeof cmd.enabled !== 'boolean') {
+      return fail(tick, `${path}/enabled`, 'boolean', cmd.enabled);
+    }
+    return null;
+  }
   if (typeof cmd.actorId !== 'string' || cmd.actorId.length === 0) {
     return fail(tick, `${path}/actorId`, 'nonempty actorId', cmd.actorId);
   }
   switch (cmd.kind) {
+    case 'set_tactic': {
+      if (!allowNestedQueue) {
+        return fail(tick, `${path}/kind`, 'queuable command', 'set_tactic');
+      }
+      const kErr = checkExactKeys(
+        cmd,
+        new Set(['kind', 'actorId', 'tacticId']),
+        ['kind', 'actorId', 'tacticId'],
+        path,
+        tick
+      );
+      if (kErr) return kErr;
+      if (typeof cmd.tacticId !== 'string' || cmd.tacticId.length === 0) {
+        return fail(tick, `${path}/tacticId`, 'nonempty string', cmd.tacticId);
+      }
+      return null;
+    }
     case 'move': {
       const kErr = checkExactKeys(cmd, new Set(['kind', 'actorId', 'pos']), ['kind', 'actorId', 'pos'], path, tick);
       if (kErr) return kErr;
@@ -316,13 +344,13 @@ export function executeAndVerifyReplay(
     'expectedState',
     'expectedEvents',
   ];
-  // §1.7 Reject legacy replays BEFORE simulation in schemaVersion -> ruleset -> replayVersion order
-  if (rawReplay.schemaVersion !== 4) {
-    return { verification: fail(0, '/schemaVersion', 4, rawReplay.schemaVersion), engine: null, lastStepEvents: [] };
+  // Reject legacy v3/v4 replays BEFORE simulation in schemaVersion -> ruleset -> replayVersion order
+  if (rawReplay.schemaVersion !== 5) {
+    return { verification: fail(0, '/schemaVersion', 5, rawReplay.schemaVersion), engine: null, lastStepEvents: [] };
   }
-  if (rawReplay.ruleset !== 'tactical-v4') {
+  if (rawReplay.ruleset !== 'tactical-v5') {
     return {
-      verification: fail(0, '/ruleset', 'tactical-v4', rawReplay.ruleset),
+      verification: fail(0, '/ruleset', 'tactical-v5', rawReplay.ruleset),
       engine: null,
       lastStepEvents: [],
     };
@@ -346,7 +374,7 @@ export function executeAndVerifyReplay(
       lastStepEvents: [],
     };
   }
-  const optKeysErr = checkExactKeys(rawReplay.options, new Set(['disableSkills']), [], '/options', 0);
+  const optKeysErr = checkExactKeys(rawReplay.options, new Set(['disableSkills', 'teamAutoMode']), [], '/options', 0);
   if (optKeysErr) return { verification: optKeysErr, engine: null, lastStepEvents: [] };
   if (
     Object.hasOwn(rawReplay.options, 'disableSkills') &&
@@ -354,6 +382,16 @@ export function executeAndVerifyReplay(
   ) {
     return {
       verification: fail(0, '/options/disableSkills', 'boolean', rawReplay.options.disableSkills),
+      engine: null,
+      lastStepEvents: [],
+    };
+  }
+  if (
+    Object.hasOwn(rawReplay.options, 'teamAutoMode') &&
+    typeof rawReplay.options.teamAutoMode !== 'boolean'
+  ) {
+    return {
+      verification: fail(0, '/options/teamAutoMode', 'boolean', rawReplay.options.teamAutoMode),
       engine: null,
       lastStepEvents: [],
     };
@@ -557,12 +595,18 @@ export function verifyReplayWithFactory(
   return executeAndVerifyReplay(rawReplay, createEngine).verification;
 }
 
-export const LEGACY_V3_REPLAY_MESSAGE = 'Legacy tactical-v3 replay · verify with 9a95bc1';
+export const LEGACY_V3_REPLAY_MESSAGE = 'Legacy tactical-v3/v4 replay · requires schemaVersion 5';
 
 export function isLegacyV3ReplayMismatch(ver: VerificationResult): boolean {
   if (ver.ok) return false;
-  if (ver.mismatchPath === '/schemaVersion' && ver.expected === 4 && ver.actual === 3) return true;
-  if (ver.mismatchPath === '/ruleset' && ver.expected === 'tactical-v4' && ver.actual === 'tactical-v3') return true;
+  if (ver.mismatchPath === '/schemaVersion' && ver.expected === 5 && (ver.actual === 3 || ver.actual === 4)) return true;
+  if (
+    ver.mismatchPath === '/ruleset' &&
+    ver.expected === 'tactical-v5' &&
+    (ver.actual === 'tactical-v3' || ver.actual === 'tactical-v4')
+  ) {
+    return true;
+  }
   if (ver.mismatchPath === '/replayVersion' && ver.expected === 2 && ver.actual === 1) return true;
   return false;
 }

@@ -1,0 +1,253 @@
+{
+  "commit": "522aea6ef980eb36a2feec8736255dda36b175f2",
+  "ruleset": "tactical-v5",
+  "contentHashes": {
+    "tuning": "e7006531a03475f5a6a26ac2011d59c2f2c038935a70928fc14c31c3c6369fb4",
+    "scenario": "82f67613e044cba1a5446134d3d41997914ad45fdef2c98d34c9ec544ebdae34"
+  },
+  "totalComparisons": 30,
+  "allMatched": true,
+  "midFlightVerifiedLoadMatched": true,
+  "runs": [
+    {
+      "route": "tactical-a",
+      "mode": "0.25x",
+      "match": true,
+      "endTick": 1150,
+      "autopauseResumes": 0,
+      "sha256": "aea76cd54a608d4fd99ce611473e1dcbbdb9d4d34ac16849357c92d8e64cdbb3"
+    },
+    {
+      "route": "tactical-a",
+      "mode": "0.5x",
+      "match": true,
+      "endTick": 1150,
+      "autopauseResumes": 0,
+      "sha256": "aea76cd54a608d4fd99ce611473e1dcbbdb9d4d34ac16849357c92d8e64cdbb3"
+    },
+    {
+      "route": "tactical-a",
+      "mode": "1x",
+      "match": true,
+      "endTick": 1150,
+      "autopauseResumes": 0,
+      "sha256": "aea76cd54a608d4fd99ce611473e1dcbbdb9d4d34ac16849357c92d8e64cdbb3"
+    },
+    {
+      "route": "tactical-a",
+      "mode": "2x",
+      "match": true,
+      "endTick": 1150,
+      "autopauseResumes": 0,
+      "sha256": "aea76cd54a608d4fd99ce611473e1dcbbdb9d4d34ac16849357c92d8e64cdbb3"
+    },
+    {
+      "route": "tactical-a",
+      "mode": "4x",
+      "match": true,
+      "endTick": 1150,
+      "autopauseResumes": 0,
+      "sha256": "aea76cd54a608d4fd99ce611473e1dcbbdb9d4d34ac16849357c92d8e64cdbb3"
+    },
+    {
+      "route": "tactical-a",
+      "mode": "mixed_rates_pauses",
+      "match": true,
+      "endTick": 1150,
+      "autopauseResumes": 15,
+      "sha256": "aea76cd54a608d4fd99ce611473e1dcbbdb9d4d34ac16849357c92d8e64cdbb3"
+    },
+    {
+      "route": "tactical-b",
+      "mode": "0.25x",
+      "match": true,
+      "endTick": 779,
+      "autopauseResumes": 0,
+      "sha256": "d6c94324e19dcaf0a87cb43710338d439a9f53556887fc40024a960cd26c4f69"
+    },
+    {
+      "route": "tactical-b",
+      "mode": "0.5x",
+      "match": true,
+      "endTick": 779,
+      "autopauseResumes": 0,
+      "sha256": "d6c94324e19dcaf0a87cb43710338d439a9f53556887fc40024a960cd26c4f69"
+    },
+    {
+      "route": "tactical-b",
+      "mode": "1x",
+      "match": true,
+      "endTick": 779,
+      "autopauseResumes": 0,
+      "sha256": "d6c94324e19dcaf0a87cb43710338d439a9f53556887fc40024a960cd26c4f69"
+    },
+    {
+      "route": "tactical-b",
+      "mode": "2x",
+      "match": true,
+      "endTick": 779,
+      "autopauseResumes": 0,
+      "sha256": "d6c94324e19dcaf0a87cb43710338d439a9f53556887fc40024a960cd26c4f69"
+    },
+    {
+      "route": "tactical-b",
+      "mode": "4x",
+      "match": true,
+      "endTick": 779,
+      "autopauseResumes": 0,
+      "sha256": "d6c94324e19dcaf0a87cb43710338d439a9f53556887fc40024a960cd26c4f69"
+    },
+    {
+      "route": "tactical-b",
+      "mode": "mixed_rates_pauses",
+      "match": true,
+      "endTick": 779,
+      "autopauseResumes": 10,
+      "sha256": "d6c94324e19dcaf0a87cb43710338d439a9f53556887fc40024a960cd26c4f69"
+    },
+    {
+      "route": "tactical-c",
+      "mode": "0.25x",
+      "match": true,
+      "endTick": 1286,
+      "autopauseResumes": 0,
+      "sha256": "ff57c2dd12fb5c25e1514a51f3111d07095f3c39416174a8fa0980fa1ea60dbc"
+    },
+    {
+      "route": "tactical-c",
+      "mode": "0.5x",
+      "match": true,
+      "endTick": 1286,
+      "autopauseResumes": 0,
+      "sha256": "ff57c2dd12fb5c25e1514a51f3111d07095f3c39416174a8fa0980fa1ea60dbc"
+    },
+    {
+      "route": "tactical-c",
+      "mode": "1x",
+      "match": true,
+      "endTick": 1286,
+      "autopauseResumes": 0,
+      "sha256": "ff57c2dd12fb5c25e1514a51f3111d07095f3c39416174a8fa0980fa1ea60dbc"
+    },
+    {
+      "route": "tactical-c",
+      "mode": "2x",
+      "match": true,
+      "endTick": 1286,
+      "autopauseResumes": 0,
+      "sha256": "ff57c2dd12fb5c25e1514a51f3111d07095f3c39416174a8fa0980fa1ea60dbc"
+    },
+    {
+      "route": "tactical-c",
+      "mode": "4x",
+      "match": true,
+      "endTick": 1286,
+      "autopauseResumes": 0,
+      "sha256": "ff57c2dd12fb5c25e1514a51f3111d07095f3c39416174a8fa0980fa1ea60dbc"
+    },
+    {
+      "route": "tactical-c",
+      "mode": "mixed_rates_pauses",
+      "match": true,
+      "endTick": 1286,
+      "autopauseResumes": 18,
+      "sha256": "ff57c2dd12fb5c25e1514a51f3111d07095f3c39416174a8fa0980fa1ea60dbc"
+    },
+    {
+      "route": "tactical-d",
+      "mode": "0.25x",
+      "match": true,
+      "endTick": 695,
+      "autopauseResumes": 0,
+      "sha256": "e0d2be0f9344f013f7d000dc929e85e379457f2b1014af3e4f992a0c97450d4f"
+    },
+    {
+      "route": "tactical-d",
+      "mode": "0.5x",
+      "match": true,
+      "endTick": 695,
+      "autopauseResumes": 0,
+      "sha256": "e0d2be0f9344f013f7d000dc929e85e379457f2b1014af3e4f992a0c97450d4f"
+    },
+    {
+      "route": "tactical-d",
+      "mode": "1x",
+      "match": true,
+      "endTick": 695,
+      "autopauseResumes": 0,
+      "sha256": "e0d2be0f9344f013f7d000dc929e85e379457f2b1014af3e4f992a0c97450d4f"
+    },
+    {
+      "route": "tactical-d",
+      "mode": "2x",
+      "match": true,
+      "endTick": 695,
+      "autopauseResumes": 0,
+      "sha256": "e0d2be0f9344f013f7d000dc929e85e379457f2b1014af3e4f992a0c97450d4f"
+    },
+    {
+      "route": "tactical-d",
+      "mode": "4x",
+      "match": true,
+      "endTick": 695,
+      "autopauseResumes": 0,
+      "sha256": "e0d2be0f9344f013f7d000dc929e85e379457f2b1014af3e4f992a0c97450d4f"
+    },
+    {
+      "route": "tactical-d",
+      "mode": "mixed_rates_pauses",
+      "match": true,
+      "endTick": 695,
+      "autopauseResumes": 11,
+      "sha256": "e0d2be0f9344f013f7d000dc929e85e379457f2b1014af3e4f992a0c97450d4f"
+    },
+    {
+      "route": "tactical-e-auto-assist",
+      "mode": "0.25x",
+      "match": true,
+      "endTick": 866,
+      "autopauseResumes": 0,
+      "sha256": "65afc933b1e6081a42e07224fb36f10a964b2fb67d3bea8cdbb7670a3daa6e27"
+    },
+    {
+      "route": "tactical-e-auto-assist",
+      "mode": "0.5x",
+      "match": true,
+      "endTick": 866,
+      "autopauseResumes": 0,
+      "sha256": "65afc933b1e6081a42e07224fb36f10a964b2fb67d3bea8cdbb7670a3daa6e27"
+    },
+    {
+      "route": "tactical-e-auto-assist",
+      "mode": "1x",
+      "match": true,
+      "endTick": 866,
+      "autopauseResumes": 0,
+      "sha256": "65afc933b1e6081a42e07224fb36f10a964b2fb67d3bea8cdbb7670a3daa6e27"
+    },
+    {
+      "route": "tactical-e-auto-assist",
+      "mode": "2x",
+      "match": true,
+      "endTick": 866,
+      "autopauseResumes": 0,
+      "sha256": "65afc933b1e6081a42e07224fb36f10a964b2fb67d3bea8cdbb7670a3daa6e27"
+    },
+    {
+      "route": "tactical-e-auto-assist",
+      "mode": "4x",
+      "match": true,
+      "endTick": 866,
+      "autopauseResumes": 0,
+      "sha256": "65afc933b1e6081a42e07224fb36f10a964b2fb67d3bea8cdbb7670a3daa6e27"
+    },
+    {
+      "route": "tactical-e-auto-assist",
+      "mode": "mixed_rates_pauses",
+      "match": true,
+      "endTick": 866,
+      "autopauseResumes": 14,
+      "sha256": "65afc933b1e6081a42e07224fb36f10a964b2fb67d3bea8cdbb7670a3daa6e27"
+    }
+  ]
+}

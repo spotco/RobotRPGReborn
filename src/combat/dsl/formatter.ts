@@ -1,4 +1,5 @@
 import {
+  isIn120DegCone,
   isIn90DegCone,
   isInCircleEffect,
   pointCloserThanSegment,
@@ -37,7 +38,8 @@ function formatActionSummary(obs: Observation, u: UnitObservation): string {
       a.footprint.kind === 'aura' && a.footprint.affectedIds.length > 0
         ? a.footprint.affectedIds.map((id) => unitShortName(obs, id)).join(', ')
         : 'none';
-    parts.push(`${a.displayName} | CHANNEL ∞ | ${aff}`);
+    const remStr = a.totalTicks === null ? '∞' : `${formatTicksSec(a.remainingTicks ?? 0)} left`;
+    parts.push(`${a.displayName} | CHANNEL ${remStr} | ${aff}`);
   }
   if (u.actions.foreground) {
     parts.push(formatForegroundAction(obs, u.actions.foreground));
@@ -140,7 +142,9 @@ function pointInFootprintSample(pt: Vec2, fp: Footprint): boolean {
     case 'aura':
       return isInCircleEffect(fp.center, fp.radius + fp.originRadius, sampleBody);
     case 'cone':
-      return isIn90DegCone(fp.origin, fp.heading, fp.originRadius, fp.range, sampleBody);
+      return fp.degrees === 120
+        ? isIn120DegCone(fp.origin, fp.heading, fp.originRadius, fp.range, sampleBody)
+        : isIn90DegCone(fp.origin, fp.heading, fp.originRadius, fp.range, sampleBody);
     case 'capsule':
       return pointCloserThanSegment(fp.from, fp.to, pt, fp.radius, true);
   }
@@ -319,6 +323,10 @@ function formatNormalizedCommand(cmd: CombatCommand): string {
       return `cancel ${cmd.lane}`;
     case 'queue':
       return `queue ${formatNormalizedCommand(cmd.command)}`;
+    case 'set_team_auto':
+      return `team_auto ${cmd.enabled ? 'on' : 'off'}`;
+    case 'set_tactic':
+      return `tactic ${cmd.tacticId}`;
   }
 }
 

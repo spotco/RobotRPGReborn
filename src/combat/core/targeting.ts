@@ -1,6 +1,7 @@
 import {
   ArenaDims,
   classifyPosition,
+  diskOverlaps120DegSector,
   hasGroundLOS,
   isPointInRange,
   isUnitInRange,
@@ -10,6 +11,7 @@ import { getSkillAcquisitionRange, traceProjectileStatic } from './projectiles';
 import {
   Body,
   CombatState,
+  Heading,
   ObstacleState,
   SkillConfig,
   TargetingEdge,
@@ -43,28 +45,83 @@ export function getVulnerabilityBpsAt(unit: UnitState, tick: number): number {
 }
 
 /**
- * Pure geometric taunt area predicate (without requiring an already-active aura) for previews (F-10).
+ * Pure geometric directional Aegis taunt cone predicate (120° frontal cone within skill.range + ground LOS).
  */
 export function isInsideTauntArea(
   taunter: UnitState,
   enemy: UnitState,
   tauntSkill: SkillConfig,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  overrideHeading?: Heading
 ): boolean {
   if (!taunter.alive || !enemy.alive || enemy.team === taunter.team) return false;
+  const heading =
+    overrideHeading ?? taunter.actions.aura?.lockedHeading ?? taunter.heading;
+  if (tauntSkill.kind === 'aegis') {
+    if (
+      !diskOverlaps120DegSector(
+        taunter.body,
+        heading,
+        taunter.body.radius + tauntSkill.range,
+        enemy.body,
+        enemy.body.radius
+      )
+    ) {
+      return false;
+    }
+    return hasGroundLOS(taunter.body, enemy.body, obstacles);
+  }
   if (!isUnitInRange(taunter.body, enemy.body, tauntSkill.range)) return false;
   return hasGroundLOS(taunter.body, enemy.body, obstacles);
+}
+
+/**
+ * 360° initial taunt activation burst area (within skill.range + ground LOS).
+ */
+export function getAegisActivationAffectedEnemyIds(
+  taunter: UnitState,
+  units: ReadonlyArray<UnitState>,
+  aegisSkill: SkillConfig,
+  obstacles: ReadonlyArray<ObstacleState>
+): string[] {
+  const affected: string[] = [];
+  for (const u of units) {
+    if (!u.alive || u.team === taunter.team) continue;
+    if (!isUnitInRange(taunter.body, u.body, aegisSkill.range)) continue;
+    if (!hasGroundLOS(taunter.body, u.body, obstacles)) continue;
+    affected.push(u.id);
+  }
+  return affected;
+}
+
+export function isAttackBlockedByAegis(
+  victim: UnitState,
+  attackOriginXZ: Vec2,
+  tuning: Readonly<TuningConfig>
+): { blocked: boolean; skill: SkillConfig | null } {
+  const aura = victim.actions.aura;
+  if (!victim.alive || !aura || aura.phase !== 'channel') {
+    return { blocked: false, skill: null };
+  }
+  const skill = tuning.skills[aura.skillId];
+  if (!skill || skill.kind !== 'aegis') {
+    return { blocked: false, skill: null };
+  }
+  const heading = aura.lockedHeading ?? victim.heading;
+  const cls = classifyPosition(victim.body, heading, attackOriginXZ);
+  return { blocked: cls === 'front', skill };
 }
 
 export function getPotentialTauntAffectedEnemyIds(
   taunter: UnitState,
   units: ReadonlyArray<UnitState>,
   tauntSkill: SkillConfig,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  overrideHeading?: Heading
 ): string[] {
   const affected: string[] = [];
   for (const u of units) {
-    if (isInsideTauntArea(taunter, u, tauntSkill, obstacles)) {
+    if (isInsideTauntArea(taunter, u, tauntSkill, obstacles, overrideHeading)) {
       affected.push(u.id);
     }
   }
@@ -78,7 +135,7 @@ export function isTauntAffecting(
   obstacles: ReadonlyArray<ObstacleState>
 ): boolean {
   if (!taunter.actions.aura || taunter.actions.aura.phase !== 'channel') return false;
-  return isInsideTauntArea(taunter, enemy, tauntSkill, obstacles);
+  return isInsideTauntArea(taunter, enemy, tauntSkill, obstacles, taunter.actions.aura.lockedHeading ?? taunter.heading);
 }
 
 export function getTauntAffectedEnemyIds(
@@ -166,7 +223,7 @@ export function selectEnemyAggroTarget(
   for (const ally of units) {
     if (ally.team !== 'ally' || !ally.alive || !ally.actions.aura) continue;
     const auraSkill = tuning.skills[ally.actions.aura.skillId];
-    if (auraSkill && auraSkill.kind === 'taunt' && isTauntAffecting(ally, enemy, auraSkill, obstacles)) {
+    if (auraSkill && auraSkill.kind === 'aegis' && isTauntAffecting(ally, enemy, auraSkill, obstacles)) {
       return { targetId: ally.id, forcedTargetId: ally.id };
     }
   }

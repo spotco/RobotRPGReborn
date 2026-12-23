@@ -69,6 +69,7 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
     preview.ok &&
     firstDel !== null &&
     (firstDel.contact === 'obstacle' ||
+      firstDel.contact === 'shield' ||
       (firstDel.contact === 'unit' &&
         (preview.targetId === null ||
           (firstDel.contactId !== null && firstDel.contactId !== preview.targetId))));
@@ -110,9 +111,11 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
   } else if (firstDel) {
     if (isIntercepted) {
       const contactName =
-        firstDel.contact === 'unit' && firstDel.contactId
-          ? unitShortName(byId, firstDel.contactId)
-          : (firstDel.contactId ?? firstDel.contact ?? 'terrain');
+        firstDel.contact === 'shield' && firstDel.contactId
+          ? `${unitShortName(byId, firstDel.contactId)} Aegis Shield`
+          : firstDel.contact === 'unit' && firstDel.contactId
+            ? unitShortName(byId, firstDel.contactId)
+            : (firstDel.contactId ?? firstDel.contact ?? 'terrain');
       const hitNote =
         preview.affectedIds.length === 0
           ? ' · No eligible hits'
@@ -133,18 +136,53 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
   // Cost & readiness line
   if (sCfg && actor) {
     const skObs = actor.skills[ctx.slot];
-    const readyTxt = skObs.ready
-      ? 'READY'
-      : skObs.cooldownRemainingTicks > 0
-        ? `CD ${formatTickDuration(skObs.cooldownRemainingTicks)}`
-        : !skObs.affordable
-          ? 'LOW EN'
-          : 'BUSY';
+    const isReorient = sCfg.kind === 'aegis' && actor.actions.aura?.skillId === ctx.skillId;
+    const energyCost = isReorient ? (sCfg.reorientEnergy ?? sCfg.energy) : sCfg.energy;
+    const readyTxt = isReorient
+      ? skObs.cooldownRemainingTicks > 0
+        ? `REORIENT CD ${formatTickDuration(skObs.cooldownRemainingTicks)}`
+        : actor.resources.energy >= energyCost
+          ? 'REORIENT READY'
+          : 'LOW EN'
+      : skObs.ready
+        ? 'READY'
+        : skObs.cooldownRemainingTicks > 0
+          ? `CD ${formatTickDuration(skObs.cooldownRemainingTicks)}`
+          : !skObs.affordable
+            ? 'LOW EN'
+            : 'BUSY';
     const afterEn = preview.energyAfter !== null ? ` → ${preview.energyAfter} EN` : '';
     lines.push({
-      text: `Cost ${sCfg.energy} EN${afterEn} · ${readyTxt}`,
-      tone: skObs.ready ? 'muted' : 'warn',
+      text: `${isReorient ? 'Reorient cost' : 'Cost'} ${energyCost} EN${afterEn} · ${readyTxt}`,
+      tone: readyTxt.includes('READY') ? 'muted' : 'warn',
     });
+  }
+
+  // Kurumi Aegis Bulwark & Counter-Bash Charge info
+  if (sCfg?.kind === 'aegis' && actor) {
+    const isReorient = actor.actions.aura?.skillId === ctx.skillId;
+    lines.push({
+      text: isReorient
+        ? `RE-ORIENT 120° Aegis Shield (${formatMeters(sCfg.shieldRadius ?? 1150)}) · keeps channel`
+        : `120° Shield ${formatMeters(sCfg.shieldRadius ?? 1150)} · Pulse ${formatMeters(sCfg.pulseRange ?? 2800)} (40t) · Taunt ${formatMeters(sCfg.range)} · ${formatSimSeconds(sCfg.channelTicks ?? 160)}`,
+      tone: 'accent',
+    });
+  } else if (ctx.skillId === 'kurumi_interrupt' && actor && actor.aegisCharges > 0) {
+    const c = actor.aegisCharges;
+    const dmgB = c * (sCfg?.chargeBonusDamage ?? 15);
+    const brB = c * (sCfg?.chargeBonusBreak ?? 10);
+    const kbB = c * (sCfg?.chargeBonusKnockbackMm ?? 100);
+    lines.push({
+      text: `⚡ ${c}x AEGIS EMPOWERED (+${dmgB} DMG, +${brB} BR, +${formatMeters(kbB)} KB)`,
+      tone: 'accent',
+    });
+  }
+
+  if (sCfg && ((sCfg.knockbackMm ?? 0) > 0 || (sCfg.castPushbackTicks ?? 0) > 0)) {
+    const kbBits: string[] = [];
+    if ((sCfg.knockbackMm ?? 0) > 0) kbBits.push(`KB ${formatMeters(sCfg.knockbackMm!)} (weight-scaled · wall-slam)`);
+    if ((sCfg.castPushbackTicks ?? 0) > 0) kbBits.push(`Pushback +${sCfg.castPushbackTicks}t`);
+    lines.push({ text: kbBits.join(' · '), tone: 'muted' });
   }
 
   // Support faction filter clarity (§10.1)
@@ -168,11 +206,13 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
       });
     } else if (del.type === 'direct') {
       const contactLabel =
-        firstDel.contact === 'unit' && firstDel.contactId
-          ? unitShortName(byId, firstDel.contactId)
-          : firstDel.contact === 'obstacle' && firstDel.contactId
-            ? firstDel.contactId
-            : (firstDel.contact ?? 'range');
+        firstDel.contact === 'shield' && firstDel.contactId
+          ? `${unitShortName(byId, firstDel.contactId)} Shield`
+          : firstDel.contact === 'unit' && firstDel.contactId
+            ? unitShortName(byId, firstDel.contactId)
+            : firstDel.contact === 'obstacle' && firstDel.contactId
+              ? firstDel.contactId
+              : (firstDel.contact ?? 'range');
       lines.push({
         text: `Contact: ${contactLabel} · splash ${formatMeters(del.splashRadius)}`,
         tone: isIntercepted ? 'warn' : 'muted',

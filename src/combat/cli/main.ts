@@ -24,6 +24,7 @@ import {
   runBaselineRush,
   runBaselineScript,
   runBaselineSpam,
+  runBaselineTeamAuto,
 } from '../dsl';
 
 // Exit codes (§23.6)
@@ -53,7 +54,7 @@ function parseCliArgs(argv: string[]): { subcommand: string | null; positionals:
   const opts: GlobalOpts = {
     tuningPath: 'content/combat/tuning.json',
     scenarioPath: 'content/combat/scenario.json',
-    statePath: '.combat/session-v4.json',
+    statePath: '.combat/session-v5.json',
     json: false,
     disableSkills: false,
     continueOnError: false,
@@ -169,7 +170,7 @@ function loadAndValidateContent(
 
 function saveSession(statePath: string, controller: DslController): void {
   const session: CombatSession = {
-    version: 4,
+    version: 5,
     replay: controller.engine.exportReplay(),
     controller: controller.exportState(),
   };
@@ -265,11 +266,11 @@ function loadSession(
       return { ok: false, code: EXIT_SESSION_FS, message: `Unknown session field "${k}"` };
     }
   }
-  if (obj.version !== 4) {
+  if (obj.version !== 5) {
     return {
       ok: false,
       code: EXIT_SESSION_FS,
-      message: `Invalid session schema at /version (expected 4, got ${JSON.stringify(obj.version)})`,
+      message: `Invalid session schema at /version (expected 5, got ${JSON.stringify(obj.version)})`,
     };
   }
   if (!obj.replay) {
@@ -423,7 +424,7 @@ function startStaticServer(host: string, port: number, tuningPath: string, scena
   });
 
   server.listen(port, host, () => {
-    process.stdout.write(`Serving RobotRPG Tactical Combat v4 at http://${host}:${port}/\n`);
+    process.stdout.write(`Serving RobotRPG Tactical Combat v5 at http://${host}:${port}/\n`);
   });
 }
 
@@ -452,8 +453,8 @@ function main(): void {
     }
     const okPayload = {
       ok: true,
-      schemaVersion: 4,
-      ruleset: 'tactical-v4',
+      schemaVersion: 5,
+      ruleset: 'tactical-v5',
       scenarioId: res.scenario.id,
       tuningIssues: [],
       scenarioIssues: [],
@@ -704,9 +705,9 @@ function main(): void {
 
   if (subcommand === 'baseline') {
     const policy = (positionals[0] ?? '').toLowerCase();
-    if (!['idle', 'rush', 'spam', 'script'].includes(policy)) {
+    if (!['idle', 'rush', 'spam', 'team-auto', 'script'].includes(policy)) {
       errOut(
-        { ok: false, error: `Invalid baseline policy "${policy}" (expected idle|rush|spam|script)` },
+        { ok: false, error: `Invalid baseline policy "${policy}" (expected idle|rush|spam|team-auto|script)` },
         `Invalid baseline policy "${policy}"`,
         opts.json
       );
@@ -726,6 +727,8 @@ function main(): void {
       runResult = runBaselineRush(res.tuning, res.scenario, simOpts);
     } else if (policy === 'spam') {
       runResult = runBaselineSpam(res.tuning, res.scenario, simOpts);
+    } else if (policy === 'team-auto') {
+      runResult = runBaselineTeamAuto(res.tuning, res.scenario, simOpts);
     } else {
       const sPath = opts.scriptPath ?? positionals[1];
       if (!sPath) {

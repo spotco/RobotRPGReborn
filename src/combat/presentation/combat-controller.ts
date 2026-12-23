@@ -46,8 +46,8 @@ import { PlaybackClock, PlaybackSpeed } from './playback-clock';
 export type { BrowserAutopause, BrowserPauseEvent, PauseCause, PlaybackSpeed };
 
 export interface RobotRpgApi {
-  readonly version: '4.0.0';
-  readonly ruleset: 'tactical-v4';
+  readonly version: '5.0.0';
+  readonly ruleset: 'tactical-v5';
 
   observe(): Observation;
   observeText(mode?: 'compact' | 'full'): string;
@@ -59,6 +59,10 @@ export interface RobotRpgApi {
   pause(): void;
   resume(): void;
   isPaused(): boolean;
+
+  isTeamAuto(): boolean;
+  setTeamAuto(enabled: boolean): void;
+  setTactic(actorId: string, tacticId: string): void;
 
   getPlaybackSpeed(): PlaybackSpeed;
   setPlaybackSpeed(speed: PlaybackSpeed): void;
@@ -213,6 +217,7 @@ export class CombatBrowserController {
   private elRemainingTime = document.getElementById('remaining-time')!;
   private elTimeLegend = document.getElementById('time-legend')!;
   private elObjective = document.getElementById('objective-text')!;
+  private elTeamAutoBtn = document.getElementById('btn-team-auto') as HTMLButtonElement | null;
   private elAutopauseBtn = document.getElementById('btn-autopause-settings')!;
   private elAutopauseCount = document.getElementById('autopause-count')!;
   private elAutopausePopover = document.getElementById('autopause-popover')!;
@@ -346,6 +351,31 @@ export class CombatBrowserController {
           text: `#${ev.id} ${formatTickBoundary(ev.tick)} Cover ${ev.obstacleId} DESTROYED`,
           kind: 'decisive',
         });
+      } else if (ev.type === 'wall_slam' && ev.targetId) {
+        const targetName = byId.get(ev.targetId)?.displayName ?? ev.targetId;
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} WALL-SLAM ${targetName}: -${ev.damage ?? 0} HP / +${ev.breakDamage ?? 0} BR`,
+          kind: 'decisive',
+        });
+      } else if (ev.type === 'aegis_block' && ev.actorId) {
+        const actorName = byId.get(ev.actorId)?.displayName ?? ev.actorId;
+        const cdr = this.engine.tuning.skills.kurumi_aegis?.blockReduceECooldownTicks ?? 15;
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${actorName} AEGIS BLOCK (-${cdr}t E CD, ⚡+1)`,
+          kind: 'decisive',
+        });
+      } else if (ev.type === 'cast_pushback' && ev.targetId && ev.amount) {
+        const targetName = byId.get(ev.targetId)?.displayName ?? ev.targetId;
+        this.recentHits.push({
+          eventId: ev.id,
+          tick: ev.tick,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${targetName} PUSHBACK +${ev.amount}t`,
+          kind: 'routine',
+        });
       }
     }
     if (this.recentHits.length > 14) {
@@ -454,8 +484,8 @@ export class CombatBrowserController {
     const self = this;
     window.__ROBOT_RPG_LAYOUT__ = () => self.view.getLayoutSnapshot();
     window.__ROBOT_RPG__ = {
-      version: '4.0.0',
-      ruleset: 'tactical-v4',
+      version: '5.0.0',
+      ruleset: 'tactical-v5',
 
       observe(): Observation {
         return self.engine.observe();
@@ -558,6 +588,20 @@ export class CombatBrowserController {
       },
       isPaused(): boolean {
         return self.playbackClock.isPaused();
+      },
+      isTeamAuto(): boolean {
+        return self.engine.observe().teamAutoMode;
+      },
+      setTeamAuto(enabled: boolean): void {
+        self.engine.issue({ kind: 'set_team_auto', enabled });
+        self.syncUi();
+        self.renderFrame();
+      },
+      setTactic(actorId: string, tacticId: string): void {
+        const res = self.engine.issue({ kind: 'set_tactic', actorId, tacticId });
+        if (!res.ok) self.showToast(`${res.code}: ${res.message}`, true);
+        self.syncUi();
+        self.renderFrame();
       },
       getPlaybackSpeed(): PlaybackSpeed {
         return self.playbackClock.getSpeed();
@@ -860,6 +904,12 @@ export class CombatBrowserController {
 
   private bindDomControls(): void {
     this.elPhaseBtn.addEventListener('click', () => this.togglePause());
+    this.elTeamAutoBtn?.addEventListener('click', () => {
+      const next = !this.engine.observe().teamAutoMode;
+      this.engine.issue({ kind: 'set_team_auto', enabled: next });
+      this.syncUi();
+      this.renderFrame();
+    });
     document.getElementById('btn-restart')?.addEventListener('click', () => this.resetEncounter());
     document.getElementById('btn-refit')?.addEventListener('click', () => {
       this.view.fitArena(
@@ -1311,6 +1361,14 @@ export class CombatBrowserController {
         this.triggerFlank(e.shiftKey);
         return;
       }
+      if (lower === 't') {
+        if (e.repeat || hasModifier) return;
+        const next = !this.engine.observe().teamAutoMode;
+        this.engine.issue({ kind: 'set_team_auto', enabled: next });
+        this.syncUi();
+        this.renderFrame();
+        return;
+      }
       if (lower === 'r') {
         this.resetEncounter();
         return;
@@ -1659,6 +1717,12 @@ export class CombatBrowserController {
     const aliveEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive).length;
     this.elObjective.textContent = `${aliveEnemies} ${aliveEnemies === 1 ? 'hostile' : 'hostiles'} left`;
 
+    if (this.elTeamAutoBtn) {
+      this.elTeamAutoBtn.classList.toggle('on', obs.teamAutoMode);
+      this.elTeamAutoBtn.setAttribute('aria-pressed', String(obs.teamAutoMode));
+      this.elTeamAutoBtn.textContent = obs.teamAutoMode ? 'TEAM AUTO: ON' : 'TEAM AUTO: OFF';
+    }
+
     this.elPhaseBtn.classList.toggle('paused', paused);
     this.elPhaseBtn.classList.toggle('live', !paused);
     this.elPhaseLabel.textContent =
@@ -1685,6 +1749,9 @@ export class CombatBrowserController {
 
     if (!sameCardOrder) {
       this.squadCardOrder = allyIds;
+      const tacticOptionsHtml = Object.entries(this.engine.tuning.tactics)
+        .map(([tid, cfg]) => `<option value="${escapeHtml(tid)}">${escapeHtml(cfg.displayName)}</option>`)
+        .join('');
       this.elSquadDeck.innerHTML = allies
         .map((u, idx) => {
           const mkBtn = (slot: Slot) =>
@@ -1693,6 +1760,10 @@ export class CombatBrowserController {
               <span class="skill-name"></span>
               <span class="skill-meta"></span>
             </button>`;
+          const aegisPipHtml =
+            u.id === 'ally_kurumi'
+              ? `<span class="aegis-pips empty" data-aegis-pips="${u.id}" data-testid="aegis-charges">⚡0/3</span>`
+              : '';
           return `<div class="pilot-card" data-actor-card="${u.id}" data-testid="pilot-card-${u.id}">
             <div class="pilot-header">
               <span class="pilot-num">${idx + 1}</span>
@@ -1705,6 +1776,10 @@ export class CombatBrowserController {
               <div class="bar-row"><span class="bar-lbl">EN</span><div class="bar-track"><div class="bar-fill en"></div></div><span class="bar-val" data-val="en"></span></div>
               <div class="bar-row"><span class="bar-lbl">BR</span><div class="bar-track"><div class="bar-fill br" data-bar="br"></div></div><span class="bar-val" data-val="br"></span></div>
             </div>
+            <div class="pilot-tactic-row">
+              <select class="tactic-select" data-tactic-actor="${u.id}" data-testid="tactic-select-${u.id}" aria-label="${escapeHtml(u.displayName)} tactic">${tacticOptionsHtml}</select>
+              ${aegisPipHtml}
+            </div>
             <div class="card-action idle"></div>
             <div class="pilot-skills">
               ${mkBtn('Q')}
@@ -1716,7 +1791,7 @@ export class CombatBrowserController {
 
       this.elSquadDeck.querySelectorAll<HTMLElement>('[data-actor-card]').forEach((card) => {
         card.addEventListener('click', (e) => {
-          if ((e.target as HTMLElement).closest('button[data-slot]')) return;
+          if ((e.target as HTMLElement).closest('button[data-slot], select.tactic-select')) return;
           const id = card.getAttribute('data-actor-card');
           if (id) {
             this.selectedActorId = id;
@@ -1726,6 +1801,18 @@ export class CombatBrowserController {
             this.syncUi();
             this.renderFrame();
           }
+        });
+      });
+
+      this.elSquadDeck.querySelectorAll<HTMLSelectElement>('select[data-tactic-actor]').forEach((sel) => {
+        sel.addEventListener('click', (e) => e.stopPropagation());
+        sel.addEventListener('change', (e) => {
+          e.stopPropagation();
+          const actorId = sel.getAttribute('data-tactic-actor')!;
+          const res = this.engine.issue({ kind: 'set_tactic', actorId, tacticId: sel.value });
+          if (!res.ok) this.showToast(`${res.code}: ${res.message}`, true);
+          this.syncUi();
+          this.renderFrame();
         });
       });
 
@@ -1776,6 +1863,16 @@ export class CombatBrowserController {
       if (enVal) enVal.textContent = `${u.resources.energy}/${u.resources.maxEnergy}`;
       if (brVal) brVal.textContent = `${u.resources.break}/${u.resources.maxBreak}`;
 
+      const tacticSel = card.querySelector<HTMLSelectElement>('select[data-tactic-actor]');
+      if (tacticSel && u.tacticId && tacticSel.value !== u.tacticId) {
+        tacticSel.value = u.tacticId;
+      }
+      const aegisPips = card.querySelector<HTMLElement>('[data-aegis-pips]');
+      if (aegisPips) {
+        aegisPips.textContent = `⚡${u.aegisCharges}/3`;
+        aegisPips.classList.toggle('empty', u.aegisCharges === 0);
+      }
+
       const elAction = card.querySelector('.card-action');
       if (elAction) {
         const parts: string[] = [];
@@ -1791,14 +1888,24 @@ export class CombatBrowserController {
         }
         if (u.actions.aura) {
           const held = u.actions.aura.footprint.kind === 'aura' ? u.actions.aura.footprint.affectedIds.length : 0;
-          parts.push(`Taunt ∞ (${held} held)`);
+          const remAura =
+            u.actions.aura.totalTicks !== null
+              ? formatTickDuration(Math.max(0, u.actions.aura.totalTicks - u.actions.aura.elapsedTicks))
+              : '∞';
+          parts.push(`Aegis ${remAura} (${held} held)`);
           if (!u.actions.foreground) elAction.className = 'card-action aura';
         }
         if (parts.length > 0) {
           elAction.textContent = parts.join(' | ');
         } else {
           elAction.className = 'card-action idle';
-          elAction.textContent = `${u.movement.kind.toUpperCase()}${u.queue.length > 0 ? ` · +${u.queue.length} queued` : ''}`;
+          const autoSuffix =
+            obs.teamAutoMode
+              ? obs.tick < u.manualOverrideUntilTick
+                ? ` · MAN ${formatSimSeconds(u.manualOverrideUntilTick - obs.tick)}`
+                : ' · AUTO'
+              : '';
+          elAction.textContent = `${u.movement.kind.toUpperCase()}${autoSuffix}${u.queue.length > 0 ? ` · +${u.queue.length} queued` : ''}`;
         }
       }
 
@@ -1809,7 +1916,9 @@ export class CombatBrowserController {
         const isTargeting =
           this.targetingMode?.actorId === u.id && this.targetingMode?.slot === slot;
         const readiness = formatSkillReadiness(sk, isBroken);
-        const status = `${sk.energyCost} EN · ${readiness}`;
+        const empowerSuffix =
+          u.id === 'ally_kurumi' && slot === 'E' && u.aegisCharges > 0 ? ` · ⚡${u.aegisCharges}` : '';
+        const status = `${sk.energyCost} EN · ${readiness}${empowerSuffix}`;
         btn.classList.toggle('active', sk.active);
         btn.classList.toggle('targeting', isTargeting);
         btn.classList.toggle('disabled', !sk.ready && !sk.active);
@@ -2075,11 +2184,15 @@ export class CombatBrowserController {
           a.actions.aura.footprint.kind === 'aura' && a.actions.aura.footprint.affectedIds.length > 0
             ? a.actions.aura.footprint.affectedIds.map((id) => byId.get(id)?.displayName ?? id).join(', ')
             : 'none in range';
+        const remAura =
+          a.actions.aura.totalTicks !== null
+            ? formatTickDuration(Math.max(0, a.actions.aura.totalTicks - a.actions.aura.elapsedTicks))
+            : '∞';
         const key = `${a.id}:aura`;
         activeAllyKeys.add(key);
         allyEntries.push({
           key,
-          html: `<div class="mon-head"><b>${escapeHtml(a.displayName)}</b> <span class="mon-badge taunt">CHANNEL ∞</span></div><div class="mon-sub">AoE Taunt · Holding: ${escapeHtml(aff)}</div>`,
+          html: `<div class="mon-head"><b>${escapeHtml(a.displayName)}</b> <span class="mon-badge taunt">AEGIS ${remAura}</span></div><div class="mon-sub">120° Shield &amp; Pulse · Holding: ${escapeHtml(aff)}</div>`,
         });
       }
       if (a.actions.foreground) {
@@ -2253,7 +2366,11 @@ export class CombatBrowserController {
       }
 
       const auraHtml = u.actions.aura
-        ? `<div class="insp-row warn">Aura: AoE Taunt Channel ∞ · Holding: ${escapeHtml(
+        ? `<div class="insp-row warn">Aura: 120° Aegis Bulwark (${
+            u.actions.aura.totalTicks !== null
+              ? formatTickDuration(Math.max(0, u.actions.aura.totalTicks - u.actions.aura.elapsedTicks))
+              : '∞'
+          } left) · Holding: ${escapeHtml(
             u.actions.aura.footprint.kind === 'aura' && u.actions.aura.footprint.affectedIds.length > 0
               ? u.actions.aura.footprint.affectedIds.map((id) => byId.get(id)?.displayName ?? id).join(', ')
               : 'none in range'
@@ -2334,10 +2451,18 @@ export class CombatBrowserController {
               ),
             ].join('');
 
+      const tacticName =
+        u.tacticId !== null ? (this.engine.tuning.tactics[u.tacticId]?.displayName ?? u.tacticId) : 'None';
+      const tacticLabel =
+        u.team === 'ally'
+          ? `<div class="insp-row">Tactic: ${escapeHtml(tacticName)} · Weight ${u.weight}${u.id === 'ally_kurumi' ? ` · Aegis ⚡${u.aegisCharges}/3` : ''}</div>`
+          : `<div class="insp-row">Weight ${u.weight}${u.relentlessActive ? ' · RELENTLESS ADVANCE (+35% spd, 50% KB resist)' : ''}</div>`;
+
       const nextBodyHtml = `
         <div class="insp-block">
           <div class="insp-label">${escapeHtml(u.displayName)} (${escapeHtml(u.team.toUpperCase())})</div>
           <div class="insp-row">HP ${u.resources.hp}/${u.resources.maxHp} · EN ${u.resources.energy}/${u.resources.maxEnergy} · BR ${u.resources.break}/${u.resources.maxBreak}</div>
+          ${tacticLabel}
           ${statusHtml}
         </div>
         <div class="insp-block">

@@ -272,6 +272,16 @@ export function runBaselineSpam(
   return buildBaselineReport('spam', engine, skillsDisabled);
 }
 
+export function runBaselineTeamAuto(
+  tuning: TuningConfig,
+  scenario: ScenarioConfig,
+  options: SimulationOptions = {}
+): BaselineRunResult {
+  const engine = createCombat(tuning, scenario, { ...options, teamAutoMode: true });
+  engine.advance(scenario.timeLimitTicks);
+  return buildBaselineReport('team-auto', engine, Boolean(options.disableSkills));
+}
+
 export function runBaselineScript(
   tuning: TuningConfig,
   scenario: ScenarioConfig,

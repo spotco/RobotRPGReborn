@@ -8,5 +8,6 @@ export * from './targeting';
 export * from './effects';
 export * from './timeline';
 export * from './preview';
+export * from './ally-ai';
 export * from './replay';
 export * from './simulation';

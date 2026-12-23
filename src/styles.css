@@ -209,6 +209,17 @@ button:focus-visible {
   border-color: var(--ally);
 }
 
+.team-auto-btn.on {
+  border-color: var(--hp);
+  background: rgba(85, 214, 139, 0.22);
+  color: var(--hp);
+}
+
+.team-auto-btn.on:hover {
+  background: rgba(85, 214, 139, 0.32);
+  border-color: var(--hp);
+}
+
 /* Playback Speed Group */
 .speed-group {
   display: inline-flex;
@@ -987,6 +998,51 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.pilot-tactic-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 9px;
+}
+
+.tactic-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: rgba(8, 16, 26, 0.9);
+  border: 1px solid rgba(120, 158, 198, 0.34);
+  border-radius: 4px;
+  color: var(--text);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  cursor: pointer;
+}
+
+.tactic-select:focus-visible {
+  outline: 1.5px solid var(--ally);
+  outline-offset: 1px;
+}
+
+.aegis-pips {
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 800;
+  color: var(--taunt);
+  background: rgba(255, 202, 88, 0.16);
+  border: 1px solid rgba(255, 202, 88, 0.45);
+  border-radius: 4px;
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+.aegis-pips.empty {
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(120, 158, 198, 0.24);
+}
+
 .pilot-bars {
   display: flex;
   flex-direction: column;
@@ -1147,31 +1203,36 @@ button:focus-visible {
 /* Laptop viewport (1280x720) fine-tuning */
 @media (max-width: 1340px) {
   .hud-top {
-    padding: 4px 8px;
-    gap: 6px;
+    padding: 4px 6px;
+    gap: 5px;
+  }
+  .hud-top-left,
+  .hud-top-center,
+  .hud-top-right {
+    gap: 5px;
   }
   .scenario-title {
-    font-size: 12px;
+    font-size: 11px;
   }
   .mono-dim {
-    font-size: 10px;
+    font-size: 9.5px;
   }
   .time-left {
-    font-size: 10px;
+    font-size: 9.5px;
   }
   .time-legend {
-    font-size: 9px;
+    font-size: 8.5px;
   }
   .top-btn {
-    font-size: 9.5px;
-    padding: 3px 6px;
-  }
-  .speed-btn {
-    font-size: 9.5px;
+    font-size: 9px;
     padding: 3px 5px;
   }
+  .speed-btn {
+    font-size: 9px;
+    padding: 3px 4px;
+  }
   .objective-pill {
-    font-size: 9.5px;
+    font-size: 9px;
   }
   .action-monitor {
     width: 274px;

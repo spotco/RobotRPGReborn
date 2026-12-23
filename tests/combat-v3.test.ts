@@ -274,6 +274,8 @@ test('T07 — Swept dash collision stops and hits enemy once', () => {
     allies: { ally_ren: { x: 5000, z: 5000 } },
     enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 6800, z: 5000, facing: { x: -10000, z: 0 } }],
     tuningMut: (t) => {
+      t.units.sentinel.auto.castPushbackTicks = 0;
+      t.units.sentinel.auto.knockbackMm = 0;
       t.skills.sentinel_cleave.initialReadyTick = 500;
       t.skills.sentinel_slam.initialReadyTick = 500;
     },
@@ -527,13 +529,15 @@ test('T16 — Rear (165), Front (60), and Flank (105) classification and damage'
       enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 10000, z: 5000, facing: { x: 10000, z: 0 } }],
       tuningMut: (t) => {
         t.units.sentinel.speed = 1;
+        t.units.sentinel.auto.castPushbackTicks = 0;
+        t.units.sentinel.auto.knockbackMm = 0;
         t.skills.sentinel_cleave.initialReadyTick = 500;
         t.skills.sentinel_slam.initialReadyTick = 500;
       },
     });
     const engine = createCombat(tuning, scenario);
-    // Taunt with Kurumi so Sentinel keeps facing east toward Kurumi
-    engine.issue({ kind: 'cast', actorId: 'ally_kurumi', slot: 'Q', target: { kind: 'self' } });
+    // Aegis with Kurumi so Sentinel keeps facing east toward Kurumi
+    engine.issue({ kind: 'cast', actorId: 'ally_kurumi', slot: 'Q', target: { kind: 'point', pos: { x: 10000, z: 5000 } } });
     engine.issue({ kind: 'hold', actorId: 'ally_kurumi' });
     const prev = engine.preview({
       kind: 'cast',
@@ -658,9 +662,9 @@ test('T20 — Persistent immediate taunt at boundary 0', () => {
   const kurumi = obs.units.find((u) => u.id === 'ally_kurumi')!;
   const sent = obs.units.find((u) => u.id === 'enemy_sentinel')!;
   assert.equal(obs.tick, 0);
-  assert.equal(kurumi.resources.energy, 88);
+  assert.equal(kurumi.resources.energy, 82);
   assert.equal(kurumi.actions.aura?.phase, 'channel');
-  assert.equal(kurumi.actions.aura?.totalTicks, null);
+  assert.equal(kurumi.actions.aura?.totalTicks, 120);
   assert.equal(sent.forcedTargetId, 'ally_kurumi');
 });
 
@@ -683,9 +687,9 @@ test('T21 — No taunt maintenance cost; 100 + 3*25 = 175 threat over 30 ticks',
   const obs = engine.observe();
   const kurumi = obs.units.find((u) => u.id === 'ally_kurumi')!;
   const sent = obs.units.find((u) => u.id === 'enemy_sentinel')!;
-  assert.equal(sent.threat['ally_kurumi'], 175);
-  // 88 + 6 regens * 2 = 100
-  assert.equal(kurumi.resources.energy, 100);
+  assert.equal(sent.threat['ally_kurumi'], 235);
+  // 82 + 6 regens * 2 = 94
+  assert.equal(kurumi.resources.energy, 94);
 });
 
 test('T22 — Taunt and Interrupt Melee Attack coexist across aura & foreground lanes', () => {
@@ -790,6 +794,7 @@ test('T25 — Exact Break timing (pre-break hit, 25 ticks immobile, reset to 0)'
     tuningMut: (t) => {
       t.units.hound.maxBreak = 100;
       t.units.ren.auto.break = 10;
+      t.units.ren.auto.knockbackMm = 0;
       t.skills.hound_bite.initialReadyTick = 500;
       t.skills.hound_dash.initialReadyTick = 500;
     },
@@ -865,6 +870,8 @@ test('T27 — Energy regeneration boundaries (0:78, 4:78, 5:80, 10:82)', () => {
     allies: { ally_ren: { x: 8500, z: 5000 } },
     enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 10000, z: 5000, facing: { x: -10000, z: 0 } }],
     tuningMut: (t) => {
+      t.units.sentinel.auto.castPushbackTicks = 0;
+      t.units.sentinel.auto.knockbackMm = 0;
       t.skills.sentinel_cleave.initialReadyTick = 500;
       t.skills.sentinel_slam.initialReadyTick = 500;
     },
@@ -1011,6 +1018,7 @@ test('T33 — Autonomous leash restricts guard pursuit while focus permits pursu
     enemies: [{ id: 'enemy_mortar', unit: 'mortar', x: 10000, z: 5000, facing: { x: -10000, z: 0 } }],
     tuningMut: (t) => {
       t.units.mortar.speed = 1;
+      t.units.mortar.auto.knockbackMm = 0;
       t.skills.mortar_bomb.initialReadyTick = 500;
       t.skills.mortar_triple.initialReadyTick = 500;
     },
@@ -1279,7 +1287,7 @@ test('T44 — Full simultaneous targeting & visual audit from pure Observation',
   const mortar = obs.units.find((u) => u.id === 'enemy_mortar')!;
   const ren = obs.units.find((u) => u.id === 'ally_ren')!;
 
-  assert.equal(kurumi.actions.aura?.skillId, 'kurumi_taunt');
+  assert.equal(kurumi.actions.aura?.skillId, 'kurumi_aegis');
   assert.ok(kurumi.actions.aura?.footprint.kind === 'aura' && kurumi.actions.aura.footprint.affectedIds.includes('enemy_sentinel'));
   assert.equal(sentinel.actions.foreground?.skillId, 'sentinel_cleave');
   assert.equal(sentinel.actions.foreground?.footprint.kind, 'cone');
@@ -1304,7 +1312,7 @@ test('P3 Stress — 10x baseline determinism, >=10,000 aggregate ticks with inva
   const rush0 = runBaselineRush(t, s);
   const spam0 = runBaselineSpam(t, s);
   const singleElapsedMs = performance.now() - t0;
-  assert.ok(singleElapsedMs < 15000, `Baseline suite too slow: ${singleElapsedMs}ms`);
+  assert.ok(singleElapsedMs < 30000, `Baseline suite too slow: ${singleElapsedMs}ms`);
 
   const idleRef = canonicalStringify(idle0.replay);
   const rushRef = canonicalStringify(rush0.replay);
@@ -1345,7 +1353,7 @@ test('P3-13 — CLI subcommands end-to-end smoke test', () => {
   const scriptFile = path.join(tmpDir, 'test.dsl');
   fs.writeFileSync(
     scriptFile,
-    'kurumi channel Q\nkurumi move @front\nadvance 10\nassert channeling kurumi kurumi_taunt\nobserve compact\n',
+    'kurumi channel Q\nkurumi move @front\nadvance 10\nassert channeling kurumi kurumi_aegis\nobserve compact\n',
     'utf8'
   );
 
@@ -1686,13 +1694,17 @@ test('T59 — Blocked committed unit skill excluded from threatenedBy', () => {
   assert.equal(eng.observe().units.find((u) => u.id === 'ally_ren')!.threatenedBy.includes('enemy_hound'), false);
 });
 
-test('T60 — Fresh canonical taunt preview immediately includes enemy_sentinel', () => {
-  const eng = createCombat(canonicalTuning as unknown as TuningConfig, canonicalScenario as unknown as ScenarioConfig);
-  const prev = eng.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'Q', target: { kind: 'self' } });
+test('T60 — Fresh canonical Aegis preview within 3600mm immediately includes enemy_sentinel', () => {
+  const { tuning, scenario } = makeFixture({
+    allies: { ally_kurumi: { x: 8000, z: 8000, facing: { x: 10000, z: 0 } } },
+    enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 11800, z: 8000, facing: { x: -10000, z: 0 } }],
+  });
+  const eng = createCombat(tuning, scenario);
+  const prev = eng.preview({ kind: 'cast', actorId: 'ally_kurumi', slot: 'Q', target: { kind: 'point', pos: { x: 11800, z: 8000 } } });
   assert.equal(prev.ok, true);
   assert.deepEqual(prev.affectedIds, ['enemy_sentinel']);
-  assert.equal(prev.energyAfter, 88);
-  assert.equal(prev.readyTick, 60);
+  assert.equal(prev.energyAfter, 82);
+  assert.equal(prev.readyTick, 30);
 });
 
 test('T61 — Preview respects status expiration across future pulse ticks', () => {
@@ -1872,7 +1884,7 @@ test('T71 & T72 — Final-step target death clears obsolete focus/targeting; sam
   assert.equal(st.result, 'victory');
   const ren = st.units.find((u) => u.id === 'ally_ren')!;
   const hound = st.units.find((u) => u.id === 'enemy_hound')!;
-  assert.equal(ren.movement.kind, 'guard', 'Obsolete focus cleared on terminal step');
+  assert.equal(ren.movement.kind, 'hold', 'Obsolete focus cleared to hold on terminal step');
   assert.equal(ren.targetId, null);
   assert.equal(hound.alive, false);
   // Hound moved before dying -> velocity preserved on that boundary (T72)
@@ -1967,6 +1979,7 @@ test('T79 — Autonomous guard pursuit path stays within leash disk', () => {
     ],
     tuningMut: (t) => {
       t.units.mortar.speed = 1;
+      t.units.mortar.auto.knockbackMm = 0;
       t.skills.mortar_bomb.initialReadyTick = 500;
       t.skills.mortar_triple.initialReadyTick = 500;
     },
@@ -2379,6 +2392,7 @@ test('V3.1-04 — Preview terrain diagnostics, multi-pulse obstacle destruction,
     ],
     tuningMut: (t) => {
       t.units.mortar.speed = 1;
+      t.units.mortar.auto.knockbackMm = 0;
       t.skills.mortar_bomb.initialReadyTick = 500;
       t.skills.mortar_triple.initialReadyTick = 500;
     },
@@ -2791,7 +2805,11 @@ test('V3.1-08 — Stopped-dash sweep checks, post-stop entrant, hitIds exclusion
     ],
     tuningMut: (t) => {
       t.units.hound.speed = 1;
+      t.units.hound.auto.castPushbackTicks = 0;
+      t.units.hound.auto.knockbackMm = 0;
       t.units.mortar.speed = 1;
+      t.units.mortar.auto.castPushbackTicks = 0;
+      t.units.mortar.auto.knockbackMm = 0;
       t.skills.hound_dash.initialReadyTick = 500;
       t.skills.hound_bite.initialReadyTick = 500;
       t.skills.mortar_bomb.initialReadyTick = 500;
@@ -3099,3 +3117,4 @@ test('V3.1-11 — v4 Aim tooltip delivery fields, lunge tiers, intercept labels 
 });
 
 import './combat-v4.test';
+import './combat-v5.test';

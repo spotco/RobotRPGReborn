@@ -102,6 +102,152 @@ export function isIn90DegCone(
 }
 
 /**
+ * Exact BigInt disk-vs-120°-sector overlap test (for Kurumi Aegis Bulwark taunt & kinetic pulse).
+ * Sector has apex `origin`, direction `heading`, full radius `fullRadius` (= originRadius + range),
+ * half-angle 60° (cos 60° = 1/2, sin 60° ≈ 17321/20000).
+ */
+export function diskOverlaps120DegSector(
+  origin: Vec2,
+  heading: Heading,
+  fullRadius: number,
+  diskCenter: Vec2,
+  diskRadius: number
+): boolean {
+  const vx = BigInt(diskCenter.x - origin.x);
+  const vz = BigInt(diskCenter.z - origin.z);
+  const v2 = vx * vx + vz * vz;
+  const R = BigInt(fullRadius);
+  const r = BigInt(diskRadius);
+  const sumR = R + r;
+  if (v2 > sumR * sumR) return false;
+  if (v2 <= r * r) return true;
+
+  const hx = BigInt(heading.x);
+  const hz = BigInt(heading.z);
+  const dotHV = hx * vx + hz * vz;
+  const h2 = hx * hx + hz * hz;
+  // Center inside the exact 120° angular wedge: dot >= 0 && 4*dot^2 >= h2*v2
+  if (dotHV >= 0n && 4n * dotHV * dotHV >= h2 * v2) return true;
+
+  // Otherwise test distance <= r to either finite ±60° boundary edge E1, E2 of length R.
+  // E(+60°) = (hx*10000 - hz*17321, hz*10000 + hx*17321)
+  // E(-60°) = (hx*10000 + hz*17321, hz*10000 - hx*17321)
+  const C60 = 10000n;
+  const S60 = 17321n;
+  const edges: readonly [bigint, bigint][] = [
+    [hx * C60 - hz * S60, hz * C60 + hx * S60],
+    [hx * C60 + hz * S60, hz * C60 - hx * S60],
+  ];
+  const r2 = r * r;
+  const R2 = R * R;
+
+  for (const [ex, ez] of edges) {
+    const q = ex * ex + ez * ez;
+    if (q === 0n) continue;
+    const d = ex * vx + ez * vz;
+    if (d <= 0n) {
+      if (v2 <= r2) return true;
+    } else if (d * d <= R2 * q) {
+      if (v2 * q - d * d <= r2 * q) return true;
+    } else {
+      const w = v2 + R2 - r2;
+      if (w <= 0n) return true;
+      if (w * w * q <= 4n * R2 * d * d) return true;
+    }
+  }
+  return false;
+}
+
+export function isIn120DegCone(
+  origin: Vec2,
+  heading: Heading,
+  originRadius: number,
+  effectRange: number,
+  target: Body
+): boolean {
+  return diskOverlaps120DegSector(origin, heading, originRadius + effectRange, target, target.radius);
+}
+
+/**
+ * Exact rational Sutherland-Hodgman box-vs-120°-sector overlap test.
+ */
+export function boxOverlaps120DegSector(
+  origin: Vec2,
+  heading: Heading,
+  fullRadius: number,
+  obs: ObstacleState
+): boolean {
+  if (obs.destroyed) return false;
+  if (origin.x >= obs.minX && origin.x <= obs.maxX && origin.z >= obs.minZ && origin.z <= obs.maxZ) {
+    return true;
+  }
+  if (!circleIntersectsObstacleXZ(origin, fullRadius, obs)) {
+    return false;
+  }
+
+  const ox = BigInt(origin.x);
+  const oz = BigInt(origin.z);
+  const minX = BigInt(obs.minX) - ox;
+  const maxX = BigInt(obs.maxX) - ox;
+  const minZ = BigInt(obs.minZ) - oz;
+  const maxZ = BigInt(obs.maxZ) - oz;
+
+  let poly: RatVec2[] = [
+    { xn: minX, zn: minZ, d: 1n },
+    { xn: maxX, zn: minZ, d: 1n },
+    { xn: maxX, zn: maxZ, d: 1n },
+    { xn: minX, zn: maxZ, d: 1n },
+  ];
+
+  const hx = BigInt(heading.x);
+  const hz = BigInt(heading.z);
+  const C60 = 10000n;
+  const S60 = 17321n;
+  // Inward normal to +60° ray (hx*C - hz*S, hz*C + hx*S) is (hz*C + hx*S, -(hx*C - hz*S))? Check dot(N, H):
+  // Let ray+ = (hx*C - hz*S, hz*C + hx*S); inward normal N+ = (hx*S + hz*C, hz*S - hx*C):
+  // dot(N+, H) = (hx^2 + hz^2)*S > 0, dot(N+, ray+) = 0!
+  poly = clipPolygonHalfPlane(poly, hx * S60 + hz * C60, hz * S60 - hx * C60);
+  if (poly.length === 0) return false;
+  // Inward normal to -60° ray (hx*C + hz*S, hz*C - hx*S): N- = (hx*S - hz*C, hz*S + hx*C):
+  // dot(N-, H) = (hx^2 + hz^2)*S > 0, dot(N-, ray-) = 0!
+  poly = clipPolygonHalfPlane(poly, hx * S60 - hz * C60, hz * S60 + hx * C60);
+  if (poly.length === 0) return false;
+
+  const R = BigInt(fullRadius);
+  const R2 = R * R;
+
+  for (const p of poly) {
+    if (p.xn * p.xn + p.zn * p.zn <= R2 * p.d * p.d) {
+      return true;
+    }
+  }
+
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const P = poly[i];
+    const Q = poly[(i + 1) % n];
+    const D = P.d * Q.d;
+    const px = P.xn * Q.d;
+    const pz = P.zn * Q.d;
+    const qx = Q.xn * P.d;
+    const qz = Q.zn * P.d;
+    const dx = qx - px;
+    const dz = qz - pz;
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq === 0n) continue;
+    const proj = -(px * dx + pz * dz);
+    if (proj <= 0n || proj >= lenSq) continue;
+    const cr = px * dz - pz * dx;
+    const RD = R * D;
+    if (cr * cr <= RD * RD * lenSq) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * §5.2.2 Exact BigInt disk-vs-90°-sector overlap test.
  * Sector has apex `origin`, direction `heading`, full radius `fullRadius` (= originRadius + range).
  * Disk has center `diskCenter` and radius `diskRadius`.

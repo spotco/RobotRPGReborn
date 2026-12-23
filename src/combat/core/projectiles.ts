@@ -1,8 +1,11 @@
 import {
   ArenaDims,
+  boxOverlaps120DegSector,
   boxOverlaps90DegSector,
   circleIntersectsObstacleXZ,
+  classifyPosition,
   compareRadical,
+  diskOverlaps120DegSector,
   diskOverlaps90DegSector,
   ExactRadical,
   hasGroundLOS,
@@ -231,27 +234,29 @@ function segmentRectIntervalXZ(
   return iv;
 }
 
-function unitCylinderEntryTime(
+function cylinderEntryTime(
   a: Vec3,
   b: Vec3,
   projRadius: number,
-  unit: UnitState
+  centerX: number,
+  centerZ: number,
+  cylRadius: number,
+  cylHeight: number
 ): ExactRadical | null {
   const r = projRadius;
-  // Vertical slab [-r, body.height + r]
   const yMinBound = -r;
-  const yMaxBound = unit.body.height + r;
+  const yMaxBound = cylHeight + r;
   if ((a.y < yMinBound && b.y < yMinBound) || (a.y > yMaxBound && b.y > yMaxBound)) {
     return null;
   }
 
-  const sumR = unit.body.radius + r;
+  const sumR = cylRadius + r;
   const minSegX = a.x < b.x ? a.x : b.x;
   const maxSegX = a.x > b.x ? a.x : b.x;
-  if (unit.body.x < minSegX - sumR || unit.body.x > maxSegX + sumR) return null;
+  if (centerX < minSegX - sumR || centerX > maxSegX + sumR) return null;
   const minSegZ = a.z < b.z ? a.z : b.z;
   const maxSegZ = a.z > b.z ? a.z : b.z;
-  if (unit.body.z < minSegZ - sumR || unit.body.z > maxSegZ + sumR) return null;
+  if (centerZ < minSegZ - sumR || centerZ > maxSegZ + sumR) return null;
 
   const yIv =
     a.y === b.y
@@ -259,8 +264,8 @@ function unitCylinderEntryTime(
       : intersectAxisSlab(BigInt(a.y), BigInt(b.y), BigInt(yMinBound), BigInt(yMaxBound), RAT_ZERO, RAT_ONE);
   if (!yIv) return null;
 
-  const vx = BigInt(a.x - unit.body.x);
-  const vz = BigInt(a.z - unit.body.z);
+  const vx = BigInt(a.x - centerX);
+  const vz = BigInt(a.z - centerZ);
   const wx = BigInt(b.x - a.x);
   const wz = BigInt(b.z - a.z);
   const qa = wx * wx + wz * wz;
@@ -278,7 +283,6 @@ function unitCylinderEntryTime(
     if (qc > 0n && qh >= 0n) return null;
     const disc = qh * qh - qa * qc;
     if (disc < 0n) return null;
-    // Fast rejection: if hMin > 1 (i.e. -qh - sqrt(disc) > qa <=> -qh - qa > sqrt(disc))
     if (qc > 0n && -qh > qa && (-qh - qa) * (-qh - qa) > disc) return null;
     hMin = qc <= 0n ? RAT_ZERO : makeRadical(-qh, -1n, disc, qa);
     hMax = makeRadical(-qh, 1n, disc, qa);
@@ -288,6 +292,15 @@ function unitCylinderEntryTime(
   const exit = compareRadical(yIv.max, hMax) <= 0 ? yIv.max : hMax;
   if (compareRadical(enter, exit) > 0) return null;
   return enter;
+}
+
+function unitCylinderEntryTime(
+  a: Vec3,
+  b: Vec3,
+  projRadius: number,
+  unit: UnitState
+): ExactRadical | null {
+  return cylinderEntryTime(a, b, projRadius, unit.body.x, unit.body.z, unit.body.radius, unit.body.height);
 }
 
 function arenaBoundaryExitTime(a: Vec3, b: Vec3, arena: ArenaDims): ExactRadical | null {
@@ -343,10 +356,11 @@ export interface ChordStepResult {
 
 const CONTACT_RANK: Record<ContactKind, number> = {
   obstacle: 0,
-  unit: 1,
-  ground: 2,
-  boundary: 3,
-  range: 4,
+  shield: 1,
+  unit: 2,
+  ground: 3,
+  boundary: 4,
+  range: 5,
 };
 
 /**
@@ -416,9 +430,36 @@ export function solveProjectileChord(
     }
   }
 
-  // 2. Eligible living units (in canonical order)
+  // 2. Eligible living units & active opposing Aegis frontal 120° shields (canonical order)
   for (let i = 0; i < units.length; i++) {
     const u = units[i];
+    if (!u.alive || u.id === proj.actorId) continue;
+
+    // Directional Aegis frontal shield intercepts opposing direct rounds (all_bodies / enemy_only)
+    if (
+      proj.type === 'direct' &&
+      proj.filter !== 'ally_only' &&
+      u.team !== proj.team &&
+      u.actions.aura &&
+      u.actions.aura.phase === 'channel' &&
+      u.actions.aura.footprint.kind === 'aura' &&
+      u.actions.aura.footprint.shieldRadius !== undefined
+    ) {
+      const shieldRadius = u.actions.aura.footprint.shieldRadius;
+      const shieldHeading = u.actions.aura.lockedHeading ?? u.actions.aura.footprint.heading ?? u.heading;
+      const shieldHeight = Math.max(u.body.height, 1400);
+      const enter = cylinderEntryTime(a, b, r, u.body.x, u.body.z, shieldRadius, shieldHeight);
+      if (enter) {
+        const hitXZ: Vec2 = {
+          x: roundInterpolatedCoord(a.x, b.x, enter),
+          z: roundInterpolatedCoord(a.z, b.z, enter),
+        };
+        if (classifyPosition(u.body, shieldHeading, hitXZ) === 'front') {
+          consider(enter, 'shield', i, u.id);
+        }
+      }
+    }
+
     if (!isUnitCollisionEligible(proj.actorId, proj.team, proj.filter, u)) continue;
     const enter = unitCylinderEntryTime(a, b, r, u);
     if (enter) {
@@ -558,11 +599,33 @@ export function collectBurstRecipients(
   contactedBoxId: string | null,
   canDamageObstacles: boolean,
   units: ReadonlyArray<UnitState>,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  occludingShieldUnit?: UnitState | null
 ): { units: UnitState[]; obstacles: ObstacleState[] } {
+  const shieldHeading =
+    occludingShieldUnit?.actions.aura?.lockedHeading ??
+    (occludingShieldUnit?.actions.aura?.footprint.kind === 'aura'
+      ? occludingShieldUnit.actions.aura.footprint.heading
+      : undefined) ??
+    occludingShieldUnit?.heading ??
+    null;
+
   const hitUnits: UnitState[] = [];
   for (const u of units) {
     if (!isUnitRecipientEligible(shooterTeam, filter, u)) continue;
+    if (
+      occludingShieldUnit &&
+      shieldHeading &&
+      u.id !== occludingShieldUnit.id &&
+      u.team === occludingShieldUnit.team
+    ) {
+      // Occlude allies positioned strictly behind Kurumi's active shield plane
+      const dx = BigInt(u.body.x - occludingShieldUnit.body.x);
+      const dz = BigInt(u.body.z - occludingShieldUnit.body.z);
+      if (BigInt(shieldHeading.x) * dx + BigInt(shieldHeading.z) * dz < 0n) {
+        continue;
+      }
+    }
     if (!isInCircleEffect(impactXZ, splashRadius, u.body)) continue;
     if (
       !hasBurstLineOfEffect(
@@ -653,7 +716,9 @@ export function collectZoneSweepRecipients(
     if (existingHitIds.includes(`u:${u.id}`)) continue;
     const overlaps =
       footprint.kind === 'cone'
-        ? diskOverlaps90DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
+        ? footprint.degrees === 120
+          ? diskOverlaps120DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
+          : diskOverlaps90DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
         : isInCircleEffect(origin, fullRadius, u.body);
     if (!overlaps) continue;
     if (!hasGroundLOS(origin, u.body, obstacles)) continue;
@@ -667,7 +732,9 @@ export function collectZoneSweepRecipients(
       if (existingHitIds.includes(`o:${obs.id}`)) continue;
       const overlaps =
         footprint.kind === 'cone'
-          ? boxOverlaps90DegSector(origin, footprint.heading, fullRadius, obs)
+          ? footprint.degrees === 120
+            ? boxOverlaps120DegSector(origin, footprint.heading, fullRadius, obs)
+            : boxOverlaps90DegSector(origin, footprint.heading, fullRadius, obs)
           : circleIntersectsObstacleXZ(origin, fullRadius, obs);
       if (!overlaps) continue;
       if (!hasGroundLOSToBox(origin, obs, obstacles)) continue;
@@ -827,6 +894,8 @@ export function traceProjectileStatic(
 
   const directBottomHeight = tuning.constants.directGroundHeight - proj.radius;
   const contactedBoxId = contact === 'obstacle' ? contactId : null;
+  const occludingShieldUnit =
+    contact === 'shield' && contactId ? (units.find((u) => u.id === contactId) ?? null) : null;
   const recipients = collectBurstRecipients(
     { x: curPos.x, z: curPos.z },
     spec.splashRadius,
@@ -837,7 +906,8 @@ export function traceProjectileStatic(
     contactedBoxId,
     spec.canDamageObstacles,
     units,
-    obstacles
+    obstacles,
+    occludingShieldUnit
   );
 
   const trajectory: TrajectoryResult =

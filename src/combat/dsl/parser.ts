@@ -89,6 +89,14 @@ const VALID_EVENT_TYPES = new Set<string>([
   'taunt_enter',
   'taunt_exit',
   'taunt_pulse',
+  'aegis_reorient',
+  'aegis_block',
+  'aegis_pulse',
+  'knockback',
+  'wall_slam',
+  'cast_pushback',
+  'team_auto_changed',
+  'tactic_changed',
   'skill_start',
   'phase_changed',
   'skill_pulse',
@@ -135,6 +143,9 @@ const STATEMENT_START_VERBS = new Set<string>([
   'cast',
   'channel',
   'cancel',
+  'tactic',
+  'team_auto',
+  'auto',
   'advance',
   'observe',
   'preview',
@@ -639,20 +650,31 @@ function parseActionCommand(
       return { kind: 'hold', actorId };
     case 'stop':
       return { kind: 'stop', actorId };
+    case 'tactic': {
+      if (!allowCancel) {
+        throw new DslParseError('SYNTAX_ERROR', 'tactic cannot be queued', cur.line);
+      }
+      const tacticId = cur.next();
+      return { kind: 'set_tactic', actorId, tacticId };
+    }
     case 'channel': {
       const slot = cur.expectSlot();
-      // Validate that this actor's slot is actually a taunt channel skill
+      // Validate that this actor's slot is actually an aegis channel skill
       const spawn = cur.ctx.scenario.allies.find((a) => a.id === actorId);
       if (spawn) {
         const uCfg = cur.ctx.tuning.units[spawn.unit];
         const sCfg = cur.ctx.tuning.skills[uCfg.skills[slot]];
-        if (!sCfg || sCfg.kind !== 'taunt') {
+        if (!sCfg || sCfg.kind !== 'aegis') {
           throw new DslParseError(
             'NOT_CHANNEL',
             `Skill ${slot} on "${actorId}" is not a channel aura skill`,
             cur.line
           );
         }
+      }
+      if (!cur.eof()) {
+        const pos = cur.expectPoint();
+        return { kind: 'cast', actorId, slot, target: { kind: 'point', pos } };
       }
       return { kind: 'cast', actorId, slot, target: { kind: 'self' } };
     }
@@ -721,6 +743,18 @@ export function parseDslStatement(
   const cur = new TokenCursor(tokens, lineNum, ctx);
   const firstLow = cur.peek()!.toLowerCase();
 
+  if (firstLow === 'team_auto' || firstLow === 'auto') {
+    cur.next();
+    const val = cur.next().toLowerCase();
+    if (val !== 'on' && val !== 'off') {
+      throw new DslParseError('SYNTAX_ERROR', `Expected "on" or "off" after "${firstLow}", got "${val}"`, lineNum);
+    }
+    if (!cur.eof()) {
+      throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
+    }
+    return { kind: 'command', command: { kind: 'set_team_auto', enabled: val === 'on' } };
+  }
+
   if (firstLow === 'select') {
     cur.next();
     const actorId = cur.expectUnit();
@@ -735,6 +769,9 @@ export function parseDslStatement(
     const inner = parseActionCommand(cur, false);
     if (!cur.eof()) {
       throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
+    }
+    if (inner.kind === 'set_team_auto') {
+      throw new DslParseError('SYNTAX_ERROR', 'team_auto cannot be queued', lineNum);
     }
     return {
       kind: 'command',

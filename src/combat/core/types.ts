@@ -20,7 +20,7 @@ export type TargetMode = 'enemy' | 'ally' | 'point' | 'direction' | 'self';
 export type SkillKind =
   | 'positionalMelee'
   | 'dash'
-  | 'taunt'
+  | 'aegis'
   | 'interrupt'
   | 'damage'
   | 'area'
@@ -84,9 +84,9 @@ export type DeliveryConfig =
     }
   | { type: 'arc'; speedMmPerTick: number }
   | { type: 'dash' }
-  | { type: 'aura' };
+  | { type: 'aegis' };
 
-export type ContactKind = 'unit' | 'obstacle' | 'ground' | 'boundary' | 'range';
+export type ContactKind = 'unit' | 'obstacle' | 'shield' | 'ground' | 'boundary' | 'range';
 
 export interface DeliveryOrigin {
   actorId: string;
@@ -124,6 +124,7 @@ export interface ActiveZoneState extends DeliveryOrigin {
   endTick: number;
   remainingTicks: number;
   hitIds: string[];
+  empoweredCharges?: number;
 }
 
 export interface DeliveryState {
@@ -163,6 +164,8 @@ export interface AutoAttackConfig {
   intervalTicks: number;
   damage: number;
   break: number;
+  knockbackMm: number;
+  castPushbackTicks: number;
   delivery: Extract<DeliveryConfig, { type: 'swing' | 'direct' }>;
 }
 
@@ -174,16 +177,48 @@ export interface AutoHealConfig {
   delivery: Extract<DeliveryConfig, { type: 'direct' }>;
 }
 
+export type TacticTargetPriority =
+  | 'nearest'
+  | 'lowest_hp'
+  | 'broken_then_nearest'
+  | 'backline_first'
+  | 'threat_to_allies';
+
+export type TacticPositionMode =
+  | 'advance_front'
+  | 'flank_sides'
+  | 'ranged_line'
+  | 'follow_frontline'
+  | 'hold_ground';
+
+export interface TacticProfile {
+  displayName: string;
+  description: string;
+  decisionIntervalTicks: number;
+  positionMode: TacticPositionMode;
+  preferredGapMm: number;
+  targetPriority: TacticTargetPriority;
+  useQ: boolean;
+  useE: boolean;
+  qMinEnergy: number;
+  eMinEnergy: number;
+  healHpThresholdBps: number;
+  interruptOnlyOnCast: boolean;
+  dodgeTelegraphs: boolean;
+}
+
 export interface UnitConfig {
   displayName: string;
   frame: string;
   team: Team;
   role: Role;
+  defaultTactic?: string;
   maxHp: number;
   maxEnergy: number;
   maxBreak: number;
   radius: number;
   height: number;
+  weight: number;
   speed: number;
   leash: number;
   auto: AutoAttackConfig;
@@ -214,6 +249,14 @@ export interface SkillConfig {
   rearDamage?: number;
   rearBreak?: number;
 
+  knockbackMm: number;
+  castPushbackTicks: number;
+  rearKnockbackMm?: number;
+  rearCastPushbackTicks?: number;
+  chargeBonusDamage?: number;
+  chargeBonusBreak?: number;
+  chargeBonusKnockbackMm?: number;
+
   heal?: number;
   radius?: number;
   obstacleDamage?: number;
@@ -230,7 +273,18 @@ export interface SkillConfig {
   pulseThreat?: number;
   pulseIntervalTicks?: number;
 
-  coneDegrees?: 90;
+  pulseRange?: number;
+  shieldRadius?: number;
+  shieldHeight?: number;
+  reorientEnergy?: number;
+  reorientCooldownTicks?: number;
+  moveSpeedBps?: number;
+  frontDamageBps?: number;
+  frontBreakBps?: number;
+  blockReduceECooldownTicks?: number;
+  maxAegisCharges?: number;
+
+  coneDegrees?: 90 | 120;
   effectRange?: number;
   minVictims?: number;
 
@@ -252,12 +306,26 @@ export interface TuningConstants {
   arcHeight: number;
   healThreatDivisor: number;
   maxQueue: number;
+  baseWeight: number;
+  brokenKnockbackBps: number;
+  knockbackDrThresholdMm: number;
+  knockbackDrWindowTicks: number;
+  wallSlamMinRawKbMm: number;
+  wallSlamMinStoppedMm: number;
+  wallSlamDamageBase: number;
+  wallSlamBreakBase: number;
+  wallSlamObstacleDamage: number;
+  castPushbackCapBps: number;
+  relentlessAdvanceTicks: number;
+  relentlessAdvanceSpeedBps: number;
+  relentlessAdvanceKbBps: number;
 }
 
 export interface TuningConfig {
-  schemaVersion: 4;
-  ruleset: 'tactical-v4';
+  schemaVersion: 5;
+  ruleset: 'tactical-v5';
   constants: TuningConstants;
+  tactics: Record<string, TacticProfile>;
   units: Record<string, UnitConfig>;
   skills: Record<string, SkillConfig>;
 }
@@ -282,11 +350,13 @@ export interface SpawnConfig {
   startHp?: number;
   startEnergy?: number;
   startBreak?: number;
+  tactic?: string;
+  aiControlled?: boolean;
 }
 
 export interface ScenarioConfig {
-  schemaVersion: 4;
-  ruleset: 'tactical-v4';
+  schemaVersion: 5;
+  ruleset: 'tactical-v5';
   id: string;
   displayName: string;
   arena: {
@@ -312,6 +382,7 @@ export interface ValidationIssue {
 
 export interface SimulationOptions {
   disableSkills?: boolean;
+  teamAutoMode?: boolean;
 }
 
 export type MovementIntent =
@@ -326,9 +397,19 @@ export type Footprint =
   | { kind: 'none' }
   | { kind: 'unit'; targetId: string; range: number }
   | { kind: 'circle'; center: Vec2; radius: number; originRadius: number }
-  | { kind: 'cone'; origin: Vec2; heading: Heading; range: number; originRadius: number; degrees: 90 }
+  | { kind: 'cone'; origin: Vec2; heading: Heading; range: number; originRadius: number; degrees: 90 | 120 }
   | { kind: 'capsule'; from: Vec2; to: Vec2; radius: number }
-  | { kind: 'aura'; center: Vec2; radius: number; originRadius: number; affectedIds: string[] };
+  | {
+      kind: 'aura';
+      center: Vec2;
+      radius: number;
+      originRadius: number;
+      affectedIds: string[];
+      heading?: Heading;
+      shieldRadius?: number;
+      pulseRange?: number;
+      degrees?: 120;
+    };
 
 export interface ActionState {
   instanceId: number;
@@ -352,6 +433,8 @@ export interface ActionState {
 
   hitIds: string[];
   dashStopped: boolean;
+  castPushbackHits: number;
+  castPushbackTotal: number;
 }
 
 export interface ActionLanes {
@@ -382,7 +465,9 @@ export type QueuableCommand =
 export type CombatCommand =
   | QueuableCommand
   | { kind: 'cancel'; actorId: string; lane: 'foreground' | 'aura' | 'queue' }
-  | { kind: 'queue'; actorId: string; command: QueuableCommand };
+  | { kind: 'queue'; actorId: string; command: QueuableCommand }
+  | { kind: 'set_team_auto'; enabled: boolean }
+  | { kind: 'set_tactic'; actorId: string; tacticId: string };
 
 export type CommandError =
   | 'BATTLE_ENDED'
@@ -405,6 +490,7 @@ export type CommandError =
   | 'NO_FLANK_POSITION'
   | 'QUEUE_FULL'
   | 'NOT_ACTIVE'
+  | 'UNKNOWN_TACTIC'
   | 'SYNTAX_ERROR'
   | 'ASSERTION_FAILED';
 
@@ -414,6 +500,10 @@ export interface UnitState {
   team: Team;
   role: Role;
   alive: boolean;
+  weight: number;
+  tacticId: string | null;
+  aiControlled: boolean;
+  manualOverrideUntilTick: number;
 
   body: Body;
   heading: Heading;
@@ -422,6 +512,12 @@ export interface UnitState {
   movement: MovementIntent;
   velocity: Vec2;
   blockedTicks: number;
+
+  knockbackStacks: number;
+  knockbackWindowUntilTick: number;
+  chaseTicks: number;
+  relentlessActive: boolean;
+  aegisCharges: number;
 
   targetId: string | null;
   forcedTargetId: string | null;
@@ -454,6 +550,10 @@ export interface UnitMetrics {
   breakDealt: number;
   breaksCaused: number;
   interrupts: number;
+  knockbacksDealt: number;
+  wallSlamsDealt: number;
+  castPushbackTicksDealt: number;
+  aegisBlocks: number;
 
   skillStarts: number;
   autoAttacks: number;
@@ -479,6 +579,7 @@ export interface CombatMetrics {
 export interface CombatState extends DeliveryState {
   tick: number;
   result: BattleResult;
+  teamAutoMode: boolean;
 
   units: UnitState[];
   obstacles: ObstacleState[];
@@ -534,6 +635,14 @@ export type CombatEventType =
   | 'taunt_enter'
   | 'taunt_exit'
   | 'taunt_pulse'
+  | 'aegis_reorient'
+  | 'aegis_block'
+  | 'aegis_pulse'
+  | 'knockback'
+  | 'wall_slam'
+  | 'cast_pushback'
+  | 'team_auto_changed'
+  | 'tactic_changed'
   | 'skill_start'
   | 'phase_changed'
   | 'skill_pulse'
@@ -667,8 +776,9 @@ export interface UnitObservation extends UnitState {
 }
 
 export interface Observation extends DeliveryState {
-  schemaVersion: 4;
-  ruleset: 'tactical-v4';
+  schemaVersion: 5;
+  ruleset: 'tactical-v5';
+  teamAutoMode: boolean;
 
   scenarioId: string;
   scenarioName: string;
@@ -812,8 +922,8 @@ export interface ReplayCommand {
 }
 
 export interface CombatReplay {
-  schemaVersion: 4;
-  ruleset: 'tactical-v4';
+  schemaVersion: 5;
+  ruleset: 'tactical-v5';
   replayVersion: 2;
 
   tuning: TuningConfig;
@@ -848,7 +958,7 @@ export interface DslExecutionResult {
 }
 
 export interface BaselineReport {
-  policy: 'idle' | 'rush' | 'spam' | 'script';
+  policy: 'idle' | 'rush' | 'spam' | 'team-auto' | 'script';
   skillsDisabled: boolean;
   scenarioId: string;
   result: BattleResult;
@@ -872,7 +982,7 @@ export interface BaselineReport {
 }
 
 export interface CombatSession {
-  version: 4;
+  version: 5;
   replay: CombatReplay;
   controller: {
     selectedActorId: string;

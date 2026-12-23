@@ -8,35 +8,39 @@ import type { ScenarioConfig, TuningConfig } from '../src/combat/core';
 
 const ROOT = process.cwd();
 const SCREENSHOT_DIR = path.join(ROOT, 'tmp', 'screenshots');
-const V4_DIR = path.join(ROOT, 'artifacts', 'combat-v4');
-const V4_SCREENSHOT_DIR = path.join(V4_DIR, 'screenshots');
-const V4_LAYOUT_SNAPSHOTS_PATH = path.join(V4_DIR, 'layout-snapshots.json');
+const V5_DIR = path.join(ROOT, 'artifacts', 'combat-v5');
+const V5_SCREENSHOT_DIR = path.join(V5_DIR, 'screenshots');
+const V5_LAYOUT_SNAPSHOTS_PATH = path.join(V5_DIR, 'layout-snapshots.json');
 
 function recordLayoutSnapshot(name: string, snapshot: unknown) {
-  fs.mkdirSync(V4_DIR, { recursive: true });
+  fs.mkdirSync(V5_DIR, { recursive: true });
   let existing: Record<string, unknown> = {};
-  if (fs.existsSync(V4_LAYOUT_SNAPSHOTS_PATH)) {
+  if (fs.existsSync(V5_LAYOUT_SNAPSHOTS_PATH)) {
     try {
-      existing = JSON.parse(fs.readFileSync(V4_LAYOUT_SNAPSHOTS_PATH, 'utf8'));
+      existing = JSON.parse(fs.readFileSync(V5_LAYOUT_SNAPSHOTS_PATH, 'utf8'));
     } catch {
       existing = {};
     }
   }
   existing[name] = snapshot;
-  fs.writeFileSync(V4_LAYOUT_SNAPSHOTS_PATH, JSON.stringify(existing, null, 2) + '\n');
+  fs.writeFileSync(V5_LAYOUT_SNAPSHOTS_PATH, JSON.stringify(existing, null, 2) + '\n');
 }
-const REPLAY_A_PATH = path.join(V4_DIR, 'tactical-a.replay.json');
-const REPLAY_B_PATH = path.join(V4_DIR, 'tactical-b.replay.json');
-const REPLAY_C_PATH = path.join(V4_DIR, 'tactical-c.replay.json');
-const REPLAY_D_PATH = path.join(V4_DIR, 'tactical-d.replay.json');
-const DSL_A_PATH = path.join(V4_DIR, 'tactical-a.dsl');
-const DSL_B_PATH = path.join(V4_DIR, 'tactical-b.dsl');
-const DSL_C_PATH = path.join(V4_DIR, 'tactical-c.dsl');
-const DSL_D_PATH = path.join(V4_DIR, 'tactical-d.dsl');
+const REPLAY_A_PATH = path.join(V5_DIR, 'tactical-a.replay.json');
+const REPLAY_B_PATH = path.join(V5_DIR, 'tactical-b.replay.json');
+const REPLAY_C_PATH = path.join(V5_DIR, 'tactical-c.replay.json');
+const REPLAY_D_PATH = path.join(V5_DIR, 'tactical-d.replay.json');
+const REPLAY_E_PATH = path.join(V5_DIR, 'tactical-e-auto-assist.replay.json');
+const DSL_A_PATH = path.join(V5_DIR, 'tactical-a.dsl');
+const DSL_B_PATH = path.join(V5_DIR, 'tactical-b.dsl');
+const DSL_C_PATH = path.join(V5_DIR, 'tactical-c.dsl');
+const DSL_D_PATH = path.join(V5_DIR, 'tactical-d.dsl');
+const DSL_E_PATH = path.join(V5_DIR, 'tactical-e-auto-assist.dsl');
 const OWNER_REPLAY_PATH = path.join(ROOT, 'artifacts', 'combat-v3', 'owner-first-play.replay.json');
+const V4_REPLAY_PATH = path.join(ROOT, 'artifacts', 'combat-v4', 'tactical-a.replay.json');
 
 const REQUIRED_TEST_IDS = [
   'pause-toggle',
+  'team-auto-toggle',
   'playback-speed-0.25',
   'playback-speed-0.5',
   'playback-speed-1',
@@ -49,13 +53,18 @@ const REQUIRED_TEST_IDS = [
   'tab-inspect',
   'tab-hits',
   'squad-deck',
+  'tactic-select-ally_ren',
+  'tactic-select-ally_kurumi',
+  'tactic-select-ally_manami',
+  'tactic-select-ally_simone',
+  'aegis-charges',
   'restart-btn',
   'objective-text',
 ];
 
 const ALL_SKILLS: Array<[string, string, string]> = [
   ['ally_ren', 'Back Melee Attack', 'Dash Forward Attack'],
-  ['ally_kurumi', 'AoE Taunt Channel', 'Interrupt Melee Attack'],
+  ['ally_kurumi', 'Aegis Bulwark', 'Counter-Bash'],
   ['ally_manami', 'Single Target Ranged Attack', 'Arcing Area Barrage'],
   ['ally_simone', 'Heal Target', 'Increase Damage Taken'],
 ];
@@ -171,6 +180,7 @@ async function assertHudIntegrity(
       const hitTestTestIds = [
         'flank-button',
         'pause-toggle',
+        'team-auto-toggle',
         'autopause-settings',
         'tab-inspect',
         'tab-hits',
@@ -533,8 +543,8 @@ async function worldToCanvasClient(page: Page, xMm: number, zMm: number): Promis
   );
 }
 
-test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 FPS & Parity Gates', () => {
-  test('1. Boot v4 defaults, speed controls, Flank, keyboard a11y, legacy v3 rejection & atomic load', async ({ page }) => {
+test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis Bulwark, Role Icons & Team Auto', () => {
+  test('1. Boot v5 defaults, Team Auto, tactics, right-click chase/cancel-to-hold, legacy v3/v4 rejection & atomic load', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
     page.on('console', (msg) => {
@@ -558,14 +568,57 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
         schemaVersion: api.observe().schemaVersion,
       };
     });
-    expect(init.version).toBe('4.0.0');
-    expect(init.ruleset).toBe('tactical-v4');
-    expect(init.schemaVersion).toBe(4);
+    expect(init.version).toBe('5.0.0');
+    expect(init.ruleset).toBe('tactical-v5');
+    expect(init.schemaVersion).toBe(5);
     expect(init.paused).toBe(true);
     expect(init.speed).toBe(1);
     expect(init.ap).toEqual({ dangerousCasts: true, enemyBreak: false, alliedBreak: true, criticalHp: true });
     expect(init.lastAp).toBeNull();
     expect(init.tick).toBe(0);
+
+    // Team Auto Mode toggle button + T hotkey + per-unit tactic selector
+    await expect(page.getByTestId('team-auto-toggle')).toHaveText('TEAM AUTO: OFF');
+    await expect(page.getByTestId('team-auto-toggle')).toHaveAttribute('aria-pressed', 'false');
+    await page.getByTestId('team-auto-toggle').click();
+    await expect(page.getByTestId('team-auto-toggle')).toHaveText('TEAM AUTO: ON');
+    await expect(page.getByTestId('team-auto-toggle')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('canvas').focus();
+    await page.keyboard.press('t');
+    await expect(page.getByTestId('team-auto-toggle')).toHaveText('TEAM AUTO: OFF');
+    await page.getByTestId('tactic-select-ally_manami').selectOption('aggressive');
+    expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.observe().units.find((u: any) => u.id === 'ally_manami').tacticId)).toBe('aggressive');
+
+    // Right-click enemy auto-chases (focus edge visible); right-click ground cancels chase and arrives in hold!
+    await page.evaluate(() => (window as any).__ROBOT_RPG__.reset());
+    const sentAt0 = await page.evaluate(() => (window as any).__ROBOT_RPG__.observe().units.find((u: any) => u.id === 'enemy_sentinel').body);
+    const sentPt = await worldToCanvasClient(page, sentAt0.x, sentAt0.z);
+    await page.mouse.click(sentPt.x, sentPt.y, { button: 'right' });
+    const afterFocus = await page.evaluate(() => {
+      const obs = (window as any).__ROBOT_RPG__.observe();
+      const ren = obs.units.find((u: any) => u.id === 'ally_ren');
+      return {
+        moveKind: ren.movement.kind,
+        hasFocusEdge: obs.targeting.some((e: any) => e.fromId === 'ally_ren' && e.toId === 'enemy_sentinel' && e.kind === 'focus'),
+      };
+    });
+    expect(afterFocus.moveKind).toBe('focus');
+    expect(afterFocus.hasFocusEdge).toBe(true);
+
+    const safeGround = await worldToCanvasClient(page, 3500, 5000);
+    await page.mouse.click(safeGround.x, safeGround.y, { button: 'right' });
+    const afterDodgeHold = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.advance(30);
+      const pos1 = { ...api.observe().units.find((u: any) => u.id === 'ally_ren').body };
+      const kind1 = api.observe().units.find((u: any) => u.id === 'ally_ren').movement.kind;
+      api.advance(20);
+      const pos2 = { ...api.observe().units.find((u: any) => u.id === 'ally_ren').body };
+      return { kind1, stayed: pos1.x === pos2.x && pos1.z === pos2.z };
+    });
+    expect(afterDodgeHold.kind1).toBe('hold');
+    expect(afterDodgeHold.stayed).toBe(true);
+    await page.evaluate(() => (window as any).__ROBOT_RPG__.reset());
 
     // Speed buttons (0.25x, 0.5x, 1x default, 2x, 4x) and [ / ] clamping
     await expect(page.getByTestId('playback-speed-1')).toHaveAttribute('aria-pressed', 'true');
@@ -606,26 +659,36 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     await page.evaluate(() => (window as any).__ROBOT_RPG__.exec('advance 2'));
     expect(await page.evaluate(() => document.activeElement?.getAttribute('data-enemy-monitor'))).toBe('enemy_sentinel');
 
-    // Legacy v3 owner replay MUST be rejected pre-simulation at /schemaVersion with exact message & atomic preservation!
+    // Legacy v3 AND v4 replays MUST be rejected pre-simulation at /schemaVersion with exact message & atomic preservation!
     const ownerReplay = JSON.parse(fs.readFileSync(OWNER_REPLAY_PATH, 'utf8'));
-    const legacyCheck = await page.evaluate((r) => {
+    const v4Replay = JSON.parse(fs.readFileSync(V4_REPLAY_PATH, 'utf8'));
+    const legacyCheck = await page.evaluate(({ r3, r4 }) => {
       const api = (window as any).__ROBOT_RPG__;
       const before = JSON.stringify(api.exportReplay());
-      const ver = api.verifyReplay(r);
-      let errMsg = '';
+      const ver3 = api.verifyReplay(r3);
+      const ver4 = api.verifyReplay(r4);
+      let errMsg3 = '';
+      let errMsg4 = '';
       try {
-        api.loadReplay(r);
+        api.loadReplay(r3);
       } catch (e: any) {
-        errMsg = String(e?.message ?? e);
+        errMsg3 = String(e?.message ?? e);
+      }
+      try {
+        api.loadReplay(r4);
+      } catch (e: any) {
+        errMsg4 = String(e?.message ?? e);
       }
       const after = JSON.stringify(api.exportReplay());
-      return { ver, errMsg, unchanged: before === after };
-    }, ownerReplay);
-    expect(legacyCheck.ver).toMatchObject({ ok: false, tick: 0, mismatchPath: '/schemaVersion', expected: 4, actual: 3 });
-    expect(legacyCheck.errMsg).toContain('Legacy tactical-v3 replay · verify with 9a95bc1');
+      return { ver3, ver4, errMsg3, errMsg4, unchanged: before === after };
+    }, { r3: ownerReplay, r4: v4Replay });
+    expect(legacyCheck.ver3).toMatchObject({ ok: false, tick: 0, mismatchPath: '/schemaVersion', expected: 5, actual: 3 });
+    expect(legacyCheck.ver4).toMatchObject({ ok: false, tick: 0, mismatchPath: '/schemaVersion', expected: 5, actual: 4 });
+    expect(legacyCheck.errMsg3).toContain('Legacy tactical-v3/v4 replay · requires schemaVersion 5');
+    expect(legacyCheck.errMsg4).toContain('Legacy tactical-v3/v4 replay · requires schemaVersion 5');
     expect(legacyCheck.unchanged).toBe(true);
 
-    // Load v4 victory replay -> Flank disabled; preferences preserved
+    // Load v5 victory replay -> Flank disabled; preferences preserved
     const replayA = JSON.parse(fs.readFileSync(REPLAY_A_PATH, 'utf8'));
     await page.evaluate((r) => {
       const api = (window as any).__ROBOT_RPG__;
@@ -915,6 +978,17 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(renECapLen).toBeGreaterThan(80);
     await page.keyboard.press('Escape');
 
+    // Aim Kurumi Q (directional 120° Aegis Bulwark) toward Sentinel -> shows 120° Shield preview!
+    await page.evaluate(() => (window as any).__ROBOT_RPG__.reset());
+    const aegisAimPt = await worldToCanvasClient(page, 11600, 8000);
+    await page.keyboard.press('2');
+    await page.keyboard.press('q');
+    await page.mouse.move(aegisAimPt.x, aegisAimPt.y);
+    const aegisTip = await page.evaluate(() => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' '));
+    expect(aegisTip).toContain('Aegis Bulwark');
+    expect(aegisTip).toContain('120° Shield');
+    await page.keyboard.press('Escape');
+
     // Aim Kurumi E at Hound at T=61 -> TOO LATE tooltip must separate finished-before-E checks from surviving released threats!
     const houndAt61 = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
@@ -1181,10 +1255,10 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(errors).toEqual([]);
   });
 
-  test('4. Gate 5: 24 browser RAF parity runs (tactical-a..d × 5 speeds + 1 mixed rate/pause each) + mid-flight verified load', async ({
+  test('4. Gate 5: 30 browser RAF parity runs (tactical-a..e × 5 speeds + 1 mixed rate/pause each) + mid-flight verified load', async ({
     page,
   }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(360_000);
     const errors: string[] = [];
     page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
 
@@ -1198,6 +1272,7 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
       { id: 'tactical-b', dslPath: DSL_B_PATH, replayPath: REPLAY_B_PATH },
       { id: 'tactical-c', dslPath: DSL_C_PATH, replayPath: REPLAY_C_PATH },
       { id: 'tactical-d', dslPath: DSL_D_PATH, replayPath: REPLAY_D_PATH },
+      { id: 'tactical-e-auto-assist', dslPath: DSL_E_PATH, replayPath: REPLAY_E_PATH },
     ];
 
     const parityResults: Array<{
@@ -1338,8 +1413,8 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
           }
         }
       };
-      // Stop at T=156 (mid-flight Manami Barrage shell airborne!)
-      runUntil(156);
+      // Stop at T=160 (mid-flight Manami Barrage shell airborne in v5 tactical-a!)
+      runUntil(160);
       const midRep = api.exportReplay();
       const midProjs = api.observe().projectiles.length;
       api.reset();
@@ -1350,16 +1425,16 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(midContRaw.midProjs).toBeGreaterThanOrEqual(1);
     expect(canonicalize(midContRaw.finalRep) === canonA).toBe(true);
 
-    // Write browser parity evidence artifact (§11.2 #5)
-    fs.mkdirSync(V4_DIR, { recursive: true });
+    // Write browser parity evidence artifact (v5)
+    fs.mkdirSync(V5_DIR, { recursive: true });
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     const shaFile = (p: string) => createHash('sha256').update(fs.readFileSync(p, 'utf8')).digest('hex');
     fs.writeFileSync(
-      path.join(V4_DIR, 'browser-parity.json'),
+      path.join(V5_DIR, 'browser-parity.json'),
       JSON.stringify(
         {
           commit,
-          ruleset: 'tactical-v4',
+          ruleset: 'tactical-v5',
           contentHashes: {
             tuning: shaFile(path.join(ROOT, 'content', 'combat', 'tuning.json')),
             scenario: shaFile(path.join(ROOT, 'content', 'combat', 'scenario.json')),
@@ -1374,19 +1449,19 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
       ) + '\n'
     );
 
-    expect(parityResults.length).toBe(24);
+    expect(parityResults.length).toBe(30);
     expect(errors).toEqual([]);
   });
 
-  test('5. Gate 4: Desktop 1440×900 readability, v4 screenshots (shells, intercept, arc, lunge badges, dense) & forced 520×340 overflow', async ({
+  test('5. Gate 4: Desktop 1440×900 readability, v5 screenshots (role icons, Aegis, Team Auto, shells, intercept, arc, lunge badges) & forced 520×340 overflow', async ({
     page,
   }) => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-    fs.mkdirSync(V4_SCREENSHOT_DIR, { recursive: true });
+    fs.mkdirSync(V5_SCREENSHOT_DIR, { recursive: true });
     const saveShot = async (name: string) => {
       const p1 = path.join(SCREENSHOT_DIR, name);
       await page.screenshot({ path: p1 });
-      fs.copyFileSync(p1, path.join(V4_SCREENSHOT_DIR, name));
+      fs.copyFileSync(p1, path.join(V5_SCREENSHOT_DIR, name));
       const snap = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__());
       recordLayoutSnapshot(name, snap);
     };
@@ -1477,11 +1552,11 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     await assertHudIntegrity(page, 'desktop_06_aim_kurumi_e_lunge_interrupt', 'aiming');
     await saveShot('desktop_06_aim_kurumi_e_lunge_interrupt.png');
 
-    // 07: Aiming Ren Q lunge rear strike during Break+Vuln stack (371 HP + REAR badge!)
+    // 07: Aiming Ren Q lunge strike during Break+Vuln stack (HITS DURING VULN + HITS DURING BROKEN!)
     const sentPosC = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi channel Q\nkurumi focus sentinel\nren flank sentinel\nmanami move 5.5 5.5\nadvance 56\nmanami cast Q hound\nadvance 16\nkurumi cast E sentinel\nadvance 24\nren cast Q hound\nadvance 20\nmanami cast E 10.3 8\nsimone cast Q kurumi\nadvance 144\nsimone cast E sentinel\nadvance 80\nkurumi cast E sentinel\nadvance 16');
+      api.exec('kurumi channel Q 12 8\nkurumi focus sentinel\nren flank sentinel\nmanami move 5.5 5.5\nadvance 56\nmanami cast Q hound\nadvance 16\nkurumi cast E sentinel\nadvance 24\nren cast Q hound\nadvance 24\nmanami cast E 10.3 8\nsimone cast Q kurumi\nadvance 136\nkurumi channel Q 12 8\nsimone cast E sentinel\nadvance 80\nkurumi cast E sentinel\nadvance 16');
       return api.observe().units.find((u: any) => u.id === 'enemy_sentinel').body;
     });
     const sScreenC = await worldToCanvasClient(page, sentPosC.x, sentPosC.z);
@@ -1489,8 +1564,8 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     await page.keyboard.press('q');
     await page.mouse.move(sScreenC.x, sScreenC.y);
     const renCTip = await page.evaluate(() => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' '));
-    expect(renCTip).toContain('371');
-    expect(renCTip).toContain('REAR');
+    expect(renCTip).toContain('HITS DURING VULN');
+    expect(renCTip).toContain('HITS DURING BROKEN');
     await assertHudIntegrity(page, 'desktop_07_aim_ren_q_lunge_371_stack', 'aiming');
     await saveShot('desktop_07_aim_ren_q_lunge_371_stack.png');
 
@@ -1515,8 +1590,29 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     await assertHudIntegrity(page, 'desktop_08_settings_banner_aim_dense', 'aiming');
     await saveShot('desktop_08_settings_banner_aim_dense.png');
 
-    // Forced 520×340 overflow DOM fallback check (§11.2 #4)
+    // 09: Team Auto Mode ON + directional Aegis Bulwark active mid-battle!
     await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec('team_auto on\nmanami tactic aggressive\nadvance 50');
+    });
+    await expect(page.getByTestId('team-auto-toggle')).toHaveText('TEAM AUTO: ON');
+    await assertHudIntegrity(page, 'desktop_09_team_auto_aegis_live', 'paused');
+    await saveShot('desktop_09_team_auto_aegis_live.png');
+
+    // Forced 520×340 overflow DOM fallback check (§11.2 #4)
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.reset();
+      api.exec('kurumi channel Q 12 8\nkurumi focus sentinel\nren flank sentinel');
+      api.resume();
+      for (let i = 0; i < 65; i++) {
+        if (api.isPaused() && api.observe().tick === 21) api.resume();
+        if (!api.isPaused()) (window as any).__TEST_CLOCK__.stepMs(100);
+        if (api.isPaused() && api.observe().tick === 61) break;
+      }
+    });
     await page.setViewportSize({ width: 520, height: 340 });
     await page.locator('canvas').focus();
     await page.keyboard.press('Home');
@@ -1551,15 +1647,15 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     expect(errors).toEqual([]);
   });
 
-  test('6. Gate 4: Laptop 1280×720 readability, zero outer monitor overflow, low cover & 4 screenshots', async ({
+  test('6. Gate 4: Laptop 1280×720 readability, zero outer monitor overflow, low cover & 5 screenshots', async ({
     page,
   }) => {
     fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
-    fs.mkdirSync(V4_SCREENSHOT_DIR, { recursive: true });
+    fs.mkdirSync(V5_SCREENSHOT_DIR, { recursive: true });
     const saveShot = async (name: string) => {
       const p1 = path.join(SCREENSHOT_DIR, name);
       await page.screenshot({ path: p1 });
-      fs.copyFileSync(p1, path.join(V4_SCREENSHOT_DIR, name));
+      fs.copyFileSync(p1, path.join(V5_SCREENSHOT_DIR, name));
       const snap = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__());
       recordLayoutSnapshot(name, snap);
     };
@@ -1609,7 +1705,7 @@ test.describe('Tactical Combat v4 — Projectiles, Height Arcs, AoE, Smooth 60 F
     const mMortar = await page.evaluate(() => {
       const api = (window as any).__ROBOT_RPG__;
       api.reset();
-      api.exec('kurumi focus sentinel\nkurumi channel Q\nren flank mortar\nmanami move 11.2 9.3\nsimone move 11.5 5.3\nadvance 72\nkurumi cast E sentinel\nadvance 24');
+      api.exec('kurumi focus sentinel\nkurumi channel Q 12 8\nren flank mortar\nmanami move 11.2 9.3\nsimone move 11.5 5.3\nadvance 72\nkurumi cast E sentinel\nadvance 44');
       return api.observe().units.find((u: any) => u.id === 'enemy_mortar').body;
     });
     const mMortarScreen = await worldToCanvasClient(page, mMortar.x, mMortar.z);

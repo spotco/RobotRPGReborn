@@ -1,3 +1,4 @@
+import { decideAlliedAiCommand } from './ally-ai';
 import {
   calculateDamage,
   cloneFootprint,
@@ -7,9 +8,13 @@ import {
 } from './effects';
 import {
   ArenaDims,
+  bodyPenetratesObstacle,
+  boxOverlaps120DegSector,
   classifyPosition,
+  diskOverlaps120DegSector,
   hasGroundLOS,
   hasRationalGroundLOSFromSegment,
+  isBodyInArena,
   isPointInArena,
   isPointInRange,
   isPositionStaticLegal,
@@ -42,6 +47,7 @@ import {
   evaluateTerrainOnlyDirectLOS,
   getLungeLegalGap,
   getSkillAcquisitionRange,
+  hasGroundLOSToBox,
   sampleProjectilePosition,
   solveProjectileChord,
   sortZoneHitIds,
@@ -56,9 +62,11 @@ import {
 import {
   buildTargetingEdges,
   checkBasicAttackEligibility,
+  getAegisActivationAffectedEnemyIds,
   getPotentialTauntAffectedEnemyIds,
   getTauntAffectedEnemyIds,
   getVulnerabilityBpsAt,
+  isAttackBlockedByAegis,
   isUnitBrokenAt,
   selectAllyAutonomousAction,
   selectEnemyAggroTarget,
@@ -142,6 +150,10 @@ function cloneCommand(cmd: CombatCommand): CombatCommand {
         actorId: cmd.actorId,
         command: cloneCommand(cmd.command) as QueuableCommand,
       };
+    case 'set_team_auto':
+      return { kind: 'set_team_auto', enabled: cmd.enabled };
+    case 'set_tactic':
+      return { kind: 'set_tactic', actorId: cmd.actorId, tacticId: cmd.tacticId };
   }
 }
 
@@ -165,6 +177,8 @@ function cloneAction(a: ActionState | null): ActionState | null {
     pulsesCompleted: a.pulsesCompleted,
     hitIds: [...a.hitIds],
     dashStopped: a.dashStopped,
+    castPushbackHits: a.castPushbackHits,
+    castPushbackTotal: a.castPushbackTotal,
   };
 }
 
@@ -194,12 +208,21 @@ function cloneUnitState(u: UnitState): UnitState {
     team: u.team,
     role: u.role,
     alive: u.alive,
+    weight: u.weight,
+    tacticId: u.tacticId,
+    aiControlled: u.aiControlled,
+    manualOverrideUntilTick: u.manualOverrideUntilTick,
     body: { ...u.body },
     heading: { ...u.heading },
     resources: { ...u.resources },
     movement: cloneMovement(u.movement),
     velocity: { ...u.velocity },
     blockedTicks: u.blockedTicks,
+    knockbackStacks: u.knockbackStacks,
+    knockbackWindowUntilTick: u.knockbackWindowUntilTick,
+    chaseTicks: u.chaseTicks,
+    relentlessActive: u.relentlessActive,
+    aegisCharges: u.aegisCharges,
     targetId: u.targetId,
     forcedTargetId: u.forcedTargetId,
     basicAction: u.basicAction,
@@ -253,6 +276,7 @@ function cloneCombatState(s: CombatState): CombatState {
   return {
     tick: s.tick,
     result: s.result,
+    teamAutoMode: s.teamAutoMode,
     units: s.units.map(cloneUnitState),
     obstacles: s.obstacles.map((o) => ({ ...o })),
     nextActionId: s.nextActionId,
@@ -262,7 +286,10 @@ function cloneCombatState(s: CombatState): CombatState {
     nextZoneId: s.nextZoneId,
     projectiles: s.projectiles.map(cloneProjectileState),
     activeZones: s.activeZones.map(cloneZoneState),
-    options: { disableSkills: Boolean(s.options.disableSkills) },
+    options: {
+      disableSkills: Boolean(s.options.disableSkills),
+      ...(s.options.teamAutoMode ? { teamAutoMode: true } : {}),
+    },
     metrics: cloneMetrics(s.metrics),
   };
 }
@@ -291,6 +318,10 @@ function emptyUnitMetrics(): UnitMetrics {
     breakDealt: 0,
     breaksCaused: 0,
     interrupts: 0,
+    knockbacksDealt: 0,
+    wallSlamsDealt: 0,
+    castPushbackTicksDealt: 0,
+    aegisBlocks: 0,
     skillStarts: 0,
     autoAttacks: 0,
     rearHits: 0,
@@ -369,7 +400,10 @@ export class CombatSimulation implements CombatEngine {
     this.tuning = deepFreeze(JSON.parse(JSON.stringify(tuning)) as TuningConfig);
     this.scenario = deepFreeze(JSON.parse(JSON.stringify(scenario)) as ScenarioConfig);
     this.scenarioObstacleOrder = this.scenario.obstacles.map((o) => o.id);
-    this.initialOptions = { disableSkills: Boolean(options.disableSkills) };
+    this.initialOptions = {
+      disableSkills: Boolean(options.disableSkills),
+      ...(options.teamAutoMode ? { teamAutoMode: true } : {}),
+    };
     this.reset();
   }
 
@@ -413,6 +447,10 @@ export class CombatSimulation implements CombatEngine {
         team: uCfg.team,
         role: uCfg.role,
         alive: true,
+        weight: uCfg.weight,
+        tacticId: sp.tactic ?? uCfg.defaultTactic ?? null,
+        aiControlled: Boolean(sp.aiControlled),
+        manualOverrideUntilTick: 0,
         body: {
           x: sp.x,
           z: sp.z,
@@ -429,9 +467,14 @@ export class CombatSimulation implements CombatEngine {
           break: sp.startBreak ?? 0,
           maxBreak: uCfg.maxBreak,
         },
-        movement: { kind: 'guard', post: { x: sp.x, z: sp.z } },
+        movement: uCfg.team === 'ally' ? { kind: 'hold' } : { kind: 'guard', post: { x: sp.x, z: sp.z } },
         velocity: { x: 0, z: 0 },
         blockedTicks: 0,
+        knockbackStacks: 0,
+        knockbackWindowUntilTick: 0,
+        chaseTicks: 0,
+        relentlessActive: false,
+        aegisCharges: 0,
         targetId: null,
         forcedTargetId: null,
         basicAction: null,
@@ -460,6 +503,7 @@ export class CombatSimulation implements CombatEngine {
     this.state = {
       tick: 0,
       result: 'running',
+      teamAutoMode: Boolean(this.initialOptions.teamAutoMode),
       units,
       obstacles,
       nextActionId: 1,
@@ -469,7 +513,10 @@ export class CombatSimulation implements CombatEngine {
       nextZoneId: 1,
       projectiles: [],
       activeZones: [],
-      options: { disableSkills: Boolean(this.initialOptions.disableSkills) },
+      options: {
+        disableSkills: Boolean(this.initialOptions.disableSkills),
+        ...(this.initialOptions.teamAutoMode ? { teamAutoMode: true } : {}),
+      },
       metrics: {
         units: Object.assign({}, unitMetrics),
         acceptedCommands: 0,
@@ -534,7 +581,7 @@ export class CombatSimulation implements CombatEngine {
         ok: true;
         skillId: string;
         skill: SkillConfig;
-        idempotentAura: boolean;
+        reorientAegis: boolean;
         targetUnit: UnitState | null;
         targetPos: Vec2 | null;
         trajectory: TrajectoryResult;
@@ -559,24 +606,49 @@ export class CombatSimulation implements CombatEngine {
       return { ok: false, code: 'UNKNOWN_SKILL', message: `Unknown skill slot "${slot}"` };
     }
 
-    // 6. Persistent aura idempotence
-    if (skill.kind === 'taunt' && actor.actions.aura !== null) {
-      if (target.kind !== 'self') {
-        return { ok: false, code: 'INVALID_TARGET', message: 'Taunt requires self target' };
+    // 6. Directional Aegis Bulwark (fresh activation OR re-orient while active)
+    if (skill.kind === 'aegis') {
+      let aimPos: Vec2;
+      if (target.kind === 'point') {
+        if (!Number.isSafeInteger(target.pos.x) || !Number.isSafeInteger(target.pos.z) || !isPointInArena(target.pos, this.arena)) {
+          return { ok: false, code: 'INVALID_POINT', message: 'Target point is outside arena bounds' };
+        }
+        aimPos = { x: target.pos.x, z: target.pos.z };
+      } else if (target.kind === 'self') {
+        aimPos = { x: actor.body.x, z: actor.body.z };
+      } else {
+        return { ok: false, code: 'INVALID_TARGET', message: 'Aegis Bulwark requires a direction point or self target' };
+      }
+
+      const isReorient = actor.actions.aura !== null;
+      if (this.state.tick < actor.readyTicks[slot]) {
+        return {
+          ok: false,
+          code: 'COOLDOWN',
+          message: `Skill "${skill.displayName}" is on cooldown (${actor.readyTicks[slot] - this.state.tick} ticks remaining)`,
+        };
+      }
+      const neededEnergy = isReorient ? (skill.reorientEnergy ?? 6) : skill.energy;
+      if (actor.resources.energy < neededEnergy) {
+        return {
+          ok: false,
+          code: 'NO_ENERGY',
+          message: `Insufficient Energy (${actor.resources.energy}/${neededEnergy})`,
+        };
       }
       return {
         ok: true,
         skillId,
         skill,
-        idempotentAura: true,
+        reorientAegis: isReorient,
         targetUnit: null,
-        targetPos: { x: actor.body.x, z: actor.body.z },
-        trajectory: 'none',
+        targetPos: aimPos,
+        trajectory: 'clear',
       };
     }
 
     // 7. Required lane is free
-    const laneOccupied = skill.kind === 'taunt' ? actor.actions.aura !== null : actor.actions.foreground !== null;
+    const laneOccupied = actor.actions.foreground !== null;
     if (laneOccupied) {
       return { ok: false, code: 'BUSY', message: `Actor "${actor.id}" is busy in that action lane` };
     }
@@ -608,7 +680,7 @@ export class CombatSimulation implements CombatEngine {
         ok: true,
         skillId,
         skill,
-        idempotentAura: false,
+        reorientAegis: false,
         targetUnit: null,
         targetPos: { x: actor.body.x, z: actor.body.z },
         trajectory: 'none',
@@ -642,7 +714,7 @@ export class CombatSimulation implements CombatEngine {
           ok: true,
           skillId,
           skill,
-          idempotentAura: false,
+          reorientAegis: false,
           targetUnit: tgt,
           targetPos: { x: tgt.body.x, z: tgt.body.z },
           trajectory: 'clear',
@@ -675,7 +747,7 @@ export class CombatSimulation implements CombatEngine {
           ok: true,
           skillId,
           skill,
-          idempotentAura: false,
+          reorientAegis: false,
           targetUnit: tgt,
           targetPos: { x: tgt.body.x, z: tgt.body.z },
           trajectory: trace.trajectory,
@@ -685,7 +757,7 @@ export class CombatSimulation implements CombatEngine {
         ok: true,
         skillId,
         skill,
-        idempotentAura: false,
+        reorientAegis: false,
         targetUnit: tgt,
         targetPos: { x: tgt.body.x, z: tgt.body.z },
         trajectory: 'clear',
@@ -715,7 +787,7 @@ export class CombatSimulation implements CombatEngine {
           ok: true,
           skillId,
           skill,
-          idempotentAura: false,
+          reorientAegis: false,
           targetUnit: null,
           targetPos: { x: pt.x, z: pt.z },
           trajectory: skill.trajectory === 'none' ? 'none' : 'clear',
@@ -750,7 +822,7 @@ export class CombatSimulation implements CombatEngine {
           ok: true,
           skillId,
           skill,
-          idempotentAura: false,
+          reorientAegis: false,
           targetUnit: null,
           targetPos: { x: pt.x, z: pt.z },
           trajectory: trace.trajectory,
@@ -813,6 +885,18 @@ export class CombatSimulation implements CombatEngine {
         const expectedTeam = skill.target === 'ally' ? actor.team : 'enemy';
         if (!tgt || tgt.team !== expectedTeam) {
           return { ok: false, code: 'INVALID_TARGET', message: `Invalid target "${cmd.target.id}"` };
+        }
+      } else if (skill.kind === 'aegis') {
+        if (cmd.target.kind === 'point') {
+          if (
+            !Number.isSafeInteger(cmd.target.pos.x) ||
+            !Number.isSafeInteger(cmd.target.pos.z) ||
+            !isPointInArena(cmd.target.pos, this.arena)
+          ) {
+            return { ok: false, code: 'INVALID_POINT', message: 'Target point outside arena' };
+          }
+        } else if (cmd.target.kind !== 'self') {
+          return { ok: false, code: 'INVALID_TARGET', message: 'Aegis requires point or self target' };
         }
       } else if (skill.target === 'point') {
         if (cmd.target.kind !== 'point') {
@@ -901,8 +985,12 @@ export class CombatSimulation implements CombatEngine {
   ): void {
     const aura = actor.actions.aura;
     if (!aura) return;
+    const auraSkill = this.tuning.skills[aura.skillId];
     const prevAffected = aura.footprint.kind === 'aura' ? [...aura.footprint.affectedIds] : [];
     actor.actions.aura = null;
+    if (auraSkill?.kind === 'aegis') {
+      actor.readyTicks.Q = Math.max(actor.readyTicks.Q, tick + auraSkill.cooldownTicks);
+    }
 
     for (const eid of prevAffected) {
       const enemy = this.unitById(eid);
@@ -997,10 +1085,14 @@ export class CombatSimulation implements CombatEngine {
           radius: actor.body.radius + (skill.hitRadius ?? 0),
         };
       }
-      case 'taunt': {
-        // F-10: Use pure geometric predicate when previewing fresh activation
+      case 'aegis': {
+        const heading =
+          lockedHeading ??
+          (targetPos && (targetPos.x !== actor.body.x || targetPos.z !== actor.body.z)
+            ? normalize({ x: targetPos.x - actor.body.x, z: targetPos.z - actor.body.z }, actor.heading)
+            : actor.heading);
         const affected = isPreview
-          ? getPotentialTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles)
+          ? getPotentialTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles, heading)
           : getTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles);
         return {
           kind: 'aura',
@@ -1008,6 +1100,10 @@ export class CombatSimulation implements CombatEngine {
           radius: skill.range,
           originRadius: actor.body.radius,
           affectedIds: affected,
+          heading: { x: heading.x, z: heading.z },
+          shieldRadius: skill.shieldRadius ?? 1150,
+          pulseRange: skill.pulseRange ?? 2800,
+          degrees: 120,
         };
       }
     }
@@ -1026,7 +1122,12 @@ export class CombatSimulation implements CombatEngine {
   ): ActionState {
     const instanceId = this.state.nextActionId++;
     actor.resources.energy -= skill.energy;
-    actor.readyTicks[slot] = tick + skill.cooldownTicks;
+    actor.readyTicks[slot] =
+      skill.kind === 'aegis'
+        ? tick + (skill.reorientCooldownTicks ?? 30)
+        : tick + skill.cooldownTicks;
+    actor.chaseTicks = 0;
+    actor.relentlessActive = false;
 
     const uMetrics = this.state.metrics.units[actor.id];
     uMetrics.skillStarts += 1;
@@ -1070,7 +1171,19 @@ export class CombatSimulation implements CombatEngine {
       );
     }
 
-    if (skill.kind === 'taunt') {
+    if (skill.kind === 'aegis') {
+      const aegisHeading =
+        effectiveLockedHeading ??
+        (effectiveTargetPos && (effectiveTargetPos.x !== actor.body.x || effectiveTargetPos.z !== actor.body.z)
+          ? normalize(
+              { x: effectiveTargetPos.x - actor.body.x, z: effectiveTargetPos.z - actor.body.z },
+              actor.heading
+            )
+          : { x: actor.heading.x, z: actor.heading.z });
+      actor.heading = { x: aegisHeading.x, z: aegisHeading.z };
+
+      const duration = skill.channelTicks ?? 160;
+      const interval = skill.pulseIntervalTicks ?? 40;
       const action: ActionState = {
         instanceId,
         skillId,
@@ -1079,32 +1192,49 @@ export class CombatSimulation implements CombatEngine {
         startedTick: tick,
         phaseStartedTick: tick,
         elapsedTicks: 0,
-        totalTicks: null,
-        remainingTicks: null,
+        totalTicks: duration,
+        remainingTicks: duration,
         targetId: null,
         targetPos: { x: actor.body.x, z: actor.body.z },
-        lockedHeading: null,
+        lockedHeading: { x: aegisHeading.x, z: aegisHeading.z },
         footprint: {
           kind: 'aura',
           center: { x: actor.body.x, z: actor.body.z },
           radius: skill.range,
           originRadius: actor.body.radius,
           affectedIds: [],
+          heading: { x: aegisHeading.x, z: aegisHeading.z },
+          shieldRadius: skill.shieldRadius ?? 1150,
+          pulseRange: skill.pulseRange ?? 2800,
+          degrees: 120,
         },
-        nextPulseTick: tick + (skill.pulseIntervalTicks ?? 10),
+        nextPulseTick: tick + interval,
         pulsesCompleted: 0,
         hitIds: [],
         dashStopped: false,
+        castPushbackHits: 0,
+        castPushbackTotal: 0,
       };
       actor.actions.aura = action;
 
-      const affected = getTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles);
+      // 360° initial taunt activation burst (+100 threat), plus directional 120° sustained cone membership
+      const activationAffected = getAegisActivationAffectedEnemyIds(
+        actor,
+        this.state.units,
+        skill,
+        this.state.obstacles
+      );
+      const coneAffected = getTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles);
       action.footprint = {
         kind: 'aura',
         center: { x: actor.body.x, z: actor.body.z },
         radius: skill.range,
         originRadius: actor.body.radius,
-        affectedIds: affected,
+        affectedIds: coneAffected,
+        heading: { x: aegisHeading.x, z: aegisHeading.z },
+        shieldRadius: skill.shieldRadius ?? 1150,
+        pulseRange: skill.pulseRange ?? 2800,
+        degrees: 120,
       };
 
       this.emit(
@@ -1132,37 +1262,39 @@ export class CombatSimulation implements CombatEngine {
           from: unitCenter3(actor),
           footprint: action.footprint,
           visual: 'taunt_ring',
-          relatedIds: affected,
+          relatedIds: activationAffected,
         },
         collector
       );
 
-      for (const eid of affected) {
+      for (const eid of activationAffected) {
         const enemy = this.unitById(eid)!;
         enemy.threat[actor.id] = (enemy.threat[actor.id] ?? 0) + (skill.activationThreat ?? 100);
-        enemy.forcedTargetId = actor.id;
-        const prevTarget = enemy.targetId;
-        enemy.targetId = actor.id;
-        this.emit(
-          tick,
-          'taunt_enter',
-          {
-            actorId: actor.id,
-            targetId: eid,
-            skillId,
-            displayName: skill.displayName,
-            actionId: instanceId,
-            amount: skill.activationThreat ?? 100,
-          },
-          collector
-        );
-        if (prevTarget !== actor.id) {
+        if (coneAffected.includes(eid)) {
+          enemy.forcedTargetId = actor.id;
+          const prevTarget = enemy.targetId;
+          enemy.targetId = actor.id;
           this.emit(
             tick,
-            'target_changed',
-            { actorId: enemy.id, targetId: actor.id, reason: 'taunt' },
+            'taunt_enter',
+            {
+              actorId: actor.id,
+              targetId: eid,
+              skillId,
+              displayName: skill.displayName,
+              actionId: instanceId,
+              amount: skill.activationThreat ?? 100,
+            },
             collector
           );
+          if (prevTarget !== actor.id) {
+            this.emit(
+              tick,
+              'target_changed',
+              { actorId: enemy.id, targetId: actor.id, reason: 'taunt' },
+              collector
+            );
+          }
         }
       }
       return action;
@@ -1192,6 +1324,8 @@ export class CombatSimulation implements CombatEngine {
       pulsesCompleted: 0,
       hitIds: [],
       dashStopped: false,
+      castPushbackHits: 0,
+      castPushbackTotal: 0,
     };
     actor.actions.foreground = action;
 
@@ -1362,10 +1496,53 @@ export class CombatSimulation implements CombatEngine {
     if (cmd.kind === 'cast') {
       const v = this.validateCast(actor, cmd.slot, cmd.target, false);
       if (!v.ok) return v;
-      if (v.idempotentAura) {
+      if (v.reorientAegis && actor.actions.aura) {
+        const aura = actor.actions.aura;
+        const reEn = v.skill.reorientEnergy ?? 6;
+        const reCd = v.skill.reorientCooldownTicks ?? 30;
+        actor.resources.energy -= reEn;
+        actor.readyTicks[cmd.slot] = tick + reCd;
+        this.state.metrics.units[actor.id].energySpent += reEn;
+        const newH =
+          v.targetPos && (v.targetPos.x !== actor.body.x || v.targetPos.z !== actor.body.z)
+            ? normalize({ x: v.targetPos.x - actor.body.x, z: v.targetPos.z - actor.body.z }, actor.heading)
+            : { x: actor.heading.x, z: actor.heading.z };
+        aura.lockedHeading = { x: newH.x, z: newH.z };
+        actor.heading = { x: newH.x, z: newH.z };
+        if (aura.footprint.kind === 'aura') {
+          aura.footprint.heading = { x: newH.x, z: newH.z };
+        }
+        this.emit(
+          tick,
+          'energy_spent',
+          {
+            actorId: actor.id,
+            skillId: v.skillId,
+            displayName: v.skill.displayName,
+            actionId: aura.instanceId,
+            amount: reEn,
+            energyAfter: actor.resources.energy,
+          },
+          collector
+        );
+        this.emit(
+          tick,
+          'aegis_reorient',
+          {
+            actorId: actor.id,
+            skillId: v.skillId,
+            displayName: v.skill.displayName,
+            actionId: aura.instanceId,
+            from: unitCenter3(actor),
+            footprint: aura.footprint,
+            visual: 'taunt_ring',
+          },
+          collector
+        );
+        this.refreshTauntMembership(tick, collector);
         return { ok: true };
       }
-      if (!isFromQueue && v.skill.kind !== 'taunt') {
+      if (!isFromQueue && v.skill.kind !== 'aegis') {
         actor.queue = [];
       }
       this.startSkillAction(
@@ -1396,19 +1573,45 @@ export class CombatSimulation implements CombatEngine {
     if (this.state.result !== 'running') {
       return this.reject('BATTLE_ENDED', 'Battle has already ended');
     }
+
+    const tick = this.state.tick;
+    const events: CombatEvent[] = [];
+
+    if (cmd.kind === 'set_team_auto') {
+      const seq = this.state.nextCommandSequence++;
+      this.recordedCommands.push({ tick, sequence: seq, command: cmd });
+      this.state.metrics.acceptedCommands += 1;
+      this.state.teamAutoMode = cmd.enabled;
+      this.emit(tick, 'command', { reason: cmd.enabled ? 'team_auto_on' : 'team_auto_off' }, events);
+      this.emit(tick, 'team_auto_changed', { reason: cmd.enabled ? 'on' : 'off' }, events);
+      this.invalidateForecastCache();
+      return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
+    }
+
     const actor = this.unitById(cmd.actorId);
     if (!actor) {
       return this.reject('UNKNOWN_ACTOR', `Unknown actor "${cmd.actorId}"`);
     }
-    if (actor.team !== 'ally') {
+    if (actor.team !== 'ally' || actor.aiControlled) {
       return this.reject('NOT_CONTROLLABLE', `Actor "${cmd.actorId}" is not player-controllable`);
     }
     if (!actor.alive) {
       return this.reject('ACTOR_DEAD', `Actor "${cmd.actorId}" is dead`);
     }
 
-    const tick = this.state.tick;
-    const events: CombatEvent[] = [];
+    if (cmd.kind === 'set_tactic') {
+      if (!Object.hasOwn(this.tuning.tactics, cmd.tacticId)) {
+        return this.reject('UNKNOWN_TACTIC', `Unknown tactic "${cmd.tacticId}"`);
+      }
+      const seq = this.state.nextCommandSequence++;
+      this.recordedCommands.push({ tick, sequence: seq, command: cmd });
+      this.state.metrics.acceptedCommands += 1;
+      actor.tacticId = cmd.tacticId;
+      this.emit(tick, 'command', { actorId: actor.id, reason: `tactic_${cmd.tacticId}` }, events);
+      this.emit(tick, 'tactic_changed', { actorId: actor.id, reason: cmd.tacticId }, events);
+      this.invalidateForecastCache();
+      return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
+    }
 
     if (cmd.kind === 'cancel') {
       if (cmd.lane === 'foreground') {
@@ -1473,6 +1676,9 @@ export class CombatSimulation implements CombatEngine {
       }
       this.emit(tick, 'command', { actorId: actor.id, reason: `queue_${cmd.command.kind}` }, events);
       actor.queue.push(cloneCommand(cmd.command));
+      if (this.state.teamAutoMode) {
+        actor.manualOverrideUntilTick = tick + 50;
+      }
       return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
     }
 
@@ -1530,6 +1736,10 @@ export class CombatSimulation implements CombatEngine {
       return this.reject(execRes.code, execRes.message);
     }
 
+    if (this.state.teamAutoMode) {
+      actor.manualOverrideUntilTick = tick + 50;
+    }
+
     this.refreshTargetsAndAggro(tick, events, true);
     this.invalidateForecastCache();
     return { ok: true, tick, sequence: seq, code: null, message: 'OK', events };
@@ -1561,6 +1771,18 @@ export class CombatSimulation implements CombatEngine {
       const res = this.executeImmediateQueuable(u, head, n, true, stepEvents);
       if (!res.ok) {
         this.emit(nextTick, 'order_failed', { actorId: u.id, reason: res.code }, stepEvents);
+      }
+    }
+
+    this.refreshTargetsAndAggro(nextTick, stepEvents, true);
+
+    // Tunable Allied AI (Team Auto Mode & aiControlled allied NPCs)
+    for (const u of this.state.units) {
+      if (u.team !== 'ally' || !u.alive || isUnitBrokenAt(u, n)) continue;
+      if (!u.aiControlled && !this.state.teamAutoMode) continue;
+      const aiCmd = decideAlliedAiCommand(u, this.state, this.tuning, this.arena);
+      if (aiCmd) {
+        this.executeImmediateQueuable(u, aiCmd, n, false, stepEvents);
       }
     }
 
@@ -1952,95 +2174,33 @@ export class CombatSimulation implements CombatEngine {
       };
     }
 
-    // Allied guard (§11.2, F-21, F-22): Only attacker & defender may pursue within leash
-    const canPursue = (actor.role === 'attacker' || actor.role === 'defender') && uCfg.leash > 0;
-    if (!canPursue) {
-      return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
-    }
-    if (actor.basicAction !== null) {
-      return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
-    }
-
-    const leash = { post: intent.post, radius: uCfg.leash };
-    const desiredGap = Math.max(50, uCfg.auto.range - 150);
-    let bestPath: Vec2[] | null = null;
-    let bestLen = Number.MAX_SAFE_INTEGER;
-    for (const enemy of this.state.units) {
-      if (enemy.team !== 'enemy' || !enemy.alive) continue;
-      const cands = generateRingCandidates(
-        actor,
-        enemy,
-        desiredGap,
-        uCfg.auto.trajectory,
-        uCfg.auto.range,
-        this.tuning,
-        this.arena,
-        this.state.obstacles,
-        solid,
-        this.state.units,
-        leash
-      );
-      if (cands.length === 0) continue;
-      // F-22: Constrain intermediate pursuit waypoints to stay inside the leash disk
-      const res = findContinuousPath(
-        startPos,
-        actor.body.radius,
-        cands,
-        this.arena,
-        this.state.obstacles,
-        solid,
-        clearance,
-        leash
-      );
-      if (res.reachable && res.length < bestLen) {
-        bestLen = res.length;
-        bestPath = res.path;
-      }
-    }
-    if (bestPath) {
-      return {
-        holding: false,
-        path: bestPath,
-        pathLength: bestLen,
-        fallbackTarget: null,
-        isFiniteOrder: false,
-        alreadyAtGoal: false,
-      };
-    }
-
-    // Outside leash with no eligible pursuit: return toward post
-    const leashSq = BigInt(uCfg.leash) * BigInt(uCfg.leash);
-    if (distSqBig(startPos, intent.post) > leashSq) {
-      const res = findContinuousPath(
-        startPos,
-        actor.body.radius,
-        [intent.post],
-        this.arena,
-        this.state.obstacles,
-        solid,
-        clearance
-      );
-      return {
-        holding: false,
-        path: res.reachable ? res.path : null,
-        pathLength: res.reachable ? res.length : null,
-        fallbackTarget: intent.post,
-        isFiniteOrder: false,
-        alreadyAtGoal: false,
-      };
-    }
-
+    // v5 Hold-by-default: allies never autonomously pursue in guard mode (only enemies guard/pursue)
     return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
   }
 
   // ==================== INTERNAL STEP HELPERS ====================
+
+  private getEffectiveMoveSpeed(u: UnitState): number {
+    const uCfg = this.tuning.units[u.unit];
+    let speed = uCfg.speed;
+    if (u.actions.aura && u.actions.aura.phase === 'channel') {
+      const auraSkill = this.tuning.skills[u.actions.aura.skillId];
+      if (auraSkill && auraSkill.kind === 'aegis' && auraSkill.moveSpeedBps !== undefined) {
+        speed = Math.max(1, roundDiv(speed * auraSkill.moveSpeedBps, 10000));
+      }
+    }
+    if (u.relentlessActive) {
+      speed = Math.max(1, roundDiv(speed * this.tuning.constants.relentlessAdvanceSpeedBps, 10000));
+    }
+    return speed;
+  }
 
   private refreshTauntMembership(tick: number, collector: CombatEvent[] | null): void {
     for (const u of this.state.units) {
       if (!u.alive || !u.actions.aura) continue;
       const aura = u.actions.aura;
       const skill = this.tuning.skills[aura.skillId];
-      if (!skill || skill.kind !== 'taunt') continue;
+      if (!skill || skill.kind !== 'aegis') continue;
       const prevSet = new Set(aura.footprint.kind === 'aura' ? aura.footprint.affectedIds : []);
       const nextAffected = getTauntAffectedEnemyIds(u, this.state.units, skill, this.state.obstacles);
       const nextSet = new Set(nextAffected);
@@ -2081,6 +2241,7 @@ export class CombatSimulation implements CombatEngine {
         }
       }
 
+      const heading = aura.lockedHeading ?? u.heading;
       aura.targetPos = { x: u.body.x, z: u.body.z };
       aura.footprint = {
         kind: 'aura',
@@ -2088,6 +2249,10 @@ export class CombatSimulation implements CombatEngine {
         radius: skill.range,
         originRadius: u.body.radius,
         affectedIds: nextAffected,
+        heading: { x: heading.x, z: heading.z },
+        shieldRadius: skill.shieldRadius ?? 1150,
+        pulseRange: skill.pulseRange ?? 2800,
+        degrees: 120,
       };
     }
   }
@@ -2154,7 +2319,7 @@ export class CombatSimulation implements CombatEngine {
         (u.movement.kind === 'focus' || u.movement.kind === 'kite') &&
         !this.unitById(u.movement.targetId)?.alive
       ) {
-        u.movement = { kind: 'guard', post: { x: u.body.x, z: u.body.z } };
+        u.movement = { kind: 'hold' };
         u.blockedTicks = 0;
         if (emitChanges) {
           this.emit(tick, 'order_completed', { actorId: u.id, reason: 'target_eliminated' }, collector);
@@ -2453,7 +2618,7 @@ export class CombatSimulation implements CombatEngine {
     const plan = this.planMovement(actor, intent);
     if (plan.alreadyAtGoal) {
       if (plan.isFiniteOrder) {
-        actor.movement = { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
+        actor.movement = actor.team === 'ally' ? { kind: 'hold' } : { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
         actor.blockedTicks = 0;
         this.emit(nextTick, 'order_completed', { actorId: actor.id, reason: intent.kind }, collector);
       } else {
@@ -2462,8 +2627,7 @@ export class CombatSimulation implements CombatEngine {
       return;
     }
 
-    const uCfg = this.tuning.units[actor.unit];
-    const speed = uCfg.speed;
+    const speed = this.getEffectiveMoveSpeed(actor);
     const solid = getSolidBodiesForActor(actor, this.state.units);
     const startPos: Vec2 = { x: actor.body.x, z: actor.body.z };
 
@@ -2507,8 +2671,15 @@ export class CombatSimulation implements CombatEngine {
     if (movedDist > 0) {
       this.state.metrics.units[actor.id].distanceMoved += movedDist;
       actor.blockedTicks = 0;
+      // Anti-kiting Relentless Advance: enemy melee builds pursuit surge when chasing unengaged
+      if (actor.team === 'enemy' && (actor.role === 'sentinel' || actor.role === 'hound')) {
+        actor.chaseTicks += 1;
+        if (actor.chaseTicks >= this.tuning.constants.relentlessAdvanceTicks) {
+          actor.relentlessActive = true;
+        }
+      }
       if (plan.isFiniteOrder && reachedGoal) {
-        actor.movement = { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
+        actor.movement = actor.team === 'ally' ? { kind: 'hold' } : { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
         this.emit(nextTick, 'order_completed', { actorId: actor.id, reason: intent.kind }, collector);
       }
     } else if (plan.fallbackTarget !== null || plan.path !== null) {
@@ -2522,7 +2693,7 @@ export class CombatSimulation implements CombatEngine {
         );
       }
       if (plan.isFiniteOrder && actor.blockedTicks >= this.tuning.constants.movementFailureTicks) {
-        actor.movement = { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
+        actor.movement = actor.team === 'ally' ? { kind: 'hold' } : { kind: 'guard', post: { x: actor.body.x, z: actor.body.z } };
         actor.blockedTicks = 0;
         this.emit(nextTick, 'order_failed', { actorId: actor.id, reason: 'movement_blocked' }, collector);
       }
@@ -2530,12 +2701,14 @@ export class CombatSimulation implements CombatEngine {
   }
 
   /**
-   * F-06: Exact facing priority (§5.1):
-   * 1. Active lockedHeading
-   * 2. Active unit-bound footprint victim
-   * 3. Eligible current basic target (basicAction !== null)
-   * 4. Actual movement direction
-   * 5. Previous heading
+   * Exact v5 facing priority (§2.1):
+   * 1. Active foreground lockedHeading
+   * 2. Active foreground unit-bound target
+   * 3. Active directional aura lockedHeading (Kurumi Aegis Bulwark)
+   * 4. Eligible current basic target (basicAction !== null)
+   * 5. Nonzero movement velocity
+   * 6. Idle ally threat-facing (nearest living enemy when holding with no basicAction)
+   * 7. Previous heading
    */
   private updateFacings(evalTick: number): void {
     for (const u of this.state.units) {
@@ -2556,7 +2729,12 @@ export class CombatSimulation implements CombatEngine {
             continue;
           }
         }
-        // Ground-point or self-area actions keep their heading fixed during cast/channel
+        continue;
+      }
+
+      const aura = u.actions.aura;
+      if (aura && aura.phase === 'channel' && aura.lockedHeading) {
+        u.heading = { x: aura.lockedHeading.x, z: aura.lockedHeading.z };
         continue;
       }
 
@@ -2573,6 +2751,26 @@ export class CombatSimulation implements CombatEngine {
 
       if (u.velocity.x !== 0 || u.velocity.z !== 0) {
         u.heading = normalize(u.velocity, u.heading);
+        continue;
+      }
+
+      if (u.team === 'ally' && u.movement.kind === 'hold' && u.basicAction === null) {
+        let nearest: UnitState | null = null;
+        let nearestDistSq = 0n;
+        for (const other of this.state.units) {
+          if (other.team !== 'enemy' || !other.alive) continue;
+          const d2 = distSqBig(u.body, other.body);
+          if (nearest === null || d2 < nearestDistSq) {
+            nearest = other;
+            nearestDistSq = d2;
+          }
+        }
+        if (nearest) {
+          u.heading = normalize(
+            { x: nearest.body.x - u.body.x, z: nearest.body.z - u.body.z },
+            u.heading
+          );
+        }
       }
     }
   }
@@ -2601,6 +2799,15 @@ export class CombatSimulation implements CombatEngine {
             center: { x: u.body.x, z: u.body.z },
             radius: skill.radius!,
             originRadius: u.body.radius,
+          };
+        } else if (skill.kind === 'cone' && fg.lockedHeading) {
+          fg.footprint = {
+            kind: 'cone',
+            origin: { x: u.body.x, z: u.body.z },
+            heading: { x: fg.lockedHeading.x, z: fg.lockedHeading.z },
+            range: skill.effectRange!,
+            originRadius: u.body.radius,
+            degrees: 90,
           };
         } else if (skill.kind === 'dash' && fg.targetPos) {
           const solid = getSolidBodiesForActor(u, this.state.units);
@@ -2666,6 +2873,248 @@ export class CombatSimulation implements CombatEngine {
     unit.statuses = remaining;
   }
 
+  private applyKnockbackAndWallSlam(
+    attacker: UnitState,
+    victim: UnitState,
+    victimBrokenBefore: boolean,
+    rawKb: number,
+    dir: Heading,
+    skillId: string | null,
+    displayName: string | null,
+    actionId: number | null,
+    tick: number,
+    collector: CombatEvent[] | null,
+    deliveryMeta?: { projectileId?: number | null; zoneId?: number | null; pulseIndex?: number | null }
+  ): void {
+    if (!victim.alive || rawKb <= 0) return;
+    const c = this.tuning.constants;
+    if (victim.knockbackStacks > 0 && tick >= victim.knockbackWindowUntilTick) {
+      victim.knockbackStacks = 0;
+    }
+
+    const brokenBps = victimBrokenBefore ? c.brokenKnockbackBps : 10000;
+    const relentlessBps = victim.relentlessActive ? c.relentlessAdvanceKbBps : 10000;
+    const drTable = [10000, 5000, 2500, 0] as const;
+    const usesDr = rawKb >= c.knockbackDrThresholdMm;
+    const drBps = usesDr ? drTable[Math.min(3, victim.knockbackStacks)] : 10000;
+
+    const effKb = Number(
+      (BigInt(rawKb) *
+        BigInt(c.baseWeight) *
+        BigInt(brokenBps) *
+        BigInt(relentlessBps) *
+        BigInt(drBps)) /
+        (BigInt(victim.weight) * 10000n * 10000n * 10000n)
+    );
+
+    if (usesDr) {
+      victim.knockbackStacks = Math.min(3, victim.knockbackStacks + 1);
+      victim.knockbackWindowUntilTick = tick + c.knockbackDrWindowTicks;
+    }
+    if (effKb <= 0) return;
+
+    const startPos: Vec2 = { x: victim.body.x, z: victim.body.z };
+    const dest: Vec2 = {
+      x: startPos.x + roundDiv(dir.x * effKb, 10000),
+      z: startPos.z + roundDiv(dir.z * effKb, 10000),
+    };
+    const solid = getSolidBodiesForActor(victim, this.state.units);
+    const stopPos = stepTowardPoint(
+      startPos,
+      dest,
+      effKb,
+      victim.body.radius,
+      this.arena,
+      this.state.obstacles,
+      solid
+    );
+    const actualMm = ceilSqrt(distSqBig(startPos, stopPos));
+
+    if (actualMm > 0) {
+      victim.body.x = stopPos.x;
+      victim.body.z = stopPos.z;
+      this.state.metrics.units[attacker.id].knockbacksDealt += 1;
+
+      // Dynamic telegraph shift for casting Sentinel Slam / Cleave
+      const vFg = victim.actions.foreground;
+      if (vFg && (vFg.phase === 'cast' || vFg.phase === 'channel')) {
+        const vSkill = this.tuning.skills[vFg.skillId];
+        if (vSkill.kind === 'selfArea') {
+          vFg.targetPos = { x: stopPos.x, z: stopPos.z };
+          vFg.footprint = {
+            kind: 'circle',
+            center: { x: stopPos.x, z: stopPos.z },
+            radius: vSkill.radius!,
+            originRadius: victim.body.radius,
+          };
+        } else if (vSkill.kind === 'cone' && vFg.lockedHeading) {
+          vFg.footprint = {
+            kind: 'cone',
+            origin: { x: stopPos.x, z: stopPos.z },
+            heading: { x: vFg.lockedHeading.x, z: vFg.lockedHeading.z },
+            range: vSkill.effectRange!,
+            originRadius: victim.body.radius,
+            degrees: 90,
+          };
+        }
+      }
+
+      this.emit(
+        tick,
+        'knockback',
+        {
+          actorId: attacker.id,
+          targetId: victim.id,
+          skillId,
+          displayName,
+          actionId,
+          pulseIndex: deliveryMeta?.pulseIndex ?? null,
+          projectileId: deliveryMeta?.projectileId ?? null,
+          zoneId: deliveryMeta?.zoneId ?? null,
+          from: { x: startPos.x, y: victim.body.y, z: startPos.z },
+          to: { x: stopPos.x, y: victim.body.y, z: stopPos.z },
+          amount: actualMm,
+          reason: usesDr ? 'heavy' : 'jolt',
+        },
+        collector
+      );
+    }
+
+    // Wall-slam bonus: rawKb >= wallSlamMinRawKbMm AND stopped early by >= wallSlamMinStoppedMm against obstacle/boundary
+    if (rawKb >= c.wallSlamMinRawKbMm && effKb - actualMm >= c.wallSlamMinStoppedMm) {
+      const probeDist = Math.max(2, Math.min(25, effKb - actualMm));
+      const probe: Vec2 = {
+        x: stopPos.x + roundDiv(dir.x * probeDist, 10000),
+        z: stopPos.z + roundDiv(dir.z * probeDist, 10000),
+      };
+      if (probe.x === stopPos.x && probe.z === stopPos.z) {
+        if (Math.abs(dir.x) >= Math.abs(dir.z)) probe.x += dir.x >= 0 ? 1 : -1;
+        else probe.z += dir.z >= 0 ? 1 : -1;
+      }
+
+      let hitObstacle: ObstacleState | null = null;
+      for (const obs of this.state.obstacles) {
+        if (obs.destroyed) continue;
+        if (bodyPenetratesObstacle(probe, victim.body.radius, obs)) {
+          hitObstacle = obs;
+          break;
+        }
+      }
+      const hitBoundary = !hitObstacle && !isBodyInArena(probe, victim.body.radius, this.arena);
+
+      if (hitObstacle || hitBoundary) {
+        const slamDmg = Math.max(1, Math.floor((c.wallSlamDamageBase * c.baseWeight) / victim.weight));
+        const slamBrk = Math.max(1, Math.floor((c.wallSlamBreakBase * c.baseWeight) / victim.weight));
+        this.state.metrics.units[attacker.id].wallSlamsDealt += 1;
+
+        this.emit(
+          tick,
+          'wall_slam',
+          {
+            actorId: attacker.id,
+            targetId: victim.id,
+            obstacleId: hitObstacle ? hitObstacle.id : null,
+            skillId,
+            displayName: 'Wall Slam',
+            actionId,
+            pulseIndex: deliveryMeta?.pulseIndex ?? null,
+            projectileId: deliveryMeta?.projectileId ?? null,
+            zoneId: deliveryMeta?.zoneId ?? null,
+            to: unitCenter3(victim),
+            contact: hitObstacle ? 'obstacle' : 'boundary',
+            contactId: hitObstacle ? hitObstacle.id : null,
+            damage: slamDmg,
+            breakDamage: slamBrk,
+            visual: 'area_impact',
+          },
+          collector
+        );
+
+        this.applyDamageToTarget(
+          attacker,
+          victim,
+          slamDmg,
+          slamBrk,
+          'clear',
+          null,
+          true,
+          skillId,
+          'Wall Slam',
+          actionId,
+          tick,
+          collector,
+          deliveryMeta,
+          { isWallSlam: true }
+        );
+
+        if (hitObstacle && hitObstacle.maxHp > 0 && c.wallSlamObstacleDamage > 0) {
+          this.applyObstacleDamage(
+            attacker.id,
+            hitObstacle,
+            c.wallSlamObstacleDamage,
+            skillId,
+            'Wall Slam',
+            actionId,
+            tick,
+            collector,
+            deliveryMeta
+          );
+        }
+      }
+    }
+  }
+
+  private applyCastPushback(
+    attacker: UnitState,
+    victim: UnitState,
+    rawPb: number,
+    skillId: string | null,
+    displayName: string | null,
+    _actionId: number | null,
+    tick: number,
+    collector: CombatEvent[] | null,
+    deliveryMeta?: { projectileId?: number | null; zoneId?: number | null; pulseIndex?: number | null }
+  ): void {
+    if (!victim.alive || rawPb <= 0) return;
+    const fg = victim.actions.foreground;
+    if (!fg || fg.phase !== 'cast' || fg.totalTicks === null || fg.remainingTicks === null) return;
+
+    const c = this.tuning.constants;
+    const vSkill = this.tuning.skills[fg.skillId];
+    if (!vSkill) return;
+
+    const scaledPb = Math.floor((rawPb * c.baseWeight) / victim.weight);
+    const drTable = [10000, 5000, 2500, 0] as const;
+    const drBps = drTable[Math.min(3, fg.castPushbackHits)];
+    const cap = Math.floor((vSkill.castTicks * c.castPushbackCapBps) / 10000);
+    const applied = Math.min(Math.max(0, cap - fg.castPushbackTotal), Math.floor((scaledPb * drBps) / 10000));
+    if (applied <= 0) return;
+
+    fg.totalTicks += applied;
+    fg.remainingTicks += applied;
+    fg.castPushbackTotal += applied;
+    fg.castPushbackHits += 1;
+    this.state.metrics.units[attacker.id].castPushbackTicksDealt += applied;
+
+    this.emit(
+      tick,
+      'cast_pushback',
+      {
+        actorId: attacker.id,
+        targetId: victim.id,
+        skillId,
+        displayName,
+        actionId: fg.instanceId,
+        pulseIndex: deliveryMeta?.pulseIndex ?? null,
+        projectileId: deliveryMeta?.projectileId ?? null,
+        zoneId: deliveryMeta?.zoneId ?? null,
+        amount: applied,
+        reason: fg.skillId,
+      },
+      collector
+    );
+  }
+
   private applyDamageToTarget(
     attacker: UnitState,
     victim: UnitState,
@@ -2679,15 +3128,67 @@ export class CombatSimulation implements CombatEngine {
     actionId: number | null,
     tick: number,
     collector: CombatEvent[] | null,
-    deliveryMeta?: { projectileId?: number | null; zoneId?: number | null; pulseIndex?: number | null }
-  ): { appliedDamage: number; appliedBreak: number; killed: boolean; broke: boolean } {
+    deliveryMeta?: { projectileId?: number | null; zoneId?: number | null; pulseIndex?: number | null },
+    impactMeta?: {
+      attackOriginXZ?: Vec2;
+      rawKnockbackMm?: number;
+      knockbackDir?: Heading;
+      rawCastPushbackTicks?: number;
+      isWallSlam?: boolean;
+      forceAegisBlocked?: boolean;
+    }
+  ): { appliedDamage: number; appliedBreak: number; killed: boolean; broke: boolean; aegisBlocked: boolean } {
     // Boundary housekeeping already expired statuses due at `tick` in phase 2
     const victimBrokenBefore = isUnitBrokenAt(victim, tick);
     const vulnBps = getVulnerabilityBpsAt(victim, tick);
     const isCovered = trajectory === 'covered';
 
+    // Directional Aegis Bulwark frontal mitigation & Counter-Bash charge synergy
+    let effBaseDamage = baseDamage;
+    let effBaseBreak = baseBreak;
+    let aegisBlocked = false;
+    if (!impactMeta?.isWallSlam && victim.actions.aura && victim.actions.aura.phase === 'channel') {
+      const auraSkill = this.tuning.skills[victim.actions.aura.skillId];
+      const blockedByFront =
+        auraSkill &&
+        auraSkill.kind === 'aegis' &&
+        (impactMeta?.forceAegisBlocked ||
+          (impactMeta?.attackOriginXZ !== undefined &&
+            isAttackBlockedByAegis(victim, impactMeta.attackOriginXZ, this.tuning).blocked));
+      if (blockedByFront && auraSkill) {
+        aegisBlocked = true;
+        effBaseDamage =
+          effBaseDamage > 0
+            ? Math.max(1, Math.floor((effBaseDamage * (auraSkill.frontDamageBps ?? 5000)) / 10000))
+            : 0;
+        effBaseBreak = Math.floor((effBaseBreak * (auraSkill.frontBreakBps ?? 5000)) / 10000);
+
+        const maxCharges = auraSkill.maxAegisCharges ?? 3;
+        victim.aegisCharges = Math.min(maxCharges, victim.aegisCharges + 1);
+        const cdRed = auraSkill.blockReduceECooldownTicks ?? 25;
+        victim.readyTicks.E = Math.max(tick, victim.readyTicks.E - cdRed);
+        this.state.metrics.units[victim.id].aegisBlocks += 1;
+
+        this.emit(
+          tick,
+          'aegis_block',
+          {
+            actorId: victim.id,
+            targetId: attacker.id,
+            skillId: victim.actions.aura.skillId,
+            displayName: victim.actions.aura.displayName,
+            actionId: victim.actions.aura.instanceId,
+            amount: victim.aegisCharges,
+            to: unitCenter3(victim),
+            visual: 'taunt_ring',
+          },
+          collector
+        );
+      }
+    }
+
     const rawDamage = calculateDamage(
-      baseDamage,
+      effBaseDamage,
       isCovered,
       victimBrokenBefore,
       vulnBps,
@@ -2696,7 +3197,7 @@ export class CombatSimulation implements CombatEngine {
     const appliedDamage = Math.min(victim.resources.hp, rawDamage);
     const appliedBreak = victimBrokenBefore
       ? 0
-      : Math.min(victim.resources.maxBreak - victim.resources.break, baseBreak);
+      : Math.min(victim.resources.maxBreak - victim.resources.break, effBaseBreak);
 
     victim.resources.hp -= appliedDamage;
     victim.resources.break += appliedBreak;
@@ -2713,6 +3214,10 @@ export class CombatSimulation implements CombatEngine {
 
     if (attacker.team === 'ally' && victim.team === 'enemy' && appliedDamage > 0) {
       victim.threat[attacker.id] = (victim.threat[attacker.id] ?? 0) + appliedDamage;
+    }
+    if (attacker.team === 'enemy') {
+      attacker.chaseTicks = 0;
+      attacker.relentlessActive = false;
     }
 
     this.emit(
@@ -2749,10 +3254,12 @@ export class CombatSimulation implements CombatEngine {
         projectileId: deliveryMeta?.projectileId ?? null,
         zoneId: deliveryMeta?.zoneId ?? null,
       });
-      return { appliedDamage, appliedBreak, killed: true, broke: false };
+      return { appliedDamage, appliedBreak, killed: true, broke: false, aegisBlocked };
     }
 
+    let broke = false;
     if (!victimBrokenBefore && victim.resources.break >= victim.resources.maxBreak) {
+      broke = true;
       victim.resources.break = victim.resources.maxBreak;
       const untilTick = tick + this.tuning.constants.brokenDurationTicks;
       victim.statuses.push({
@@ -2785,8 +3292,13 @@ export class CombatSimulation implements CombatEngine {
         this.cancelAura(victim, tick, 'skill_cancel', 'broken', collector);
       }
       victim.queue = [];
-      victim.movement = { kind: 'guard', post: { x: victim.body.x, z: victim.body.z } };
+      victim.movement =
+        victim.team === 'ally'
+          ? { kind: 'hold' }
+          : { kind: 'guard', post: { x: victim.body.x, z: victim.body.z } };
       victim.blockedTicks = 0;
+      victim.chaseTicks = 0;
+      victim.relentlessActive = false;
 
       this.emit(
         tick,
@@ -2808,10 +3320,47 @@ export class CombatSimulation implements CombatEngine {
         },
         collector
       );
-      return { appliedDamage, appliedBreak, killed: false, broke: true };
     }
 
-    return { appliedDamage, appliedBreak, killed: false, broke: false };
+    // Apply Knockback + Wall-Slam and Cast Pushback if victim survived & attack was not blocked by frontal Aegis
+    if (victim.alive && !aegisBlocked && !impactMeta?.isWallSlam) {
+      const rawKb = impactMeta?.rawKnockbackMm ?? 0;
+      if (rawKb > 0) {
+        const kbOrigin = impactMeta?.attackOriginXZ ?? attacker.body;
+        const kbDir =
+          impactMeta?.knockbackDir ??
+          normalize({ x: victim.body.x - kbOrigin.x, z: victim.body.z - kbOrigin.z }, attacker.heading);
+        this.applyKnockbackAndWallSlam(
+          attacker,
+          victim,
+          victimBrokenBefore,
+          rawKb,
+          kbDir,
+          skillId,
+          displayName,
+          actionId,
+          tick,
+          collector,
+          deliveryMeta
+        );
+      }
+      const rawPb = impactMeta?.rawCastPushbackTicks ?? 0;
+      if (victim.alive && !broke && rawPb > 0) {
+        this.applyCastPushback(
+          attacker,
+          victim,
+          rawPb,
+          skillId,
+          displayName,
+          actionId,
+          tick,
+          collector,
+          deliveryMeta
+        );
+      }
+    }
+
+    return { appliedDamage, appliedBreak, killed: !victim.alive, broke, aegisBlocked };
   }
 
   private killUnit(
@@ -2839,6 +3388,9 @@ export class CombatSimulation implements CombatEngine {
     victim.statuses = [];
     victim.queue = [];
     victim.movement = { kind: 'hold' };
+    victim.aegisCharges = 0;
+    victim.chaseTicks = 0;
+    victim.relentlessActive = false;
     this.state.metrics.units[victim.id].deaths += 1;
 
     if (victim.actions.foreground) {
@@ -3164,7 +3716,17 @@ export class CombatSimulation implements CombatEngine {
             fg.displayName,
             fg.instanceId,
             nextTick,
-            collector
+            collector,
+            undefined,
+            {
+              attackOriginXZ: pending.from,
+              rawKnockbackMm: skill.knockbackMm,
+              knockbackDir: normalize(
+                { x: victim.body.x - pending.from.x, z: victim.body.z - pending.from.z },
+                fg.lockedHeading ?? actor.heading
+              ),
+              rawCastPushbackTicks: skill.castPushbackTicks,
+            }
           );
         }
         continue;
@@ -3209,6 +3771,10 @@ export class CombatSimulation implements CombatEngine {
       };
       const zoneId = this.state.nextZoneId++;
       const totalDur = del.travelTicks + del.activeTicks;
+      const empoweredCharges = skill.kind === 'interrupt' && actor.aegisCharges > 0 ? actor.aegisCharges : 0;
+      if (empoweredCharges > 0) {
+        actor.aegisCharges = 0;
+      }
       const zone: ActiveZoneState = {
         id: zoneId,
         actorId: actor.id,
@@ -3224,6 +3790,7 @@ export class CombatSimulation implements CombatEngine {
         endTick: nextTick + totalDur,
         remainingTicks: totalDur,
         hitIds: [],
+        ...(empoweredCharges > 0 ? { empoweredCharges } : {}),
       };
       this.state.activeZones.push(zone);
 
@@ -3285,6 +3852,10 @@ export class CombatSimulation implements CombatEngine {
             };
       const zoneId = this.state.nextZoneId++;
       const totalDur = del.travelTicks + del.activeTicks;
+      const empoweredCharges = skill.kind === 'interrupt' && actor.aegisCharges > 0 ? actor.aegisCharges : 0;
+      if (empoweredCharges > 0) {
+        actor.aegisCharges = 0;
+      }
       const zone: ActiveZoneState = {
         id: zoneId,
         actorId: actor.id,
@@ -3300,6 +3871,7 @@ export class CombatSimulation implements CombatEngine {
         endTick: nextTick + totalDur,
         remainingTicks: totalDur,
         hitIds: [],
+        ...(empoweredCharges > 0 ? { empoweredCharges } : {}),
       };
       this.state.activeZones.push(zone);
 
@@ -3642,6 +4214,8 @@ export class CombatSimulation implements CombatEngine {
 
       const directBottom = this.tuning.constants.directGroundHeight - proj.radius;
       const contactedBoxId = step.contact === 'obstacle' ? step.contactId : null;
+      const occludingShieldUnit =
+        step.contact === 'shield' && step.contactId ? (this.unitById(step.contactId) ?? null) : null;
       const impactXZ: Vec2 = { x: step.nextPos.x, z: step.nextPos.z };
       const recipients = collectBurstRecipients(
         impactXZ,
@@ -3653,7 +4227,8 @@ export class CombatSimulation implements CombatEngine {
         contactedBoxId,
         obsDmg > 0,
         this.state.units,
-        this.state.obstacles
+        this.state.obstacles,
+        occludingShieldUnit
       );
 
       const impactTraj: TrajectoryResult =
@@ -3767,9 +4342,39 @@ export class CombatSimulation implements CombatEngine {
             },
             collector
           );
+          if (skill.castPushbackTicks > 0) {
+            const originXZ: Vec2 = { x: proj.start.x, z: proj.start.z };
+            const blocked =
+              (step.contact === 'shield' && step.contactId === v.id) ||
+              isAttackBlockedByAegis(v, originXZ, this.tuning).blocked;
+            if (!blocked) {
+              this.applyCastPushback(
+                attacker,
+                v,
+                skill.castPushbackTicks,
+                proj.skillId,
+                displayName,
+                proj.actionId,
+                nextTick,
+                collector,
+                meta
+              );
+            }
+          }
         } else {
           const dmg = proj.source === 'skill' && skill ? skill.damage! : uCfg.auto.damage;
           const brk = proj.source === 'skill' && skill ? skill.break! : uCfg.auto.break;
+          const rawKb = proj.source === 'skill' && skill ? skill.knockbackMm : uCfg.auto.knockbackMm;
+          const rawPb = proj.source === 'skill' && skill ? skill.castPushbackTicks : uCfg.auto.castPushbackTicks;
+          const originXZ: Vec2 | undefined =
+            proj.type === 'direct' ? { x: proj.start.x, z: proj.start.z } : undefined;
+          const kbDir =
+            proj.type === 'direct'
+              ? normalize(
+                  { x: proj.aim.x - proj.start.x, z: proj.aim.z - proj.start.z },
+                  normalize({ x: v.body.x - impactXZ.x, z: v.body.z - impactXZ.z }, attacker.heading)
+                )
+              : normalize({ x: v.body.x - impactXZ.x, z: v.body.z - impactXZ.z }, attacker.heading);
           this.applyDamageToTarget(
             attacker,
             v,
@@ -3783,7 +4388,14 @@ export class CombatSimulation implements CombatEngine {
             proj.actionId,
             nextTick,
             collector,
-            meta
+            meta,
+            {
+              attackOriginXZ: originXZ,
+              rawKnockbackMm: rawKb,
+              knockbackDir: kbDir,
+              rawCastPushbackTicks: rawPb,
+              forceAegisBlocked: step.contact === 'shield' && step.contactId === v.id,
+            }
           );
         }
       }
@@ -3906,10 +4518,17 @@ export class CombatSimulation implements CombatEngine {
 
       for (const v of recipients.units) {
         if (!v.alive) continue;
+        const zoneFallbackH = zone.footprint.kind === 'cone' ? zone.footprint.heading : attacker.heading;
+        const kbDir = normalize(
+          { x: v.body.x - zoneOrigin.x, z: v.body.z - zoneOrigin.z },
+          zoneFallbackH
+        );
         if (zone.source === 'skill' && skill && skill.kind === 'positionalMelee') {
           const cls = classifyPosition(v.body, v.heading, zoneOrigin);
           const dmg = cls === 'rear' ? skill.rearDamage! : cls === 'flank' ? skill.flankDamage! : skill.damage!;
           const brk = cls === 'rear' ? skill.rearBreak! : cls === 'flank' ? skill.flankBreak! : skill.break!;
+          const rawKb = cls === 'rear' ? (skill.rearKnockbackMm ?? skill.knockbackMm) : skill.knockbackMm;
+          const rawPb = cls === 'rear' ? (skill.rearCastPushbackTicks ?? skill.castPushbackTicks) : skill.castPushbackTicks;
           this.applyDamageToTarget(
             attacker,
             v,
@@ -3923,14 +4542,24 @@ export class CombatSimulation implements CombatEngine {
             zone.actionId,
             nextTick,
             collector,
-            meta
+            meta,
+            {
+              attackOriginXZ: zoneOrigin,
+              rawKnockbackMm: rawKb,
+              knockbackDir: kbDir,
+              rawCastPushbackTicks: rawPb,
+            }
           );
         } else if (zone.source === 'skill' && skill && skill.kind === 'interrupt') {
+          const charges = zone.empoweredCharges ?? 0;
+          const dmg = skill.damage! + charges * (skill.chargeBonusDamage ?? 0);
+          const brk = skill.break! + charges * (skill.chargeBonusBreak ?? 0);
+          const rawKb = skill.knockbackMm + charges * (skill.chargeBonusKnockbackMm ?? 0);
           const res = this.applyDamageToTarget(
             attacker,
             v,
-            skill.damage!,
-            skill.break!,
+            dmg,
+            brk,
             'clear',
             null,
             true,
@@ -3939,14 +4568,22 @@ export class CombatSimulation implements CombatEngine {
             zone.actionId,
             nextTick,
             collector,
-            meta
+            meta,
+            {
+              attackOriginXZ: zoneOrigin,
+              rawKnockbackMm: rawKb,
+              knockbackDir: kbDir,
+              rawCastPushbackTicks: skill.castPushbackTicks,
+            }
           );
-          if (!res.killed && !res.broke) {
+          if (!res.killed && !res.broke && v.alive) {
             this.applyInterruptToTarget(attacker, v, zone.skillId!, zone.actionId!, nextTick, collector, meta);
           }
         } else {
           const dmg = zone.source === 'skill' && skill ? skill.damage! : uCfg.auto.damage;
           const brk = zone.source === 'skill' && skill ? skill.break! : uCfg.auto.break;
+          const rawKb = zone.source === 'skill' && skill ? skill.knockbackMm : uCfg.auto.knockbackMm;
+          const rawPb = zone.source === 'skill' && skill ? skill.castPushbackTicks : uCfg.auto.castPushbackTicks;
           this.applyDamageToTarget(
             attacker,
             v,
@@ -3960,7 +4597,13 @@ export class CombatSimulation implements CombatEngine {
             zone.actionId,
             nextTick,
             collector,
-            meta
+            meta,
+            {
+              attackOriginXZ: zoneOrigin,
+              rawKnockbackMm: rawKb,
+              knockbackDir: kbDir,
+              rawCastPushbackTicks: rawPb,
+            }
           );
         }
       }
@@ -4047,6 +4690,8 @@ export class CombatSimulation implements CombatEngine {
       if (!tgt || !tgt.alive) continue;
 
       if (u.basicAction === 'heal' && uCfg.autoHeal) {
+        // Anti-kiting (§3.5): Stationary ranged basic fire — cannot launch while moving in Phase 3
+        if (u.velocity.x !== 0 || u.velocity.z !== 0) continue;
         const del = uCfg.autoHeal.delivery;
         u.nextAutoTick = stepStartTick + uCfg.auto.intervalTicks;
         if (tgt.id !== u.id) {
@@ -4138,16 +4783,28 @@ export class CombatSimulation implements CombatEngine {
       );
       if (!chk.eligible) continue;
 
+      const del = uCfg.auto.delivery;
+      // Anti-kiting (§3.5): Direct ranged basics require being stationary in Phase 3
+      if (del.type === 'direct' && (u.velocity.x !== 0 || u.velocity.z !== 0)) continue;
+
       u.nextAutoTick = stepStartTick + uCfg.auto.intervalTicks;
-      u.heading = normalize({ x: tgt.body.x - u.body.x, z: tgt.body.z - u.body.z }, u.heading);
+      if (u.team === 'enemy') {
+        u.chaseTicks = 0;
+        u.relentlessActive = false;
+      }
+      // Preserve directional Aegis heading on Kurumi even when performing basic melee swings
+      const hasLockedAegis = u.actions.aura?.phase === 'channel' && u.actions.aura.lockedHeading !== null;
+      const attackHeading = normalize({ x: tgt.body.x - u.body.x, z: tgt.body.z - u.body.z }, u.heading);
+      if (!hasLockedAegis) {
+        u.heading = attackHeading;
+      }
       this.state.metrics.units[u.id].autoAttacks += 1;
 
-      const del = uCfg.auto.delivery;
       if (del.type === 'swing') {
         const fp: Extract<Footprint, { kind: 'cone' }> = {
           kind: 'cone',
           origin: { x: u.body.x, z: u.body.z },
-          heading: { x: u.heading.x, z: u.heading.z },
+          heading: { x: attackHeading.x, z: attackHeading.z },
           range: uCfg.auto.range,
           originRadius: u.body.radius,
           degrees: 90,
@@ -4371,15 +5028,18 @@ export class CombatSimulation implements CombatEngine {
       if (aura && aura.phase === 'channel') {
         const skill = this.tuning.skills[aura.skillId];
         aura.elapsedTicks += 1;
+        if (aura.totalTicks !== null) {
+          aura.remainingTicks = Math.max(0, aura.totalTicks - aura.elapsedTicks);
+        }
         const affected = aura.footprint.kind === 'aura' ? aura.footprint.affectedIds : [];
 
         const uMetrics = this.state.metrics.units[u.id];
         uMetrics.tauntActiveTicks += 1;
         uMetrics.forcedAggroEnemyTicks += affected.length;
 
-        const interval = skill.pulseIntervalTicks ?? 10;
+        const interval = skill.pulseIntervalTicks ?? 40;
         if (aura.elapsedTicks % interval === 0) {
-          const pulseThreat = skill.pulseThreat ?? 25;
+          const pulseThreat = skill.pulseThreat ?? 35;
           for (const eid of affected) {
             const enemy = this.unitById(eid);
             if (enemy && enemy.alive) {
@@ -4387,7 +5047,48 @@ export class CombatSimulation implements CombatEngine {
             }
           }
           aura.pulsesCompleted += 1;
-          aura.nextPulseTick = aura.startedTick + (aura.pulsesCompleted + 1) * interval;
+          aura.nextPulseTick =
+            aura.totalTicks !== null && aura.elapsedTicks >= aura.totalTicks
+              ? null
+              : aura.startedTick + (aura.pulsesCompleted + 1) * interval;
+
+          // Directional 120° kinetic pulse (damage, Break, knockback, cast pushback & cover damage)
+          const heading = aura.lockedHeading ?? u.heading;
+          const pulseRange = skill.pulseRange ?? 2800;
+          const pulseFullR = u.body.radius + pulseRange;
+          const pulseFp: Footprint = {
+            kind: 'cone',
+            origin: { x: u.body.x, z: u.body.z },
+            heading: { x: heading.x, z: heading.z },
+            range: pulseRange,
+            originRadius: u.body.radius,
+            degrees: 120,
+          };
+          const pulseVictims: UnitState[] = [];
+          for (const enemy of this.state.units) {
+            if (!enemy.alive || enemy.team === u.team) continue;
+            if (!diskOverlaps120DegSector(u.body, heading, pulseFullR, enemy.body, enemy.body.radius)) continue;
+            if (!hasGroundLOS(u.body, enemy.body, this.state.obstacles)) continue;
+            pulseVictims.push(enemy);
+          }
+
+          this.emit(
+            nextTick,
+            'aegis_pulse',
+            {
+              actorId: u.id,
+              skillId: aura.skillId,
+              displayName: aura.displayName,
+              actionId: aura.instanceId,
+              pulseIndex: aura.pulsesCompleted - 1,
+              amount: pulseThreat,
+              from: unitCenter3(u),
+              footprint: pulseFp,
+              visual: 'cone_impact',
+              relatedIds: pulseVictims.map((v) => v.id),
+            },
+            collector
+          );
           this.emit(
             nextTick,
             'taunt_pulse',
@@ -4396,6 +5097,7 @@ export class CombatSimulation implements CombatEngine {
               skillId: aura.skillId,
               displayName: aura.displayName,
               actionId: aura.instanceId,
+              pulseIndex: aura.pulsesCompleted - 1,
               amount: pulseThreat,
               from: unitCenter3(u),
               footprint: aura.footprint,
@@ -4404,6 +5106,55 @@ export class CombatSimulation implements CombatEngine {
             },
             collector
           );
+
+          for (const v of pulseVictims) {
+            if (!v.alive) continue;
+            const kbDir = normalize({ x: v.body.x - u.body.x, z: v.body.z - u.body.z }, heading);
+            this.applyDamageToTarget(
+              u,
+              v,
+              skill.damage ?? 16,
+              skill.break ?? 10,
+              'clear',
+              null,
+              true,
+              aura.skillId,
+              aura.displayName,
+              aura.instanceId,
+              nextTick,
+              collector,
+              { pulseIndex: aura.pulsesCompleted - 1 },
+              {
+                attackOriginXZ: u.body,
+                rawKnockbackMm: skill.knockbackMm,
+                knockbackDir: kbDir,
+                rawCastPushbackTicks: skill.castPushbackTicks,
+              }
+            );
+          }
+
+          if ((skill.obstacleDamage ?? 0) > 0) {
+            for (const obs of this.state.obstacles) {
+              if (obs.destroyed || obs.maxHp <= 0) continue;
+              if (!boxOverlaps120DegSector(u.body, heading, pulseFullR, obs)) continue;
+              if (!hasGroundLOSToBox(u.body, obs, this.state.obstacles)) continue;
+              this.applyObstacleDamage(
+                u.id,
+                obs,
+                skill.obstacleDamage!,
+                aura.skillId,
+                aura.displayName,
+                aura.instanceId,
+                nextTick,
+                collector,
+                { pulseIndex: aura.pulsesCompleted - 1 }
+              );
+            }
+          }
+        }
+
+        if (aura.totalTicks !== null && aura.elapsedTicks >= aura.totalTicks && u.actions.aura === aura) {
+          this.cancelAura(u, nextTick, 'skill_end', 'expired', collector);
         }
       }
     }
@@ -4414,6 +5165,9 @@ export class CombatSimulation implements CombatEngine {
     for (const u of this.state.units) {
       if (!u.alive) continue;
       this.expireUnitStatusesAt(u, newTick, collector);
+      if (u.knockbackStacks > 0 && newTick >= u.knockbackWindowUntilTick) {
+        u.knockbackStacks = 0;
+      }
     }
 
     const regenDue = newTick % this.tuning.constants.energyRegenInterval === 0;
@@ -4510,11 +5264,12 @@ export class CombatSimulation implements CombatEngine {
         const sCfg = this.tuning.skills[sid];
         const readyTick = u.readyTicks[slot];
         const cdRem = Math.max(0, readyTick - T);
-        const affordable = u.resources.energy >= sCfg.energy;
         const active =
-          (sCfg.kind === 'taunt' && u.actions.aura?.skillId === sid) ||
-          (sCfg.kind !== 'taunt' && u.actions.foreground?.skillId === sid);
-        const laneFree = sCfg.kind === 'taunt' ? u.actions.aura === null : u.actions.foreground === null;
+          (sCfg.kind === 'aegis' && u.actions.aura?.skillId === sid) ||
+          (sCfg.kind !== 'aegis' && u.actions.foreground?.skillId === sid);
+        const energyCost = sCfg.kind === 'aegis' && active ? (sCfg.reorientEnergy ?? 6) : sCfg.energy;
+        const affordable = u.resources.energy >= energyCost;
+        const laneFree = sCfg.kind === 'aegis' ? true : u.actions.foreground === null;
         const enabled = u.team === 'enemy' || !this.state.options.disableSkills;
         const ready =
           this.state.result === 'running' &&
@@ -4531,7 +5286,7 @@ export class CombatSimulation implements CombatEngine {
           displayName: sCfg.displayName,
           readyTick,
           cooldownRemainingTicks: cdRem,
-          energyCost: sCfg.energy,
+          energyCost,
           affordable,
           ready,
           active,
@@ -4586,8 +5341,9 @@ export class CombatSimulation implements CombatEngine {
     });
 
     return {
-      schemaVersion: 4,
-      ruleset: 'tactical-v4',
+      schemaVersion: 5,
+      ruleset: 'tactical-v5',
+      teamAutoMode: this.state.teamAutoMode,
       scenarioId: this.scenario.id,
       scenarioName: this.scenario.displayName,
       tick: T,
@@ -4624,14 +5380,17 @@ export class CombatSimulation implements CombatEngine {
       events: recentEvents,
       visualEvents,
       metrics: cloneMetrics(this.state.metrics),
-      options: { disableSkills: Boolean(this.state.options.disableSkills) },
+      options: {
+        disableSkills: Boolean(this.state.options.disableSkills),
+        ...(this.state.options.teamAutoMode ? { teamAutoMode: true } : {}),
+      },
     };
   }
 
   preview(rawCommand: CombatCommand): PreviewResult {
     const baseFail = (
       code: CommandError,
-      actorId = typeof rawCommand?.actorId === 'string' ? rawCommand.actorId : '',
+      actorId = 'actorId' in rawCommand && typeof rawCommand.actorId === 'string' ? rawCommand.actorId : '',
       extra: Partial<PreviewResult> = {}
     ): PreviewResult => ({
       ok: false,
@@ -4668,10 +5427,18 @@ export class CombatSimulation implements CombatEngine {
     if (shapeErr) return baseFail('SYNTAX_ERROR');
 
     if (this.state.result !== 'running') return baseFail('BATTLE_ENDED');
+    if (rawCommand.kind === 'set_team_auto') {
+      return { ...baseFail('SYNTAX_ERROR', ''), ok: true, code: null };
+    }
     const actor = this.unitById(rawCommand.actorId);
     if (!actor) return baseFail('UNKNOWN_ACTOR');
-    if (actor.team !== 'ally') return baseFail('NOT_CONTROLLABLE');
+    if (actor.team !== 'ally' || actor.aiControlled) return baseFail('NOT_CONTROLLABLE');
     if (!actor.alive) return baseFail('ACTOR_DEAD');
+
+    if (rawCommand.kind === 'set_tactic') {
+      if (!Object.hasOwn(this.tuning.tactics, rawCommand.tacticId)) return baseFail('UNKNOWN_TACTIC');
+      return { ...baseFail('SYNTAX_ERROR', actor.id), ok: true, code: null };
+    }
 
     if (rawCommand.kind === 'queue') {
       if (isUnitBrokenAt(actor, this.state.tick)) return baseFail('ACTOR_BROKEN');
@@ -4956,13 +5723,22 @@ export class CombatSimulation implements CombatEngine {
       return baseFail(v.ok ? 'UNKNOWN_SKILL' : v.code, actor.id, extra);
     }
 
-    const energyAfter = v.idempotentAura ? actor.resources.energy : actor.resources.energy - skill.energy;
-    const readyTick = v.idempotentAura ? actor.readyTicks[cmd.slot] : T + skill.cooldownTicks;
+    const energyCost = v.reorientAegis ? (skill.reorientEnergy ?? 6) : skill.energy;
+    const cooldownCost =
+      skill.kind === 'aegis'
+        ? (skill.reorientCooldownTicks ?? 30)
+        : skill.cooldownTicks;
+    const energyAfter = actor.resources.energy - energyCost;
+    const readyTick = T + cooldownCost;
     const castEndTick = T + skill.castTicks;
-    const pulseTicks = skill.kind === 'taunt' ? [] : skill.pulseTicks.map((p) => T + skill.castTicks + p);
+    const pulseTicks = skill.kind === 'aegis' ? [] : skill.pulseTicks.map((p) => T + skill.castTicks + p);
 
-    if (skill.delivery.type === 'aura') {
-      const fp = this.buildInitialFootprint(actor, skill, v.targetUnit, v.targetPos, null, true);
+    if (skill.delivery.type === 'aegis') {
+      const aegisHeading =
+        v.targetPos && (v.targetPos.x !== actor.body.x || v.targetPos.z !== actor.body.z)
+          ? normalize({ x: v.targetPos.x - actor.body.x, z: v.targetPos.z - actor.body.z }, actor.heading)
+          : actor.heading;
+      const fp = this.buildInitialFootprint(actor, skill, v.targetUnit, v.targetPos, aegisHeading, true);
       const affectedIds = fp.kind === 'aura' ? [...fp.affectedIds] : [];
       const terrain: PreviewTerrain = {
         trajectoryKind: skill.trajectory,
@@ -5134,12 +5910,15 @@ export class CombatSimulation implements CombatEngine {
 
   exportReplay(): CombatReplay {
     return {
-      schemaVersion: 4,
-      ruleset: 'tactical-v4',
+      schemaVersion: 5,
+      ruleset: 'tactical-v5',
       replayVersion: 2,
       tuning: JSON.parse(JSON.stringify(this.tuning)) as TuningConfig,
       scenario: JSON.parse(JSON.stringify(this.scenario)) as ScenarioConfig,
-      options: { disableSkills: Boolean(this.state.options.disableSkills) },
+      options: {
+        disableSkills: Boolean(this.state.options.disableSkills),
+        ...(this.state.options.teamAutoMode ? { teamAutoMode: true } : {}),
+      },
       commands: this.recordedCommands.map((rc) => ({
         tick: rc.tick,
         sequence: rc.sequence,

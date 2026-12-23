@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ROBOT RPG // TACTICAL COMBAT v4</title>
+    <title>ROBOT RPG // TACTICAL COMBAT v5</title>
   </head>
   <body>
     <div id="app">
@@ -11,7 +11,7 @@
 
       <header id="hud-top" class="hud-top">
         <div class="hud-top-left">
-          <span class="version-badge">V4</span>
+          <span class="version-badge">V5</span>
           <span id="scenario-name" class="scenario-title">FIRST BREACH</span>
           <span class="sep">|</span>
           <span id="tick-clock" class="mono-dim">T=0 · 0.0 sim s</span>
@@ -45,6 +45,18 @@
         </div>
 
         <div class="hud-top-right">
+          <button
+            id="btn-team-auto"
+            class="top-btn team-auto-btn"
+            type="button"
+            data-testid="team-auto-toggle"
+            aria-pressed="false"
+            title="Toggle Team Auto Mode (T)"
+            aria-label="Toggle Team Auto Mode"
+          >
+            TEAM AUTO: OFF
+          </button>
+
           <div class="autopause-wrap">
             <button
               id="btn-autopause-settings"
@@ -112,6 +124,7 @@
                 <span><kbd>F</kbd> Flank enemy</span>
                 <span><kbd>H / X</kbd> Hold / Stop</span>
                 <span><kbd>C</kbd> Cancel aura</span>
+                <span><kbd>T</kbd> Team Auto</span>
                 <span><kbd>SPACE</kbd> Pause / Play</span>
                 <span><kbd>TAB</kbd> Pause / Play</span>
                 <span><kbd>[ / ]</kbd> Speed step</span>

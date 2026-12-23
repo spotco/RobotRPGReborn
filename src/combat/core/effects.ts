@@ -160,7 +160,7 @@ export function cloneFootprint(fp: Footprint): Footprint {
         heading: { x: fp.heading.x, z: fp.heading.z },
         range: fp.range,
         originRadius: fp.originRadius,
-        degrees: 90,
+        degrees: fp.degrees,
       };
     case 'capsule':
       return {
@@ -176,6 +176,10 @@ export function cloneFootprint(fp: Footprint): Footprint {
         radius: fp.radius,
         originRadius: fp.originRadius,
         affectedIds: [...fp.affectedIds],
+        ...(fp.heading ? { heading: { x: fp.heading.x, z: fp.heading.z } } : {}),
+        ...(fp.shieldRadius !== undefined ? { shieldRadius: fp.shieldRadius } : {}),
+        ...(fp.pulseRange !== undefined ? { pulseRange: fp.pulseRange } : {}),
+        ...(fp.degrees !== undefined ? { degrees: fp.degrees } : {}),
       };
   }
 }

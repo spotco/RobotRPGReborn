@@ -65,25 +65,27 @@ export function computeActionTimeline(
     };
   }
 
-  const castEndTick = action.startedTick + skill.castTicks;
+  const castEndTick = action.startedTick + skill.castTicks + (action.castPushbackTotal ?? 0);
 
-  // Persistent indefinite channel (e.g. Kurumi's AoE Taunt Channel)
-  if (skill.channelTicks === null) {
+  // Persistent indefinite channel or finite aura channel (e.g. Kurumi Aegis Bulwark)
+  if (skill.channelTicks === null || skill.kind === 'aegis') {
+    const channelEnd = skill.channelTicks === null ? null : castEndTick + skill.channelTicks;
+    const remTicks = channelEnd === null ? null : Math.max(0, channelEnd - currentTick);
     return {
       phase: action.phase,
       castEndTick,
-      channelEndTick: null,
-      recoveryEndTick: null,
+      channelEndTick: channelEnd,
+      recoveryEndTick: channelEnd,
       nextImpactTick: null,
       remainingImpactTicks: [],
       remainingImpactCount: 0,
       remainingLaunchTicks: [],
       inFlightCount: 0,
       visibleZoneEndTick: null,
-      phaseRemainingTicks: null,
-      totalRemainingTicks: null,
+      phaseRemainingTicks: remTicks,
+      totalRemainingTicks: remTicks,
       isSweep: false,
-      isIndefinite: true,
+      isIndefinite: skill.channelTicks === null,
       isRecovering: false,
     };
   }

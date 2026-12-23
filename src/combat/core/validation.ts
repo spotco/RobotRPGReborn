@@ -54,7 +54,7 @@ const ROLE_SKILL_CONTRACT: Record<
     E: { kind: 'dash', target: 'point', trajectory: 'none', delivery: { type: 'dash' } },
   },
   defender: {
-    Q: { kind: 'taunt', target: 'self', trajectory: 'ground', delivery: { type: 'aura' } },
+    Q: { kind: 'aegis', target: 'point', trajectory: 'ground', delivery: { type: 'aegis' } },
     E: { kind: 'interrupt', target: 'enemy', trajectory: 'ground', delivery: { type: 'lunge', lungePulse4: true } },
   },
   ranged: {
@@ -95,7 +95,7 @@ const ROLE_AUTO_CONTRACT: Record<
 const CANONICAL_SKILL_OWNERSHIP: Record<string, { role: Role; slot: Slot }> = {
   ren_back_melee: { role: 'attacker', slot: 'Q' },
   ren_dash_attack: { role: 'attacker', slot: 'E' },
-  kurumi_taunt: { role: 'defender', slot: 'Q' },
+  kurumi_aegis: { role: 'defender', slot: 'Q' },
   kurumi_interrupt: { role: 'defender', slot: 'E' },
   manami_ranged: { role: 'ranged', slot: 'Q' },
   manami_barrage: { role: 'ranged', slot: 'E' },
@@ -122,16 +122,50 @@ const SKILL_COMMON_FIELDS = [
   'channelTicks',
   'recoverTicks',
   'pulseTicks',
+  'knockbackMm',
+  'castPushbackTicks',
   'delivery',
 ] as const;
 
-const VALID_DELIVERY_TYPES = new Set<string>(['swing', 'lunge', 'wave', 'direct', 'arc', 'dash', 'aura']);
+const VALID_DELIVERY_TYPES = new Set<string>(['swing', 'lunge', 'wave', 'direct', 'arc', 'dash', 'aegis']);
 const VALID_DELIVERY_FILTERS = new Set<string>(['all_bodies', 'ally_only', 'enemy_only']);
+const VALID_TACTIC_PRIORITIES = new Set<string>([
+  'nearest',
+  'lowest_hp',
+  'broken_then_nearest',
+  'backline_first',
+  'threat_to_allies',
+]);
+const VALID_TACTIC_POSITIONS = new Set<string>([
+  'advance_front',
+  'flank_sides',
+  'ranged_line',
+  'follow_frontline',
+  'hold_ground',
+]);
 
 const SKILL_KIND_EXTRA_FIELDS: Record<SkillKind, readonly string[]> = {
   positionalMelee: ['damage', 'break', 'flankDamage', 'flankBreak', 'rearDamage', 'rearBreak'],
   dash: ['damage', 'break', 'dashStep', 'maxDisplacement', 'minGap', 'hitRadius'],
-  taunt: ['activationThreat', 'pulseThreat', 'pulseIntervalTicks'],
+  aegis: [
+    'pulseRange',
+    'shieldRadius',
+    'shieldHeight',
+    'coneDegrees',
+    'reorientEnergy',
+    'reorientCooldownTicks',
+    'activationThreat',
+    'pulseThreat',
+    'pulseIntervalTicks',
+    'damage',
+    'break',
+    'obstacleDamage',
+    'moveSpeedBps',
+    'frontDamageBps',
+    'frontBreakBps',
+    'blockReduceECooldownTicks',
+    'maxAegisCharges',
+  ],
   interrupt: ['damage', 'break'],
   damage: ['damage', 'break'],
   area: ['damage', 'break', 'radius', 'obstacleDamage'],
@@ -139,6 +173,11 @@ const SKILL_KIND_EXTRA_FIELDS: Record<SkillKind, readonly string[]> = {
   vulnerability: ['durationTicks', 'magnitudeBps'],
   cone: ['damage', 'break', 'coneDegrees', 'effectRange'],
   selfArea: ['damage', 'break', 'radius', 'minVictims'],
+};
+
+const SKILL_KIND_OPTIONAL_FIELDS: Partial<Record<SkillKind, readonly string[]>> = {
+  positionalMelee: ['rearKnockbackMm', 'rearCastPushbackTicks'],
+  interrupt: ['chargeBonusDamage', 'chargeBonusBreak', 'chargeBonusKnockbackMm'],
 };
 
 const VALID_SKILL_KINDS = new Set<string>(Object.keys(SKILL_KIND_EXTRA_FIELDS));
@@ -518,7 +557,7 @@ function validateDeliveryObject(
     const req = ['type', 'speedMmPerTick'];
     checkAllowedKeys(val, new Set(req), req, path, issues);
     checkIntRange(val.speedMmPerTick, 1, 10000, joinPointer(path, 'speedMmPerTick'), issues);
-  } else if (type === 'dash' || type === 'aura') {
+  } else if (type === 'dash' || type === 'aegis') {
     const req = ['type'];
     checkAllowedKeys(val, new Set(req), req, path, issues);
   }
@@ -536,14 +575,14 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     return [{ path: '', code: 'INVALID_TYPE', message: 'Tuning root must be an object' }];
   }
 
-  const rootRequired = ['schemaVersion', 'ruleset', 'constants', 'units', 'skills'];
+  const rootRequired = ['schemaVersion', 'ruleset', 'constants', 'tactics', 'units', 'skills'];
   checkAllowedKeys(raw, new Set(rootRequired), rootRequired, '', issues);
 
-  if (raw.schemaVersion !== 4) {
-    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 4' });
+  if (raw.schemaVersion !== 5) {
+    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 5' });
   }
-  if (raw.ruleset !== 'tactical-v4') {
-    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v4"' });
+  if (raw.ruleset !== 'tactical-v5') {
+    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v5"' });
   }
 
   // Validate constants
@@ -562,6 +601,19 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     'arcHeight',
     'healThreatDivisor',
     'maxQueue',
+    'baseWeight',
+    'brokenKnockbackBps',
+    'knockbackDrThresholdMm',
+    'knockbackDrWindowTicks',
+    'wallSlamMinRawKbMm',
+    'wallSlamMinStoppedMm',
+    'wallSlamDamageBase',
+    'wallSlamBreakBase',
+    'wallSlamObstacleDamage',
+    'castPushbackCapBps',
+    'relentlessAdvanceTicks',
+    'relentlessAdvanceSpeedBps',
+    'relentlessAdvanceKbBps',
   ];
   let directGroundHeight: number | null = null;
   if (!isPlainObject(raw.constants)) {
@@ -593,6 +645,79 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     checkIntRange(c.arcHeight, 1, 20000, '/constants/arcHeight', issues);
     checkIntRange(c.healThreatDivisor, 1, 1000, '/constants/healThreatDivisor', issues);
     checkIntRange(c.maxQueue, 1, 32, '/constants/maxQueue', issues);
+    checkIntRange(c.baseWeight, 1, 1000, '/constants/baseWeight', issues);
+    checkIntRange(c.brokenKnockbackBps, 10000, 50000, '/constants/brokenKnockbackBps', issues);
+    checkIntRange(c.knockbackDrThresholdMm, 1, 5000, '/constants/knockbackDrThresholdMm', issues);
+    checkIntRange(c.knockbackDrWindowTicks, 1, 600, '/constants/knockbackDrWindowTicks', issues);
+    checkIntRange(c.wallSlamMinRawKbMm, 1, 5000, '/constants/wallSlamMinRawKbMm', issues);
+    checkIntRange(c.wallSlamMinStoppedMm, 1, 5000, '/constants/wallSlamMinStoppedMm', issues);
+    checkIntRange(c.wallSlamDamageBase, 0, 1000, '/constants/wallSlamDamageBase', issues);
+    checkIntRange(c.wallSlamBreakBase, 0, 1000, '/constants/wallSlamBreakBase', issues);
+    checkIntRange(c.wallSlamObstacleDamage, 0, 1000, '/constants/wallSlamObstacleDamage', issues);
+    checkIntRange(c.castPushbackCapBps, 0, 10000, '/constants/castPushbackCapBps', issues);
+    checkIntRange(c.relentlessAdvanceTicks, 1, 600, '/constants/relentlessAdvanceTicks', issues);
+    checkIntRange(c.relentlessAdvanceSpeedBps, 10000, 30000, '/constants/relentlessAdvanceSpeedBps', issues);
+    checkIntRange(c.relentlessAdvanceKbBps, 0, 10000, '/constants/relentlessAdvanceKbBps', issues);
+  }
+
+  // Validate tactics
+  const validTacticIds = new Set<string>();
+  const tacticReq = [
+    'displayName',
+    'description',
+    'decisionIntervalTicks',
+    'positionMode',
+    'preferredGapMm',
+    'targetPriority',
+    'useQ',
+    'useE',
+    'qMinEnergy',
+    'eMinEnergy',
+    'healHpThresholdBps',
+    'interruptOnlyOnCast',
+    'dodgeTelegraphs',
+  ];
+  if (!isPlainObject(raw.tactics)) {
+    issues.push({ path: '/tactics', code: 'INVALID_TYPE', message: 'tactics must be an object' });
+  } else {
+    const tEntries = Object.entries(raw.tactics);
+    if (tEntries.length === 0) {
+      issues.push({ path: '/tactics', code: 'EMPTY_TACTICS', message: 'At least one tactic profile is required' });
+    }
+    for (const [tid, tVal] of tEntries) {
+      const tp = joinPointer('/tactics', tid);
+      if (!ID_RE.test(tid)) {
+        issues.push({ path: tp, code: 'INVALID_ID', message: `Invalid tactic id "${tid}"` });
+      }
+      if (!isPlainObject(tVal)) {
+        issues.push({ path: tp, code: 'INVALID_TYPE', message: 'Tactic must be an object' });
+        continue;
+      }
+      checkAllowedKeys(tVal, new Set(tacticReq), tacticReq, tp, issues);
+      if (!isValidLabel(tVal.displayName)) {
+        issues.push({ path: joinPointer(tp, 'displayName'), code: 'INVALID_LABEL', message: 'Invalid tactic displayName' });
+      }
+      if (typeof tVal.description !== 'string' || tVal.description.length === 0 || tVal.description.length > 200) {
+        issues.push({ path: joinPointer(tp, 'description'), code: 'INVALID_LABEL', message: 'Invalid tactic description' });
+      }
+      checkIntRange(tVal.decisionIntervalTicks, 5, 40, joinPointer(tp, 'decisionIntervalTicks'), issues);
+      if (typeof tVal.positionMode !== 'string' || !VALID_TACTIC_POSITIONS.has(tVal.positionMode)) {
+        issues.push({ path: joinPointer(tp, 'positionMode'), code: 'INVALID_ENUM', message: 'Invalid positionMode' });
+      }
+      checkIntRange(tVal.preferredGapMm, 0, 12000, joinPointer(tp, 'preferredGapMm'), issues);
+      if (typeof tVal.targetPriority !== 'string' || !VALID_TACTIC_PRIORITIES.has(tVal.targetPriority)) {
+        issues.push({ path: joinPointer(tp, 'targetPriority'), code: 'INVALID_ENUM', message: 'Invalid targetPriority' });
+      }
+      for (const bKey of ['useQ', 'useE', 'interruptOnlyOnCast', 'dodgeTelegraphs'] as const) {
+        if (typeof tVal[bKey] !== 'boolean') {
+          issues.push({ path: joinPointer(tp, bKey), code: 'INVALID_TYPE', message: `${bKey} must be a boolean` });
+        }
+      }
+      checkIntRange(tVal.qMinEnergy, 0, 100, joinPointer(tp, 'qMinEnergy'), issues);
+      checkIntRange(tVal.eMinEnergy, 0, 100, joinPointer(tp, 'eMinEnergy'), issues);
+      checkIntRange(tVal.healHpThresholdBps, 0, 10000, joinPointer(tp, 'healHpThresholdBps'), issues);
+      validTacticIds.add(tid);
+    }
   }
 
   // Validate skills first so unit cross-checks have typed skill metadata
@@ -616,7 +741,8 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
       }
       const skillKind = kind as SkillKind;
       const requiredFields = [...SKILL_COMMON_FIELDS, ...SKILL_KIND_EXTRA_FIELDS[skillKind]];
-      checkAllowedKeys(skillVal, new Set(requiredFields), requiredFields, sp, issues);
+      const optionalFields = SKILL_KIND_OPTIONAL_FIELDS[skillKind] ?? [];
+      checkAllowedKeys(skillVal, new Set([...requiredFields, ...optionalFields]), requiredFields, sp, issues);
 
       if (!isValidLabel(skillVal.displayName)) {
         issues.push({ path: joinPointer(sp, 'displayName'), code: 'INVALID_LABEL', message: 'Invalid displayName' });
@@ -634,36 +760,32 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
       checkIntRange(skillVal.initialReadyTick, 0, 6000, joinPointer(sp, 'initialReadyTick'), issues);
       checkIntRange(skillVal.castTicks, 0, 600, joinPointer(sp, 'castTicks'), issues);
       checkIntRange(skillVal.recoverTicks, 0, 600, joinPointer(sp, 'recoverTicks'), issues);
+      checkIntRange(skillVal.knockbackMm, 0, 1500, joinPointer(sp, 'knockbackMm'), issues);
+      checkIntRange(skillVal.castPushbackTicks, 0, 30, joinPointer(sp, 'castPushbackTicks'), issues);
 
       // channelTicks rules
-      if (skillKind === 'taunt') {
-        if (skillVal.channelTicks !== null) {
-          issues.push({
-            path: joinPointer(sp, 'channelTicks'),
-            code: 'INVALID_TAUNT_TIMING',
-            message: 'Taunt channelTicks must be null',
-          });
-        }
+      if (skillKind === 'aegis') {
         if (skillVal.castTicks !== 0) {
           issues.push({
             path: joinPointer(sp, 'castTicks'),
-            code: 'INVALID_TAUNT_TIMING',
-            message: 'Taunt castTicks must be 0',
+            code: 'INVALID_AEGIS_TIMING',
+            message: 'Aegis castTicks must be 0',
           });
         }
         if (skillVal.recoverTicks !== 0) {
           issues.push({
             path: joinPointer(sp, 'recoverTicks'),
-            code: 'INVALID_TAUNT_TIMING',
-            message: 'Taunt recoverTicks must be 0',
+            code: 'INVALID_AEGIS_TIMING',
+            message: 'Aegis recoverTicks must be 0',
           });
         }
+        checkIntRange(skillVal.channelTicks, 1, 600, joinPointer(sp, 'channelTicks'), issues);
       } else {
         if (skillVal.channelTicks === null) {
           issues.push({
             path: joinPointer(sp, 'channelTicks'),
             code: 'INVALID_NULL',
-            message: 'Only taunt may have null channelTicks',
+            message: 'Finite skills cannot have null channelTicks',
           });
         } else {
           checkIntRange(skillVal.channelTicks, 1, 600, joinPointer(sp, 'channelTicks'), issues);
@@ -675,7 +797,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         issues.push({ path: joinPointer(sp, 'pulseTicks'), code: 'INVALID_TYPE', message: 'pulseTicks must be an array' });
       } else {
         const pulses = skillVal.pulseTicks;
-        if (skillKind === 'taunt' || skillKind === 'dash') {
+        if (skillKind === 'aegis' || skillKind === 'dash') {
           if (pulses.length !== 0) {
             issues.push({
               path: joinPointer(sp, 'pulseTicks'),
@@ -723,6 +845,12 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         checkIntRange(skillVal.flankBreak, 0, 100000, joinPointer(sp, 'flankBreak'), issues);
         checkIntRange(skillVal.rearDamage, 1, 100000, joinPointer(sp, 'rearDamage'), issues);
         checkIntRange(skillVal.rearBreak, 0, 100000, joinPointer(sp, 'rearBreak'), issues);
+        if (skillVal.rearKnockbackMm !== undefined) {
+          checkIntRange(skillVal.rearKnockbackMm, 0, 1500, joinPointer(sp, 'rearKnockbackMm'), issues);
+        }
+        if (skillVal.rearCastPushbackTicks !== undefined) {
+          checkIntRange(skillVal.rearCastPushbackTicks, 0, 30, joinPointer(sp, 'rearCastPushbackTicks'), issues);
+        }
       } else if (skillKind === 'dash') {
         checkIntRange(skillVal.damage, 1, 100000, joinPointer(sp, 'damage'), issues);
         checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
@@ -753,13 +881,44 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
             message: 'minGap must be <= range',
           });
         }
-      } else if (skillKind === 'taunt') {
+      } else if (skillKind === 'aegis') {
+        checkIntRange(skillVal.pulseRange, 1, 100000, joinPointer(sp, 'pulseRange'), issues);
+        checkIntRange(skillVal.shieldRadius, 200, 5000, joinPointer(sp, 'shieldRadius'), issues);
+        checkIntRange(skillVal.shieldHeight, 200, 5000, joinPointer(sp, 'shieldHeight'), issues);
+        if (skillVal.coneDegrees !== 120) {
+          issues.push({
+            path: joinPointer(sp, 'coneDegrees'),
+            code: 'INVALID_CONE_ANGLE',
+            message: 'Aegis coneDegrees must be 120',
+          });
+        }
+        checkIntRange(skillVal.reorientEnergy, 0, 1000, joinPointer(sp, 'reorientEnergy'), issues);
+        checkIntRange(skillVal.reorientCooldownTicks, 1, 600, joinPointer(sp, 'reorientCooldownTicks'), issues);
         checkIntRange(skillVal.activationThreat, 1, 100000, joinPointer(sp, 'activationThreat'), issues);
         checkIntRange(skillVal.pulseThreat, 1, 100000, joinPointer(sp, 'pulseThreat'), issues);
         checkIntRange(skillVal.pulseIntervalTicks, 1, 6000, joinPointer(sp, 'pulseIntervalTicks'), issues);
+        checkIntRange(skillVal.damage, 0, 100000, joinPointer(sp, 'damage'), issues);
+        checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
+        checkIntRange(skillVal.obstacleDamage, 0, 100000, joinPointer(sp, 'obstacleDamage'), issues);
+        checkIntRange(skillVal.moveSpeedBps, 0, 10000, joinPointer(sp, 'moveSpeedBps'), issues);
+        checkIntRange(skillVal.frontDamageBps, 0, 10000, joinPointer(sp, 'frontDamageBps'), issues);
+        checkIntRange(skillVal.frontBreakBps, 0, 10000, joinPointer(sp, 'frontBreakBps'), issues);
+        checkIntRange(skillVal.blockReduceECooldownTicks, 0, 600, joinPointer(sp, 'blockReduceECooldownTicks'), issues);
+        checkIntRange(skillVal.maxAegisCharges, 1, 10, joinPointer(sp, 'maxAegisCharges'), issues);
       } else if (skillKind === 'interrupt' || skillKind === 'damage') {
         checkIntRange(skillVal.damage, 1, 100000, joinPointer(sp, 'damage'), issues);
         checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
+        if (skillKind === 'interrupt') {
+          if (skillVal.chargeBonusDamage !== undefined) {
+            checkIntRange(skillVal.chargeBonusDamage, 0, 1000, joinPointer(sp, 'chargeBonusDamage'), issues);
+          }
+          if (skillVal.chargeBonusBreak !== undefined) {
+            checkIntRange(skillVal.chargeBonusBreak, 0, 1000, joinPointer(sp, 'chargeBonusBreak'), issues);
+          }
+          if (skillVal.chargeBonusKnockbackMm !== undefined) {
+            checkIntRange(skillVal.chargeBonusKnockbackMm, 0, 1000, joinPointer(sp, 'chargeBonusKnockbackMm'), issues);
+          }
+        }
       } else if (skillKind === 'area') {
         checkIntRange(skillVal.damage, 1, 100000, joinPointer(sp, 'damage'), issues);
         checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
@@ -823,12 +982,13 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     'maxBreak',
     'radius',
     'height',
+    'weight',
     'speed',
     'leash',
     'auto',
     'skills',
   ];
-  const unitAllowed = new Set([...unitRequired, 'autoHeal']);
+  const unitAllowed = new Set([...unitRequired, 'autoHeal', 'defaultTactic']);
 
   if (!isPlainObject(raw.units)) {
     issues.push({ path: '/units', code: 'INVALID_TYPE', message: 'units must be an object' });
@@ -878,15 +1038,42 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
           message: 'Unit height must be exactly twice radius',
         });
       }
+      checkIntRange(unitVal.weight, 50, 500, joinPointer(up, 'weight'), issues);
       checkIntRange(unitVal.speed, 1, 2000, joinPointer(up, 'speed'), issues);
       checkIntRange(unitVal.leash, 0, 100000, joinPointer(up, 'leash'), issues);
+      if (team === 'ally') {
+        if (typeof unitVal.defaultTactic !== 'string' || !validTacticIds.has(unitVal.defaultTactic)) {
+          issues.push({
+            path: joinPointer(up, 'defaultTactic'),
+            code: 'UNKNOWN_TACTIC_REF',
+            message: `Ally unit must specify a valid defaultTactic`,
+          });
+        }
+      } else if (unitVal.defaultTactic !== undefined && (typeof unitVal.defaultTactic !== 'string' || !validTacticIds.has(unitVal.defaultTactic))) {
+        issues.push({
+          path: joinPointer(up, 'defaultTactic'),
+          code: 'UNKNOWN_TACTIC_REF',
+          message: `Unknown defaultTactic "${String(unitVal.defaultTactic)}"`,
+        });
+      }
 
       // auto attack
       const autoPath = joinPointer(up, 'auto');
       if (!isPlainObject(unitVal.auto)) {
         issues.push({ path: autoPath, code: 'INVALID_TYPE', message: 'auto must be an object' });
       } else {
-        const autoReq = ['displayName', 'visual', 'trajectory', 'range', 'intervalTicks', 'damage', 'break', 'delivery'];
+        const autoReq = [
+          'displayName',
+          'visual',
+          'trajectory',
+          'range',
+          'intervalTicks',
+          'damage',
+          'break',
+          'knockbackMm',
+          'castPushbackTicks',
+          'delivery',
+        ];
         checkAllowedKeys(unitVal.auto, new Set(autoReq), autoReq, autoPath, issues);
         if (!isValidLabel(unitVal.auto.displayName)) {
           issues.push({ path: joinPointer(autoPath, 'displayName'), code: 'INVALID_LABEL', message: 'Invalid auto displayName' });
@@ -944,6 +1131,8 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         checkIntRange(unitVal.auto.intervalTicks, 1, 6000, joinPointer(autoPath, 'intervalTicks'), issues);
         checkIntRange(unitVal.auto.damage, 1, 100000, joinPointer(autoPath, 'damage'), issues);
         checkIntRange(unitVal.auto.break, 0, 100000, joinPointer(autoPath, 'break'), issues);
+        checkIntRange(unitVal.auto.knockbackMm, 0, 1500, joinPointer(autoPath, 'knockbackMm'), issues);
+        checkIntRange(unitVal.auto.castPushbackTicks, 0, 30, joinPointer(autoPath, 'castPushbackTicks'), issues);
       }
 
       // autoHeal
@@ -1131,11 +1320,11 @@ export function validateScenario(
   ];
   checkAllowedKeys(raw, new Set(rootReq), rootReq, '', issues);
 
-  if (raw.schemaVersion !== 4) {
-    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 4' });
+  if (raw.schemaVersion !== 5) {
+    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 5' });
   }
-  if (raw.ruleset !== 'tactical-v4') {
-    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v4"' });
+  if (raw.ruleset !== 'tactical-v5') {
+    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v5"' });
   }
   if (typeof raw.id !== 'string' || !ID_RE.test(raw.id)) {
     issues.push({ path: '/id', code: 'INVALID_ID', message: 'Invalid scenario id' });
@@ -1270,7 +1459,7 @@ export function validateScenario(
   const allySpawns: ParsedSpawn[] = [];
   const enemySpawns: ParsedSpawn[] = [];
   const spawnReq = ['id', 'unit', 'x', 'z', 'facing'];
-  const spawnAllowed = new Set([...spawnReq, 'startHp', 'startEnergy', 'startBreak']);
+  const spawnAllowed = new Set([...spawnReq, 'startHp', 'startEnergy', 'startBreak', 'tactic', 'aiControlled']);
 
   const validateSpawnList = (
     list: unknown,
@@ -1371,6 +1560,22 @@ export function validateScenario(
         }
         if (sp.startBreak !== undefined) {
           checkIntRange(sp.startBreak, 0, unitCfg.maxBreak - 1, joinPointer(spPath, 'startBreak'), issues);
+        }
+        if (sp.tactic !== undefined) {
+          if (typeof sp.tactic !== 'string' || !Object.hasOwn(tuning.tactics, sp.tactic)) {
+            issues.push({
+              path: joinPointer(spPath, 'tactic'),
+              code: 'UNKNOWN_TACTIC_REF',
+              message: `Unknown tactic "${String(sp.tactic)}"`,
+            });
+          }
+        }
+        if (sp.aiControlled !== undefined && typeof sp.aiControlled !== 'boolean') {
+          issues.push({
+            path: joinPointer(spPath, 'aiControlled'),
+            code: 'INVALID_TYPE',
+            message: 'aiControlled must be a boolean',
+          });
         }
       }
 

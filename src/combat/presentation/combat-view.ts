@@ -7,6 +7,7 @@ import {
   DeliveryForecast,
   Footprint,
   formatRealSeconds,
+  formatSimSeconds,
   formatTickBoundary,
   formatTickDuration,
   Observation,
@@ -293,6 +294,140 @@ function unitGlyph(u: UnitObservation): string {
   return 'H';
 }
 
+function drawRoleIcon(
+  ctx: CanvasRenderingContext2D,
+  role: string,
+  cx: number,
+  cy: number,
+  size: number,
+  color: string
+): void {
+  const s = Math.max(4.5, size);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  switch (role) {
+    case 'defender': {
+      // Heater Shield
+      ctx.beginPath();
+      ctx.moveTo(-0.72 * s, -0.78 * s);
+      ctx.lineTo(0.72 * s, -0.78 * s);
+      ctx.lineTo(0.72 * s, 0.05 * s);
+      ctx.lineTo(0, 0.88 * s);
+      ctx.lineTo(-0.72 * s, 0.05 * s);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'attacker': {
+      // Diagonal Sword (45° tapered blade + crossguard + hilt)
+      ctx.beginPath();
+      ctx.moveTo(0.75 * s, -0.75 * s);
+      ctx.lineTo(0.50 * s, -0.20 * s);
+      ctx.lineTo(-0.20 * s, 0.50 * s);
+      ctx.lineTo(-0.50 * s, 0.20 * s);
+      ctx.lineTo(0.20 * s, -0.50 * s);
+      ctx.closePath();
+      ctx.fill();
+
+      // Crossguard
+      ctx.lineWidth = Math.max(1.8, 0.26 * s);
+      ctx.beginPath();
+      ctx.moveTo(-0.60 * s, -0.02 * s);
+      ctx.lineTo(0.02 * s, 0.60 * s);
+      ctx.stroke();
+
+      // Hilt
+      ctx.lineWidth = Math.max(1.8, 0.24 * s);
+      ctx.beginPath();
+      ctx.moveTo(-0.32 * s, 0.32 * s);
+      ctx.lineTo(-0.72 * s, 0.72 * s);
+      ctx.stroke();
+      break;
+    }
+    case 'ranged': {
+      // Minimal Bow & Arrow (curved D-arc WITHOUT string + diagonal arrow + solid arrowhead)
+      ctx.lineWidth = Math.max(1.8, 0.24 * s);
+      ctx.beginPath();
+      ctx.arc(-0.18 * s, 0.18 * s, 0.78 * s, -Math.PI * 0.68, Math.PI * 0.18);
+      ctx.stroke();
+
+      // Arrow shaft
+      ctx.lineWidth = Math.max(1.6, 0.20 * s);
+      ctx.beginPath();
+      ctx.moveTo(-0.72 * s, 0.72 * s);
+      ctx.lineTo(0.56 * s, -0.56 * s);
+      ctx.stroke();
+
+      // Solid chevron arrowhead
+      ctx.beginPath();
+      ctx.moveTo(0.78 * s, -0.78 * s);
+      ctx.lineTo(0.20 * s, -0.66 * s);
+      ctx.lineTo(0.66 * s, -0.20 * s);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'support': {
+      // Medical Plus Cross (+)
+      const arm = 0.78 * s;
+      const halfThick = 0.22 * s;
+      ctx.fillRect(-halfThick, -arm, halfThick * 2, arm * 2);
+      ctx.fillRect(-arm, -halfThick, arm * 2, halfThick * 2);
+      break;
+    }
+    case 'sentinel': {
+      // Fortress Bastion (3 top crenellations + broad base)
+      ctx.beginPath();
+      ctx.moveTo(-0.76 * s, 0.72 * s);
+      ctx.lineTo(-0.76 * s, -0.68 * s);
+      ctx.lineTo(-0.36 * s, -0.68 * s);
+      ctx.lineTo(-0.36 * s, -0.32 * s);
+      ctx.lineTo(-0.18 * s, -0.32 * s);
+      ctx.lineTo(-0.18 * s, -0.68 * s);
+      ctx.lineTo(0.18 * s, -0.68 * s);
+      ctx.lineTo(0.18 * s, -0.32 * s);
+      ctx.lineTo(0.36 * s, -0.32 * s);
+      ctx.lineTo(0.36 * s, -0.68 * s);
+      ctx.lineTo(0.76 * s, -0.68 * s);
+      ctx.lineTo(0.76 * s, 0.72 * s);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+    case 'hound': {
+      // Twin Chevrons (>>)
+      ctx.lineWidth = Math.max(1.8, 0.24 * s);
+      ctx.beginPath();
+      ctx.moveTo(-0.62 * s, -0.56 * s);
+      ctx.lineTo(-0.04 * s, 0);
+      ctx.lineTo(-0.62 * s, 0.56 * s);
+      ctx.moveTo(0.06 * s, -0.56 * s);
+      ctx.lineTo(0.64 * s, 0);
+      ctx.lineTo(0.06 * s, 0.56 * s);
+      ctx.stroke();
+      break;
+    }
+    case 'mortar':
+    default: {
+      // Target Reticle / Artillery Shell
+      ctx.lineWidth = Math.max(1.8, 0.22 * s);
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.72 * s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 0.26 * s, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+  }
+  ctx.restore();
+}
+
 export class TopDownCombatView {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
@@ -476,6 +611,32 @@ export class TopDownCombatView {
         color: COLORS.vulnerable,
       });
     }
+    if (u.aegisCharges > 0) {
+      statusTags.push({
+        text: `⚡${u.aegisCharges}`,
+        color: COLORS.taunt,
+      });
+    }
+    if (u.team === 'enemy' && u.relentlessActive) {
+      statusTags.push({
+        text: 'REL',
+        color: COLORS.danger,
+      });
+    }
+    if (u.team === 'ally' && obs.teamAutoMode) {
+      if (obs.tick < u.manualOverrideUntilTick) {
+        const remMan = u.manualOverrideUntilTick - obs.tick;
+        statusTags.push({
+          text: `MAN ${formatSimSeconds(remMan)}`,
+          color: COLORS.breakBar,
+        });
+      } else {
+        statusTags.push({
+          text: 'AUTO',
+          color: COLORS.hp,
+        });
+      }
+    }
 
     const exposedTag = u.team === 'ally' && u.threatenedBy.length > 0 ? '!DANGER' : null;
 
@@ -515,11 +676,22 @@ export class TopDownCombatView {
       }
     } else if (aura) {
       actionColor = COLORS.taunt;
-      actionLine = 'TAUNT ∞';
+      if (aura.totalTicks !== null) {
+        const remTicks = Math.max(0, aura.totalTicks - aura.elapsedTicks);
+        actionLine = `AEGIS ${formatTickDuration(remTicks)}`;
+        actionPct = Math.max(0, Math.min(1, aura.elapsedTicks / Math.max(1, aura.totalTicks)));
+      } else {
+        actionLine = 'AEGIS ∞';
+      }
     }
 
+    const displayHeaderName =
+      u.team === 'ally'
+        ? `[${unitGlyph(u)}] ${u.displayName.toUpperCase()}`
+        : u.displayName.toUpperCase();
+
     ctx.font = `700 9.5px ${FONT_MONO}`;
-    const nameStr = exposedTag ? `${u.displayName.toUpperCase()} ${exposedTag}` : u.displayName.toUpperCase();
+    const nameStr = exposedTag ? `${displayHeaderName} ${exposedTag}` : displayHeaderName;
     const headerW = ctx.measureText(`${nameStr} ${u.resources.hp}/${u.resources.maxHp}`).width;
     ctx.font = `600 8.5px ${FONT_MONO}`;
     const tagText = statusTags.map((t) => t.text).join(' ');
@@ -562,7 +734,7 @@ export class TopDownCombatView {
       compact,
       dimmed,
       lines: {
-        name: u.displayName.toUpperCase(),
+        name: displayHeaderName,
         hpText: `${u.resources.hp}/${u.resources.maxHp}`,
         exposedTag,
         statusTags,
@@ -1272,7 +1444,7 @@ export class TopDownCombatView {
           const o = this.worldToScreen(fp.origin.x, fp.origin.z);
           const r = (fp.range + fp.originRadius) * this.camera.pxPerMm;
           const baseAngle = Math.atan2(fp.heading.z, fp.heading.x);
-          const half = Math.PI / 4;
+          const half = fp.degrees === 120 ? Math.PI / 3 : Math.PI / 4;
           ctx.fillStyle = fill;
           ctx.strokeStyle = stroke;
           ctx.lineWidth = 2.5;
@@ -1411,7 +1583,7 @@ export class TopDownCombatView {
         const o = this.worldToScreen(fp.origin.x, fp.origin.z);
         const fullR = (fp.range + fp.originRadius) * this.camera.pxPerMm;
         const baseAngle = Math.atan2(fp.heading.z, fp.heading.x);
-        const half = Math.PI / 4;
+        const half = fp.degrees === 120 ? Math.PI / 3 : Math.PI / 4;
 
         // Full perimeter dashed outline
         ctx.strokeStyle = stroke;
@@ -1606,7 +1778,7 @@ export class TopDownCombatView {
     }
 
     // =========================================================================
-    // LAYER 5: Active gold dashed taunt ring (clipped cleanly to arena floor!)
+    // LAYER 5: Active Directional Aegis Bulwark / Taunt Aura (clipped to arena!)
     // =========================================================================
     const tauntLabelCandidates: Array<{ id: string; text: string; anchorX: number; anchorY: number }> = [];
     ctx.save();
@@ -1618,28 +1790,109 @@ export class TopDownCombatView {
       const fp = u.actions.aura.footprint;
       if (fp.kind !== 'aura') continue;
       const c = this.worldToScreen(fp.center.x, fp.center.z);
-      const rPx = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
-      ctx.fillStyle = 'rgba(255, 202, 88, 0.06)';
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = COLORS.taunt;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 6]);
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      const remTicks =
+        u.actions.aura.totalTicks !== null
+          ? Math.max(0, u.actions.aura.totalTicks - u.actions.aura.elapsedTicks)
+          : null;
+      const remLabel = remTicks !== null ? formatTickDuration(remTicks) : '∞';
       const heldNames =
         mode === 'paused' && fp.affectedIds.length > 0
           ? `: ${fp.affectedIds.map((id) => byId.get(id)?.displayName ?? id).join(', ')}`
           : ` (${fp.affectedIds.length} held)`;
-      tauntLabelCandidates.push({
-        id: `taunt_${u.id}`,
-        text: `TAUNT ∞${heldNames}`,
-        anchorX: c.x,
-        anchorY: c.y - rPx,
-      });
+
+      if (fp.degrees && fp.heading) {
+        const baseAng = Math.atan2(fp.heading.z, fp.heading.x);
+        const half = (fp.degrees * Math.PI) / 360;
+        const tauntR = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
+        const pulseR = ((fp.pulseRange ?? fp.radius) + fp.originRadius) * this.camera.pxPerMm;
+        const shieldR = (fp.shieldRadius ?? 1150) * this.camera.pxPerMm;
+
+        // Outer 120° taunt cone
+        ctx.fillStyle = 'rgba(255, 202, 88, 0.06)';
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y);
+        ctx.arc(c.x, c.y, tauntR, baseAng - half, baseAng + half);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = 'rgba(255, 202, 88, 0.72)';
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y);
+        ctx.arc(c.x, c.y, tauntR, baseAng - half, baseAng + half);
+        ctx.closePath();
+        ctx.stroke();
+
+        // Inner 120° kinetic pulse arc
+        ctx.strokeStyle = 'rgba(85, 223, 255, 0.55)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, pulseR, baseAng - half, baseAng + half);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Bright frontal 120° mobile projectile shield arc + radial ribs
+        ctx.fillStyle = 'rgba(85, 223, 255, 0.14)';
+        ctx.beginPath();
+        ctx.moveTo(c.x, c.y);
+        ctx.arc(c.x, c.y, shieldR, baseAng - half, baseAng + half);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = '#6ce3ff';
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, shieldR, baseAng - half, baseAng + half);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#ffdf78';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, shieldR, baseAng - half, baseAng + half);
+        ctx.stroke();
+
+        // 5 radial ribs inside shield arc
+        const ribInner = Math.max(8, u.body.radius * this.camera.pxPerMm + 4);
+        ctx.strokeStyle = 'rgba(130, 236, 255, 0.7)';
+        ctx.lineWidth = 1.3;
+        for (let rIdx = -2; rIdx <= 2; rIdx++) {
+          const ribAng = baseAng + (rIdx / 2) * (half * 0.85);
+          ctx.beginPath();
+          ctx.moveTo(c.x + Math.cos(ribAng) * ribInner, c.y + Math.sin(ribAng) * ribInner);
+          ctx.lineTo(c.x + Math.cos(ribAng) * shieldR, c.y + Math.sin(ribAng) * shieldR);
+          ctx.stroke();
+        }
+        ctx.lineCap = 'butt';
+
+        tauntLabelCandidates.push({
+          id: `taunt_${u.id}`,
+          text: `AEGIS ${remLabel}${heldNames}`,
+          anchorX: c.x + Math.cos(baseAng) * shieldR,
+          anchorY: c.y + Math.sin(baseAng) * shieldR,
+        });
+      } else {
+        const rPx = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
+        ctx.fillStyle = 'rgba(255, 202, 88, 0.06)';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = COLORS.taunt;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        tauntLabelCandidates.push({
+          id: `taunt_${u.id}`,
+          text: `AEGIS ${remLabel}${heldNames}`,
+          anchorX: c.x,
+          anchorY: c.y - rPx,
+        });
+      }
     }
     ctx.restore();
 
@@ -1720,7 +1973,7 @@ export class TopDownCombatView {
           const o = this.worldToScreen(fp.origin.x, fp.origin.z);
           const r = (fp.range + fp.originRadius) * this.camera.pxPerMm;
           const baseAngle = Math.atan2(fp.heading.z, fp.heading.x);
-          const half = Math.PI / 4;
+          const half = fp.degrees === 120 ? Math.PI / 3 : Math.PI / 4;
           dangerContours.push({
             kind: 'cone',
             ox: o.x,
@@ -3209,12 +3462,12 @@ export class TopDownCombatView {
         ctx.stroke();
         ctx.setLineDash([]);
       }
-      // Locked 90° sector at stop point
+      // Locked sector at stop point
       if (prev.footprint.kind === 'cone') {
         const o = this.worldToScreen(prev.footprint.origin.x, prev.footprint.origin.z);
         const r = (prev.footprint.range + prev.footprint.originRadius) * this.camera.pxPerMm;
         const baseAngle = Math.atan2(prev.footprint.heading.z, prev.footprint.heading.x);
-        const half = Math.PI / 4;
+        const half = prev.footprint.degrees === 120 ? Math.PI / 3 : Math.PI / 4;
         ctx.fillStyle = 'rgba(85, 223, 255, 0.18)';
         ctx.strokeStyle = stroke;
         ctx.lineWidth = 2.2;
@@ -3225,6 +3478,51 @@ export class TopDownCombatView {
         ctx.fill();
         ctx.stroke();
       }
+    } else if (ok && del?.type === 'aegis' && prev.footprint.kind === 'aura') {
+      const fp = prev.footprint;
+      const c = this.worldToScreen(fp.center.x, fp.center.z);
+      const heading = fp.heading ?? actor.heading;
+      const baseAng = Math.atan2(heading.z, heading.x);
+      const half = ((fp.degrees ?? 120) * Math.PI) / 360;
+      const tauntR = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
+      const pulseR = ((fp.pulseRange ?? 2800) + fp.originRadius) * this.camera.pxPerMm;
+      const shieldR = (fp.shieldRadius ?? 1150) * this.camera.pxPerMm;
+
+      ctx.fillStyle = 'rgba(255, 202, 88, 0.08)';
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.arc(c.x, c.y, tauntR, baseAng - half, baseAng + half);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = COLORS.taunt;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y);
+      ctx.arc(c.x, c.y, tauntR, baseAng - half, baseAng + half);
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.strokeStyle = COLORS.allyArea;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, pulseR, baseAng - half, baseAng + half);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.strokeStyle = '#6ce3ff';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, shieldR, baseAng - half, baseAng + half);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffdf78';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, shieldR, baseAng - half, baseAng + half);
+      ctx.stroke();
     } else {
       // Dash, invalid preview, or fallback
       const endUnit = prev.targetId ? byId.get(prev.targetId) : undefined;
@@ -3496,7 +3794,7 @@ export class TopDownCombatView {
     const r = Math.max(8, u.body.radius * this.camera.pxPerMm);
     const isAlly = u.team === 'ally';
     const isBroken = u.statuses.some((s) => s.id === 'broken');
-    const innerR = Math.max(7, r * 0.62);
+    const innerR = Math.max(8.5, r * 0.76);
     const angle = Math.atan2(u.heading.z, u.heading.x);
 
     ctx.save();
@@ -3534,11 +3832,30 @@ export class TopDownCombatView {
       ctx.stroke();
     }
 
-    ctx.fillStyle = isBroken ? '#fff7d6' : '#081018';
-    ctx.font = `800 10.5px ${FONT_MONO}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(unitGlyph(u), c.x, c.y + 0.5);
+    // Procedural Canvas2D vector role icon (§5)
+    drawRoleIcon(ctx, u.role, c.x, c.y, innerR * 0.66, isBroken ? '#fff7d6' : '#081018');
+
+    // Non-colliding 5.5px corner hotkey pip (1/2/3/4) on allies when r >= 13
+    if (isAlly && r >= 13) {
+      const nwAng = (-3 * Math.PI) / 4;
+      const diffNw = Math.abs(Math.atan2(Math.sin(angle - nwAng), Math.cos(angle - nwAng)));
+      const pipAng = diffNw < (40 * Math.PI) / 180 ? (3 * Math.PI) / 4 : nwAng;
+      const px = c.x + Math.cos(pipAng) * (r - 1);
+      const py = c.y + Math.sin(pipAng) * (r - 1);
+      ctx.fillStyle = '#081018';
+      ctx.strokeStyle = isBroken ? COLORS.broken : COLORS.ally;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 8px ${FONT_MONO}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(unitGlyph(u), px, py + 0.5);
+    }
 
     ctx.restore();
   }
@@ -3892,13 +4209,14 @@ export class TopDownCombatView {
         const o = this.worldToScreen(v.footprint.origin.x, v.footprint.origin.z);
         const r = (v.footprint.range + v.footprint.originRadius) * this.camera.pxPerMm;
         const ang = Math.atan2(v.footprint.heading.z, v.footprint.heading.x);
+        const half = v.footprint.degrees === 120 ? Math.PI / 3 : Math.PI / 4;
         ctx.fillStyle = 'rgba(255, 235, 190, 0.14)';
         ctx.strokeStyle = 'rgba(255, 232, 175, 0.85)';
         ctx.lineWidth = 2;
         ctx.setLineDash([7, 5]);
         ctx.beginPath();
         ctx.moveTo(o.x, o.y);
-        ctx.arc(o.x, o.y, r, ang - Math.PI / 4, ang + Math.PI / 4);
+        ctx.arc(o.x, o.y, r, ang - half, ang + half);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();

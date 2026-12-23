@@ -17,7 +17,7 @@ import {
   solveProjectileChord,
   sortZoneHitIds,
 } from './projectiles';
-import { getVulnerabilityBpsAt, isStatusActiveAt, isUnitBrokenAt } from './targeting';
+import { getVulnerabilityBpsAt, isAttackBlockedByAegis, isStatusActiveAt, isUnitBrokenAt } from './targeting';
 import { computeActionTimeline } from './timeline';
 import {
   ActionState,
@@ -67,7 +67,15 @@ function cloneUnitForForecast(u: UnitState): UnitState {
             hitIds: [...u.actions.foreground.hitIds],
           }
         : null,
-      aura: null,
+      aura: u.actions.aura
+        ? {
+            ...u.actions.aura,
+            targetPos: u.actions.aura.targetPos ? { ...u.actions.aura.targetPos } : null,
+            lockedHeading: u.actions.aura.lockedHeading ? { ...u.actions.aura.lockedHeading } : null,
+            footprint: cloneFootprint(u.actions.aura.footprint),
+            hitIds: [...u.actions.aura.hitIds],
+          }
+        : null,
     },
     statuses: u.statuses.map((s) => ({ ...s })),
     threat: {},
@@ -215,7 +223,8 @@ function getPayloadInfo(
   actorUnitKey: string,
   source: 'auto' | 'autoHeal' | 'skill',
   skillId: string | null,
-  tuning: Readonly<TuningConfig>
+  tuning: Readonly<TuningConfig>,
+  actorAegisCharges = 0
 ): {
   deliveryType: DeliveryConfig['type'];
   baseDamage: number;
@@ -281,14 +290,16 @@ function getPayloadInfo(
       : d.type === 'direct' || d.type === 'swing' || d.type === 'lunge' || d.type === 'wave'
         ? d.obstacleDamage
         : 0;
+  const chargeDmg = sCfg.kind === 'interrupt' ? (sCfg.chargeBonusDamage ?? 0) * actorAegisCharges : 0;
+  const chargeBrk = sCfg.kind === 'interrupt' ? (sCfg.chargeBonusBreak ?? 0) * actorAegisCharges : 0;
   return {
     deliveryType: d.type,
-    baseDamage: sCfg.damage ?? 0,
-    baseBreak: sCfg.break ?? 0,
-    flankDamage: sCfg.flankDamage ?? sCfg.damage ?? 0,
-    flankBreak: sCfg.flankBreak ?? sCfg.break ?? 0,
-    rearDamage: sCfg.rearDamage ?? sCfg.damage ?? 0,
-    rearBreak: sCfg.rearBreak ?? sCfg.break ?? 0,
+    baseDamage: (sCfg.damage ?? 0) + chargeDmg,
+    baseBreak: (sCfg.break ?? 0) + chargeBrk,
+    flankDamage: (sCfg.flankDamage ?? sCfg.damage ?? 0) + chargeDmg,
+    flankBreak: (sCfg.flankBreak ?? sCfg.break ?? 0) + chargeBrk,
+    rearDamage: (sCfg.rearDamage ?? sCfg.damage ?? 0) + chargeDmg,
+    rearBreak: (sCfg.rearBreak ?? sCfg.break ?? 0) + chargeBrk,
     healAmount: sCfg.heal ?? 0,
     vulnDuration: sCfg.durationTicks ?? 0,
     vulnBps: sCfg.magnitudeBps ?? 10000,
@@ -345,7 +356,7 @@ export function simulateCommitmentForecast(
     isProposed = true;
     outputActionId = null;
     fgSkill = tuning.skills[subject.skillId];
-    if (actor && fgSkill && fgSkill.delivery.type !== 'aura') {
+    if (actor && fgSkill && fgSkill.delivery.type !== 'aegis') {
       const startPhase: 'cast' | 'channel' = fgSkill.castTicks > 0 ? 'cast' : 'channel';
       const totalTicks = startPhase === 'cast' ? fgSkill.castTicks : fgSkill.channelTicks!;
       let effLockedHeading = subject.lockedHeading ? { ...subject.lockedHeading } : null;
@@ -390,6 +401,8 @@ export function simulateCommitmentForecast(
         pulsesCompleted: 0,
         hitIds: [],
         dashStopped: false,
+        castPushbackHits: 0,
+        castPushbackTotal: 0,
       };
       recoverEndTick =
         fgSkill.channelTicks === null
@@ -484,14 +497,32 @@ export function simulateCommitmentForecast(
     posClass: PositionClass | null,
     tick: number,
     rowDmg: Map<string, number>,
-    rowBrk: Map<string, number>
+    rowBrk: Map<string, number>,
+    attackOriginXZ?: Vec2,
+    forceAegisBlocked = false
   ): { killed: boolean; broke: boolean } => {
     if (!victim.alive) return { killed: false, broke: false };
+    let effBaseDmg = baseDamage;
+    let effBaseBrk = baseBreak;
+    if (forceAegisBlocked || attackOriginXZ) {
+      const auraSkill =
+        victim.actions.aura && victim.actions.aura.phase === 'channel'
+          ? tuning.skills[victim.actions.aura.skillId]
+          : undefined;
+      const aegisBlocked =
+        auraSkill &&
+        auraSkill.kind === 'aegis' &&
+        (forceAegisBlocked || (attackOriginXZ !== undefined && isAttackBlockedByAegis(victim, attackOriginXZ, tuning).blocked));
+      if (aegisBlocked && auraSkill) {
+        effBaseDmg = Math.max(1, Math.floor((effBaseDmg * (auraSkill.frontDamageBps ?? 7000)) / 10000));
+        effBaseBrk = Math.floor((effBaseBrk * (auraSkill.frontBreakBps ?? 7000)) / 10000);
+      }
+    }
     const brokenBefore = isUnitBrokenAt(victim, tick);
     const vulnBps = getVulnerabilityBpsAt(victim, tick);
-    const raw = calculateDamage(baseDamage, isCovered, brokenBefore, vulnBps, tuning.constants);
+    const raw = calculateDamage(effBaseDmg, isCovered, brokenBefore, vulnBps, tuning.constants);
     const dmg = Math.min(victim.resources.hp, raw);
-    const brk = brokenBefore ? 0 : Math.min(victim.resources.maxBreak - victim.resources.break, baseBreak);
+    const brk = brokenBefore ? 0 : Math.min(victim.resources.maxBreak - victim.resources.break, effBaseBrk);
     victim.resources.hp -= dmg;
     victim.resources.break += brk;
 
@@ -578,7 +609,7 @@ export function simulateCommitmentForecast(
       }
     } else {
       // §9.1 Prevented release requires L > I and the same interruptible action
-      const vCastEnd = vFg.startedTick + vSkill.castTicks;
+      const vCastEnd = vFg.startedTick + vSkill.castTicks + (vFg.castPushbackTotal ?? 0);
       const preventedLaunches = new Set<number>(
         vSkill.pulseTicks
           .map((p) => vCastEnd + p)
@@ -822,7 +853,7 @@ export function simulateCommitmentForecast(
           hitVictims.push(v.id);
           applySimDamage(actor.id, v, fgSkill.damage!, fgSkill.break!, false, null, b, rowDmg, rowBrk);
         }
-        const castEnd = fg.startedTick + fgSkill.castTicks;
+        const castEnd = fg.startedTick + fgSkill.castTicks + (fg.castPushbackTotal ?? 0);
         deliveries.push({
           actorId: actor.id,
           team: actor.team,
@@ -1077,9 +1108,13 @@ export function simulateCommitmentForecast(
       }
 
       const pActor = unitById.get(sp.proj.actorId);
-      const pInfo = pActor ? getPayloadInfo(pActor.unit, sp.proj.source, sp.proj.skillId, tuning) : null;
+      const pInfo = pActor
+        ? getPayloadInfo(pActor.unit, sp.proj.source, sp.proj.skillId, tuning, pActor.aegisCharges)
+        : null;
       const directBottom = tuning.constants.directGroundHeight - sp.proj.radius;
       const contactedBoxId = step.contact === 'obstacle' ? step.contactId : null;
+      const occludingShieldUnit =
+        step.contact === 'shield' && step.contactId ? (unitById.get(step.contactId) ?? null) : null;
       const impactXZ: Vec2 = { x: step.nextPos.x, z: step.nextPos.z };
 
       const recipients = collectBurstRecipients(
@@ -1092,7 +1127,8 @@ export function simulateCommitmentForecast(
         contactedBoxId,
         (pInfo?.obstacleDamage ?? 0) > 0,
         units,
-        obstacles
+        obstacles,
+        occludingShieldUnit
       );
 
       if (!firstReleaseCaptured) {
@@ -1149,6 +1185,8 @@ export function simulateCommitmentForecast(
             recordEffectTick(v.id, b);
             rowVuln.set(v.id, finalUntil);
           } else {
+            const originXZ: Vec2 | undefined =
+              sp.proj.type === 'direct' ? { x: sp.proj.start.x, z: sp.proj.start.z } : undefined;
             const res = applySimDamage(
               sp.proj.actorId,
               v,
@@ -1158,7 +1196,9 @@ export function simulateCommitmentForecast(
               null,
               b,
               rowDmg,
-              rowBrk
+              rowBrk,
+              originXZ,
+              step.contact === 'shield' && step.contactId === v.id
             );
             // If primary unit died and fg is still unit-bound with unreleased pulses -> transition fg to recover
             if (res.killed && fg && fgSkill && fg.targetId === v.id) {
@@ -1235,7 +1275,9 @@ export function simulateCommitmentForecast(
       }
 
       const zActor = unitById.get(sz.zone.actorId);
-      const pInfo = zActor ? getPayloadInfo(zActor.unit, sz.zone.source, sz.zone.skillId, tuning) : null;
+      const pInfo = zActor
+        ? getPayloadInfo(zActor.unit, sz.zone.source, sz.zone.skillId, tuning, zActor.aegisCharges)
+        : null;
       const recipients = collectZoneSweepRecipients(
         sz.zone.footprint,
         sz.zone.team,
@@ -1278,7 +1320,8 @@ export function simulateCommitmentForecast(
               cls,
               b,
               sz.damage,
-              sz.brk
+              sz.brk,
+              zoneOrigin
             );
             if (pInfo.isInterrupt && isProposed) {
               interruptsMap.set(v.id, computeInterruptVerdict(v.id, b, res.killed, res.broke));
@@ -1420,7 +1463,7 @@ export function forecastBoardDeliveries(
     const fg = u.actions.foreground;
     if (!fg) continue;
     const sCfg = tuning.skills[fg.skillId];
-    if (!sCfg || sCfg.delivery.type === 'aura') continue;
+    if (!sCfg || sCfg.delivery.type === 'aegis') continue;
 
     const projs = state.projectiles.filter((p) => p.actionId === fg.instanceId);
     const zones = state.activeZones.filter((z) => z.actionId === fg.instanceId && z.endTick - 1 > state.tick);

@@ -1,0 +1,522 @@
+{
+  "ruleset": "tactical-v5",
+  "schemaVersion": 5,
+  "commit": "522aea6ef980eb36a2feec8736255dda36b175f2",
+  "contentHashes": {
+    "tuning": "e7006531a03475f5a6a26ac2011d59c2f2c038935a70928fc14c31c3c6369fb4",
+    "scenario": "82f67613e044cba1a5446134d3d41997914ad45fdef2c98d34c9ec544ebdae34"
+  },
+  "v3v4ArtifactsUntouched": true,
+  "legacyRejections": {
+    "v3Owner": {
+      "mismatchPath": "/schemaVersion",
+      "actual": 3,
+      "expected": 5
+    },
+    "v4TacticalA": {
+      "mismatchPath": "/schemaVersion",
+      "actual": 4,
+      "expected": 5
+    }
+  },
+  "baselines": {
+    "idle": {
+      "result": "defeat",
+      "endTick": 592,
+      "remainingEnemyHp": 2330,
+      "totalSkillDamage": 0,
+      "aegisBlocks": 0,
+      "aegisPulses": 0,
+      "replayHash": "9e439c4f3d637d60c4bcc4f115becdd18667530ac46ccaf486b77db169898a56",
+      "replayVerified": true
+    },
+    "rush": {
+      "result": "defeat",
+      "endTick": 646,
+      "remainingEnemyHp": 2370,
+      "totalSkillDamage": 0,
+      "aegisBlocks": 0,
+      "aegisPulses": 0,
+      "replayHash": "279fbde42def9b2980929cb03dcdee7a6bc8f220274420837a9f1d01028a9d66",
+      "replayVerified": true
+    },
+    "spam": {
+      "result": "defeat",
+      "endTick": 965,
+      "remainingEnemyHp": 943,
+      "totalSkillDamage": 1290,
+      "aegisBlocks": 5,
+      "aegisPulses": 12,
+      "replayHash": "87a882a312d5f87312a810c417357453b93a0c203cdfe23384bf58e5b89cb7ef",
+      "replayVerified": true
+    },
+    "no-skills": {
+      "result": "defeat",
+      "endTick": 646,
+      "remainingEnemyHp": 2370,
+      "totalSkillDamage": 0,
+      "aegisBlocks": 0,
+      "aegisPulses": 0,
+      "replayHash": "b6bbcf8c8bc695a672659a42889d6428d217fe3b7264635bb62752f2ba67b4d0",
+      "replayVerified": true
+    },
+    "team-auto": {
+      "result": "defeat",
+      "endTick": 619,
+      "remainingEnemyHp": 1185,
+      "totalSkillDamage": 1154,
+      "aegisBlocks": 7,
+      "aegisPulses": 7,
+      "replayHash": "d70a8ce5ec3083aef2627033848493eac5fc143fdb6fdef550490e2274532a81",
+      "replayVerified": true
+    }
+  },
+  "routes": {
+    "tactical-a": {
+      "result": "victory",
+      "endTick": 1150,
+      "survivingAllies": [
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 463,
+      "commands": 30,
+      "totalSkillDamage": 2031,
+      "totalAutoDamage": 599,
+      "skillSharePct": 77.2,
+      "deaths": [
+        {
+          "id": "enemy_hound",
+          "tick": 113
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 579
+        },
+        {
+          "id": "enemy_mortar",
+          "tick": 1150
+        }
+      ],
+      "interrupts": [
+        {
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 85
+        },
+        {
+          "targetId": "enemy_mortar",
+          "skillId": "mortar_triple",
+          "tick": 801
+        }
+      ],
+      "rearQs": [
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 113
+        },
+        {
+          "targetId": "enemy_mortar",
+          "damage": 165,
+          "tick": 805
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_hound",
+          "tick": 94
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 187
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 499
+        },
+        {
+          "targetId": "enemy_mortar",
+          "tick": 805
+        }
+      ],
+      "aegisStarts": 2,
+      "aegisBlocks": 4,
+      "aegisPulses": 6,
+      "wallSlams": [],
+      "castPushbacks": 8,
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 694
+        }
+      ],
+      "barrageOverWallSouth": [
+        {
+          "tick": 669,
+          "projectileId": 40
+        },
+        {
+          "tick": 681,
+          "projectileId": 41
+        },
+        {
+          "tick": 694,
+          "projectileId": 43
+        }
+      ],
+      "teamAutoEvents": 0,
+      "tacticEvents": 0,
+      "replayHash": "aea76cd54a608d4fd99ce611473e1dcbbdb9d4d34ac16849357c92d8e64cdbb3",
+      "replayVerified": true
+    },
+    "tactical-b": {
+      "result": "victory",
+      "endTick": 779,
+      "survivingAllies": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 986,
+      "commands": 27,
+      "totalSkillDamage": 2146,
+      "totalAutoDamage": 484,
+      "skillSharePct": 81.6,
+      "deaths": [
+        {
+          "id": "enemy_mortar",
+          "tick": 257
+        },
+        {
+          "id": "enemy_hound",
+          "tick": 581
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 779
+        }
+      ],
+      "interrupts": [
+        {
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 85
+        }
+      ],
+      "rearQs": [
+        {
+          "targetId": "enemy_mortar",
+          "damage": 247,
+          "tick": 193
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 247,
+          "tick": 383
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 247,
+          "tick": 543
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 703
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 379
+        },
+        {
+          "targetId": "enemy_hound",
+          "tick": 500
+        }
+      ],
+      "aegisStarts": 2,
+      "aegisBlocks": 6,
+      "aegisPulses": 6,
+      "wallSlams": [],
+      "castPushbacks": 10,
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 245
+        }
+      ],
+      "barrageOverWallSouth": [],
+      "teamAutoEvents": 0,
+      "tacticEvents": 0,
+      "replayHash": "d6c94324e19dcaf0a87cb43710338d439a9f53556887fc40024a960cd26c4f69",
+      "replayVerified": true
+    },
+    "tactical-c": {
+      "result": "victory",
+      "endTick": 1286,
+      "survivingAllies": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 998,
+      "commands": 31,
+      "totalSkillDamage": 1941,
+      "totalAutoDamage": 689,
+      "skillSharePct": 73.8,
+      "deaths": [
+        {
+          "id": "enemy_hound",
+          "tick": 120
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 710
+        },
+        {
+          "id": "enemy_mortar",
+          "tick": 1286
+        }
+      ],
+      "interrupts": [
+        {
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 85
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_slam",
+          "tick": 589
+        },
+        {
+          "targetId": "enemy_mortar",
+          "skillId": "mortar_bomb",
+          "tick": 1211
+        }
+      ],
+      "rearQs": [
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 113
+        },
+        {
+          "targetId": "enemy_mortar",
+          "damage": 165,
+          "tick": 859
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_hound",
+          "tick": 94
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 296
+        },
+        {
+          "targetId": "enemy_mortar",
+          "tick": 1055
+        }
+      ],
+      "aegisStarts": 2,
+      "aegisBlocks": 4,
+      "aegisPulses": 6,
+      "wallSlams": [
+        {
+          "targetId": "enemy_mortar",
+          "damage": 23,
+          "obstacleId": "cover_north",
+          "tick": 859
+        }
+      ],
+      "castPushbacks": 9,
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 916
+        }
+      ],
+      "barrageOverWallSouth": [],
+      "teamAutoEvents": 0,
+      "tacticEvents": 0,
+      "replayHash": "ff57c2dd12fb5c25e1514a51f3111d07095f3c39416174a8fa0980fa1ea60dbc",
+      "replayVerified": true
+    },
+    "tactical-d": {
+      "result": "victory",
+      "endTick": 695,
+      "survivingAllies": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 1438,
+      "commands": 24,
+      "totalSkillDamage": 2159,
+      "totalAutoDamage": 471,
+      "skillSharePct": 82.1,
+      "deaths": [
+        {
+          "id": "enemy_mortar",
+          "tick": 233
+        },
+        {
+          "id": "enemy_hound",
+          "tick": 630
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 695
+        }
+      ],
+      "interrupts": [
+        {
+          "targetId": "enemy_sentinel",
+          "skillId": "sentinel_cleave",
+          "tick": 85
+        }
+      ],
+      "rearQs": [
+        {
+          "targetId": "enemy_mortar",
+          "damage": 232,
+          "tick": 233
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 165,
+          "tick": 521
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 371,
+          "tick": 669
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_hound",
+          "tick": 254
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 584
+        },
+        {
+          "targetId": "enemy_hound",
+          "tick": 605
+        }
+      ],
+      "aegisStarts": 2,
+      "aegisBlocks": 8,
+      "aegisPulses": 6,
+      "wallSlams": [],
+      "castPushbacks": 6,
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 170
+        }
+      ],
+      "barrageOverWallSouth": [],
+      "teamAutoEvents": 0,
+      "tacticEvents": 0,
+      "replayHash": "e0d2be0f9344f013f7d000dc929e85e379457f2b1014af3e4f992a0c97450d4f",
+      "replayVerified": true
+    },
+    "tactical-e-auto-assist": {
+      "result": "victory",
+      "endTick": 866,
+      "survivingAllies": [
+        "ally_ren",
+        "ally_kurumi",
+        "ally_manami",
+        "ally_simone"
+      ],
+      "remainingAllyHp": 1483,
+      "commands": 6,
+      "totalSkillDamage": 2096,
+      "totalAutoDamage": 534,
+      "skillSharePct": 79.7,
+      "deaths": [
+        {
+          "id": "enemy_hound",
+          "tick": 267
+        },
+        {
+          "id": "enemy_sentinel",
+          "tick": 500
+        },
+        {
+          "id": "enemy_mortar",
+          "tick": 866
+        }
+      ],
+      "interrupts": [],
+      "rearQs": [
+        {
+          "targetId": "enemy_sentinel",
+          "damage": 247,
+          "tick": 97
+        }
+      ],
+      "breaks": [
+        {
+          "targetId": "enemy_hound",
+          "tick": 178
+        },
+        {
+          "targetId": "enemy_sentinel",
+          "tick": 343
+        },
+        {
+          "targetId": "enemy_mortar",
+          "tick": 643
+        }
+      ],
+      "aegisStarts": 4,
+      "aegisBlocks": 3,
+      "aegisPulses": 10,
+      "wallSlams": [],
+      "castPushbacks": 8,
+      "coverDestructions": [
+        {
+          "id": "cover_north",
+          "tick": 587
+        }
+      ],
+      "barrageOverWallSouth": [],
+      "teamAutoEvents": 1,
+      "tacticEvents": 1,
+      "replayHash": "65afc933b1e6081a42e07224fb36f10a964b2fb67d3bea8cdbb7670a3daa6e27",
+      "replayVerified": true
+    }
+  },
+  "diagnosticM": {
+    "tick": 155,
+    "damage": 141,
+    "trajectory": "covered"
+  },
+  "v5MechanicsTotals": {
+    "totalAegisBlocks": 25,
+    "totalAegisPulses": 34,
+    "totalWallSlams": 1,
+    "totalCastPushbacks": 41
+  },
+  "gates": {
+    "schemaAndImmutability": "PASS",
+    "baselines": "PASS",
+    "teamAutoBaseline": "PASS",
+    "tacticalWins": "PASS",
+    "v5MechanicsCoverage": "PASS",
+    "ownerPlaytest": "PENDING"
+  }
+}
