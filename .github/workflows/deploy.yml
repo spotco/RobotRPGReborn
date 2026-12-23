@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: ['feat/astra-tactical-v2-dsl']
+    branches: ['feat/astra-tactical-v4-projectiles-aoe']
   workflow_dispatch:
 
 permissions:
