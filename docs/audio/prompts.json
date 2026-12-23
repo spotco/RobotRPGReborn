@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "game": "AEGIS LINE // SECTOR 07 — Minato Daytime Intercept",
+  "game": "RobotRPGReborn",
   "model": "Google Lyria via Gemini Create music",
   "reference_repo": "https://github.com/spotco/roblox_ads_analysis/tree/main/GoogleLyria",
   "notes": "Human-approved BGM tracks deployed to public/assets/audio/. Edit prompt_text / vibe here, regenerate with Lyria, then replace the deployed MP3 (same filename) — no code change needed. Unapproved candidates are kept only under docs/audio_candidates/ (see reference_candidates) and are never copied into public/ or dist/.",

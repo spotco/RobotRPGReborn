@@ -1,6 +1,6 @@
 # MBMF Returning Pilots & Daytime Tokyo Reskin — Asset & Generation Notes
 
-This note records the historical MBMF reference ingredients, character reinterpretations, and environment assets produced for the **AEGIS LINE: Sector 07 — Minato District** daytime Tokyo reskin (`feat/mbmf-tokyo-reskin`).
+This note records the historical MBMF reference ingredients, character reinterpretations, and environment assets produced for the **RobotRPGReborn** daytime Tokyo reskin (`feat/mbmf-tokyo-reskin`).
 
 ## 1. Historical Archive (`archive/mbmf/`)
 - Preserved outside `src/` and `public/` so zero archived bytes enter the Vite runtime bundle (`dist/`).
@@ -18,7 +18,7 @@ All six transparent pilot portraits (neutral HUD/briefing + dynamic action cut-i
 | **Manami** | `VALKYRIE-07` (Ranged / Artillery) | `archive/mbmf/art/img/title/title_mana.png`, `archive/mbmf/art/img/character/mana_hero/` | Long flowing rose-pink hair, magenta/amber gaze, sleek obsidian-and-magenta-gold tactical plugsuit | `manami.png`, `manami_action.png` |
 | **Simone** *(retained name)* | `SERAPH-09` (Support / Grace) | `archive/mbmf/art/img/title/title_simone.png`, `archive/mbmf/art/img/character/simone_hero/normal_nomask.png` | Warm medium-deep golden-brown skin, sapphire-blue eyes, champagne-blonde spiral drill-curls + curled ahoge, rose-pink bow, lavender/ivory/gold flight suit w/ crescent brooch | `simone.png`, `simone_action.png` |
 
-*(Simone's portraits were generated on `spzeni1` via Google Flow — Nano Banana 3, 1:1, 2K, High thinking — using a combined MBMF identity + AEGIS LINE style reference sheet, then edge flood-fill cut out to `512×512` transparent RGBA PNGs. See [`GOOGLE_FLOW_WORKFLOW.md`](./GOOGLE_FLOW_WORKFLOW.md).)*
+*(Simone's portraits were generated on `spzeni1` via Google Flow — Nano Banana 3, 1:1, 2K, High thinking — using a combined MBMF identity + RobotRPGReborn style reference sheet, then edge flood-fill cut out to `512×512` transparent RGBA PNGs. See [`GOOGLE_FLOW_WORKFLOW.md`](./GOOGLE_FLOW_WORKFLOW.md).)*
 
 ## 2b. Blender 5.3 Low-Poly PS1/N64 × 90s Gundam Mecha (`public/assets/models/`)
 - Built parametrically via [`scripts/blender/build_mecha.py`](../scripts/blender/build_mecha.py) (4 Astra-directed iterations, flat-shaded hard normals, zero floating parts, Y-up GLB with `root/body/{head,leftArm,rightArm,weaponPivot,thruster,rearCore},leftLeg,rightLeg` hierarchy).
@@ -43,5 +43,5 @@ All six transparent pilot portraits (neutral HUD/briefing + dynamic action cut-i
   - **Distant Skyline & Landmarks**: Elevated Shuto/Yurikamome viaduct with an animated gliding 5-car commuter train (which freezes during Tactical Pause), clean low-noise procedural glass/ivory/steel skyline towers with varied stepped/slanted/twin/spire silhouettes, linear cerulean summer aerial haze, fully framed red-and-white **Tokyo Tower**, distant Kanto hills, and snow-capped **Mt. Fuji** beneath Makoto Shinkai-inspired sunlit cumulus clouds.
 
 ## 4. Before / After Visual Verification
-- **Before (original nighttime/sci-fi Sector 07)**: `docs/screenshots/01_briefing.png` through `05_core_shatter_execution.png`
+- **Before (original nighttime/sci-fi prototype)**: `docs/screenshots/01_briefing.png` through `05_core_shatter_execution.png`
 - **After (Daytime Tokyo + Returning Pilots)**: `docs/screenshots/tokyo_after/01_briefing_tokyo.png` through `06_daytime_battle_aftermath.png`

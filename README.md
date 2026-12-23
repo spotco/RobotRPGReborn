@@ -1,40 +1,30 @@
-# AEGIS LINE: SECTOR 07 — Tactical Mecha Combat Vignette
+# RobotRPGReborn
 
-**Play live on GitHub Pages:** https://spotco.github.io/RobotRPGReborn/
+**Live playtest build:** https://spotco.github.io/RobotRPGReborn/
 
-A deliberate, readable real-time-with-pause low-poly 3D + 2D anime mecha squad tactics encounter built in **Three.js + TypeScript**.
+RobotRPGReborn is an actively iterating browser-based real-time-with-pause tactical combat prototype built in **TypeScript**.
 
-## Core Tactical Loop — Telegraph → Pause → Counterplay → Execution
+## What the Project Is
 
-Every enemy projects crisp, readable 3D spatial telegraphs before striking. Hit **`SPACE`** at any moment to freeze time, inspect live firing preview beams (`CORE 2.5×!`, `SHIELD IMMUNE`, `ARC BYPASS`, `BLOCKED`), queue simultaneous movement and signature abilities for all three mechs, and watch your plan snap into action.
+- **Deterministic Simulation Core (`src/combat/core/`):** Fixed-tick, continuous-space tactical combat engine driven by JSON configuration (`content/combat/`), with deterministic replay export and verification.
+- **2D Top-Down Tactical Client (`src/combat/presentation/`):** Interactive HTML5 Canvas combat view with tactical pause, playback speed controls, autopause rules, live targeting/telegraph previews, and HUD inspection panels.
+- **Headless Text-DSL & CLI (`src/combat/dsl/`, `src/combat/cli/`):** Scriptable text interface for running automated playtests, baseline comparisons, and bit-identical replay verification between headless Node runs and the browser client.
 
-### Your Squad
-| Mech / Pilot | Weapon | Signature Action (`[Q]`) |
-|---|---|---|
-| **Renji — `KESTREL-01`** | Twin Pulse Carbines (`2.5×` backstab crits) | **Booster Dash** — Invulnerable jet-dash through danger zones + point-blank Core Breaker burst |
-| **Sora — `BASTION-04`** | Magnetic Coil Railgun | **Intercept Rail** — Raises a 5s **Team Aegis Shield Wall** (blocks sniper beams for allies) & **INTERRUPTS** any charging enemy |
-| **Mika — `VALKYRIE-07`** | Cover-ignoring Arcing Micro-Mortar | **Starfall EMP** — High-arcing EMP zone that **shatters Goliath's shield**, stuns/exposes hostiles, and pulses nanite heals |
+## How We've Iterated
 
-### Enemy Threats & Counterplay
-- **Goliath (`SHIELD SIEGE`)**: Impervious 150° frontal shield (ricochets frontal kinetic fire for 0 damage). Locks its facing to charge a massive red **Siege Beam Corridor** that shatters barricades — creating the golden window to **Booster Dash behind its glowing gold back core** or hit it with **Starfall EMP** for a **CORE SHATTER!**
-- **Razor-Mantis (`HUNTER`)**: Stalks the west transit-bus alley and projects crimson **Pounce Rings** — dodge the ring to leave it `EXPOSED`, or **Interrupt** it mid-charge with Sora!
-- **Lance-01 & Mortar-02 (`WEAVER PRISMS`)**: Alternate between lethal **Sniper Lock** beams (break LOS behind the Bus/Pylon, block with Sora's Aegis Wall, or Interrupt) and cover-flushing **Mortar Rings**.
+Combat mechanics, units, skills, and encounter design are intentionally still evolving. Development has progressed in focused, test-verified iterations:
 
-## Controls
-| Input | Action |
-|---|---|
-| `SPACE` / `TAB` / Top Phase Pill | Toggle **Tactical Pause** ↔ **Live Execution** |
-| `1` / `2` / `3` / Click Mech / Click Portrait Card | Select mech (auto-pauses if live) |
-| **Click or Drag** on Ground | Issue Move order (magnetically snaps to cover; live preview beams show firing angles) |
-| `Q` / Signature Action Button | Aim & queue mech's Signature Action (`ESC` or right-click cancels) |
-| **Click Enemy** | Set Focus-Fire target |
-| `WASD` / Arrows / Right-Drag / Mouse Wheel | Pan & zoom camera |
-| `R` / `M` | Restart encounter / Toggle audio |
+1. **Initial Prototype:** Early playable mecha combat vignette exploring real-time-with-pause telegraphs and squad control in the browser.
+2. **Deterministic Core & Text-DSL (`v2` → `v3`):** Rebuilt the combat rules into a pure, deterministic continuous-space simulation separated from rendering, paired with a text-DSL/CLI and automated baseline + tactical route verification.
+3. **Readability, Pacing & Verification (`v3.1`):** Added collision-checked canvas label placement, autopause triggers, smooth 60 FPS interpolated rendering, multi-speed playback (`0.25×`–`4×`), and browser-vs-Node replay parity E2E checks.
+4. **Ongoing Design Iterations (Feature Branches):** Continuing to iterate on core combat feel, targeting/delivery models, movement behavior, roles, and allied AI through spec-driven branches tested against the DSL and Playwright suites.
 
-## Run Locally & Test
-```powershell
+## Local Development & Verification
+
+```bash
 npm install
-npm run dev        # http://localhost:5179/
-npm run build      # Typecheck + Vite production build
-npm run test:e2e   # Focused Playwright E2E smoke suite
+npm run dev        # Start local dev server
+npm run build      # Typecheck, build browser app, and bundle DSL CLI
+npm run test:unit  # Run deterministic simulation & CLI unit tests
+npm run test:e2e   # Run Playwright browser E2E & parity suite
 ```

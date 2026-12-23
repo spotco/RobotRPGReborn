@@ -1,6 +1,6 @@
 # BGM — Approved Tracks & Editable Prompts
 
-Background music for **AEGIS LINE // SECTOR 07** is generated with
+Background music for **RobotRPGReborn** is generated with
 **Google Lyria via Gemini Create music**. The editable source of truth is
 [`prompts.json`](./prompts.json) — edit a prompt there, regenerate, and swap
 the deployed file. No code change is needed to change a track.

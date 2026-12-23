@@ -1,4 +1,4 @@
-# AEGIS LINE — Sector 07
+# RobotRPGReborn
 ## Design Brief · Four-Pilot Squad & Mecha Art Direction
 
 **Setting** — Minato District, daytime Tokyo  
@@ -86,7 +86,7 @@ Arena bounds remain `x ∈ [-17.5,17.5]`, `z ∈ [-13.5,13.5]`.
 
 | Feature | Direction |
 |---|---|
-| Identity | Original MBMF Simone, adapted into the AEGIS LINE pilot universe |
+| Identity | Original MBMF Simone, adapted into the RobotRPGReborn pilot universe |
 | Complexion | Warm medium-deep golden brown, visibly darker than the existing squad |
 | Hair | Champagne blonde, two voluminous spiral drill-curls, prominent curled ahoge |
 | Eyes | Saturated sapphire blue, expressive upper lashes, luminous catchlights |
@@ -140,7 +140,7 @@ her face in an elegant theatrical command gesture. Her ribbon tails
 and drill curls sweep outward with the motion. Express the playful
 confidence of an aristocratic ace declaring her signature ability.
 
-Match the supplied AEGIS LINE pilot action portraits in line weight,
+Match the supplied RobotRPGReborn pilot action portraits in line weight,
 cel shading, painted highlights and head scale. Strong facial
 readability at small size. Upper-torso framing, complete ahoge,
 clear hand anatomy, square 512x512 transparent RGBA cutout.
@@ -242,7 +242,7 @@ Retain a single centered bottom row. Preserve the existing top-left radio panel,
 
 ```text
 ┌──────────────────────────────────────────────────────────────────┐
-│ SECTOR 07                 LIVE COMBAT                HOSTILES 4  │
+│ ROBOTRPGREBORN            LIVE COMBAT                HOSTILES 4  │
 │ Radio                                                            │
 │                                                                  │
 │                     UNOBSTRUCTED STREET                          │
