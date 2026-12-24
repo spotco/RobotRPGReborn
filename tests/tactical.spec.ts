@@ -1731,4 +1731,106 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
 
     expect(errors).toEqual([]);
   });
+
+  test('7. Regression: live sub-tick lunge aiming never throws BigInt RangeError; camera stays bounded & REFIT recovers cleanly', async ({
+    page,
+  }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await installControlledClock(page);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/');
+    await waitForBoot(page);
+
+    // 1. Live sub-tick interpolation while aiming a lunge skill (Kurumi E & Ren Q) MUST NOT throw BigInt RangeError
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      api.setAutopauseConfig({ dangerousCasts: false, enemyBreak: false, alliedBreak: false, criticalHp: false });
+      api.exec('kurumi focus sentinel\nren flank sentinel\nadvance 45');
+    });
+    const sentPos = await page.evaluate(() =>
+      (window as any).__ROBOT_RPG__.observe().units.find((u: any) => u.id === 'enemy_sentinel').body
+    );
+    const sentScr = await worldToCanvasClient(page, sentPos.x, sentPos.z);
+
+    await page.keyboard.press('2');
+    await page.keyboard.press('e');
+    await page.mouse.move(sentScr.x, sentScr.y);
+
+    // Resume live playback and pump sub-tick frames (alpha = 0.25, 0.5, 0.75) while Kurumi is moving & aiming E lunge
+    await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      const clk = (window as any).__TEST_CLOCK__;
+      api.setPlaybackSpeed(1);
+      api.resume();
+      clk.stepMs(100);
+      clk.stepMs(35);
+      clk.stepMs(35);
+      clk.stepMs(35);
+    });
+    const liveTip = await page.evaluate(() => ((window as any).__ROBOT_RPG_LAYOUT__().lastAimTooltipLines ?? []).join(' '));
+    expect(liveTip).toContain('Counter-Bash');
+    expect(liveTip).toContain('LUNGE');
+
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (window as any).__ROBOT_RPG__.pause());
+
+    // 2. Camera clamping under aggressive wheel zoom at side edge + held pan key + blur + REFIT recovery
+    const fitted = await page.evaluate(() => ({ ...(window as any).__ROBOT_RPG_LAYOUT__().camera }));
+    const canvas = page.locator('[data-testid="combat-canvas"]');
+    const box = (await canvas.boundingBox())!;
+
+    // Repeated wheel zoom near right/left edges + horizontal-only wheel (deltaY = 0)
+    await page.mouse.move(box.x + box.width - 12, box.y + 40);
+    for (let i = 0; i < 35; i++) {
+      await page.mouse.wheel(0, -240);
+    }
+    for (let i = 0; i < 35; i++) {
+      await page.mouse.wheel(0, 240);
+    }
+    await page.mouse.wheel(300, 0);
+
+    // Hold 'd' and pump camera frames, then simulate losing focus (window blur) so keyup is missed
+    await canvas.focus();
+    await page.keyboard.down('d');
+    await page.evaluate(() => {
+      const clk = (window as any).__TEST_CLOCK__;
+      for (let i = 0; i < 40; i++) clk.stepMs(100);
+    });
+    const clampedCam = await page.evaluate(() => ({ ...(window as any).__ROBOT_RPG_LAYOUT__().camera }));
+    expect(clampedCam.centerX).toBeGreaterThanOrEqual(-6000);
+    expect(clampedCam.centerX).toBeLessThanOrEqual(30000);
+    expect(clampedCam.centerZ).toBeGreaterThanOrEqual(-4000);
+    expect(clampedCam.centerZ).toBeLessThanOrEqual(20000);
+
+    // Trigger blur without keyup, then click REFIT and pump more frames -> camera MUST stay fitted and NOT drift!
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.locator('#btn-refit').click();
+    await page.evaluate(() => {
+      const clk = (window as any).__TEST_CLOCK__;
+      for (let i = 0; i < 10; i++) clk.stepMs(100);
+    });
+    const afterRefit = await page.evaluate(() => ({ ...(window as any).__ROBOT_RPG_LAYOUT__().camera }));
+    expect(Math.abs(afterRefit.centerX - fitted.centerX)).toBeLessThan(2);
+    expect(Math.abs(afterRefit.centerZ - fitted.centerZ)).toBeLessThan(2);
+    expect(Math.abs(afterRefit.pxPerMm - fitted.pxPerMm)).toBeLessThan(0.0005);
+
+    // Ctrl+D browser shortcut must NOT stick panning
+    await canvas.focus();
+    await page.keyboard.down('Control');
+    await page.keyboard.down('d');
+    await page.keyboard.up('Control');
+    await page.evaluate(() => {
+      const clk = (window as any).__TEST_CLOCK__;
+      for (let i = 0; i < 10; i++) clk.stepMs(100);
+    });
+    const afterCtrlD = await page.evaluate(() => ({ ...(window as any).__ROBOT_RPG_LAYOUT__().camera }));
+    expect(Math.abs(afterCtrlD.centerX - fitted.centerX)).toBeLessThan(2);
+
+    expect(errors).toEqual([]);
+  });
 });

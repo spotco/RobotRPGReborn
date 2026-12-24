@@ -440,6 +440,9 @@ export class TopDownCombatView {
   private height = 720;
   private dpr = 1;
   private hasFittedOnce = false;
+  private arenaWidth = 24000;
+  private arenaDepth = 16000;
+  private fittedCamera: CameraState | null = null;
   private lastLayoutSnapshot: LayoutSnapshot | null = null;
   private lastDomOverflowItems: OverflowEntry[] = [];
 
@@ -488,6 +491,8 @@ export class TopDownCombatView {
     arenaDepth: number,
     domExclusions?: ReadonlyArray<DomExclusion>
   ): void {
+    this.arenaWidth = Math.max(1000, arenaWidth);
+    this.arenaDepth = Math.max(1000, arenaDepth);
     const safe =
       domExclusions && domExclusions.length > 0
         ? computeArenaFitBounds(this.width, this.height, domExclusions)
@@ -499,32 +504,74 @@ export class TopDownCombatView {
           };
 
     // 5% padding around arena inside unobstructed measured safe area (§27.1, §4.4)
-    const scaleX = (safe.w * 0.9) / arenaWidth;
-    const scaleZ = (safe.h * 0.9) / arenaDepth;
-    this.camera.pxPerMm = Math.min(scaleX, scaleZ);
+    const scaleX = (safe.w * 0.9) / this.arenaWidth;
+    const scaleZ = (safe.h * 0.9) / this.arenaDepth;
+    const rawScale = Math.min(scaleX, scaleZ);
+    this.camera.pxPerMm = Number.isFinite(rawScale) && rawScale > 0
+      ? Math.max(0.015, Math.min(0.18, rawScale))
+      : 0.04;
 
     const viewCenterX = safe.x + safe.w / 2;
     const viewCenterY = safe.y + safe.h / 2;
     const offsetPxX = this.width / 2 - viewCenterX;
     const offsetPxY = this.height / 2 - viewCenterY;
 
-    this.camera.centerX = arenaWidth / 2 + offsetPxX / this.camera.pxPerMm;
-    this.camera.centerZ = arenaDepth / 2 + offsetPxY / this.camera.pxPerMm;
+    this.camera.centerX = this.arenaWidth / 2 + offsetPxX / this.camera.pxPerMm;
+    this.camera.centerZ = this.arenaDepth / 2 + offsetPxY / this.camera.pxPerMm;
+    this.fittedCamera = { ...this.camera };
     this.hasFittedOnce = true;
   }
 
+  private clampCamera(): void {
+    if (!Number.isFinite(this.camera.pxPerMm) || this.camera.pxPerMm <= 0) {
+      this.camera.pxPerMm = this.fittedCamera?.pxPerMm ?? 0.04;
+    } else {
+      this.camera.pxPerMm = Math.max(0.015, Math.min(0.18, this.camera.pxPerMm));
+    }
+
+    const padX = Math.round(this.arenaWidth * 0.25);
+    const padZ = Math.round(this.arenaDepth * 0.25);
+    const fitX = this.fittedCamera?.centerX ?? this.arenaWidth / 2;
+    const fitZ = this.fittedCamera?.centerZ ?? this.arenaDepth / 2;
+    const minX = Math.min(0, fitX) - padX;
+    const maxX = Math.max(this.arenaWidth, fitX) + padX;
+    const minZ = Math.min(0, fitZ) - padZ;
+    const maxZ = Math.max(this.arenaDepth, fitZ) + padZ;
+
+    if (!Number.isFinite(this.camera.centerX)) {
+      this.camera.centerX = fitX;
+    } else {
+      this.camera.centerX = Math.max(minX, Math.min(maxX, this.camera.centerX));
+    }
+    if (!Number.isFinite(this.camera.centerZ)) {
+      this.camera.centerZ = fitZ;
+    } else {
+      this.camera.centerZ = Math.max(minZ, Math.min(maxZ, this.camera.centerZ));
+    }
+  }
+
   panByPixels(dxPx: number, dyPx: number): void {
+    if (!Number.isFinite(dxPx) || !Number.isFinite(dyPx)) return;
     this.camera.centerX += dxPx / this.camera.pxPerMm;
     this.camera.centerZ += dyPx / this.camera.pxPerMm;
+    this.clampCamera();
   }
 
   zoomAtScreenPoint(screenX: number, screenY: number, factor: number): void {
-    const before = this.screenToWorld(screenX, screenY);
+    if (!Number.isFinite(factor) || factor <= 0 || factor === 1) return;
     const nextScale = Math.max(0.015, Math.min(0.18, this.camera.pxPerMm * factor));
+    if (nextScale === this.camera.pxPerMm) {
+      this.clampCamera();
+      return;
+    }
+    const beforeX = this.camera.centerX + (screenX - this.width / 2) / this.camera.pxPerMm;
+    const beforeZ = this.camera.centerZ + (screenY - this.height / 2) / this.camera.pxPerMm;
     this.camera.pxPerMm = nextScale;
-    const after = this.screenToWorld(screenX, screenY);
-    this.camera.centerX += before.x - after.x;
-    this.camera.centerZ += before.z - after.z;
+    const afterX = this.camera.centerX + (screenX - this.width / 2) / this.camera.pxPerMm;
+    const afterZ = this.camera.centerZ + (screenY - this.height / 2) / this.camera.pxPerMm;
+    this.camera.centerX += beforeX - afterX;
+    this.camera.centerZ += beforeZ - afterZ;
+    this.clampCamera();
   }
 
   worldToScreen(xMm: number, zMm: number): { x: number; y: number } {
@@ -844,6 +891,8 @@ export class TopDownCombatView {
     const obs = isRunningInterp
       ? this.buildInterpolatedObservation(state.obs, state.prevObs, smoothAlpha)
       : state.obs;
+    this.arenaWidth = Math.max(1000, obs.arena.width);
+    this.arenaDepth = Math.max(1000, obs.arena.depth);
     const domExclusions = state.domExclusions ?? [];
     if (!this.hasFittedOnce) {
       this.fitArena(obs.arena.width, obs.arena.depth, domExclusions);
@@ -2053,7 +2102,7 @@ export class TopDownCombatView {
         displayName: tm.displayName,
         preview: tmPreview,
         queuePreview: tm.queuePreview ?? null,
-        obs,
+        obs: state.obs,
         tuning,
         speed,
         shiftQueue: state.shiftHeld,

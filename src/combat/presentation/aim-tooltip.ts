@@ -218,7 +218,12 @@ export function buildAimTooltipContent(ctx: AimTooltipContext): AimTooltipConten
         tone: isIntercepted ? 'warn' : 'muted',
       });
     } else if (del.type === 'lunge' && preview.stopPos && actor) {
-      const disp = ceilSqrt(distSqBig(actor.body, preview.stopPos));
+      const disp = ceilSqrt(
+        distSqBig(
+          { x: Math.round(actor.body.x), z: Math.round(actor.body.z) },
+          { x: Math.round(preview.stopPos.x), z: Math.round(preview.stopPos.z) }
+        )
+      );
       lines.push({
         text: `LUNGE ${formatMeters(disp)} → (${formatMeters(preview.stopPos.x)}, ${formatMeters(preview.stopPos.z)}) · checks ${formatTickBoundary(firstDel.impactTick)}..${formatTickBoundary(firstDel.lastCheckTick)}`,
         tone: 'accent',

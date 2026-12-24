@@ -902,6 +902,18 @@ export class CombatBrowserController {
     if (this.targetingMode) this.updateTargetingPreview();
   }
 
+  private refitCamera(): void {
+    this.keysHeld.clear();
+    this.view.resize();
+    this.view.fitArena(
+      this.engine.scenario.arena.width,
+      this.engine.scenario.arena.depth,
+      this.measureDomExclusions()
+    );
+    this.refreshHoverFromCursor();
+    this.renderFrame();
+  }
+
   private bindDomControls(): void {
     this.elPhaseBtn.addEventListener('click', () => this.togglePause());
     this.elTeamAutoBtn?.addEventListener('click', () => {
@@ -911,15 +923,7 @@ export class CombatBrowserController {
       this.renderFrame();
     });
     document.getElementById('btn-restart')?.addEventListener('click', () => this.resetEncounter());
-    document.getElementById('btn-refit')?.addEventListener('click', () => {
-      this.view.fitArena(
-        this.engine.scenario.arena.width,
-        this.engine.scenario.arena.depth,
-        this.measureDomExclusions()
-      );
-      this.refreshHoverFromCursor();
-      this.renderFrame();
-    });
+    document.getElementById('btn-refit')?.addEventListener('click', () => this.refitCamera());
     document.getElementById('btn-play-again')?.addEventListener('click', () => this.resetEncounter());
 
     // Flank button mirrors F including Shift-queue (§4.4)
@@ -1062,6 +1066,8 @@ export class CombatBrowserController {
     });
 
     document.addEventListener('visibilitychange', () => {
+      this.keysHeld.clear();
+      this.shiftHeld = false;
       if (document.hidden && !this.playbackClock.isPaused()) {
         this.pause(false);
       } else if (!document.hidden) {
@@ -1069,7 +1075,15 @@ export class CombatBrowserController {
       }
     });
 
-    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('blur', () => {
+      this.keysHeld.clear();
+      this.shiftHeld = false;
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.keysHeld.clear();
+    });
 
     canvas.addEventListener('mousemove', (e) => {
       const rect = canvas.getBoundingClientRect();
@@ -1091,6 +1105,7 @@ export class CombatBrowserController {
       'wheel',
       (e) => {
         e.preventDefault();
+        if (e.deltaY === 0) return;
         const rect = canvas.getBoundingClientRect();
         const sx = e.clientX - rect.left;
         const sy = e.clientY - rect.top;
@@ -1278,16 +1293,11 @@ export class CombatBrowserController {
       }
       if (key === 'Home') {
         e.preventDefault();
-        this.view.fitArena(
-          this.engine.scenario.arena.width,
-          this.engine.scenario.arena.depth,
-          this.measureDomExclusions()
-        );
-        this.refreshHoverFromCursor();
-        this.renderFrame();
+        this.refitCamera();
         return;
       }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(lower)) {
+        if (hasModifier) return;
         if (lower.startsWith('arrow') && !isCombatFocus) return;
         this.keysHeld.add(lower);
         return;
@@ -1388,62 +1398,64 @@ export class CombatBrowserController {
   }
 
   private loop = (nowMs: number): void => {
-    const visible = !document.hidden;
-    const running = this.engine.getState().result === 'running';
+    try {
+      const visible = !document.hidden;
+      const running = this.engine.getState().result === 'running';
 
-    const frame = this.playbackClock.advanceFrame(nowMs, visible, running, () => {
-      this.prevObs = this.engine.observe();
-      const dslRes = this.dsl.advanceWithAutopause(1, null);
-      this.consumeNewEvents(dslRes.events);
-      const obs = this.engine.observe();
-      const pauseEvent = this.autopause.evaluateStep(
-        obs,
-        dslRes.events,
-        this.engine.tuning,
-        dslRes
-      );
-      if (obs.result !== 'running') {
-        this.prevObs = null;
-        this.showAutopauseBanner = false;
-        this.secondaryCausesExpanded = false;
-        return true;
+      const frame = this.playbackClock.advanceFrame(nowMs, visible, running, () => {
+        this.prevObs = this.engine.observe();
+        const dslRes = this.dsl.advanceWithAutopause(1, null);
+        this.consumeNewEvents(dslRes.events);
+        const obs = this.engine.observe();
+        const pauseEvent = this.autopause.evaluateStep(
+          obs,
+          dslRes.events,
+          this.engine.tuning,
+          dslRes
+        );
+        if (obs.result !== 'running') {
+          this.prevObs = null;
+          this.showAutopauseBanner = false;
+          this.secondaryCausesExpanded = false;
+          return true;
+        }
+        if (pauseEvent !== null) {
+          this.prevObs = null;
+          this.showAutopauseBanner = true;
+          this.secondaryCausesExpanded = false;
+          return true;
+        }
+        return false;
+      });
+
+      let panX = 0;
+      let panY = 0;
+      const panSpeed = 480 * (frame.cameraDtMs / 1000);
+      if (this.keysHeld.has('a') || this.keysHeld.has('arrowleft')) panX -= panSpeed;
+      if (this.keysHeld.has('d') || this.keysHeld.has('arrowright')) panX += panSpeed;
+      if (this.keysHeld.has('w') || this.keysHeld.has('arrowup')) panY -= panSpeed;
+      if (this.keysHeld.has('s') || this.keysHeld.has('arrowdown')) panY += panSpeed;
+      if (panX !== 0 || panY !== 0) {
+        this.view.panByPixels(panX, panY);
+        this.refreshHoverFromCursor();
       }
-      if (pauseEvent !== null) {
-        this.prevObs = null;
-        this.showAutopauseBanner = true;
-        this.secondaryCausesExpanded = false;
-        return true;
+
+      const stepped = frame.steps > 0;
+      const isRunningLive =
+        !this.playbackClock.isPaused() && visible && this.engine.getState().result === 'running';
+      if (stepped) {
+        this.refreshHoverFromCursor();
+        this.syncUi();
       }
-      return false;
-    });
-
-    let panX = 0;
-    let panY = 0;
-    const panSpeed = 480 * (frame.cameraDtMs / 1000);
-    if (this.keysHeld.has('a') || this.keysHeld.has('arrowleft')) panX -= panSpeed;
-    if (this.keysHeld.has('d') || this.keysHeld.has('arrowright')) panX += panSpeed;
-    if (this.keysHeld.has('w') || this.keysHeld.has('arrowup')) panY -= panSpeed;
-    if (this.keysHeld.has('s') || this.keysHeld.has('arrowdown')) panY += panSpeed;
-    if (panX !== 0 || panY !== 0) {
-      this.view.panByPixels(panX, panY);
-      this.refreshHoverFromCursor();
+      if (isRunningLive) {
+        this.syncSmoothMonitorBars(this.playbackClock.getSubTickFraction());
+      }
+      if (stepped || isRunningLive || panX !== 0 || panY !== 0) {
+        this.renderFrame();
+      }
+    } finally {
+      this.rafId = requestAnimationFrame(this.loop);
     }
-
-    const stepped = frame.steps > 0;
-    const isRunningLive =
-      !this.playbackClock.isPaused() && visible && this.engine.getState().result === 'running';
-    if (stepped) {
-      this.refreshHoverFromCursor();
-      this.syncUi();
-    }
-    if (isRunningLive) {
-      this.syncSmoothMonitorBars(this.playbackClock.getSubTickFraction());
-    }
-    if (stepped || isRunningLive || panX !== 0 || panY !== 0) {
-      this.renderFrame();
-    }
-
-    this.rafId = requestAnimationFrame(this.loop);
   };
 
   private syncSmoothMonitorBars(alpha: number): void {
