@@ -21,6 +21,7 @@ import {
 import { formatMm } from '../core/math';
 import { buildAimTooltipContent } from './aim-tooltip';
 import { buildCombatDisplayFrame } from './combat-frame';
+import { MedallionOverlay, MedallionProjection } from './medallion-overlay';
 import {
   CameraInspection,
   ICombatView,
@@ -418,6 +419,11 @@ export class TopDownCombatView implements ICombatView {
   private lastFitBounds: LayoutRect = { x: 16, y: 94, w: 976, h: 408 };
   private lastLayoutSnapshot: LayoutSnapshot | null = null;
   private lastDomOverflowItems: OverflowEntry[] = [];
+  private readonly medallions = new MedallionOverlay();
+
+  hitTestMedallion(x: number, y: number, targetingActive: boolean): string | null {
+    return this.medallions.hitTestMedallion(x, y, targetingActive)?.unitId ?? null;
+  }
 
   updateSafeBounds(exclusions?: ReadonlyArray<DomExclusion>): void {
     if (!exclusions || exclusions.length === 0) return;
@@ -464,7 +470,7 @@ export class TopDownCombatView implements ICombatView {
   }
 
   dispose(): void {
-    // Canvas element lifecycle is owned by the controller host.
+    this.medallions.dispose();
   }
 
   getCanvas(): HTMLCanvasElement {
@@ -532,12 +538,8 @@ export class TopDownCombatView implements ICombatView {
 
   private clampCamera(): void {
     const baseScale = this.fittedCamera?.pxPerMm ?? 0.04;
-    const minScale = Math.max(0.015, baseScale * 0.75);
-    const maxScaleByFit = Math.min(
-      this.lastFitBounds.w / Math.max(1000, this.arenaWidth),
-      this.lastFitBounds.h / Math.max(1000, this.arenaDepth)
-    );
-    const maxScale = Math.max(baseScale, Math.min(0.18, Math.min(baseScale / 0.9, maxScaleByFit)));
+    const minScale = Math.max(0.012, baseScale * 0.45);
+    const maxScale = Math.max(baseScale * 2.5, 0.18);
 
     if (!Number.isFinite(this.camera.pxPerMm) || this.camera.pxPerMm <= 0) {
       this.camera.pxPerMm = baseScale;
@@ -545,33 +547,20 @@ export class TopDownCombatView implements ICombatView {
       this.camera.pxPerMm = Math.max(minScale, Math.min(maxScale, this.camera.pxPerMm));
     }
 
-    const s = this.camera.pxPerMm;
-    const safe = this.lastFitBounds;
-    // Arena corners (0..arenaWidth, 0..arenaDepth) must stay inside safeBounds:
-    // width/2 + (0 - centerX)*s >= safe.x  =>  centerX <= (width/2 - safe.x)/s
-    // width/2 + (W - centerX)*s <= safe.x + safe.w  =>  centerX >= W + (width/2 - (safe.x + safe.w))/s
-    const minCenterX = this.arenaWidth + (this.width / 2 - (safe.x + safe.w)) / s;
-    const maxCenterX = (this.width / 2 - safe.x) / s;
-    const minCenterZ = this.arenaDepth + (this.height / 2 - (safe.y + safe.h)) / s;
-    const maxCenterZ = (this.height / 2 - safe.y) / s;
-
+    // Generous free-scroll bounds matching 3D free-scroll camera
+    const padX = Math.max(8000, this.arenaWidth * 0.45);
+    const padZ = Math.max(6000, this.arenaDepth * 0.45);
     const fitX = this.fittedCamera?.centerX ?? this.arenaWidth / 2;
     const fitZ = this.fittedCamera?.centerZ ?? this.arenaDepth / 2;
-
     if (!Number.isFinite(this.camera.centerX)) {
       this.camera.centerX = fitX;
-    } else if (minCenterX <= maxCenterX) {
-      this.camera.centerX = Math.max(minCenterX, Math.min(maxCenterX, this.camera.centerX));
     } else {
-      this.camera.centerX = fitX;
+      this.camera.centerX = Math.max(-padX, Math.min(this.arenaWidth + padX, this.camera.centerX));
     }
-
     if (!Number.isFinite(this.camera.centerZ)) {
       this.camera.centerZ = fitZ;
-    } else if (minCenterZ <= maxCenterZ) {
-      this.camera.centerZ = Math.max(minCenterZ, Math.min(maxCenterZ, this.camera.centerZ));
     } else {
-      this.camera.centerZ = fitZ;
+      this.camera.centerZ = Math.max(-padZ, Math.min(this.arenaDepth + padZ, this.camera.centerZ));
     }
   }
 
@@ -2244,60 +2233,9 @@ export class TopDownCombatView implements ICombatView {
       if (placed) placedTelegraphs.push({ job, rect: placed });
     }
 
-    // 4 & 5. Unit plates with deterministic compact retry (NEVER illegal overlap!)
-    const plateJobsFull = living.map((u) =>
-      this.buildPlateJob(ctx, u, byId, obs, tuning, mode, state, aimRelevant, false)
-    );
+    // 4 & 5. Unified Frameless Medallions (shared with 3D mode — retires OccupancySolver plate jumping!)
     const placedPlates: Array<{ job: PlateJob; rect: PlacedLabel }> = [];
-
-    const placePlateWithCompactFallback = (job: PlateJob, kind: 'unit_plate_priority' | 'unit_plate') => {
-      const strokeW = job.u.id === state.selectedActorId ? 2 : 1;
-      const fullPlaced = solver.place({
-        kind,
-        id: `plate_${job.u.id}`,
-        anchorX: job.anchorX,
-        anchorY: job.anchorY,
-        anchorRadius: job.anchorRadius,
-        w: job.w,
-        h: job.h,
-        strokeWidth: strokeW,
-        allowGridFallback: true,
-        recordOverflowOnFail: false, // try compact before recording overflow!
-      });
-      if (fullPlaced) {
-        placedPlates.push({ job, rect: fullPlaced });
-        return;
-      }
-      // Remove tentative suppression from solver.suppressed before trying compact variant
-      const supIdx = solver.suppressed.findIndex((s) => s.id === `plate_${job.u.id}`);
-      if (supIdx >= 0) solver.suppressed.splice(supIdx, 1);
-
-      const compactJob = this.buildPlateJob(ctx, job.u, byId, obs, tuning, mode, state, aimRelevant, true);
-      const compactPlaced = solver.place({
-        kind,
-        id: `plate_${job.u.id}`,
-        anchorX: compactJob.anchorX,
-        anchorY: compactJob.anchorY,
-        anchorRadius: compactJob.anchorRadius,
-        w: compactJob.w,
-        h: compactJob.h,
-        strokeWidth: strokeW,
-        allowGridFallback: true,
-        recordOverflowOnFail: true,
-        summary: `${unitGlyph(job.u)}: ${job.u.displayName} HP ${job.u.resources.hp}/${job.u.resources.maxHp} BR ${job.u.resources.break}/${job.u.resources.maxBreak}`,
-        color: job.u.team === 'ally' ? COLORS.ally : COLORS.enemy,
-      });
-      if (compactPlaced) {
-        placedPlates.push({ job: compactJob, rect: compactPlaced });
-      }
-    };
-
-    for (const job of plateJobsFull.filter((p) => p.priority)) {
-      placePlateWithCompactFallback(job, 'unit_plate_priority');
-    }
-    for (const job of plateJobsFull.filter((p) => !p.priority)) {
-      placePlateWithCompactFallback(job, 'unit_plate');
-    }
+    void this.buildPlateJob;
 
     // 5.5. FIFO Queue badges allocated through unified occupancy planning!
     const placedQueueBadges: Array<{ job: QueueMarkerJob; rect: PlacedLabel }> = [];
@@ -2821,28 +2759,16 @@ export class TopDownCombatView implements ICombatView {
     }
 
     // =========================================================================
-    // LAYER 9: Unit plates (inset inside exact outer painted stroke bounds!)
+    // LAYER 9: Medallions now paint after LAYER 12 unit circles (so circles never overlap medallions!)
     // =========================================================================
-    for (const { job, rect } of placedPlates) {
-      if (rect.displaced) {
-        this.drawLeaderClipped(
-          ctx,
-          bodyMasks,
-          job.anchorX,
-          job.anchorY,
-          rect.x + rect.w / 2,
-          rect.y + rect.h / 2,
-          job.u.team === 'ally' ? COLORS.ally : COLORS.enemy,
-          job.dimmed ? 0.25 : 0.5
-        );
-      }
-      this.drawUnitPlate(ctx, job, rect, state);
-    }
+    void placedPlates;
+    void this.drawUnitPlate;
 
     // =========================================================================
-    // LAYER 10: Telegraph labels (+ taunt/terrain labels with leaders!)
+    // LAYER 10: Detached telegraph labels only (active unit casts now render via frameless 100% alpha medallion cast bars!)
     // =========================================================================
-    for (const { job, rect } of placedTelegraphs) {
+    void placedTelegraphs;
+    for (const { job, rect } of [] as typeof placedTelegraphs) {
       if (rect.displaced) {
         this.drawLeaderClipped(
           ctx,
@@ -2960,6 +2886,38 @@ export class TopDownCombatView implements ICombatView {
       const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
       this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
     }
+
+    // Unified Frameless Medallions (drawn above 2D unit circles, below aim tooltips — matches 3D Z-order!)
+    const medallionProjections = new Map<string, MedallionProjection>();
+    for (const u of living) {
+      const sp = this.worldToScreen(u.body.x, u.body.z);
+      const rPx = Math.max(8, u.body.radius * this.camera.pxPerMm);
+      medallionProjections.set(u.id, {
+        unitId: u.id,
+        top: { x: sp.x, y: sp.y - rPx },
+        depth: 20 - u.body.z / 2000,
+        visible: true,
+      });
+    }
+    const basePx = this.fittedCamera?.pxPerMm ?? 0.04;
+    const equivDistM = 22 * (basePx / Math.max(0.005, this.camera.pxPerMm));
+    this.medallions.render({
+      ctx,
+      width: this.width,
+      height: this.height,
+      obs,
+      authObs: frame.authoritative,
+      tuning,
+      projections: medallionProjections,
+      selectedActorId: state.selectedActorId,
+      inspectedUnitId: state.inspectedUnitId,
+      hoveredUnitId: state.hoverUnitId,
+      targetingActive: state.targetingMode !== null,
+      cameraDistanceM: equivDistM,
+      dtMs: state.dtMs ?? 16,
+      subTickAlpha: state.subTickAlpha ?? 0,
+      paused: state.paused,
+    });
 
     if (mode === 'aiming' && state.targetingMode && aimTooltipPlaced && aimTooltipWrapped.length > 0) {
       if (aimTooltipAnchor && aimTooltipPlaced.displaced) {

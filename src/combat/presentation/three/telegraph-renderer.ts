@@ -32,6 +32,7 @@ function disposeGroup(group: THREE.Group): void {
 
 export class TelegraphRenderer {
   private readonly root = new THREE.Group();
+  private lastSyncKey = '';
 
   constructor(scene: THREE.Scene) {
     this.root.name = 'v5-telegraphs';
@@ -425,6 +426,14 @@ export class TelegraphRenderer {
     targetingMode: TargetingModeUI | null,
     zones: ReadonlyArray<ActiveZoneState>
   ): void {
+    // Skip expensive Three.js geometry rebuilds on static frames (e.g. panning/hovering while paused!)
+    const tmKey = targetingMode
+      ? `${targetingMode.actorId}:${targetingMode.slot}:${targetingMode.hoverUnitId ?? ''}:${targetingMode.hoverWorld?.x ?? ''},${targetingMode.hoverWorld?.z ?? ''}:${targetingMode.preview?.ok ?? ''}:${targetingMode.preview?.targetPos?.x ?? ''},${targetingMode.preview?.targetPos?.z ?? ''}`
+      : '';
+    const syncKey = `${displayTick.toFixed(3)}|${authoritativeObs.tick}|${authoritativeObs.events.length}|${mode}|${selectedActorId}|${inspectedUnitId ?? ''}|${zones.length}|${authoritativeObs.deliveries.length}|${tmKey}`;
+    if (syncKey === this.lastSyncKey) return;
+    this.lastSyncKey = syncKey;
+
     disposeGroup(this.root);
     const arena: ArenaDimensionsMm = {
       width: displayedObs.arena.width,
@@ -712,6 +721,7 @@ export class TelegraphRenderer {
   }
 
   dispose(): void {
+    this.lastSyncKey = '';
     disposeGroup(this.root);
   }
 }

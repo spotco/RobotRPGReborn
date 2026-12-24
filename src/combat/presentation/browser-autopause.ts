@@ -36,10 +36,10 @@ export interface BrowserPauseEvent {
 export const CRITICAL_HP_THRESHOLD_PCT = 35 as const;
 
 export const DEFAULT_BROWSER_AUTOPAUSE: Readonly<BrowserAutopause> = Object.freeze({
-  dangerousCasts: true,
+  dangerousCasts: false,
   enemyBreak: false,
-  alliedBreak: true,
-  criticalHp: true,
+  alliedBreak: false,
+  criticalHp: false,
 });
 
 export const AUTOPAUSE_KEYS: readonly (keyof BrowserAutopause)[] = Object.freeze([

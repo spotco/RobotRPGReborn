@@ -19,8 +19,11 @@ export interface CameraInspection {
   viewMode: ViewMode;
   projection: 'perspective' | 'orthographic' | 'transition';
   pitchDeg: number;
+  yawDeg?: number;
   fovDeg: number | null;
   zoom: number;
+  distanceM?: number;
+  overhead?: boolean;
   focusMm: Vec2;
   position: { x: number; y: number; z: number };
   safeBounds: LayoutRect;
@@ -55,6 +58,7 @@ export interface ViewRenderState {
   obs: Observation;
   prevObs?: Observation | null;
   subTickAlpha?: number;
+  dtMs?: number;
   tuning: Readonly<TuningConfig>;
   speed: TimeSpeed;
   selectedActorId: string;
@@ -86,6 +90,9 @@ export interface ICombatView {
   setActive(active: boolean): void;
 
   setPaused(paused: boolean, snap?: boolean): void;
+  setOverhead?(on: boolean, instant?: boolean): void;
+  isOverhead?(): boolean;
+  orbitYaw?(deltaDeg: number): void;
   updateCamera(dtMs: number): boolean;
   snapCamera(): void;
 
@@ -95,6 +102,7 @@ export interface ICombatView {
   worldToScreen(xMm: number, zMm: number, yMm?: number): ScreenPoint;
   screenToWorld(x: number, y: number): Vec2 | null;
 
+  hitTestMedallion?(x: number, y: number, targetingActive: boolean): string | null;
   hitTestUnits(
     x: number,
     y: number,

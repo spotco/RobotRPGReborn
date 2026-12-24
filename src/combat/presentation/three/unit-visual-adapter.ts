@@ -205,24 +205,42 @@ export class UnitVisualAdapter {
         vis.stunHalo.rotation.z = displayTick * 0.4;
       }
 
-      // Selection / hover / inspection ground ring
-      const isSel = u.id === selectedActorId;
-      const isInsp = u.id === inspectedUnitId;
-      const isHov = u.id === hoverUnitId;
+      // STRICT 3-LEVEL 3D HIGHLIGHT BRIGHTNESS LADDER:
+      // 1. BRIGHTEST: Actively selected player (vivid electric cyan silhouette + luminous double ground ring)
+      // 2. MUCH FAINTER: Mouse-overed player/ally (soft pale cyan silhouette + muted ring)
+      // 3. MOST SUBTLE: Enemy mouse-over or inspected target (restrained warm coral silhouette + thin ring)
+      const isSel = u.id === selectedActorId && u.team === 'ally';
+      const isInsp = u.id === inspectedUnitId && u.team === 'enemy';
+      const isHov = u.id === hoverUnitId && aimRelevant === null;
       const dimmed = aimRelevant !== null && !aimRelevant.has(u.id);
       const ringMat = vis.selectionRing.material as THREE.MeshBasicMaterial;
+      const outerMat = vis.outerSelectionRing.material as THREE.MeshBasicMaterial;
       if (isSel) {
-        ringMat.color.setHex(0xffffff);
-        ringMat.opacity = 0.95;
+        ringMat.color.setHex(0x8ef4ff);
+        ringMat.opacity = 0.96;
         vis.selectionRing.scale.setScalar(1.08);
-      } else if (isInsp || isHov) {
-        ringMat.color.setHex(u.team === 'ally' ? 0x65c7ff : 0xff8178);
-        ringMat.opacity = 0.85;
-        vis.selectionRing.scale.setScalar(1.04);
+        vis.outerSelectionRing.visible = true;
+        outerMat.color.setHex(0x68e4ff);
+        outerMat.opacity = 0.68;
+        vis.outlineMaterial.color.setHex(0x8ef4ff);
+      } else if (isHov && u.team === 'ally') {
+        ringMat.color.setHex(0x68e4ff);
+        ringMat.opacity = 0.48;
+        vis.selectionRing.scale.setScalar(1.03);
+        vis.outerSelectionRing.visible = false;
+        vis.outlineMaterial.color.setHex(0x3a7f96);
+      } else if (u.team === 'enemy' && (isHov || isInsp)) {
+        ringMat.color.setHex(isInsp ? 0xffa56e : 0xff8954);
+        ringMat.opacity = isInsp ? 0.46 : 0.34;
+        vis.selectionRing.scale.setScalar(1.02);
+        vis.outerSelectionRing.visible = false;
+        vis.outlineMaterial.color.setHex(isInsp ? 0x7c463d : 0x5c3633);
       } else {
         ringMat.color.setHex(u.team === 'ally' ? 0x58b9ff : 0xff665f);
-        ringMat.opacity = dimmed ? 0.16 : u.team === 'ally' ? 0.52 : 0.42;
+        ringMat.opacity = dimmed ? 0.14 : u.team === 'ally' ? 0.38 : 0.32;
         vis.selectionRing.scale.setScalar(1.0);
+        vis.outerSelectionRing.visible = false;
+        vis.outlineMaterial.color.setHex(0x182338);
       }
 
       // Armor hit-flash / Broken tint / Aim dimming
@@ -328,22 +346,13 @@ export class UnitVisualAdapter {
     return obs.units.map((u) => {
       const vis = this.visuals.get(u.id);
       const role = ROLE_MAP[u.unit] ?? 'striker';
-      let minY: number | undefined;
-      let maxY: number | undefined;
-      if (vis?.modelGroup && vis.root.visible) {
-        vis.modelGroup.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(vis.modelGroup);
-        if (Number.isFinite(box.min.y) && Number.isFinite(box.max.y)) {
-          minY = Number(box.min.y.toFixed(3));
-          maxY = Number(box.max.y.toFixed(3));
-        }
-      }
+      const cached = vis?.root.visible ? vis.cachedModelBounds : undefined;
       return {
         unitId: u.id,
         model: modelFileNameForUnit({ id: u.id, role }),
         loaded: Boolean(vis?.modelLoaded),
-        minY,
-        maxY,
+        minY: cached?.minY,
+        maxY: cached?.maxY,
       };
     });
   }

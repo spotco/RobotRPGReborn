@@ -10,6 +10,8 @@ export interface UnitVisual {
   rightLeg: THREE.Group;
   weaponPivot: THREE.Group;
   selectionRing: THREE.Mesh;
+  outerSelectionRing: THREE.Mesh;
+  outlineMaterial: THREE.MeshBasicMaterial;
   coverAura: THREE.Mesh;
   shieldWall: THREE.Mesh | null;
   aegisTeamWall: THREE.Mesh | null;
@@ -27,6 +29,8 @@ export interface UnitVisual {
   restWeaponZ: number;
   /** Loaded GLB scene (once swapped in); undefined while the procedural fallback shows. */
   modelGroup?: THREE.Group;
+  /** Cached local Y bounds computed once when GLB mounts (avoids per-frame Box3 walks). */
+  cachedModelBounds?: { minY: number; maxY: number };
   /** Model URL requested for this unit visual. */
   modelUrl: string;
   /** True once the GLB finished loading and mounted into root. */
@@ -110,7 +114,11 @@ const OUTLINE_MAT = new THREE.MeshBasicMaterial({
  * along them for a gap-free PS1/N64 anime inverted-hull outline (no split edges
  * even on flat-shaded hard-normal low-poly armor!).
  */
-function buildOutlineMesh(source: THREE.Mesh, thickness: number): THREE.Mesh {
+function buildOutlineMesh(
+  source: THREE.Mesh,
+  thickness: number,
+  mat: THREE.Material = OUTLINE_MAT
+): THREE.Mesh {
   const geo = source.geometry.clone();
   const pos = geo.attributes.position as THREE.BufferAttribute;
   // Ensure vertex normals exist so we can average them by shared position key.
@@ -146,7 +154,7 @@ function buildOutlineMesh(source: THREE.Mesh, thickness: number): THREE.Mesh {
   }
   pos.needsUpdate = true;
 
-  const outline = new THREE.Mesh(geo, OUTLINE_MAT);
+  const outline = new THREE.Mesh(geo, mat);
   outline.name = `${source.name}_outline`;
   outline.castShadow = false;
   outline.receiveShadow = false;
@@ -261,12 +269,20 @@ function loadUnitModel(
       const baseOutlineThickness = unit.role === 'goliath' ? 0.030 : 0.022;
       const outlineThickness = baseOutlineThickness / Math.max(0.35, appliedScale);
       for (const armorMesh of outlineTargets) {
-        const outline = buildOutlineMesh(armorMesh, outlineThickness);
+        const outline = buildOutlineMesh(armorMesh, outlineThickness, vis.outlineMaterial);
         outline.userData.unitId = unit.id;
         armorMesh.add(outline);
       }
 
       vis.root.add(modelGroup);
+      modelGroup.updateMatrixWorld(true);
+      const mountedBox = new THREE.Box3().setFromObject(modelGroup);
+      if (Number.isFinite(mountedBox.min.y) && Number.isFinite(mountedBox.max.y)) {
+        vis.cachedModelBounds = {
+          minY: Number(mountedBox.min.y.toFixed(3)),
+          maxY: Number(mountedBox.max.y.toFixed(3)),
+        };
+      }
       vis.root.remove(placeholderGroup);
       placeholderGroup.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -680,6 +696,25 @@ export function buildUnitVisual(
   selectionRing.position.y = 0.03;
   root.add(selectionRing);
 
+  // Outer luminous ring for actively selected player (brightest tier of 3D highlight ladder)
+  const outerRingGeo = new THREE.RingGeometry(unit.radius * 1.18, unit.radius * 1.38, 28);
+  outerRingGeo.rotateX(-Math.PI / 2);
+  const outerSelectionRing = new THREE.Mesh(
+    outerRingGeo,
+    new THREE.MeshBasicMaterial({
+      color: 0x8ef4ff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
+  );
+  outerSelectionRing.position.y = 0.034;
+  outerSelectionRing.visible = false;
+  root.add(outerSelectionRing);
+
+  const outlineMaterial = OUTLINE_MAT.clone();
+
   // Subtle green cover ring on ground
   const coverGeo = new THREE.RingGeometry(unit.radius * 0.72, unit.radius * 0.94, 16);
   coverGeo.rotateX(-Math.PI / 2);
@@ -739,6 +774,8 @@ export function buildUnitVisual(
     rightLeg,
     weaponPivot,
     selectionRing,
+    outerSelectionRing,
+    outlineMaterial,
     coverAura,
     shieldWall,
     aegisTeamWall,

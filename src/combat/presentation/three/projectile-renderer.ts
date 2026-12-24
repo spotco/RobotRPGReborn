@@ -33,6 +33,7 @@ export class ProjectileRenderer {
   private readonly projRoot = new THREE.Group();
   private readonly forecastRoot = new THREE.Group();
   private readonly pool = new Map<number, PooledProjectileMesh>();
+  private lastForecastKey = '';
 
   private readonly sphereGeo = new THREE.SphereGeometry(0.16, 10, 8);
   private readonly arcSphereGeo = new THREE.SphereGeometry(0.22, 10, 8);
@@ -149,7 +150,13 @@ export class ProjectileRenderer {
       }
     }
 
-    // Rebuild dashed 3D trajectory curves for airborne / pending deliveries during pause or aiming
+    // Rebuild dashed 3D trajectory curves only when forecast state actually changes
+    const forecastKey = showForecasts
+      ? `1|${obs.tick}|${obs.deliveries.map((d) => `${d.projectileId ?? 'n'}:${d.impactTick}`).join(',')}`
+      : '0';
+    if (forecastKey === this.lastForecastKey) return;
+    this.lastForecastKey = forecastKey;
+
     disposeGroup(this.forecastRoot);
     if (!showForecasts) return;
 
@@ -197,6 +204,7 @@ export class ProjectileRenderer {
       (entry.shadowRing.material as THREE.Material).dispose();
     }
     this.pool.clear();
+    this.lastForecastKey = '';
     disposeGroup(this.forecastRoot);
     this.sphereGeo.dispose();
     this.arcSphereGeo.dispose();

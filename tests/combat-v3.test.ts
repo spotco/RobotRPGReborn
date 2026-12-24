@@ -2556,6 +2556,13 @@ test('V3.1-06 — BrowserAutopauseEvaluator rules, edges, priority, terminal & A
   const dsl = new DslController(eng);
   const ap = new BrowserAutopauseEvaluator(eng.observe());
   assert.deepEqual(ap.getConfig(), DEFAULT_BROWSER_AUTOPAUSE);
+  assert.deepEqual(DEFAULT_BROWSER_AUTOPAUSE, {
+    dangerousCasts: false,
+    enemyBreak: false,
+    alliedBreak: false,
+    criticalHp: false,
+  });
+  assert.equal(ap.getEnabledCount(), 0);
   assert.equal(ap.getLastEvent(), null);
 
   // Atomic TypeError validation
@@ -2568,6 +2575,9 @@ test('V3.1-06 — BrowserAutopauseEvaluator rules, edges, priority, terminal & A
   const cfgCopy = ap.getConfig();
   cfgCopy.enemyBreak = true;
   assert.equal(ap.getConfig().enemyBreak, false);
+
+  // Enable dangerousCasts rule explicitly to test A opening stop boundaries (21, 61, 101)
+  ap.setConfig({ dangerousCasts: true });
 
   // A opening stops at 21, 61, 101 (never 20, 60, 100); eventTick is 20, 60, 100
   const issueAOpening = (d: DslController, tick: number) => {
@@ -2614,7 +2624,7 @@ test('V3.1-06 — BrowserAutopauseEvaluator rules, edges, priority, terminal & A
   });
   const eCrit = createCombat(fCrit.tuning, fCrit.scenario);
   const apCrit = new BrowserAutopauseEvaluator(eCrit.observe());
-  apCrit.setConfig({ enemyBreak: true });
+  apCrit.setConfig({ criticalHp: true, enemyBreak: true });
   const baseObs = eCrit.observe();
   const makeObsAt = (renHp: number, renAlive = true, result: 'running' | 'defeat' = 'running', sentBroken = false) => {
     const o = JSON.parse(JSON.stringify(baseObs));

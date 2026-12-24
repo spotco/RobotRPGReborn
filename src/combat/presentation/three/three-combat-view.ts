@@ -75,7 +75,9 @@ export class ThreeCombatView implements ICombatView {
     this.projectiles = new ProjectileRenderer(this.scene);
     this.telegraphs = new TelegraphRenderer(this.scene);
     this.vfx = new CombatVfx(this.scene);
-    this.overlay = new TacticalOverlay(overlayCanvas);
+    this.overlay = new TacticalOverlay(overlayCanvas, () => {
+      this.dirtyModelSwap = true;
+    });
 
     this.resize();
   }
@@ -127,6 +129,22 @@ export class ThreeCombatView implements ICombatView {
 
   setPaused(paused: boolean, snap = false): void {
     this.tacticalCamera.setPaused(paused, snap);
+  }
+
+  setOverhead(on: boolean, instant = false): void {
+    this.tacticalCamera.setOverhead(on, instant);
+  }
+
+  isOverhead(): boolean {
+    return this.tacticalCamera.isOverhead();
+  }
+
+  orbitYaw(deltaDeg: number): void {
+    this.tacticalCamera.orbitYaw(deltaDeg);
+  }
+
+  hitTestMedallion(x: number, y: number, targetingActive: boolean): string | null {
+    return this.overlay.hitTestMedallion(x, y, targetingActive);
   }
 
   updateCamera(dtMs: number): boolean {
@@ -298,6 +316,7 @@ export class ThreeCombatView implements ICombatView {
   }
 
   dispose(): void {
+    this.overlay.dispose();
     this.battlefield.dispose();
     this.units.dispose();
     this.projectiles.dispose();

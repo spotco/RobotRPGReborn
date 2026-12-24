@@ -4,12 +4,23 @@ import { ArenaDimensionsMm, toCombat, toThree } from '../combat-projection';
 import { CameraInspection, ScreenPoint } from '../combat-view-interface';
 import { computeArenaFitBounds, DomExclusion, LayoutRect } from '../layout-solver';
 
-const LIVE_FOV_DEG = 42;
+const LIVE_PITCH_DEG = 48;
+const OVERHEAD_PITCH_DEG = 90;
+const LIVE_FOV_DEG = 39;
 const NEAR_CLIP = 0.5;
-const FAR_CLIP = 380;
-const TRANSITION_DURATION_MS = 420;
-const MIN_ZOOM = 0.75;
-const MAX_ZOOM_RATIO = 1 / 0.9;
+const FAR_CLIP = 420;
+const OVERHEAD_GLIDE_MS = 100;
+const MIN_DIST_M = 8.5;
+const MAX_DIST_M = 58.0;
+const DEFAULT_DIST_M = 22.5;
+
+export interface TerrainSurface {
+  sampleHeight(xM: number, zM: number): number;
+}
+
+const FLAT_TERRAIN: TerrainSurface = {
+  sampleHeight: () => 0,
+};
 
 function smoothstep(t: number): number {
   const c = Math.max(0, Math.min(1, t));
@@ -17,9 +28,10 @@ function smoothstep(t: number): number {
 }
 
 interface ProjectionSolution {
-  theta: number;
+  theta: number; // pitch radians
+  yawRad: number;
   k: number; // 1 = perspective, 0 = orthographic
-  D: number;
+  D: number; // camera distance in meters
   scale: number; // CSS px per world metre at reference depth D
   cx: number; // screen center X (CSS px)
   cy: number; // screen center Y (CSS px)
@@ -31,33 +43,48 @@ export class TacticalCamera {
   private height = 720;
   private arena: ArenaDimensionsMm = { width: 24000, depth: 16000 };
   private envelopeHeightM = 4.0;
-  private safeBounds: LayoutRect = { x: 8, y: 104, w: 982, h: 392 };
+  private safeBounds: LayoutRect = { x: 12, y: 50, w: 1256, h: 500 };
+  private terrain: TerrainSurface = FLAT_TERRAIN;
 
-  // Pause transition state: 0 = live perspective, 1 = paused 90° orthographic
-  private pausedTarget = true;
-  private transitionProgress = 1;
-  private transitionFrom = 1;
-  private transitionElapsedMs = TRANSITION_DURATION_MS;
+  // World-space free-scrolling focus (meters in Three.js world space, 0,0 = arena center)
+  private focusX = 0;
+  private focusY = 0;
+  private focusZ = 0;
+  private yawDeg = 0;
+  private distM = DEFAULT_DIST_M;
+  private fittedDistM = DEFAULT_DIST_M;
+
+  // Intentional Tactical Overhead (Tab) transition: 0 = 48° perspective, 1 = 90° orthographic
+  // Spacebar pause NEVER changes this (0ms, 0°, 0px pause-in-place!)
+  private overheadTarget = false;
+  private transitionProgress = 0;
+  private transitionFrom = 0;
+  private transitionElapsedMs = OVERHEAD_GLIDE_MS;
   private transitioning = false;
-
-  // User pan/zoom relative to fitted framing
-  private zoom = 1.0;
-  private panPxX = 0; // screen-space pan offset in CSS px (positive shifts camera right / world left)
-  private panPxY = 0; // screen-space pan offset in CSS px (positive shifts camera down / world up)
 
   private fitted = false;
   private lastSolution: ProjectionSolution = {
-    theta: Math.PI / 2,
-    k: 0,
-    D: 40,
-    scale: 25,
-    cx: 500,
+    theta: (LIVE_PITCH_DEG * Math.PI) / 180,
+    yawRad: 0,
+    k: 1,
+    D: DEFAULT_DIST_M,
+    scale: 42,
+    cx: 640,
     cy: 300,
   };
 
-  constructor() {
+  private readonly tmpVec = new THREE.Vector3();
+
+  constructor(terrain: TerrainSurface = FLAT_TERRAIN) {
+    this.terrain = terrain;
     this.camera = new THREE.PerspectiveCamera(LIVE_FOV_DEG, 16 / 9, NEAR_CLIP, FAR_CLIP);
     this.camera.matrixAutoUpdate = false;
+    this.applyCameraMatrix();
+  }
+
+  setTerrainSurface(terrain: TerrainSurface): void {
+    this.terrain = terrain;
+    this.focusY = this.terrain.sampleHeight(this.focusX, this.focusZ);
     this.applyCameraMatrix();
   }
 
@@ -65,17 +92,30 @@ export class TacticalCamera {
     this.width = Math.max(320, Math.floor(width));
     this.height = Math.max(240, Math.floor(height));
     this.camera.aspect = this.width / this.height;
-    this.clampPanAndZoom();
+    this.clampCameraState();
     this.applyCameraMatrix();
   }
 
   setEnvelopeHeight(heightM: number): void {
-    const clamped = Math.max(2.6, Math.min(12, Number.isFinite(heightM) ? heightM : 4.0));
+    const clamped = Math.max(2.6, Math.min(14, Number.isFinite(heightM) ? heightM : 4.0));
     if (Math.abs(clamped - this.envelopeHeightM) > 0.05) {
       this.envelopeHeightM = clamped;
-      this.clampPanAndZoom();
-      this.applyCameraMatrix();
     }
+  }
+
+  private computeFittedDistM(): number {
+    const halfW = this.arena.width / 2000;
+    const halfD = this.arena.depth / 2000;
+    const S = this.safeBounds;
+    const f = this.height / (2 * Math.tan(((LIVE_FOV_DEG * Math.PI) / 180) / 2));
+    // Match the approved ~22–26m framing on 1280×720 / 1440×900 while adapting smoothly to large maps
+    const targetSpanW = Math.max(240, S.w * 0.86);
+    const targetSpanH = Math.max(180, S.h * 0.82);
+    const sinP = Math.sin((LIVE_PITCH_DEG * Math.PI) / 180);
+    const reqW = (f * (halfW * 2)) / targetSpanW;
+    const reqH = (f * (halfD * 2 * sinP + 1.8)) / targetSpanH;
+    const solved = Math.max(18.5, Math.min(34.0, Math.max(reqW * 0.78, reqH * 0.82)));
+    return Number.isFinite(solved) ? solved : DEFAULT_DIST_M;
   }
 
   fitArena(
@@ -91,26 +131,29 @@ export class TacticalCamera {
       domExclusions && domExclusions.length > 0
         ? computeArenaFitBounds(this.width, this.height, domExclusions)
         : {
-            x: 8,
-            y: 104,
-            w: Math.max(240, this.width - 304),
-            h: Math.max(180, this.height - 312),
+            x: 12,
+            y: 50,
+            w: Math.max(240, this.width - 24),
+            h: Math.max(180, this.height - 216),
           };
-    this.zoom = 1.0;
-    this.panPxX = 0;
-    this.panPxY = 0;
-    this.transitionProgress = this.pausedTarget ? 1 : 0;
+    this.focusX = 0;
+    this.focusZ = 0.2;
+    this.focusY = this.terrain.sampleHeight(this.focusX, this.focusZ);
+    this.yawDeg = 0;
+    this.fittedDistM = this.computeFittedDistM();
+    this.distM = this.fittedDistM;
+    this.transitionProgress = this.overheadTarget ? 1 : 0;
     this.transitionFrom = this.transitionProgress;
-    this.transitionElapsedMs = TRANSITION_DURATION_MS;
+    this.transitionElapsedMs = OVERHEAD_GLIDE_MS;
     this.transitioning = false;
     this.fitted = true;
+    this.clampCameraState();
     this.applyCameraMatrix();
   }
 
   updateSafeBounds(domExclusions?: ReadonlyArray<DomExclusion>): void {
     if (!domExclusions || domExclusions.length === 0) return;
     this.safeBounds = computeArenaFitBounds(this.width, this.height, domExclusions);
-    this.clampPanAndZoom();
     this.applyCameraMatrix();
   }
 
@@ -122,58 +165,83 @@ export class TacticalCamera {
     }
   }
 
-  setPaused(paused: boolean, snap = false): void {
-    const target = paused ? 1 : 0;
-    if (snap || this.prefersReducedMotion()) {
-      this.pausedTarget = paused;
+  /**
+   * Pause-in-Place (Spacebar): NEVER moves or tilts the camera (0ms, 0°, 0px)!
+   */
+  setPaused(_paused: boolean, _snap = false): void {
+    // Intentionally a no-op for camera motion per approved Style Guide §2!
+  }
+
+  /**
+   * Intentional Tactical Overhead (Tab): 100ms smoothstep glide to/from 90° orthographic.
+   */
+  setOverhead(on: boolean, instant = false): void {
+    const target = on ? 1 : 0;
+    if (instant || this.prefersReducedMotion()) {
+      this.overheadTarget = on;
       this.transitionProgress = target;
       this.transitionFrom = target;
-      this.transitionElapsedMs = TRANSITION_DURATION_MS;
+      this.transitionElapsedMs = OVERHEAD_GLIDE_MS;
       this.transitioning = false;
-      this.clampPanAndZoom();
       this.applyCameraMatrix();
       return;
     }
-    if (this.pausedTarget === paused && !this.transitioning && this.transitionProgress === target) {
+    if (this.overheadTarget === on && !this.transitioning && this.transitionProgress === target) {
       return;
     }
-    this.pausedTarget = paused;
+    this.overheadTarget = on;
     this.transitionFrom = this.transitionProgress;
     this.transitionElapsedMs = 0;
     this.transitioning = Math.abs(target - this.transitionFrom) > 1e-4;
     if (!this.transitioning) {
       this.transitionProgress = target;
     }
-    this.clampPanAndZoom();
     this.applyCameraMatrix();
   }
 
+  isOverhead(): boolean {
+    return this.overheadTarget;
+  }
+
   snapCamera(): void {
-    const target = this.pausedTarget ? 1 : 0;
+    const target = this.overheadTarget ? 1 : 0;
     this.transitionProgress = target;
     this.transitionFrom = target;
-    this.transitionElapsedMs = TRANSITION_DURATION_MS;
+    this.transitionElapsedMs = OVERHEAD_GLIDE_MS;
     this.transitioning = false;
-    this.clampPanAndZoom();
     this.applyCameraMatrix();
   }
 
   update(dtMs: number): boolean {
-    if (!this.transitioning) return false;
     const clampedDt = Math.max(0, Math.min(250, Number.isFinite(dtMs) ? dtMs : 0));
-    this.transitionElapsedMs += clampedDt;
-    const rawT = Math.min(1, this.transitionElapsedMs / TRANSITION_DURATION_MS);
-    const eased = smoothstep(rawT);
-    const target = this.pausedTarget ? 1 : 0;
-    this.transitionProgress = this.transitionFrom + (target - this.transitionFrom) * eased;
-    if (rawT >= 1) {
-      this.transitionProgress = target;
-      this.transitionFrom = target;
-      this.transitioning = false;
+    let moved = false;
+
+    // Smooth terrain height tracking for multi-elevation maps
+    const targetY = this.terrain.sampleHeight(this.focusX, this.focusZ);
+    if (Math.abs(targetY - this.focusY) > 1e-4) {
+      const alpha = this.prefersReducedMotion() ? 1 : 1 - Math.exp(-clampedDt / 120);
+      this.focusY += (targetY - this.focusY) * alpha;
+      moved = true;
     }
-    this.clampPanAndZoom();
-    this.applyCameraMatrix();
-    return true;
+
+    if (this.transitioning) {
+      this.transitionElapsedMs += clampedDt;
+      const rawT = Math.min(1, this.transitionElapsedMs / OVERHEAD_GLIDE_MS);
+      const eased = smoothstep(rawT);
+      const target = this.overheadTarget ? 1 : 0;
+      this.transitionProgress = this.transitionFrom + (target - this.transitionFrom) * eased;
+      if (rawT >= 1) {
+        this.transitionProgress = target;
+        this.transitionFrom = target;
+        this.transitioning = false;
+      }
+      moved = true;
+    }
+
+    if (moved) {
+      this.applyCameraMatrix();
+    }
+    return moved;
   }
 
   isTransitioning(): boolean {
@@ -184,239 +252,85 @@ export class TacticalCamera {
     return this.transitionProgress;
   }
 
+  getDistanceMeters(): number {
+    return this.distM;
+  }
+
   getArenaDimensions(): ArenaDimensionsMm {
     return this.arena;
   }
 
-  private getLivePitchRad(): number {
-    const deg = this.height < 780 ? 14 : 17.5;
-    return (deg * Math.PI) / 180;
-  }
+  private clampCameraState(): void {
+    if (!Number.isFinite(this.distM)) {
+      this.distM = this.fittedDistM;
+    } else {
+      this.distM = Math.max(MIN_DIST_M, Math.min(MAX_DIST_M, this.distM));
+    }
 
-  private getEnvelopeCorners(): Array<{ x: number; y: number; z: number }> {
-    const hw = this.arena.width / 2000;
-    const hd = this.arena.depth / 2000;
-    const eh = this.envelopeHeightM;
-    return [
-      { x: -hw, y: 0, z: -hd },
-      { x: hw, y: 0, z: -hd },
-      { x: hw, y: 0, z: hd },
-      { x: -hw, y: 0, z: hd },
-      { x: -hw, y: eh, z: -hd },
-      { x: hw, y: eh, z: -hd },
-      { x: hw, y: eh, z: hd },
-      { x: -hw, y: eh, z: hd },
-    ];
-  }
-
-  /**
-   * Solve the fitted base projection (zoom=1, pan=0) for eased progress `p` in [0, 1].
-   * Exact 42° FOV perspective at p=0; exact 90° orthographic at p=1; continuous denominator D - k*q in between.
-   */
-  private solveBaseProjection(p: number): ProjectionSolution {
-    const thetaLive = this.getLivePitchRad();
-    const theta = thetaLive + (Math.PI / 2 - thetaLive) * p;
-    const k = 1 - p;
-
-    const S = this.safeBounds;
-    const a = Math.max(80, 0.45 * S.w);
-    const b = Math.max(60, 0.45 * S.h);
-    const safeCx = S.x + S.w / 2;
-    const safeCy = S.y + S.h / 2;
-
+    // Generous free-scroll bounds: allows scrolling freely across the full arena + surrounding street margin!
     const halfW = this.arena.width / 2000;
     const halfD = this.arena.depth / 2000;
-    const f = this.height / (2 * Math.tan(((LIVE_FOV_DEG * Math.PI) / 180) / 2));
-
-    const orthoScale = Math.min((0.9 * S.w) / (halfW * 2), (0.9 * S.h) / (halfD * 2));
-    const corners = this.getEnvelopeCorners();
-    const cosT = Math.cos(theta);
-    const sinT = Math.sin(theta);
-
-    // Solve exact minimum distance D continuously across k in [0, 1] such that all 8 envelope corners
-    // project inside ±a horizontally and ±b vertically with no jump at k -> 0!
-    // At live k=1 (42° FOV), this solves the exact perspective envelope (~34.2m on laptop 1280×720).
-    let D = 12;
-    for (const c of corners) {
-      const q = c.z * cosT + c.y * sinT;
-      const v = c.z * sinT - c.y * cosT;
-      const minClipD = k * q + NEAR_CLIP + 0.5;
-      const reqX = k * q + (f * Math.abs(c.x)) / a;
-      const reqY = k * q + (f * Math.abs(v)) / b;
-      D = Math.max(D, minClipD, reqX, reqY);
-    }
-
-    if (k <= 1e-6) {
-      return {
-        theta: Math.PI / 2,
-        k: 0,
-        D,
-        scale: orthoScale,
-        cx: safeCx,
-        cy: safeCy,
-      };
-    }
-
-    // For perspective/transition, smoothly blend reference scale f/D -> orthoScale
-    // while keeping exact f/D at k=1 (FOV 42°) and exact orthoScale at k=0!
-    const perspScale = f / D;
-    let scale = perspScale;
-    if (k < 1) {
-      // Ensure projected envelope still fits within ±a and ±b across the entire transition
-      let maxScaleForFit = Infinity;
-      for (const c of corners) {
-        const q = c.z * cosT + c.y * sinT;
-        const v = c.z * sinT - c.y * cosT;
-        const wClip = (D - k * q) / D;
-        if (wClip <= 0.05) continue;
-        if (Math.abs(c.x) > 1e-4) {
-          maxScaleForFit = Math.min(maxScaleForFit, (a * wClip) / Math.abs(c.x));
-        }
-        if (Math.abs(v) > 1e-4) {
-          maxScaleForFit = Math.min(maxScaleForFit, (b * wClip) / Math.abs(v));
-        }
-      }
-      const blended = perspScale * k + orthoScale * (1 - k);
-      scale = Math.min(blended, maxScaleForFit);
-    }
-
-    // Live vertical composition offset: align nearest arena ground edge toward bottom of padded safe area
-    // so Tokyo Tower, Shiba Park & skyline shine cleanly above the battlefield, removing offset smoothly as p -> 1.
-    let cy = safeCy;
-    if (k > 1e-4) {
-      let minProjY = Infinity;
-      let maxProjY = -Infinity;
-      for (const c of corners) {
-        const q = c.z * cosT + c.y * sinT;
-        const v = c.z * sinT - c.y * cosT;
-        const wClip = (D - k * q) / D;
-        const py = safeCy + (scale * v) / wClip;
-        minProjY = Math.min(minProjY, py);
-        maxProjY = Math.max(maxProjY, py);
-      }
-      const padBottom = S.y + 0.95 * S.h;
-      const padTop = S.y + 0.05 * S.h;
-      const slackDown = Math.max(0, padBottom - maxProjY);
-      const maxShiftAllowed = Math.max(0, padBottom - maxProjY);
-      // Keep top of 4m envelope comfortably inside top safe padding
-      const safeShift = Math.min(slackDown, maxShiftAllowed, Math.max(0, padBottom - maxProjY));
-      if (minProjY + safeShift >= padTop) {
-        cy = safeCy + safeShift * k;
-      }
-    }
-
-    return {
-      theta,
-      k,
-      D,
-      scale,
-      cx: safeCx,
-      cy,
-    };
+    const maxPanX = Math.max(16, halfW + 10);
+    const maxPanZ = Math.max(12, halfD + 8);
+    if (!Number.isFinite(this.focusX)) this.focusX = 0;
+    else this.focusX = Math.max(-maxPanX, Math.min(maxPanX, this.focusX));
+    if (!Number.isFinite(this.focusZ)) this.focusZ = 0;
+    else this.focusZ = Math.max(-maxPanZ, Math.min(maxPanZ, this.focusZ));
   }
 
-  private projectEnvelopeBounds(
-    base: ProjectionSolution,
-    zoom: number,
-    panPxX: number,
-    panPxY: number
-  ): { minX: number; maxX: number; minY: number; maxY: number } {
-    const cosT = Math.cos(base.theta);
-    const sinT = Math.sin(base.theta);
-    const s = base.scale * zoom;
-    const cx = base.cx - panPxX;
-    const cy = base.cy - panPxY;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
-    for (const c of this.getEnvelopeCorners()) {
-      const q = c.z * cosT + c.y * sinT;
-      const v = c.z * sinT - c.y * cosT;
-      const wClip = (base.D - base.k * q) / base.D;
-      const sx = cx + (s * c.x) / wClip;
-      const sy = cy + (s * v) / wClip;
-      if (sx < minX) minX = sx;
-      if (sx > maxX) maxX = sx;
-      if (sy < minY) minY = sy;
-      if (sy > maxY) maxY = sy;
-    }
-    return { minX, maxX, minY, maxY };
-  }
+  private solveProjection(p: number): ProjectionSolution {
+    const pitchDeg = LIVE_PITCH_DEG + (OVERHEAD_PITCH_DEG - LIVE_PITCH_DEG) * p;
+    const theta = (pitchDeg * Math.PI) / 180;
+    const yawRad = (this.yawDeg * Math.PI) / 180;
+    const k = 1 - p;
+    const D = this.distM;
 
-  private clampPanAndZoom(): void {
-    const base = this.solveBaseProjection(this.transitionProgress);
     const S = this.safeBounds;
+    const cx = S.x + S.w * 0.5;
+    const cy = S.y + S.h * 0.52;
 
-    // Determine maximum zoom where projected envelope still fits inside safeBounds width & height
-    const unitBounds = this.projectEnvelopeBounds(base, 1, 0, 0);
-    const spanX = Math.max(1, unitBounds.maxX - unitBounds.minX);
-    const spanY = Math.max(1, unitBounds.maxY - unitBounds.minY);
-    const maxZoomFit = Math.min(S.w / spanX, S.h / spanY);
-    const maxZoom = Math.max(1.0, Math.min(MAX_ZOOM_RATIO, maxZoomFit));
+    // Matched center-plane scale across perspective <-> orthographic transition!
+    const f = this.height / (2 * Math.tan(((LIVE_FOV_DEG * Math.PI) / 180) / 2));
+    const scale = f / Math.max(4, D);
 
-    if (!Number.isFinite(this.zoom)) {
-      this.zoom = 1.0;
-    } else {
-      this.zoom = Math.max(MIN_ZOOM, Math.min(maxZoom, this.zoom));
-    }
-
-    // Clamp screen translation (panPxX, panPxY) strictly to available safe-area slack
-    const b0 = this.projectEnvelopeBounds(base, this.zoom, 0, 0);
-    // Shifting by -panPxX shifts bounds to [b0.minX - panPxX, b0.maxX - panPxX]
-    // Require: b0.minX - panPxX >= S.x  => panPxX <= b0.minX - S.x
-    //          b0.maxX - panPxX <= S.x + S.w => panPxX >= b0.maxX - (S.x + S.w)
-    const minPanX = b0.maxX - (S.x + S.w);
-    const maxPanX = b0.minX - S.x;
-    const minPanY = b0.maxY - (S.y + S.h);
-    const maxPanY = b0.minY - S.y;
-
-    if (!Number.isFinite(this.panPxX) || minPanX > maxPanX) {
-      this.panPxX = 0;
-    } else {
-      this.panPxX = Math.max(minPanX, Math.min(maxPanX, this.panPxX));
-    }
-    if (!Number.isFinite(this.panPxY) || minPanY > maxPanY) {
-      this.panPxY = 0;
-    } else {
-      this.panPxY = Math.max(minPanY, Math.min(maxPanY, this.panPxY));
-    }
+    return { theta, yawRad, k, D, scale, cx, cy };
   }
 
   private applyCameraMatrix(): void {
-    const base = this.solveBaseProjection(this.transitionProgress);
-    const s = base.scale * this.zoom;
-    const cx = base.cx - this.panPxX;
-    const cy = base.cy - this.panPxY;
-    this.lastSolution = { ...base, scale: s, cx, cy };
+    const sol = this.solveProjection(this.transitionProgress);
+    this.lastSolution = sol;
 
-    const cosT = Math.cos(base.theta);
-    const sinT = Math.sin(base.theta);
+    const cosT = Math.cos(sol.theta);
+    const sinT = Math.sin(sol.theta);
+    const sinY = Math.sin(sol.yawRad);
+    const cosY = Math.cos(sol.yawRad);
 
-    // Camera pose: centered on arena (0,0,0) with C-infinity smooth up vector (0, cosT, -sinT)
-    this.camera.position.set(0, base.D * sinT, base.D * cosT);
-    this.camera.up.set(0, cosT, -sinT);
-    this.camera.lookAt(0, 0, 0);
+    // Free-scrolling camera positioned relative to world focus (focusX, focusY, focusZ) with preserved yaw!
+    const camX = this.focusX + sol.D * cosT * sinY;
+    const camY = this.focusY + sol.D * sinT;
+    const camZ = this.focusZ + sol.D * cosT * cosY;
+
+    this.camera.position.set(camX, camY, camZ);
+    // C-infinity smooth up vector that remains valid all the way to 90° overhead with yaw preserved!
+    this.camera.up.set(-sinT * sinY, cosT, -sinT * cosY);
+    this.camera.lookAt(this.focusX, this.focusY, this.focusZ);
     this.camera.updateMatrix();
     this.camera.matrixWorld.copy(this.camera.matrix);
     this.camera.matrixWorldInverse.copy(this.camera.matrixWorld).invert();
 
     // Unified Perspective <-> Orthographic off-center projection matrix:
     //   w_clip = (1 - k) - (k / D) * z_view
-    //   x_ndc = (2*s/W) * x_view / w_clip + ox
-    //   y_ndc = (2*s/H) * y_view / w_clip + oy
-    //   z_ndc = (A * z_view + B) / w_clip in [-1, +1] for z_view in [-near, -far]
     const W = this.width;
     const H = this.height;
-    const k = base.k;
-    const D = base.D;
+    const k = sol.k;
+    const D = sol.D;
     const n = NEAR_CLIP;
     const F = FAR_CLIP;
 
-    const sx = (2 * s) / W;
-    const sy = (2 * s) / H;
-    const ox = (2 * cx) / W - 1;
-    const oy = 1 - (2 * cy) / H;
+    const sx = (2 * sol.scale) / W;
+    const sy = (2 * sol.scale) / H;
+    const ox = (2 * sol.cx) / W - 1;
+    const oy = 1 - (2 * sol.cy) / H;
     const c32 = -k / D;
     const c33 = 1 - k;
 
@@ -427,51 +341,90 @@ export class TacticalCamera {
 
     const m = this.camera.projectionMatrix;
     m.set(
-      sx,  0,  ox * c32, ox * c33,
-       0, sy,  oy * c32, oy * c33,
-       0,  0,         A,        B,
-       0,  0,       c32,      c33
+      sx, 0, ox * c32, ox * c33,
+      0, sy, oy * c32, oy * c33,
+      0, 0, A, B,
+      0, 0, c32, c33
     );
     this.camera.projectionMatrixInverse.copy(m).invert();
   }
 
+  /**
+   * Free-scroll world-space ground pan (respects current yaw & pitch!).
+   * Positive dxPx moves camera focus right; positive dyPx moves camera focus south/down on screen.
+   */
   panByPixels(dxPx: number, dyPx: number): void {
     if (!Number.isFinite(dxPx) || !Number.isFinite(dyPx)) return;
-    this.panPxX += dxPx;
-    this.panPxY += dyPx;
-    this.clampPanAndZoom();
+    const sol = this.lastSolution;
+    const mPerPx = 1 / Math.max(8, sol.scale);
+    const sinP = Math.max(0.45, Math.sin(sol.theta));
+    const rightM = dxPx * mPerPx;
+    const backM = (dyPx * mPerPx) / sinP;
+
+    const cosY = Math.cos(sol.yawRad);
+    const sinY = Math.sin(sol.yawRad);
+    // Ground-right = (cosY, -sinY), Ground-back (screen down) = (sinY, cosY)
+    this.focusX += rightM * cosY + backM * sinY;
+    this.focusZ += -rightM * sinY + backM * cosY;
+    this.focusY = this.terrain.sampleHeight(this.focusX, this.focusZ);
+    this.clampCameraState();
     this.applyCameraMatrix();
   }
 
+  orbitYaw(deltaDeg: number): void {
+    if (!Number.isFinite(deltaDeg) || deltaDeg === 0) return;
+    this.yawDeg = ((this.yawDeg + deltaDeg) % 360 + 360) % 360;
+    this.applyCameraMatrix();
+  }
+
+  /**
+   * Cursor-anchored zoom: adjusts camera distance and shifts focus so the hovered world point stays pinned!
+   */
   zoomAtScreenPoint(screenX: number, screenY: number, factor: number): void {
     if (!Number.isFinite(factor) || factor <= 0 || factor === 1) return;
-    const prevZoom = this.zoom;
     const beforePt = this.screenToWorldFloat(screenX, screenY);
-
-    this.zoom = prevZoom * factor;
-    this.clampPanAndZoom();
-    if (Math.abs(this.zoom - prevZoom) < 1e-6) {
-      this.applyCameraMatrix();
-      return;
-    }
+    const prevDist = this.distM;
+    // factor > 1 means zoom IN (smaller distance)
+    this.distM = prevDist / factor;
+    this.clampCameraState();
+    if (Math.abs(this.distM - prevDist) < 1e-5) return;
     this.applyCameraMatrix();
 
-    // Keep cursor world point stationary if inside safe slack
     if (beforePt) {
-      const afterScreen = this.worldToScreenThree(beforePt.x, 0, beforePt.z);
-      this.panPxX += afterScreen.x - screenX;
-      this.panPxY += afterScreen.y - screenY;
-      this.clampPanAndZoom();
-      this.applyCameraMatrix();
+      const afterPt = this.screenToWorldFloat(screenX, screenY);
+      if (afterPt) {
+        this.focusX += beforePt.x - afterPt.x;
+        this.focusZ += beforePt.z - afterPt.z;
+        this.focusY = this.terrain.sampleHeight(this.focusX, this.focusZ);
+        this.clampCameraState();
+        this.applyCameraMatrix();
+      }
     }
   }
 
   worldToScreenThree(x: number, y: number, z: number): ScreenPoint {
-    const v = new THREE.Vector3(x, y, z);
-    v.project(this.camera);
+    this.tmpVec.set(x, y, z).project(this.camera);
     return {
-      x: ((v.x + 1) * 0.5) * this.width,
-      y: ((1 - v.y) * 0.5) * this.height,
+      x: (this.tmpVec.x + 1) * 0.5 * this.width,
+      y: (1 - this.tmpVec.y) * 0.5 * this.height,
+    };
+  }
+
+  worldToScreenWithDepth(
+    xMm: number,
+    zMm: number,
+    yMm = 0
+  ): { x: number; y: number; depth: number; visible: boolean } {
+    const p = toThree(xMm, zMm, yMm, this.arena);
+    this.tmpVec.set(p.x, p.y, p.z).applyMatrix4(this.camera.matrixWorldInverse);
+    const depth = -this.tmpVec.z;
+    this.tmpVec.set(p.x, p.y, p.z).project(this.camera);
+    const visible = depth > NEAR_CLIP && this.tmpVec.z >= -1.05 && this.tmpVec.z <= 1.05;
+    return {
+      x: (this.tmpVec.x + 1) * 0.5 * this.width,
+      y: (1 - this.tmpVec.y) * 0.5 * this.height,
+      depth,
+      visible,
     };
   }
 
@@ -480,10 +433,6 @@ export class TacticalCamera {
     return this.worldToScreenThree(p.x, p.y, p.z);
   }
 
-  /**
-   * Intersect screen CSS coordinates with ground plane Y = 0 using inverse view-projection matrix.
-   * Returns null if ray is parallel, behind camera, or outside the authoritative arena footprint.
-   */
   private screenToWorldFloat(screenX: number, screenY: number): THREE.Vector3 | null {
     if (!Number.isFinite(screenX) || !Number.isFinite(screenY)) return null;
     const ndcX = (screenX / this.width) * 2 - 1;
@@ -494,7 +443,7 @@ export class TacticalCamera {
     const dir = farPt.clone().sub(nearPt);
     if (Math.abs(dir.y) < 1e-6) return null;
 
-    const t = -nearPt.y / dir.y;
+    const t = (this.focusY - nearPt.y) / dir.y;
     if (!Number.isFinite(t) || t < 0 || t > 1.05) return null;
 
     return nearPt.addScaledVector(dir, t);
@@ -515,9 +464,6 @@ export class TacticalCamera {
     return combat;
   }
 
-  /**
-   * Construct a ray in world space from CSS coordinates (used for GLB surface picking).
-   */
   makeRayFromScreen(screenX: number, screenY: number): THREE.Ray {
     const ndcX = (screenX / this.width) * 2 - 1;
     const ndcY = 1 - (screenY / this.height) * 2;
@@ -536,10 +482,10 @@ export class TacticalCamera {
           ? 'perspective'
           : 'transition';
 
-    const centerHit = this.screenToWorldFloat(sol.cx, sol.cy);
-    const focusMm: Vec2 = centerHit
-      ? toCombat(centerHit, this.arena)
-      : { x: Math.round(this.arena.width / 2), z: Math.round(this.arena.depth / 2) };
+    const focusMm: Vec2 = toCombat(
+      new THREE.Vector3(this.focusX, this.focusY, this.focusZ),
+      this.arena
+    );
 
     const arenaCorners: ScreenPoint[] = [
       this.worldToScreen(0, 0, 0),
@@ -552,8 +498,11 @@ export class TacticalCamera {
       viewMode: '3d',
       projection,
       pitchDeg: Number(((sol.theta * 180) / Math.PI).toFixed(2)),
+      yawDeg: Number(this.yawDeg.toFixed(2)),
       fovDeg: projection === 'orthographic' ? null : LIVE_FOV_DEG,
-      zoom: Number(this.zoom.toFixed(4)),
+      zoom: Number((this.fittedDistM / Math.max(1, this.distM)).toFixed(4)),
+      distanceM: Number(this.distM.toFixed(2)),
+      overhead: this.overheadTarget,
       focusMm,
       position: {
         x: Number(this.camera.position.x.toFixed(3)),

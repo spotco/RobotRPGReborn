@@ -100,6 +100,8 @@ export class BattlefieldAdapter {
   private prevDestroyedIds = new Set<string>();
   private initializedObsSync = false;
   private renderedObstacles: RenderedObstacleInfo[] = [];
+  private readonly cachedIntactBounds = new Map<string, RenderedObstacleInfo['boundsMm']>();
+  private readonly cachedRubbleBounds = new Map<string, RenderedObstacleInfo['boundsMm']>();
 
   constructor(scene: THREE.Scene, textures: GameTextures, initialObs: Observation) {
     this.scene = scene;
@@ -216,11 +218,19 @@ export class BattlefieldAdapter {
       }
 
       const obsMidZ = (o.minZ + o.maxZ) * 0.5;
+      const obsMidX = (o.minX + o.maxX) * 0.5;
+      const camPos = camera.camera.position;
+      const obsThreeX = (obsMidX - displayedObs.arena.width * 0.5) / 1000;
+      const obsThreeZ = (obsMidZ - displayedObs.arena.depth * 0.5) / 1000;
+      const obsDistSq = (camPos.x - obsThreeX) ** 2 + (camPos.z - obsThreeZ) ** 2;
       let occludesUnit = false;
       for (const u of displayedObs.units) {
         if (!u.alive) continue;
-        // Camera sits toward +Z (south), so building occludes units whose Z is less than building's front face (maxZ)
-        if (u.body.z >= o.maxZ + u.body.radius * 0.5) continue;
+        const uThreeX = (u.body.x - displayedObs.arena.width * 0.5) / 1000;
+        const uThreeZ = (u.body.z - displayedObs.arena.depth * 0.5) / 1000;
+        const uDistSq = (camPos.x - uThreeX) ** 2 + (camPos.z - uThreeZ) ** 2;
+        // Only fade if the obstacle is actually closer to the camera than the unit!
+        if (uDistSq <= obsDistSq) continue;
         const uc = camera.worldToScreen(u.body.x, u.body.z, u.body.height * 0.5);
         const uf = camera.worldToScreen(u.body.x, u.body.z, 0);
         const pad = 12;
@@ -228,7 +238,7 @@ export class BattlefieldAdapter {
           uc.x >= minX - pad && uc.x <= maxX + pad && uc.y >= minY - pad && uc.y <= maxY + pad;
         const footInside =
           uf.x >= minX - pad && uf.x <= maxX + pad && uf.y >= minY - pad && uf.y <= maxY + pad;
-        if ((centerInside || footInside) && u.body.z <= obsMidZ + (o.maxZ - o.minZ)) {
+        if (centerInside || footInside) {
           occludesUnit = true;
           break;
         }
@@ -270,6 +280,8 @@ export class BattlefieldAdapter {
 
       this.destroyedAtTick.clear();
       this.prevDestroyedIds.clear();
+      this.cachedIntactBounds.clear();
+      this.cachedRubbleBounds.clear();
       this.initializedObsSync = false;
       this.signature = nextSig;
     }
@@ -339,12 +351,24 @@ export class BattlefieldAdapter {
         }
       }
 
-      const measuredBounds =
-        !isDestroyed && intact
-          ? measureBoxMm(intact)
-          : isDestroyed && rubble
-            ? measureBoxMm(rubble)
-            : { minX: 0, maxX: 0, minZ: 0, maxZ: 0, height: 0 };
+      let measuredBounds: RenderedObstacleInfo['boundsMm'];
+      if (!isDestroyed && intact) {
+        let cached = this.cachedIntactBounds.get(o.id);
+        if (!cached) {
+          cached = measureBoxMm(intact);
+          this.cachedIntactBounds.set(o.id, cached);
+        }
+        measuredBounds = cached;
+      } else if (isDestroyed && rubble) {
+        let cached = this.cachedRubbleBounds.get(o.id);
+        if (!cached || rubble.scale.y !== 1) {
+          cached = measureBoxMm(rubble);
+          if (rubble.scale.y === 1) this.cachedRubbleBounds.set(o.id, cached);
+        }
+        measuredBounds = cached;
+      } else {
+        measuredBounds = { minX: 0, maxX: 0, minZ: 0, maxZ: 0, height: 0 };
+      }
 
       this.renderedObstacles.push({
         id: o.id,

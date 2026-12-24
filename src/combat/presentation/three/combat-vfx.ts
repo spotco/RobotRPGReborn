@@ -30,6 +30,7 @@ function seededUnit(seed: number, idx: number): number {
 export class CombatVfx {
   private readonly root = new THREE.Group();
   private lastShockwaves: RenderedShockwaveSnapshot[] = [];
+  private lastVfxKey = '';
 
   constructor(scene: THREE.Scene) {
     this.root.name = 'v5-combat-vfx';
@@ -97,6 +98,10 @@ export class CombatVfx {
     displayTick: number,
     camera: TacticalCamera
   ): void {
+    const vfxKey = `${displayTick.toFixed(3)}|${authoritativeObs.tick}|${activeVisualEvents.length}|${authoritativeObs.events.length}`;
+    if (vfxKey === this.lastVfxKey) return;
+    this.lastVfxKey = vfxKey;
+
     disposeGroup(this.root);
     this.lastShockwaves = [];
 
@@ -282,6 +287,7 @@ export class CombatVfx {
   }
 
   dispose(): void {
+    this.lastVfxKey = '';
     disposeGroup(this.root);
     this.lastShockwaves = [];
   }

@@ -40,6 +40,18 @@
             <kbd>SPACE</kbd>
           </button>
 
+          <button
+            id="btn-overhead-toggle"
+            class="overhead-pill"
+            type="button"
+            data-testid="overhead-toggle"
+            aria-pressed="false"
+            title="Tap Tab to toggle 90° Tactical Overhead · Hold Tab to Quick-Peek"
+          >
+            <span id="overhead-label">48° PERSP</span>
+            <kbd>TAB</kbd>
+          </button>
+
           <div class="speed-group" role="group" aria-label="Playback speed">
             <button type="button" class="speed-btn" data-speed="0.25" data-testid="playback-speed-0.25" aria-pressed="false" aria-label="Playback speed 0.25x">0.25×</button>
             <button type="button" class="speed-btn" data-speed="0.5" data-testid="playback-speed-0.5" aria-pressed="false" aria-label="Playback speed 0.5x">0.5×</button>
@@ -115,16 +127,16 @@
               aria-controls="autopause-popover"
               aria-label="Autopause settings"
             >
-              AUTOPAUSE <span id="autopause-count">3/4</span>
+              AUTOPAUSE <span id="autopause-count">0/4</span>
             </button>
             <div id="autopause-popover" class="autopause-popover hidden" role="dialog" aria-label="Autopause settings">
-              <div class="ap-title">BROWSER AUTOPAUSE</div>
+              <div class="ap-title">BROWSER AUTOPAUSE (DEFAULT OFF)</div>
               <div class="ap-row">
                 <div class="ap-info">
                   <span id="ap-label-dangerousCasts" class="ap-label">Dangerous enemy casts</span>
                   <span id="ap-desc-dangerousCasts" class="ap-desc">Dash Forward Attack, Frontal Cleave Attack, Area Slam Attack, Arcing Area Bomb, Three Arcing Area Bombs</span>
                 </div>
-                <button type="button" role="switch" aria-checked="true" aria-labelledby="ap-label-dangerousCasts" aria-describedby="ap-desc-dangerousCasts" class="ap-switch on" data-ap-key="dangerousCasts" data-testid="autopause-dangerousCasts">ON</button>
+                <button type="button" role="switch" aria-checked="false" aria-labelledby="ap-label-dangerousCasts" aria-describedby="ap-desc-dangerousCasts" class="ap-switch" data-ap-key="dangerousCasts" data-testid="autopause-dangerousCasts">OFF</button>
               </div>
               <div class="ap-row">
                 <div class="ap-info">
@@ -138,14 +150,14 @@
                   <span id="ap-label-alliedBreak" class="ap-label">Allied Break</span>
                   <span id="ap-desc-alliedBreak" class="ap-desc">Pause when an ally enters Broken</span>
                 </div>
-                <button type="button" role="switch" aria-checked="true" aria-labelledby="ap-label-alliedBreak" aria-describedby="ap-desc-alliedBreak" class="ap-switch on" data-ap-key="alliedBreak" data-testid="autopause-alliedBreak">ON</button>
+                <button type="button" role="switch" aria-checked="false" aria-labelledby="ap-label-alliedBreak" aria-describedby="ap-desc-alliedBreak" class="ap-switch" data-ap-key="alliedBreak" data-testid="autopause-alliedBreak">OFF</button>
               </div>
               <div class="ap-row">
                 <div class="ap-info">
                   <span id="ap-label-criticalHp" class="ap-label">Critical ally HP (&le;35%)</span>
                   <span id="ap-desc-criticalHp" class="ap-desc">Pause when a living ally crosses to &le;35% HP</span>
                 </div>
-                <button type="button" role="switch" aria-checked="true" aria-labelledby="ap-label-criticalHp" aria-describedby="ap-desc-criticalHp" class="ap-switch on" data-ap-key="criticalHp" data-testid="autopause-criticalHp">ON</button>
+                <button type="button" role="switch" aria-checked="false" aria-labelledby="ap-label-criticalHp" aria-describedby="ap-desc-criticalHp" class="ap-switch" data-ap-key="criticalHp" data-testid="autopause-criticalHp">OFF</button>
               </div>
             </div>
           </div>
@@ -165,19 +177,21 @@
             <div id="controls-popover" class="controls-popover hidden" role="dialog" aria-label="Controls help">
               <div class="mon-section-title">CONTROLS</div>
               <div class="ctrl-grid">
-                <span><kbd>1-4</kbd> Select pilot</span>
-                <span><kbd>Q / E</kbd> Cast skill</span>
+                <span><kbd>1-9/0/-/=</kbd> Select pilot</span>
+                <span><kbd>Q / E</kbd> Aim &amp; cast skill</span>
                 <span><kbd>R-Click</kbd> Move / Focus</span>
+                <span><kbd>RMB-Drag</kbd> Free pan map</span>
+                <span><kbd>WASD</kbd> Pan · <kbd>Wheel</kbd> Zoom</span>
+                <span><kbd>, / .</kbd> or <kbd>Alt+Drag</kbd> Orbit</span>
+                <span><kbd>SPACE</kbd> Pause in place</span>
+                <span><kbd>TAB</kbd> 90° Overhead / Hold Peek</span>
                 <span><kbd>SHIFT</kbd> Queue order</span>
                 <span><kbd>F</kbd> Flank enemy</span>
                 <span><kbd>H / X</kbd> Hold / Stop</span>
                 <span><kbd>C</kbd> Cancel aura</span>
                 <span><kbd>T</kbd> Team Auto</span>
                 <span><kbd>V</kbd> Toggle 3D / 2D</span>
-                <span><kbd>SPACE</kbd> Pause / Play</span>
-                <span><kbd>TAB</kbd> Pause / Play</span>
                 <span><kbd>[ / ]</kbd> Speed step</span>
-                <span><kbd>WASD</kbd> Pan · <kbd>Wheel</kbd> Zoom</span>
                 <span><kbd>Home</kbd> Refit · <kbd>R</kbd> Reset</span>
               </div>
             </div>
@@ -193,62 +207,35 @@
       <div id="context-hint" class="context-hint hidden"></div>
       <div id="error-toast" class="error-toast hidden"></div>
 
-      <aside id="action-monitor" class="action-monitor" data-testid="action-monitor">
-        <div class="monitor-actions">
+      <!-- FLOATING TOP-RIGHT TARGET INSPECTOR (Opens on Enemy/Boss/NPC click; 0px bottom dock cost) -->
+      <aside id="target-inspector" class="target-inspector hidden" data-testid="unit-inspector" aria-label="Target inspector">
+        <div class="insp-head">
+          <div class="insp-title" id="insp-title">SENTINEL</div>
+          <div class="insp-actions">
+            <button type="button" class="insp-btn" id="insp-pin" data-testid="inspector-pin">PIN</button>
+            <button type="button" class="insp-btn" id="insp-close" data-testid="inspector-close" aria-label="Close target inspector">×</button>
+          </div>
+        </div>
+        <div class="insp-badges" id="insp-badges"></div>
+        <div class="insp-bars" id="insp-bars"></div>
+        <div class="insp-detail" id="insp-detail"></div>
+        <div class="insp-foot">
+          <span id="insp-cast" class="insp-cast"></span>
           <button
             id="btn-flank"
-            class="flank-btn"
+            class="flank-mini-btn"
             type="button"
             data-testid="flank-button"
             aria-label="Flank inspected enemy"
-          >
-            Flank Sentinel (F)
-          </button>
-        </div>
-        <div id="monitor-pinned" class="monitor-pinned"></div>
-        <div class="monitor-tabs" role="tablist" aria-label="Monitor detail view">
-          <button
-            id="tab-inspect"
-            type="button"
-            role="tab"
-            class="mon-tab active"
-            data-testid="tab-inspect"
-            aria-selected="true"
-            aria-controls="panel-inspect"
-          >INSPECT</button>
-          <button
-            id="tab-hits"
-            type="button"
-            role="tab"
-            class="mon-tab"
-            data-testid="tab-hits"
-            aria-selected="false"
-            aria-controls="panel-hits"
-          >HITS (0)</button>
-        </div>
-        <div id="monitor-secondary-scroll" class="monitor-secondary-scroll">
-          <div
-            id="panel-inspect"
-            role="tabpanel"
-            tabindex="0"
-            aria-labelledby="tab-inspect"
-            class="unit-inspector"
-            data-testid="unit-inspector"
-          ></div>
-          <div
-            id="panel-hits"
-            role="tabpanel"
-            tabindex="0"
-            aria-labelledby="tab-hits"
-            class="recent-hits-list hidden"
-            data-testid="recent-hits"
-          ></div>
+          >Flank (F)</button>
         </div>
       </aside>
 
+      <!-- ALWAYS-VISIBLE DYNAMIC 1-12 CHARACTER BOTTOM DOCK -->
       <footer id="hud-bottom" class="hud-bottom">
-        <div id="squad-deck" class="squad-deck" data-testid="squad-deck"></div>
+        <div id="squad-deck" class="squad-deck layout-4p" data-testid="squad-deck"></div>
       </footer>
+      <div id="skill-tooltip" class="skill-tooltip"></div>
 
       <div id="outcome-modal" class="outcome-backdrop hidden" data-testid="outcome-modal">
         <div class="outcome-card">

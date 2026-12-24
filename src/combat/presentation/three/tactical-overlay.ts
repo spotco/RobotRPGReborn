@@ -18,6 +18,7 @@ import { buildAimTooltipContent } from '../aim-tooltip';
 import { CombatDisplayFrame } from '../combat-frame';
 import { drawRoleIcon } from '../combat-view';
 import { DisclosureMode, ScreenPoint, TargetingModeUI, ViewRenderState } from '../combat-view-interface';
+import { MedallionOverlay, MedallionProjection } from '../medallion-overlay';
 import {
   CircleExclusion,
   computeSafeBounds,
@@ -320,17 +321,27 @@ interface PlateSpec {
 export class TacticalOverlay {
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
+  private readonly medallions: MedallionOverlay;
   private width = 1280;
   private height = 720;
   private dpr = 1;
   private lastLayoutSnapshot: LayoutSnapshot | null = null;
   private lastDomOverflowItems: OverflowEntry[] = [];
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, onPortraitLoaded?: () => void) {
     this.canvas = canvas;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('2D Overlay Canvas context unavailable');
     this.ctx = ctx;
+    this.medallions = new MedallionOverlay(onPortraitLoaded);
+  }
+
+  dispose(): void {
+    this.medallions.dispose();
+  }
+
+  hitTestMedallion(x: number, y: number, targetingActive: boolean): string | null {
+    return this.medallions.hitTestMedallion(x, y, targetingActive)?.unitId ?? null;
   }
 
   resize(width: number, height: number, dpr: number): void {
@@ -972,38 +983,8 @@ export class TacticalOverlay {
       const tl = computeActionTimeline(fg, authObs.tick, tuning, authObs.deliveries);
       if (tl.remainingImpactCount <= 0 || tl.nextImpactTick === null) continue;
       coveredActionIds.add(fg.instanceId);
-      const eta = Math.max(0, tl.nextImpactTick - authObs.tick);
-      const anchorPt =
-        fg.footprint.kind === 'circle'
-          ? camera.worldToScreen(fg.footprint.center.x, fg.footprint.center.z, 0)
-          : unitScreenMap.get(u.id)!.head;
-
-      const lines =
-        mode === 'live'
-          ? [`! ${fg.displayName}`, `IMPACT ${formatSimSeconds(eta)}`]
-          : [
-              `! ${fg.displayName}`,
-              `IMPACT ${formatTickDuration(eta)} (${formatTickBoundary(tl.nextImpactTick)})`,
-            ];
-      ctx.font = `700 10.5px ${FONT_MONO}`;
-      const maxW = Math.max(...lines.map((l) => ctx.measureText(l).width));
-      const placed = solver.place({
-        kind: 'enemy_telegraph',
-        id: `tg_${u.id}`,
-        anchorX: anchorPt.x,
-        anchorY: anchorPt.y,
-        anchorRadius: 18,
-        w: Math.ceil(maxW + 14),
-        h: lines.length * 14 + 10,
-        strokeWidth: 1.5,
-        allowGridFallback: true,
-        recordOverflowOnFail: true,
-        summary: lines.join(' · '),
-        color: OVERLAY_COLORS.danger,
-      });
-      if (placed) {
-        telegraphDraws.push({ placed, lines, stroke: OVERLAY_COLORS.danger });
-      }
+      // Active enemy cast/channel bars now render at 100% alpha directly under the enemy medallion!
+      // Keep ground lock markers for circular AoE casts so occupied targets still see LOCK.
       if (fg.footprint.kind === 'circle') {
         const mark = state.originalMarks.get(fg.instanceId);
         placeGroundLock(
@@ -1071,129 +1052,17 @@ export class TacticalOverlay {
       }
     }
 
-    // --- Priority 3 & 4: Unit Plates (compact in live; full 2D-parity in paused/aiming; NEVER silently dropped!) ---
+    // --- Priority 3 & 4: Unit Medallions rendered via Shared Retained Canvas2D MedallionOverlay ---
+    // (Retires OccupancySolver plate jumping; 0px anchor drift, unified 1.25x hover attenuation, 100% alpha casts!)
     const plateDraws: Array<{ placed: PlacedLabel; spec: PlateSpec }> = [];
-    const sortedUnits = [...living].sort((a, b) => {
-      const pA =
-        a.id === state.selectedActorId ||
-        a.id === state.inspectedUnitId ||
-        a.id === state.hoverUnitId ||
-        (authById.get(a.id)?.threatenedBy.length ?? 0) > 0
-          ? 0
-          : 1;
-      const pB =
-        b.id === state.selectedActorId ||
-        b.id === state.inspectedUnitId ||
-        b.id === state.hoverUnitId ||
-        (authById.get(b.id)?.threatenedBy.length ?? 0) > 0
-          ? 0
-          : 1;
-      return pA - pB;
-    });
+    void this.buildPlateSpec;
 
-    for (const u of sortedUnits) {
-      const auth = authById.get(u.id) ?? u;
-      const scr = unitScreenMap.get(u.id)!;
-      const wantCompact = mode === 'live';
-      const dimmed = aimRelevant !== null && !aimRelevant.has(u.id);
-      const priority =
-        u.id === state.selectedActorId ||
-        u.id === state.inspectedUnitId ||
-        u.id === state.hoverUnitId ||
-        auth.threatenedBy.length > 0;
-      const kind = priority ? 'unit_plate_priority' : 'unit_plate';
-      const col = u.team === 'ally' ? OVERLAY_COLORS.ally : OVERLAY_COLORS.enemy;
-
-      const primarySpec = this.buildPlateSpec(
-        ctx,
-        u,
-        auth,
-        authById,
-        authObs,
-        tuning,
-        frame,
-        state,
-        wantCompact,
-        dimmed,
-        priority
-      );
-
-      if (wantCompact) {
-        const placed = solver.place({
-          kind,
-          id: `plate_${u.id}`,
-          anchorX: scr.head.x,
-          anchorY: scr.head.y,
-          anchorRadius: Math.max(10, scr.rPx * 0.65),
-          w: primarySpec.w,
-          h: primarySpec.h,
-          strokeWidth: 1.5,
-          allowGridFallback: true,
-          recordOverflowOnFail: true,
-          summary: `${primarySpec.nameLine} HP ${primarySpec.hpText} BR ${auth.resources.break}/${auth.resources.maxBreak}`,
-          color: col,
-        });
-        if (placed) plateDraws.push({ placed, spec: primarySpec });
-      } else {
-        // Try full paused plate first; if crowded, fall back to compact plate with recordOverflowOnFail: true!
-        const fullPlaced = solver.place({
-          kind,
-          id: `plate_${u.id}`,
-          anchorX: scr.head.x,
-          anchorY: scr.head.y,
-          anchorRadius: Math.max(10, scr.rPx * 0.65),
-          w: primarySpec.w,
-          h: primarySpec.h,
-          strokeWidth: 1.5,
-          allowGridFallback: true,
-          recordOverflowOnFail: false,
-        });
-        if (fullPlaced) {
-          plateDraws.push({ placed: fullPlaced, spec: primarySpec });
-        } else {
-          const supIdx = solver.suppressed.findIndex((s) => s.id === `plate_${u.id}`);
-          if (supIdx >= 0) solver.suppressed.splice(supIdx, 1);
-          const compactSpec = this.buildPlateSpec(
-            ctx,
-            u,
-            auth,
-            authById,
-            authObs,
-            tuning,
-            frame,
-            state,
-            true,
-            dimmed,
-            priority,
-            true
-          );
-          const compactPlaced = solver.place({
-            kind,
-            id: `plate_${u.id}`,
-            anchorX: scr.head.x,
-            anchorY: scr.head.y,
-            anchorRadius: Math.max(10, scr.rPx * 0.65),
-            w: compactSpec.w,
-            h: compactSpec.h,
-            strokeWidth: 1.5,
-            allowGridFallback: true,
-            recordOverflowOnFail: true,
-            summary: `${compactSpec.nameLine} HP ${compactSpec.hpText} BR ${auth.resources.break}/${auth.resources.maxBreak}`,
-            color: col,
-          });
-          if (compactPlaced) {
-            plateDraws.push({ placed: compactPlaced, spec: compactSpec });
-          }
-        }
-      }
-    }
-
-    // --- Priority 5: Obstacle Cover Tags (paused/aiming, or damaged low cover in live) ---
+    // --- Priority 5: Obstacle Cover Tags (90° overhead OR damaged destructible cover) ---
     const obsTagDraws: Array<{ placed: PlacedLabel; text: string; color: string }> = [];
     for (const o of authObs.obstacles) {
       if (o.destroyed) continue;
       const isDamaged = o.maxHp > 0 && o.hp < o.maxHp;
-      if (mode === 'live' && !isDamaged) continue;
+      if (!isOrtho && !isDamaged) continue;
       const box = obstacleScreenBox.get(o.id);
       if (!box) continue;
       const text =
@@ -1521,6 +1390,36 @@ export class TacticalOverlay {
     for (const p of plateDraws) {
       this.drawUnitPlate(ctx, p.placed, p.spec);
     }
+
+    // Shared Retained Canvas2D Frameless Medallions (0px drift, 1.25x hover, 100% alpha casts & danger)
+    const medallionProjections = new Map<string, MedallionProjection>();
+    for (const u of living) {
+      const topDepth = camera.worldToScreenWithDepth(u.body.x, u.body.z, u.body.height);
+      medallionProjections.set(u.id, {
+        unitId: u.id,
+        top: { x: topDepth.x, y: topDepth.y },
+        depth: topDepth.depth,
+        visible: topDepth.visible,
+      });
+    }
+    this.medallions.render({
+      ctx,
+      width: this.width,
+      height: this.height,
+      obs,
+      authObs,
+      tuning,
+      projections: medallionProjections,
+      selectedActorId: state.selectedActorId,
+      inspectedUnitId: state.inspectedUnitId,
+      hoveredUnitId: state.hoverUnitId,
+      targetingActive: state.targetingMode !== null,
+      cameraDistanceM: camera.getDistanceMeters(),
+      dtMs: state.dtMs ?? 16,
+      subTickAlpha: state.subTickAlpha ?? 0,
+      paused: state.paused,
+    });
+
     for (const t of telegraphDraws) {
       this.drawTelegraphBox(ctx, t.placed, t.lines, t.stroke);
     }
