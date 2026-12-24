@@ -49,6 +49,7 @@ export interface VisualUnitState {
   vz: number;
   facing: number;
   radius: number;
+  height?: number;
   maxHp: number;
   hp: number;
   alive: boolean;

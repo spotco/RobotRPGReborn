@@ -44,11 +44,24 @@ button:focus-visible {
   inset: 0;
 }
 
+.combat-webgl {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
 .combat-canvas {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
   cursor: crosshair;
+  z-index: 2;
 }
 
 .combat-canvas:focus {
@@ -66,13 +79,13 @@ button:focus-visible {
   top: 0;
   left: 0;
   right: 0;
-  min-height: 48px;
-  padding: 5px 10px;
+  min-height: 44px;
+  padding: 4px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: nowrap;
+  gap: 6px 10px;
+  flex-wrap: wrap;
   background: var(--panel);
   border-bottom: 1px solid var(--panel-border);
   z-index: 22;
@@ -83,13 +96,22 @@ button:focus-visible {
 .hud-top-right {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
   flex-shrink: 0;
+  flex-wrap: nowrap;
 }
 
 .hud-top-center {
-  flex-shrink: 1;
+  flex-shrink: 0;
+}
+
+.product-brand {
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  font-size: 12.5px;
+  color: #f4f8ff;
+  white-space: nowrap;
 }
 
 .version-badge {
@@ -170,7 +192,7 @@ button:focus-visible {
 
 .time-left {
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
   color: var(--text);
   white-space: nowrap;
@@ -178,7 +200,7 @@ button:focus-visible {
 
 .time-legend {
   font-family: "JetBrains Mono", Consolas, monospace;
-  font-size: 9.5px;
+  font-size: 8.8px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -218,6 +240,55 @@ button:focus-visible {
 .team-auto-btn.on:hover {
   background: rgba(85, 214, 139, 0.32);
   border-color: var(--hp);
+}
+
+/* 3D | 2D Rendering Mode Toggle & Audio Controls */
+.view-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.view-btn {
+  background: transparent;
+  border: none;
+  border-right: 1px solid rgba(120, 158, 198, 0.24);
+  color: var(--muted);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 4px 7px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.view-btn:last-child {
+  border-right: none;
+}
+
+.view-btn:hover {
+  color: var(--text);
+  background: rgba(88, 185, 255, 0.16);
+}
+
+.view-btn.active {
+  background: #55dfff;
+  color: #06131f;
+}
+
+.audio-btn.on {
+  border-color: rgba(85, 223, 255, 0.55);
+  background: rgba(85, 223, 255, 0.16);
+  color: #d8f6ff;
+}
+
+.audio-btn:not(.on) {
+  opacity: 0.55;
+  color: var(--muted);
 }
 
 /* Playback Speed Group */
@@ -1043,10 +1114,40 @@ button:focus-visible {
   border-color: rgba(120, 158, 198, 0.24);
 }
 
+.pilot-top-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pilot-portrait {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(120, 158, 198, 0.42);
+  background: rgba(8, 16, 28, 0.9);
+  overflow: hidden;
+}
+
+.pilot-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.pilot-card.dead .pilot-portrait img {
+  filter: grayscale(1) brightness(0.55);
+}
+
 .pilot-bars {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .bar-row {
@@ -1200,19 +1301,58 @@ button:focus-visible {
   }
 }
 
-/* Laptop viewport (1280x720) fine-tuning */
-@media (max-width: 1340px) {
+@media (max-width: 1480px) {
   .hud-top {
-    padding: 4px 6px;
-    gap: 5px;
+    padding: 3px 8px;
+    gap: 3px 8px;
   }
   .hud-top-left,
   .hud-top-center,
   .hud-top-right {
     gap: 5px;
   }
+  .product-brand {
+    font-size: 11px;
+  }
   .scenario-title {
     font-size: 11px;
+  }
+  .mono-dim {
+    font-size: 10px;
+  }
+  .time-left {
+    font-size: 10px;
+  }
+  .time-legend {
+    font-size: 9.5px;
+  }
+  .top-btn,
+  .view-btn,
+  .speed-btn {
+    font-size: 10px;
+    padding: 3px 5px;
+  }
+  .objective-pill {
+    font-size: 10px;
+  }
+}
+
+/* Laptop viewport (1280x720) fine-tuning */
+@media (max-width: 1340px) {
+  .hud-top {
+    padding: 3px 6px;
+    gap: 3px 6px;
+  }
+  .hud-top-left,
+  .hud-top-center,
+  .hud-top-right {
+    gap: 4px;
+  }
+  .product-brand {
+    font-size: 11px;
+  }
+  .scenario-title {
+    font-size: 10.5px;
   }
   .mono-dim {
     font-size: 9.5px;
@@ -1221,18 +1361,26 @@ button:focus-visible {
     font-size: 9.5px;
   }
   .time-legend {
-    font-size: 8.5px;
+    font-size: 9px;
   }
   .top-btn {
-    font-size: 9px;
+    font-size: 9.5px;
+    padding: 3px 5px;
+  }
+  .view-btn {
+    font-size: 9.5px;
     padding: 3px 5px;
   }
   .speed-btn {
-    font-size: 9px;
+    font-size: 9.5px;
     padding: 3px 4px;
   }
   .objective-pill {
-    font-size: 9px;
+    font-size: 9.5px;
+  }
+  .pilot-portrait {
+    width: 36px;
+    height: 36px;
   }
   .action-monitor {
     width: 274px;
@@ -1241,7 +1389,7 @@ button:focus-visible {
   }
   .monitor-pinned {
     gap: 2px;
-    max-height: calc(100% - 108px);
+    max-height: calc(100% - 134px);
   }
   #mon-allies-list {
     max-height: none;
@@ -1250,16 +1398,16 @@ button:focus-visible {
     gap: 2px;
   }
   .mon-section-title {
-    font-size: 8px;
+    font-size: 9.5px;
     margin-top: 1px;
   }
   .mon-item {
     padding: 2px 5px;
-    font-size: 8.8px;
+    font-size: 9.5px;
   }
   .mon-sub,
   .mon-loc {
-    font-size: 8px;
+    font-size: 9.2px;
     line-height: 1.15;
   }
   .mon-skill {
@@ -1267,7 +1415,7 @@ button:focus-visible {
     margin-top: 1px;
   }
   .mon-skill-top {
-    font-size: 8.2px;
+    font-size: 9.2px;
     margin-bottom: 1px;
     line-height: 1.14;
   }
@@ -1276,14 +1424,14 @@ button:focus-visible {
     margin-top: 1px;
   }
   .mon-tab {
-    font-size: 8.5px;
+    font-size: 9.5px;
     padding: 2px 5px;
   }
   .pilot-frame {
     display: none;
   }
   .skill-btn {
-    font-size: 9.5px;
+    font-size: 10px;
     padding: 3px 5px;
   }
 }

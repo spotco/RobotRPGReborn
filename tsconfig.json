@@ -16,5 +16,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  "exclude": ["src/combat/cli", "src/game"]
+  "exclude": ["src/combat/cli"]
 }

@@ -1,10 +1,8 @@
 import {
   ActionState,
   ActiveZoneState,
-  CombatEvent,
   computeActionTimeline,
   DeliveryFilter,
-  DeliveryForecast,
   Footprint,
   formatRealSeconds,
   formatSimSeconds,
@@ -12,9 +10,8 @@ import {
   formatTickDuration,
   Observation,
   ObstacleState,
-  PreviewResult,
+  Team,
   TargetingEdge,
-  TimeSpeed,
   TuningConfig,
   UnitObservation,
   Vec2,
@@ -23,6 +20,17 @@ import {
 } from '../core';
 import { formatMm } from '../core/math';
 import { buildAimTooltipContent } from './aim-tooltip';
+import { buildCombatDisplayFrame } from './combat-frame';
+import {
+  CameraInspection,
+  ICombatView,
+  OriginalMarkInfo,
+  ScreenPoint,
+  TargetingModeUI,
+  UnitHit,
+  ViewMode,
+  ViewRenderState,
+} from './combat-view-interface';
 import {
   CircleExclusion,
   computeArenaFitBounds,
@@ -41,49 +49,12 @@ import {
   RenderedShockwaveSnapshot,
 } from './layout-solver';
 
+export type { OriginalMarkInfo, TargetingModeUI, ViewRenderState };
+
 export interface CameraState {
   centerX: number; // world mm
   centerZ: number; // world mm
   pxPerMm: number; // screen pixels per mm
-}
-
-export interface OriginalMarkInfo {
-  actionId: number;
-  skillId: string;
-  targetId: string | null;
-  targetPos: Vec2 | null;
-  startedTick: number;
-}
-
-export interface TargetingModeUI {
-  actorId: string;
-  slot: 'Q' | 'E';
-  skillId: string;
-  displayName: string;
-  targetMode: 'enemy' | 'ally' | 'point' | 'direction' | 'self';
-  range: number;
-  hoverWorld: Vec2 | null;
-  hoverUnitId: string | null;
-  preview: PreviewResult | null;
-  queuePreview?: PreviewResult | null;
-}
-
-export interface ViewRenderState {
-  obs: Observation;
-  prevObs?: Observation | null;
-  subTickAlpha?: number;
-  tuning: Readonly<TuningConfig>;
-  speed: TimeSpeed;
-  selectedActorId: string;
-  inspectedUnitId: string | null;
-  hoverUnitId: string | null;
-  hoverWorld: Vec2 | null;
-  cursorScreen: { x: number; y: number } | null;
-  targetingMode: TargetingModeUI | null;
-  paused: boolean;
-  shiftHeld: boolean;
-  originalMarks: ReadonlyMap<number, OriginalMarkInfo>;
-  domExclusions?: ReadonlyArray<DomExclusion>;
 }
 
 const COLORS = {
@@ -294,7 +265,7 @@ function unitGlyph(u: UnitObservation): string {
   return 'H';
 }
 
-function drawRoleIcon(
+export function drawRoleIcon(
   ctx: CanvasRenderingContext2D,
   role: string,
   cx: number,
@@ -428,7 +399,8 @@ function drawRoleIcon(
   ctx.restore();
 }
 
-export class TopDownCombatView {
+export class TopDownCombatView implements ICombatView {
+  readonly mode: ViewMode = '2d';
   private readonly canvas: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   readonly camera: CameraState = {
@@ -443,21 +415,56 @@ export class TopDownCombatView {
   private arenaWidth = 24000;
   private arenaDepth = 16000;
   private fittedCamera: CameraState | null = null;
+  private lastFitBounds: LayoutRect = { x: 16, y: 94, w: 976, h: 408 };
   private lastLayoutSnapshot: LayoutSnapshot | null = null;
   private lastDomOverflowItems: OverflowEntry[] = [];
 
-  constructor(host: HTMLElement) {
-    this.canvas = document.createElement('canvas');
-    this.canvas.className = 'combat-canvas';
-    this.canvas.tabIndex = 0;
-    this.canvas.setAttribute('data-testid', 'combat-canvas');
-    this.canvas.setAttribute('aria-label', 'Combat arena canvas');
-    host.innerHTML = '';
-    host.appendChild(this.canvas);
+  updateSafeBounds(exclusions?: ReadonlyArray<DomExclusion>): void {
+    if (!exclusions || exclusions.length === 0) return;
+    this.lastFitBounds = computeArenaFitBounds(this.width, this.height, exclusions);
+    this.clampCamera();
+  }
+
+  setActive(_active: boolean): void {
+    // 2D view renders synchronously only when active
+  }
+
+  constructor(target: HTMLCanvasElement | HTMLElement) {
+    if (target instanceof HTMLCanvasElement) {
+      this.canvas = target;
+    } else {
+      this.canvas = document.createElement('canvas');
+      this.canvas.className = 'combat-canvas';
+      this.canvas.tabIndex = 0;
+      this.canvas.setAttribute('data-testid', 'combat-canvas');
+      this.canvas.setAttribute('aria-label', 'Combat arena canvas');
+      target.innerHTML = '';
+      target.appendChild(this.canvas);
+    }
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('2D Canvas context unavailable');
     this.ctx = ctx;
     this.resize();
+  }
+
+  setPaused(_paused: boolean, _snap?: boolean): void {
+    // 2D view is always orthographic top-down.
+  }
+
+  updateCamera(_dtMs: number): boolean {
+    return false;
+  }
+
+  snapCamera(): void {
+    // No animated camera transitions in 2D view.
+  }
+
+  waitForModels(): Promise<void> {
+    return Promise.resolve();
+  }
+
+  dispose(): void {
+    // Canvas element lifecycle is owned by the controller host.
   }
 
   getCanvas(): HTMLCanvasElement {
@@ -519,34 +526,52 @@ export class TopDownCombatView {
     this.camera.centerX = this.arenaWidth / 2 + offsetPxX / this.camera.pxPerMm;
     this.camera.centerZ = this.arenaDepth / 2 + offsetPxY / this.camera.pxPerMm;
     this.fittedCamera = { ...this.camera };
+    this.lastFitBounds = { ...safe };
     this.hasFittedOnce = true;
   }
 
   private clampCamera(): void {
+    const baseScale = this.fittedCamera?.pxPerMm ?? 0.04;
+    const minScale = Math.max(0.015, baseScale * 0.75);
+    const maxScaleByFit = Math.min(
+      this.lastFitBounds.w / Math.max(1000, this.arenaWidth),
+      this.lastFitBounds.h / Math.max(1000, this.arenaDepth)
+    );
+    const maxScale = Math.max(baseScale, Math.min(0.18, Math.min(baseScale / 0.9, maxScaleByFit)));
+
     if (!Number.isFinite(this.camera.pxPerMm) || this.camera.pxPerMm <= 0) {
-      this.camera.pxPerMm = this.fittedCamera?.pxPerMm ?? 0.04;
+      this.camera.pxPerMm = baseScale;
     } else {
-      this.camera.pxPerMm = Math.max(0.015, Math.min(0.18, this.camera.pxPerMm));
+      this.camera.pxPerMm = Math.max(minScale, Math.min(maxScale, this.camera.pxPerMm));
     }
 
-    const padX = Math.round(this.arenaWidth * 0.25);
-    const padZ = Math.round(this.arenaDepth * 0.25);
+    const s = this.camera.pxPerMm;
+    const safe = this.lastFitBounds;
+    // Arena corners (0..arenaWidth, 0..arenaDepth) must stay inside safeBounds:
+    // width/2 + (0 - centerX)*s >= safe.x  =>  centerX <= (width/2 - safe.x)/s
+    // width/2 + (W - centerX)*s <= safe.x + safe.w  =>  centerX >= W + (width/2 - (safe.x + safe.w))/s
+    const minCenterX = this.arenaWidth + (this.width / 2 - (safe.x + safe.w)) / s;
+    const maxCenterX = (this.width / 2 - safe.x) / s;
+    const minCenterZ = this.arenaDepth + (this.height / 2 - (safe.y + safe.h)) / s;
+    const maxCenterZ = (this.height / 2 - safe.y) / s;
+
     const fitX = this.fittedCamera?.centerX ?? this.arenaWidth / 2;
     const fitZ = this.fittedCamera?.centerZ ?? this.arenaDepth / 2;
-    const minX = Math.min(0, fitX) - padX;
-    const maxX = Math.max(this.arenaWidth, fitX) + padX;
-    const minZ = Math.min(0, fitZ) - padZ;
-    const maxZ = Math.max(this.arenaDepth, fitZ) + padZ;
 
     if (!Number.isFinite(this.camera.centerX)) {
       this.camera.centerX = fitX;
+    } else if (minCenterX <= maxCenterX) {
+      this.camera.centerX = Math.max(minCenterX, Math.min(maxCenterX, this.camera.centerX));
     } else {
-      this.camera.centerX = Math.max(minX, Math.min(maxX, this.camera.centerX));
+      this.camera.centerX = fitX;
     }
+
     if (!Number.isFinite(this.camera.centerZ)) {
       this.camera.centerZ = fitZ;
+    } else if (minCenterZ <= maxCenterZ) {
+      this.camera.centerZ = Math.max(minCenterZ, Math.min(maxCenterZ, this.camera.centerZ));
     } else {
-      this.camera.centerZ = Math.max(minZ, Math.min(maxZ, this.camera.centerZ));
+      this.camera.centerZ = fitZ;
     }
   }
 
@@ -559,14 +584,14 @@ export class TopDownCombatView {
 
   zoomAtScreenPoint(screenX: number, screenY: number, factor: number): void {
     if (!Number.isFinite(factor) || factor <= 0 || factor === 1) return;
-    const nextScale = Math.max(0.015, Math.min(0.18, this.camera.pxPerMm * factor));
-    if (nextScale === this.camera.pxPerMm) {
-      this.clampCamera();
+    const prevScale = this.camera.pxPerMm;
+    const beforeX = this.camera.centerX + (screenX - this.width / 2) / prevScale;
+    const beforeZ = this.camera.centerZ + (screenY - this.height / 2) / prevScale;
+    this.camera.pxPerMm = prevScale * factor;
+    this.clampCamera();
+    if (this.camera.pxPerMm === prevScale) {
       return;
     }
-    const beforeX = this.camera.centerX + (screenX - this.width / 2) / this.camera.pxPerMm;
-    const beforeZ = this.camera.centerZ + (screenY - this.height / 2) / this.camera.pxPerMm;
-    this.camera.pxPerMm = nextScale;
     const afterX = this.camera.centerX + (screenX - this.width / 2) / this.camera.pxPerMm;
     const afterZ = this.camera.centerZ + (screenY - this.height / 2) / this.camera.pxPerMm;
     this.camera.centerX += beforeX - afterX;
@@ -574,7 +599,7 @@ export class TopDownCombatView {
     this.clampCamera();
   }
 
-  worldToScreen(xMm: number, zMm: number): { x: number; y: number } {
+  worldToScreen(xMm: number, zMm: number, _yMm = 0): ScreenPoint {
     return {
       x: this.width / 2 + (xMm - this.camera.centerX) * this.camera.pxPerMm,
       y: this.height / 2 + (zMm - this.camera.centerZ) * this.camera.pxPerMm,
@@ -585,6 +610,57 @@ export class TopDownCombatView {
     return {
       x: Math.round(this.camera.centerX + (screenX - this.width / 2) / this.camera.pxPerMm),
       z: Math.round(this.camera.centerZ + (screenY - this.height / 2) / this.camera.pxPerMm),
+    };
+  }
+
+  hitTestUnits(
+    screenX: number,
+    screenY: number,
+    obs: Observation,
+    teamFilter: Team | null = null
+  ): UnitHit[] {
+    const hits: UnitHit[] = [];
+    obs.units.forEach((u, idx) => {
+      if (!u.alive) return;
+      if (teamFilter !== null && u.team !== teamFilter) return;
+      const sp = this.worldToScreen(u.body.x, u.body.z);
+      const rPx = Math.max(14, u.body.radius * this.camera.pxPerMm + 4);
+      const d = Math.hypot(screenX - sp.x, screenY - sp.y);
+      if (d <= rPx) {
+        hits.push({ unitId: u.id, distancePx: d, canonicalIndex: idx });
+      }
+    });
+    hits.sort((a, b) =>
+      a.distancePx !== b.distancePx ? a.distancePx - b.distancePx : a.canonicalIndex - b.canonicalIndex
+    );
+    return hits;
+  }
+
+  getCameraInspection(): CameraInspection {
+    const baseScale = this.fittedCamera?.pxPerMm ?? this.camera.pxPerMm;
+    const corners: ScreenPoint[] = [
+      this.worldToScreen(0, 0),
+      this.worldToScreen(this.arenaWidth, 0),
+      this.worldToScreen(this.arenaWidth, this.arenaDepth),
+      this.worldToScreen(0, this.arenaDepth),
+    ];
+    return {
+      viewMode: '2d',
+      projection: 'orthographic',
+      pitchDeg: 90,
+      fovDeg: null,
+      zoom: baseScale > 0 ? this.camera.pxPerMm / baseScale : 1,
+      focusMm: { x: Math.round(this.camera.centerX), z: Math.round(this.camera.centerZ) },
+      position: {
+        x: (this.camera.centerX - this.arenaWidth / 2) / 1000,
+        y: 40,
+        z: (this.camera.centerZ - this.arenaDepth / 2) / 1000,
+      },
+      safeBounds: { ...this.lastFitBounds },
+      arenaCorners: corners,
+      transitionProgress: 1,
+      transitioning: false,
+      fitted: this.hasFittedOnce,
     };
   }
 
@@ -826,71 +902,16 @@ export class TopDownCombatView {
     ctx.restore();
   }
 
-  private buildInterpolatedObservation(
-    obs: Observation,
-    prevObs: Observation | null | undefined,
-    alpha: number
-  ): Observation {
-    if (!prevObs || alpha < 0) return obs;
-    const prevById = new Map<string, UnitObservation>();
-    for (const u of prevObs.units) {
-      if (u.alive) prevById.set(u.id, u);
-    }
-    const units = obs.units.map((u) => {
-      if (!u.alive) return u;
-      const p = prevById.get(u.id);
-      if (!p) return u;
-
-      const x = p.body.x + (u.body.x - p.body.x) * alpha;
-      const z = p.body.z + (u.body.z - p.body.z) * alpha;
-
-      const prevAng = Math.atan2(p.heading.z, p.heading.x);
-      const currAng = Math.atan2(u.heading.z, u.heading.x);
-      let dAng = currAng - prevAng;
-      while (dAng > Math.PI) dAng -= Math.PI * 2;
-      while (dAng < -Math.PI) dAng += Math.PI * 2;
-      const ang = prevAng + dAng * alpha;
-      const heading = { x: Math.cos(ang), z: Math.sin(ang) };
-
-      const currentPath =
-        u.currentPath.length >= 2
-          ? [{ x, z }, ...u.currentPath.slice(1)]
-          : u.currentPath;
-
-      const aura =
-        u.actions.aura && u.actions.aura.footprint.kind === 'aura'
-          ? {
-              ...u.actions.aura,
-              footprint: {
-                ...u.actions.aura.footprint,
-                center: { x, z },
-              },
-            }
-          : u.actions.aura;
-
-      return {
-        ...u,
-        body: { ...u.body, x, z },
-        heading,
-        currentPath,
-        actions: aura !== u.actions.aura ? { ...u.actions, aura } : u.actions,
-      };
-    });
-    return { ...obs, units };
-  }
-
   render(state: ViewRenderState): void {
     const { tuning, speed } = state;
-    const isRunningInterp =
-      !state.paused &&
-      Boolean(state.prevObs) &&
-      state.prevObs!.tick === state.obs.tick - 1 &&
-      state.obs.result === 'running';
-    const smoothAlpha = isRunningInterp ? Math.max(0, Math.min(0.9999, state.subTickAlpha ?? 0)) : 0;
-    const displayTime = isRunningInterp ? state.obs.tick - 1 + smoothAlpha : state.obs.tick;
-    const obs = isRunningInterp
-      ? this.buildInterpolatedObservation(state.obs, state.prevObs, smoothAlpha)
-      : state.obs;
+    const frame = buildCombatDisplayFrame(
+      state.obs,
+      state.prevObs,
+      state.paused,
+      state.subTickAlpha ?? 0
+    );
+    const displayTime = frame.displayTick;
+    const obs = frame.displayed;
     this.arenaWidth = Math.max(1000, obs.arena.width);
     this.arenaDepth = Math.max(1000, obs.arena.depth);
     const domExclusions = state.domExclusions ?? [];
@@ -898,7 +919,7 @@ export class TopDownCombatView {
       this.fitArena(obs.arena.width, obs.arena.depth, domExclusions);
     }
 
-    // Gather smooth-interpolated projectiles by numeric ID (§10.2)
+    // Project shared smooth-interpolated projectiles into 2D screen space (§10.2)
     interface RenderProjectile {
       id: number;
       type: 'direct' | 'arc';
@@ -912,111 +933,25 @@ export class TopDownCombatView {
       shadowX: number;
       shadowY: number;
     }
-    const forecastByProjId = new Map<number, DeliveryForecast>();
-    for (const d of obs.deliveries) {
-      if (d.projectileId !== null) forecastByProjId.set(d.projectileId, d);
-    }
-    const impactByProjId = new Map<number, CombatEvent>();
-    for (const ev of state.obs.events) {
-      if (ev.type === 'projectile_impact' && ev.tick === state.obs.tick && ev.projectileId !== null) {
-        impactByProjId.set(ev.projectileId, ev);
-      }
-    }
-
-    const renderProjectiles: RenderProjectile[] = [];
-    const seenProjIds = new Set<number>();
-    const pushProj = (
-      id: number,
-      type: 'direct' | 'arc',
-      team: 'ally' | 'enemy',
-      filter: DeliveryFilter,
-      pos: Vec3,
-      start: Vec3,
-      path3: Vec3[] | null
-    ): void => {
-      const G = this.worldToScreen(pos.x, pos.z);
-      const sy = type === 'arc' ? G.y - 0.55 * pos.y * this.camera.pxPerMm : G.y;
-      renderProjectiles.push({
-        id,
-        type,
-        team,
-        filter,
-        pos,
-        start,
-        path3,
+    const renderProjectiles: RenderProjectile[] = frame.projectiles.map((p) => {
+      const G = this.worldToScreen(p.pos.x, p.pos.z);
+      const sy = p.type === 'arc' ? G.y - 0.55 * p.pos.y * this.camera.pxPerMm : G.y;
+      return {
+        id: p.id,
+        type: p.type,
+        team: p.team,
+        filter: p.filter,
+        pos: p.pos,
+        start: p.start,
+        path3: p.path3,
         screenX: G.x,
         screenY: sy,
         shadowX: G.x,
         shadowY: G.y,
-      });
-    };
-
-    for (const p of state.obs.projectiles) {
-      seenProjIds.add(p.id);
-      if (displayTime < p.launchTick) continue;
-      let pos: Vec3;
-      if (p.launchTick === state.obs.tick) {
-        pos = p.start;
-      } else if (isRunningInterp) {
-        pos = {
-          x: p.prevPos.x + (p.pos.x - p.prevPos.x) * smoothAlpha,
-          y: p.prevPos.y + (p.pos.y - p.prevPos.y) * smoothAlpha,
-          z: p.prevPos.z + (p.pos.z - p.prevPos.z) * smoothAlpha,
-        };
-      } else {
-        pos = p.pos;
-      }
-      pushProj(p.id, p.type, p.team, p.filter, pos, p.start, forecastByProjId.get(p.id)?.path3 ?? null);
-    }
-
-    if (isRunningInterp && state.prevObs) {
-      for (const pp of state.prevObs.projectiles) {
-        if (seenProjIds.has(pp.id)) continue;
-        const impEv = impactByProjId.get(pp.id);
-        if (impEv && impEv.from && impEv.to) {
-          const pos: Vec3 = {
-            x: impEv.from.x + (impEv.to.x - impEv.from.x) * smoothAlpha,
-            y: impEv.from.y + (impEv.to.y - impEv.from.y) * smoothAlpha,
-            z: impEv.from.z + (impEv.to.z - impEv.from.z) * smoothAlpha,
-          };
-          pushProj(pp.id, pp.type, pp.team, pp.filter, pos, pp.start, null);
-        }
-      }
-    }
-    renderProjectiles.sort((a, b) => a.id - b.id);
-
-    // Gather active zones by numeric ID (retaining expiring zones from prevObs for their final fraction)
-    const renderZones: ActiveZoneState[] = [];
-    const seenZoneIds = new Set<number>();
-    for (const z of state.obs.activeZones) {
-      seenZoneIds.add(z.id);
-      if (z.launchTick <= displayTime && displayTime < z.endTick) {
-        renderZones.push(z);
-      }
-    }
-    if (isRunningInterp && state.prevObs) {
-      for (const pz of state.prevObs.activeZones) {
-        if (seenZoneIds.has(pz.id)) continue;
-        if (pz.endTick === state.obs.tick && pz.launchTick <= displayTime && displayTime < pz.endTick) {
-          renderZones.push(pz);
-        }
-      }
-    }
-    renderZones.sort((a, b) => a.id - b.id);
-
-    // Merge visual events across prevObs & obs, holding events stamped at obs.tick until displayTime reaches them (§10.2)
-    const mergedVisualsMap = new Map<number, VisualEvent>();
-    if (isRunningInterp && state.prevObs) {
-      for (const v of state.prevObs.visualEvents) mergedVisualsMap.set(v.eventId, v);
-    }
-    for (const v of state.obs.visualEvents) mergedVisualsMap.set(v.eventId, v);
-    const activeVisualEvents: VisualEvent[] = [];
-    for (const v of mergedVisualsMap.values()) {
-      if (v.tick <= displayTime && displayTime < v.tick + v.durationTicks) {
-        activeVisualEvents.push(v);
-      }
-    }
-    activeVisualEvents.sort((a, b) => a.eventId - b.eventId);
+      };
+    });
+    const renderZones: ActiveZoneState[] = frame.zones;
+    const activeVisualEvents: VisualEvent[] = frame.visualEvents;
 
     const safeBounds = computeSafeBounds(this.width, this.height, domExclusions);
     const mode = this.getMode(state);
@@ -3159,6 +3094,7 @@ export class TopDownCombatView {
     // Save read-only layout snapshot for Playwright overlap & tooltip verification
     this.lastLayoutSnapshot = {
       mode,
+      viewMode: '2d',
       viewport: { width: this.width, height: this.height },
       safeBounds,
       camera: {

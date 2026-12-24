@@ -39,11 +39,21 @@ import {
   BrowserPauseEvent,
   PauseCause,
 } from './browser-autopause';
-import { OriginalMarkInfo, TargetingModeUI, TopDownCombatView } from './combat-view';
+import { AudioStateSnapshot, CombatAudioBridge } from './combat-audio-bridge';
+import { TopDownCombatView } from './combat-view';
+import {
+  CameraInspection,
+  ICombatView,
+  OriginalMarkInfo,
+  ScreenPoint,
+  TargetingModeUI,
+  ViewMode,
+} from './combat-view-interface';
 import { DomExclusion, LayoutSnapshot } from './layout-solver';
 import { PlaybackClock, PlaybackSpeed } from './playback-clock';
+import { ThreeCombatView } from './three/three-combat-view';
 
-export type { BrowserAutopause, BrowserPauseEvent, PauseCause, PlaybackSpeed };
+export type { BrowserAutopause, BrowserPauseEvent, PauseCause, PlaybackSpeed, ViewMode };
 
 export interface RobotRpgApi {
   readonly version: '5.0.0';
@@ -69,6 +79,21 @@ export interface RobotRpgApi {
   getAutopauseConfig(): BrowserAutopause;
   setAutopauseConfig(patch: Partial<BrowserAutopause>): void;
   getLastAutopauseEvent(): BrowserPauseEvent | null;
+
+  getViewMode(): ViewMode;
+  setViewMode(mode: ViewMode): void;
+  waitForModels(): Promise<void>;
+  getCameraState(): CameraInspection;
+  refitCamera(): void;
+  snapCamera(): void;
+  projectWorld(xMm: number, zMm: number, yMm?: number): ScreenPoint;
+  pickGround(xCss: number, yCss: number): Vec2 | null;
+  pickUnits(xCss: number, yCss: number, teamFilter?: 'ally' | 'enemy' | null): string[];
+  getAudioState(): AudioStateSnapshot;
+  getDebugMetrics(): {
+    engineCreationCount: number;
+    rendererMemory: { geometries: number; textures: number } | null;
+  };
 
   reset(): Observation;
   exportReplay(): CombatReplay;
@@ -155,8 +180,17 @@ const DOM_EXCLUSION_IDS = [
 
 export class CombatBrowserController {
   private engine: CombatEngine;
+  private engineCreationCount = 1;
   private dsl: DslController;
-  private view: TopDownCombatView;
+  private view!: ICombatView;
+  private view3d: ThreeCombatView | null = null;
+  private view2d: TopDownCombatView | null = null;
+  private viewMode: ViewMode = '3d';
+  private readonly webglCanvas: HTMLCanvasElement;
+  private readonly overlayCanvas: HTMLCanvasElement;
+  private readonly audioBridge = new CombatAudioBridge();
+  private hudResizeObserver: ResizeObserver | null = null;
+  private readonly inputAbort = new AbortController();
 
   private readonly playbackClock = new PlaybackClock();
   private readonly autopause: BrowserAutopauseEvaluator;
@@ -207,6 +241,7 @@ export class CombatBrowserController {
   private clickCycleIndex = 0;
 
   private keysHeld = new Set<string>();
+  private suppressedPanKeys = new Set<string>();
   private toastTimeout: number | null = null;
 
   // DOM refs
@@ -217,6 +252,10 @@ export class CombatBrowserController {
   private elRemainingTime = document.getElementById('remaining-time')!;
   private elTimeLegend = document.getElementById('time-legend')!;
   private elObjective = document.getElementById('objective-text')!;
+  private elView3dBtn = document.getElementById('btn-view-3d') as HTMLButtonElement | null;
+  private elView2dBtn = document.getElementById('btn-view-2d') as HTMLButtonElement | null;
+  private elSfxBtn = document.getElementById('btn-sfx-toggle') as HTMLButtonElement | null;
+  private elBgmBtn = document.getElementById('btn-bgm-toggle') as HTMLButtonElement | null;
   private elTeamAutoBtn = document.getElementById('btn-team-auto') as HTMLButtonElement | null;
   private elAutopauseBtn = document.getElementById('btn-autopause-settings')!;
   private elAutopauseCount = document.getElementById('autopause-count')!;
@@ -244,19 +283,147 @@ export class CombatBrowserController {
     this.engine = createCombat(tuning, scenario);
     this.dsl = new DslController(this.engine);
     this.autopause = new BrowserAutopauseEvaluator(this.engine.observe());
+
     const host = document.getElementById('canvas-host')!;
-    this.view = new TopDownCombatView(host);
+    let webgl = document.getElementById('combat-webgl') as HTMLCanvasElement | null;
+    let overlay = document.getElementById('combat-overlay') as HTMLCanvasElement | null;
+    if (!webgl || !overlay) {
+      host.innerHTML = '';
+      webgl = document.createElement('canvas');
+      webgl.id = 'combat-webgl';
+      webgl.className = 'combat-webgl';
+      webgl.setAttribute('aria-hidden', 'true');
+      overlay = document.createElement('canvas');
+      overlay.id = 'combat-overlay';
+      overlay.className = 'combat-canvas';
+      overlay.setAttribute('data-testid', 'combat-canvas');
+      overlay.tabIndex = 0;
+      overlay.setAttribute('aria-label', 'Combat arena');
+      host.appendChild(webgl);
+      host.appendChild(overlay);
+    }
+    this.webglCanvas = webgl;
+    this.overlayCanvas = overlay;
 
     this.playbackClock.pause(performance.now());
+    const initialMode = this.readInitialViewMode();
+    this.activateView(initialMode, false);
 
     this.bindDomControls();
     this.bindInputEvents();
+    this.bindHudResizeObserver();
     this.exposeWindowApi();
     this.syncUi();
+    this.view.setPaused(true, true);
     this.view.fitArena(scenario.arena.width, scenario.arena.depth, this.measureDomExclusions());
     this.renderFrame();
 
     this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private readInitialViewMode(): ViewMode {
+    try {
+      const requested = new URL(window.location.href).searchParams.get('view');
+      return requested === '2d' ? '2d' : '3d';
+    } catch {
+      return '3d';
+    }
+  }
+
+  private updateUrlViewParam(mode: ViewMode): void {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('view', mode);
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch {
+      // Ignore history errors in restricted origins
+    }
+  }
+
+  private getOrCreate2dView(): TopDownCombatView {
+    if (!this.view2d) {
+      this.view2d = new TopDownCombatView(this.overlayCanvas);
+    }
+    return this.view2d;
+  }
+
+  private activateView(mode: ViewMode, updateUrl: boolean): void {
+    if (mode !== '3d' && mode !== '2d') {
+      throw new TypeError(`Invalid view mode: ${String(mode)}. Expected '3d' or '2d'.`);
+    }
+    this.keysHeld.clear();
+    this.suppressedPanKeys.clear();
+
+    let effective: ViewMode = mode;
+    let fallbackToastMessage: string | null = null;
+    if (mode === '3d') {
+      if (!this.view3d) {
+        try {
+          this.view3d = new ThreeCombatView(
+            this.webglCanvas,
+            this.overlayCanvas,
+            this.engine.observe()
+          );
+        } catch (err) {
+          console.warn('[CombatBrowserController] WebGL initialization failed; falling back to 2D:', err);
+          effective = '2d';
+          fallbackToastMessage = 'WebGL unavailable — switched to 2D Tactical Mode (click to dismiss)';
+        }
+      }
+    }
+
+    if (effective === '3d' && this.view3d) {
+      this.webglCanvas.style.display = 'block';
+      this.view3d.setActive(true);
+      this.view2d?.setActive(false);
+      this.view = this.view3d;
+    } else {
+      this.webglCanvas.style.display = 'none';
+      const v2 = this.getOrCreate2dView();
+      v2.setActive(true);
+      this.view3d?.setActive(false);
+      this.view = v2;
+    }
+
+    this.viewMode = effective;
+    this.view.resize();
+    this.view.setPaused(this.playbackClock.isPaused(), true);
+    this.view.fitArena(
+      this.engine.scenario.arena.width,
+      this.engine.scenario.arena.depth,
+      this.measureDomExclusions()
+    );
+    if (updateUrl) {
+      this.updateUrlViewParam(effective);
+    }
+    if (fallbackToastMessage) {
+      this.showToast(fallbackToastMessage, true, true);
+    }
+  }
+
+  setViewMode(mode: ViewMode): void {
+    if (mode !== '3d' && mode !== '2d') {
+      throw new TypeError(`Invalid view mode: ${String(mode)}. Expected '3d' or '2d'.`);
+    }
+    if (mode === this.viewMode && this.view) return;
+    this.activateView(mode, true);
+    this.refreshHoverFromCursor();
+    this.syncUi();
+    this.renderFrame();
+  }
+
+  private bindHudResizeObserver(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    this.hudResizeObserver = new ResizeObserver(() => {
+      if (!this.view) return;
+      this.view.resize();
+      this.view.updateSafeBounds(this.measureDomExclusions());
+      this.renderFrame();
+    });
+    for (const id of ['hud-top', 'hud-bottom', 'action-monitor']) {
+      const el = document.getElementById(id);
+      if (el) this.hudResizeObserver.observe(el);
+    }
   }
 
   static async boot(): Promise<CombatBrowserController> {
@@ -286,6 +453,33 @@ export class CombatBrowserController {
   private recordEncounterEvents(events: ReadonlyArray<CombatEvent>): void {
     if (events.length === 0) return;
     const byId = new Map(this.engine.observe().units.map((u) => [u.id, u]));
+
+    // Pair each `wall_slam` event with its companion `hit` ("Wall Slam") using event order & provenance
+    // so recent-hits records one decisive entry with actual applied damage & break values!
+    const pairedWallSlamHitIds = new Set<number>();
+    const wallSlamCompanionHit = new Map<number, CombatEvent>();
+    for (let i = 0; i < events.length; i++) {
+      const ev = events[i];
+      if (ev.type !== 'wall_slam' || !ev.targetId) continue;
+      for (let j = i + 1; j < events.length; j++) {
+        const cand = events[j];
+        if (cand.tick !== ev.tick) break;
+        if (
+          cand.type === 'hit' &&
+          cand.displayName === 'Wall Slam' &&
+          cand.targetId === ev.targetId &&
+          cand.actorId === ev.actorId &&
+          cand.skillId === ev.skillId &&
+          cand.actionId === ev.actionId &&
+          !pairedWallSlamHitIds.has(cand.id)
+        ) {
+          pairedWallSlamHitIds.add(cand.id);
+          wallSlamCompanionHit.set(ev.id, cand);
+          break;
+        }
+      }
+    }
+
     for (const ev of events) {
       if (ev.type === 'skill_start' && ev.actionId !== null && ev.skillId) {
         this.originalMarks.set(ev.actionId, {
@@ -301,14 +495,16 @@ export class CombatBrowserController {
           startedTick: ev.tick,
         });
       } else if (ev.type === 'hit' && ev.damage !== null) {
+        if (pairedWallSlamHitIds.has(ev.id)) continue;
         const actorName = ev.actorId ? (byId.get(ev.actorId)?.displayName ?? ev.actorId) : '?';
         const targetName = ev.targetId ? (byId.get(ev.targetId)?.displayName ?? ev.targetId) : '?';
         const sk = ev.skillId ? ` [${ev.displayName ?? ev.skillId}]` : '';
         const cls = ev.positionClass ? ` ${ev.positionClass.toUpperCase()}` : '';
+        const brkBit = ev.breakDamage && ev.breakDamage > 0 ? ` (+${ev.breakDamage} BR)` : '';
         this.recentHits.push({
           eventId: ev.id,
           tick: ev.tick,
-          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${actorName}→${targetName}: -${ev.damage}${cls}${sk}`,
+          text: `#${ev.id} ${formatTickBoundary(ev.tick)} ${actorName}→${targetName}: -${ev.damage}${brkBit}${cls}${sk}`,
           kind: ev.skillId ? 'decisive' : 'routine',
         });
       } else if (ev.type === 'heal' && ev.healing !== null && ev.healing > 0) {
@@ -353,10 +549,13 @@ export class CombatBrowserController {
         });
       } else if (ev.type === 'wall_slam' && ev.targetId) {
         const targetName = byId.get(ev.targetId)?.displayName ?? ev.targetId;
+        const companion = wallSlamCompanionHit.get(ev.id);
+        const appliedDmg = companion?.damage ?? ev.damage ?? 0;
+        const appliedBrk = companion?.breakDamage ?? ev.breakDamage ?? 0;
         this.recentHits.push({
-          eventId: ev.id,
+          eventId: companion?.id ?? ev.id,
           tick: ev.tick,
-          text: `#${ev.id} ${formatTickBoundary(ev.tick)} WALL-SLAM ${targetName}: -${ev.damage ?? 0} HP / +${ev.breakDamage ?? 0} BR`,
+          text: `#${companion?.id ?? ev.id} ${formatTickBoundary(ev.tick)} WALL-SLAM ${targetName}: -${appliedDmg} HP / +${appliedBrk} BR`,
           kind: 'decisive',
         });
       } else if (ev.type === 'aegis_block' && ev.actorId) {
@@ -383,7 +582,7 @@ export class CombatBrowserController {
     }
   }
 
-  private consumeNewEvents(events?: ReadonlyArray<CombatEvent>): void {
+  private consumeNewEvents(events?: ReadonlyArray<CombatEvent>, silentAudio = false): void {
     const source = events ?? this.engine.getAllEvents();
     const fresh: CombatEvent[] = [];
     for (const ev of source) {
@@ -395,6 +594,7 @@ export class CombatBrowserController {
     fresh.sort((a, b) => a.id - b.id);
     this.lastProcessedEventId = fresh[fresh.length - 1].id;
     this.recordEncounterEvents(fresh);
+    this.audioBridge.onEvents(fresh, this.engine.getState().result, silentAudio);
   }
 
   private clearEncounterTracking(): void {
@@ -521,13 +721,14 @@ export class CombatBrowserController {
           self.flankEnemyId = null;
           self.clearTransientUiState();
           self.clearEncounterTracking();
+          self.audioBridge.onReset();
           self.pause(false);
           self.autopause.rebase(self.engine.observe(), true);
-          // Rebuild marks & recent hits from the post-reset encounter state
-          self.consumeNewEvents();
+          // Rebuild marks & recent hits silently from post-reset state
+          self.consumeNewEvents(undefined, true);
         } else {
-          // Consume events monotonically by ID so same-tick skill_start marks are never dropped
-          self.consumeNewEvents();
+          // Consume events monotonically by ID (silent audio during bulk DSL exec)
+          self.consumeNewEvents(undefined, true);
           // Pause on any explicit advance statement, including zero-step `until` matches
           if (hasAdvance) {
             self.pause(false);
@@ -565,7 +766,7 @@ export class CombatBrowserController {
         self.prevObs = null;
         self.pause(false);
         const res = self.dsl.advanceWithAutopause(ticks, null);
-        self.consumeNewEvents(res.events);
+        self.consumeNewEvents(res.events, true);
         self.autopause.rebase(self.engine.observe(), false);
         if (res.reason === 'autopause' && res.triggerIds.length > 0 && self.engine.getState().result === 'running') {
           self.autopause.recordDslAutopause(res);
@@ -593,15 +794,85 @@ export class CombatBrowserController {
         return self.engine.observe().teamAutoMode;
       },
       setTeamAuto(enabled: boolean): void {
-        self.engine.issue({ kind: 'set_team_auto', enabled });
+        const res = self.engine.issue({ kind: 'set_team_auto', enabled });
+        if (res.ok) self.consumeNewEvents(res.events, true);
         self.syncUi();
         self.renderFrame();
       },
       setTactic(actorId: string, tacticId: string): void {
         const res = self.engine.issue({ kind: 'set_tactic', actorId, tacticId });
         if (!res.ok) self.showToast(`${res.code}: ${res.message}`, true);
+        else self.consumeNewEvents(res.events, true);
         self.syncUi();
         self.renderFrame();
+      },
+      getViewMode(): ViewMode {
+        return self.viewMode;
+      },
+      setViewMode(mode: ViewMode): void {
+        self.setViewMode(mode);
+      },
+      async waitForModels(): Promise<void> {
+        await self.view.waitForModels();
+        const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('.pilot-portrait img'));
+        await Promise.all(
+          imgs.map(async (img) => {
+            if (img.complete) {
+              if (img.naturalWidth === 0) {
+                throw new Error(`Portrait failed to load: ${img.src}`);
+              }
+              try {
+                await img.decode();
+              } catch {
+                // Ignore already-decoded errors
+              }
+              return;
+            }
+            await new Promise<void>((resolve, reject) => {
+              img.addEventListener('load', () => resolve(), { once: true });
+              img.addEventListener('error', () => reject(new Error(`Portrait failed: ${img.src}`)), { once: true });
+            });
+            if (img.naturalWidth === 0) {
+              throw new Error(`Portrait decoded with zero width: ${img.src}`);
+            }
+            try {
+              await img.decode();
+            } catch {
+              // Ignore decode quirk if already decoded
+            }
+          })
+        );
+      },
+      pickUnits(xCss: number, yCss: number, teamFilter: 'ally' | 'enemy' | null = null): string[] {
+        return self.hitTestUnits(xCss, yCss, teamFilter).map((u) => u.id);
+      },
+      getDebugMetrics(): {
+        engineCreationCount: number;
+        rendererMemory: { geometries: number; textures: number } | null;
+      } {
+        return {
+          engineCreationCount: self.engineCreationCount,
+          rendererMemory: self.view3d ? self.view3d.getRendererMemory() : null,
+        };
+      },
+      getCameraState(): CameraInspection {
+        return self.view.getCameraInspection();
+      },
+      refitCamera(): void {
+        self.refitCamera();
+      },
+      snapCamera(): void {
+        self.view.snapCamera();
+        self.renderFrame();
+      },
+      projectWorld(xMm: number, zMm: number, yMm = 0): ScreenPoint {
+        return self.view.worldToScreen(xMm, zMm, yMm);
+      },
+      pickGround(xCss: number, yCss: number): Vec2 | null {
+        return self.view.screenToWorld(xCss, yCss);
+      },
+      getAudioState(): AudioStateSnapshot {
+        return self.audioBridge.getState();
       },
       getPlaybackSpeed(): PlaybackSpeed {
         return self.playbackClock.getSpeed();
@@ -660,8 +931,9 @@ export class CombatBrowserController {
         self.dsl.selectedActorId = 'ally_ren';
         self.clearEncounterTracking();
         self.prevObs = null;
-        self.consumeNewEvents(playback.engine.getAllEvents());
-        self.pause(false);
+        self.consumeNewEvents(playback.engine.getAllEvents(), true);
+        self.audioBridge.onReplayLoaded(self.engine.observe());
+        self.pause(false, true);
         self.autopause.rebase(self.engine.observe(), true);
         self.syncUi();
         const nextArena = playback.engine.scenario.arena;
@@ -680,9 +952,14 @@ export class CombatBrowserController {
     };
   }
 
-  private pause(keepBanner = false): void {
+  private pause(keepBanner = false, snapCamera = false, playCue = false): void {
+    const wasPaused = this.playbackClock.isPaused();
     this.prevObs = null;
     this.playbackClock.pause(performance.now());
+    this.view.setPaused(true, snapCamera);
+    if (!wasPaused || playCue) {
+      this.audioBridge.onPauseStateChange(true, playCue && !wasPaused);
+    }
     if (!keepBanner) {
       this.showAutopauseBanner = false;
       this.secondaryCausesExpanded = false;
@@ -691,10 +968,12 @@ export class CombatBrowserController {
     this.renderFrame();
   }
 
-  private resume(): void {
+  private resume(playCue = false): void {
     if (this.engine.getState().result !== 'running') return;
     if (document.hidden || !this.playbackClock.isPaused()) return;
     if (this.playbackClock.resume(performance.now(), true, !document.hidden)) {
+      this.view.setPaused(false, false);
+      this.audioBridge.onPauseStateChange(false, playCue);
       this.showAutopauseBanner = false;
       this.secondaryCausesExpanded = false;
       this.syncUi();
@@ -703,8 +982,8 @@ export class CombatBrowserController {
   }
 
   private togglePause(): void {
-    if (this.playbackClock.isPaused()) this.resume();
-    else this.pause(false);
+    if (this.playbackClock.isPaused()) this.resume(true);
+    else this.pause(false, false, true);
   }
 
   private resetEncounter(): void {
@@ -715,7 +994,9 @@ export class CombatBrowserController {
     this.flankEnemyId = null;
     this.clearTransientUiState();
     this.clearEncounterTracking();
+    this.audioBridge.onReset();
     this.playbackClock.pause(performance.now());
+    this.view.setPaused(true, true);
     this.autopause.rebase(this.engine.observe(), true);
     this.showAutopauseBanner = false;
     this.secondaryCausesExpanded = false;
@@ -728,15 +1009,30 @@ export class CombatBrowserController {
     this.renderFrame();
   }
 
-  private showToast(message: string, isError = true): void {
+  private dismissToast(): void {
+    if (this.toastTimeout !== null) {
+      window.clearTimeout(this.toastTimeout);
+      this.toastTimeout = null;
+    }
+    if (!this.elToast.classList.contains('hidden')) {
+      this.elToast.classList.add('hidden');
+      this.renderFrame();
+    }
+  }
+
+  private showToast(message: string, isError = true, dismissible = false): void {
     this.elToast.textContent = message;
     this.elToast.classList.remove('hidden', 'ok', 'err');
     this.elToast.classList.add(isError ? 'err' : 'ok');
+    this.elToast.style.pointerEvents = dismissible ? 'auto' : '';
+    this.elToast.style.cursor = dismissible ? 'pointer' : '';
+    this.elToast.onclick = dismissible ? () => this.dismissToast() : null;
     if (this.toastTimeout !== null) window.clearTimeout(this.toastTimeout);
     this.toastTimeout = window.setTimeout(() => {
+      this.toastTimeout = null;
       this.elToast.classList.add('hidden');
       this.renderFrame();
-    }, 2400);
+    }, dismissible ? 8000 : 2400);
     this.renderFrame();
   }
 
@@ -749,6 +1045,8 @@ export class CombatBrowserController {
       this.showToast(`${res.code}: ${res.message}`, true);
       return false;
     }
+    this.consumeNewEvents(res.events);
+    this.audioBridge.onManualOrderAccepted();
     this.syncUi();
     this.renderFrame();
     return true;
@@ -856,19 +1154,14 @@ export class CombatBrowserController {
     teamFilter: 'ally' | 'enemy' | null = null
   ): UnitObservation[] {
     const obs = this.engine.observe();
-    const hits: Array<{ u: UnitObservation; distPx: number; idx: number }> = [];
-    obs.units.forEach((u, idx) => {
-      if (!u.alive) return;
-      if (teamFilter !== null && u.team !== teamFilter) return;
-      const sp = this.view.worldToScreen(u.body.x, u.body.z);
-      const rPx = Math.max(14, u.body.radius * this.view.camera.pxPerMm + 4);
-      const d = Math.hypot(screenX - sp.x, screenY - sp.y);
-      if (d <= rPx) {
-        hits.push({ u, distPx: d, idx });
-      }
-    });
-    hits.sort((a, b) => (a.distPx !== b.distPx ? a.distPx - b.distPx : a.idx - b.idx));
-    return hits.map((h) => h.u);
+    const hits = this.view.hitTestUnits(screenX, screenY, obs, teamFilter);
+    const byId = new Map(obs.units.map((u) => [u.id, u]));
+    const out: UnitObservation[] = [];
+    for (const h of hits) {
+      const u = byId.get(h.unitId);
+      if (u && u.alive) out.push(u);
+    }
+    return out;
   }
 
   /**
@@ -879,7 +1172,7 @@ export class CombatBrowserController {
   private resolveTargetingHover(
     screenX: number,
     screenY: number
-  ): { world: Vec2; unitId: string | null; unit: UnitObservation | null } {
+  ): { world: Vec2 | null; unitId: string | null; unit: UnitObservation | null } {
     const world = this.view.screenToWorld(screenX, screenY);
     const tm = this.targetingMode;
     const teamFilter: 'ally' | 'enemy' | null =
@@ -903,8 +1196,11 @@ export class CombatBrowserController {
   }
 
   private refitCamera(): void {
+    for (const k of this.keysHeld) this.suppressedPanKeys.add(k);
     this.keysHeld.clear();
+    this.shiftHeld = false;
     this.view.resize();
+    this.view.setPaused(this.playbackClock.isPaused(), true);
     this.view.fitArena(
       this.engine.scenario.arena.width,
       this.engine.scenario.arena.depth,
@@ -915,21 +1211,51 @@ export class CombatBrowserController {
   }
 
   private bindDomControls(): void {
-    this.elPhaseBtn.addEventListener('click', () => this.togglePause());
-    this.elTeamAutoBtn?.addEventListener('click', () => {
-      const next = !this.engine.observe().teamAutoMode;
-      this.engine.issue({ kind: 'set_team_auto', enabled: next });
-      this.syncUi();
-      this.renderFrame();
-    });
-    document.getElementById('btn-restart')?.addEventListener('click', () => this.resetEncounter());
-    document.getElementById('btn-refit')?.addEventListener('click', () => this.refitCamera());
-    document.getElementById('btn-play-again')?.addEventListener('click', () => this.resetEncounter());
+    const sig = this.inputAbort.signal;
+    this.elPhaseBtn.addEventListener('click', () => this.togglePause(), { signal: sig });
+    this.elView3dBtn?.addEventListener('click', () => this.setViewMode('3d'), { signal: sig });
+    this.elView2dBtn?.addEventListener('click', () => this.setViewMode('2d'), { signal: sig });
+    this.elSfxBtn?.addEventListener(
+      'click',
+      () => {
+        this.audioBridge.unlock();
+        this.audioBridge.toggleSfx();
+        this.syncUi();
+      },
+      { signal: sig }
+    );
+    this.elBgmBtn?.addEventListener(
+      'click',
+      () => {
+        this.audioBridge.unlock();
+        this.audioBridge.toggleBgm();
+        this.syncUi();
+      },
+      { signal: sig }
+    );
+    this.elTeamAutoBtn?.addEventListener(
+      'click',
+      () => {
+        const next = !this.engine.observe().teamAutoMode;
+        const res = this.engine.issue({ kind: 'set_team_auto', enabled: next });
+        if (res.ok) this.consumeNewEvents(res.events);
+        this.syncUi();
+        this.renderFrame();
+      },
+      { signal: sig }
+    );
+    document.getElementById('btn-restart')?.addEventListener('click', () => this.resetEncounter(), { signal: sig });
+    document.getElementById('btn-refit')?.addEventListener('click', () => this.refitCamera(), { signal: sig });
+    document.getElementById('btn-play-again')?.addEventListener('click', () => this.resetEncounter(), { signal: sig });
 
     // Flank button mirrors F including Shift-queue (§4.4)
-    this.elFlankBtn.addEventListener('click', (e) => {
-      this.triggerFlank(e.shiftKey);
-    });
+    this.elFlankBtn.addEventListener(
+      'click',
+      (e) => {
+        this.triggerFlank(e.shiftKey);
+      },
+      { signal: sig }
+    );
 
     // Monitor secondary tabs (INSPECT | HITS) with independent scroll preservation
     const setTab = (next: 'inspect' | 'hits') => {
@@ -940,166 +1266,250 @@ export class CombatBrowserController {
       this.elMonitorSecondary.scrollTop = this.monitorTabScroll[this.monitorTab];
       this.renderFrame();
     };
-    this.elTabInspect.addEventListener('click', () => setTab('inspect'));
-    this.elTabHits.addEventListener('click', () => setTab('hits'));
-    this.elMonitorSecondary.addEventListener('scroll', () => {
-      this.monitorTabScroll[this.monitorTab] = this.elMonitorSecondary.scrollTop;
-    });
+    this.elTabInspect.addEventListener('click', () => setTab('inspect'), { signal: sig });
+    this.elTabHits.addEventListener('click', () => setTab('hits'), { signal: sig });
+    this.elMonitorSecondary.addEventListener(
+      'scroll',
+      () => {
+        this.monitorTabScroll[this.monitorTab] = this.elMonitorSecondary.scrollTop;
+      },
+      { signal: sig }
+    );
 
     // Delegated click / keyboard inspection for enemy rows & inspector chips
-    this.elMonitorPinned.addEventListener('click', (e) => {
-      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-enemy-monitor]');
-      if (!row) return;
-      const id = row.getAttribute('data-enemy-monitor');
-      if (id) {
+    this.elMonitorPinned.addEventListener(
+      'click',
+      (e) => {
+        const row = (e.target as HTMLElement).closest<HTMLElement>('[data-enemy-monitor]');
+        if (!row) return;
+        const id = row.getAttribute('data-enemy-monitor');
+        if (id) {
+          this.inspectUnit(id);
+          this.monitorTab = 'inspect';
+          this.syncUi();
+          this.renderFrame();
+        }
+      },
+      { signal: sig }
+    );
+    this.elMonitorPinned.addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const row = (e.target as HTMLElement).closest<HTMLElement>('[data-enemy-monitor]');
+        if (!row) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const id = row.getAttribute('data-enemy-monitor');
+        if (id) {
+          this.inspectUnit(id);
+          this.monitorTab = 'inspect';
+          this.syncUi();
+          this.renderFrame();
+        }
+      },
+      { signal: sig }
+    );
+    this.elUnitInspector.addEventListener(
+      'click',
+      (e) => {
+        const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-inspect-id]');
+        if (!chip) return;
+        const id = chip.getAttribute('data-inspect-id');
+        if (!id) return;
         this.inspectUnit(id);
-        this.monitorTab = 'inspect';
         this.syncUi();
         this.renderFrame();
-      }
-    });
-    this.elMonitorPinned.addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' && e.key !== ' ') return;
-      const row = (e.target as HTMLElement).closest<HTMLElement>('[data-enemy-monitor]');
-      if (!row) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const id = row.getAttribute('data-enemy-monitor');
-      if (id) {
-        this.inspectUnit(id);
-        this.monitorTab = 'inspect';
-        this.syncUi();
-        this.renderFrame();
-      }
-    });
-    this.elUnitInspector.addEventListener('click', (e) => {
-      const chip = (e.target as HTMLElement).closest<HTMLElement>('[data-inspect-id]');
-      if (!chip) return;
-      const id = chip.getAttribute('data-inspect-id');
-      if (!id) return;
-      this.inspectUnit(id);
-      this.syncUi();
-      this.renderFrame();
-    });
+      },
+      { signal: sig }
+    );
 
     // Playback speed buttons (§2.1)
     document.querySelectorAll<HTMLButtonElement>('button[data-speed]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const raw = Number(btn.getAttribute('data-speed'));
-        this.playbackClock.setSpeed(
-          raw,
-          performance.now(),
-          !document.hidden,
-          this.engine.getState().result === 'running'
-        );
-        this.syncUi();
-        this.renderFrame();
-      });
+      btn.addEventListener(
+        'click',
+        () => {
+          const raw = Number(btn.getAttribute('data-speed'));
+          this.playbackClock.setSpeed(
+            raw,
+            performance.now(),
+            !document.hidden,
+            this.engine.getState().result === 'running'
+          );
+          this.syncUi();
+          this.renderFrame();
+        },
+        { signal: sig }
+      );
     });
 
     // Autopause settings popover (§3.1)
-    this.elAutopauseBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.autopausePopoverOpen = !this.autopausePopoverOpen;
-      if (this.autopausePopoverOpen) this.controlsPopoverOpen = false;
-      this.syncAutopauseControls();
-      this.syncControlsPopover();
-      this.renderFrame();
-    });
+    this.elAutopauseBtn.addEventListener(
+      'click',
+      (e) => {
+        e.stopPropagation();
+        this.autopausePopoverOpen = !this.autopausePopoverOpen;
+        if (this.autopausePopoverOpen) this.controlsPopoverOpen = false;
+        this.syncAutopauseControls();
+        this.syncControlsPopover();
+        this.renderFrame();
+      },
+      { signal: sig }
+    );
 
-    this.elAutopausePopover.addEventListener('click', (e) => {
-      e.stopPropagation();
-    });
+    this.elAutopausePopover.addEventListener(
+      'click',
+      (e) => {
+        e.stopPropagation();
+      },
+      { signal: sig }
+    );
 
     this.elAutopausePopover.querySelectorAll<HTMLButtonElement>('button[data-ap-key]').forEach((sw) => {
-      sw.addEventListener('click', () => {
-        const key = sw.getAttribute('data-ap-key') as keyof BrowserAutopause;
-        const curr = this.autopause.getConfig();
-        this.autopause.setConfig({ [key]: !curr[key] });
-        this.syncAutopauseControls();
-        this.renderFrame();
-      });
+      sw.addEventListener(
+        'click',
+        () => {
+          const key = sw.getAttribute('data-ap-key') as keyof BrowserAutopause;
+          const curr = this.autopause.getConfig();
+          this.autopause.setConfig({ [key]: !curr[key] });
+          this.syncAutopauseControls();
+          this.renderFrame();
+        },
+        { signal: sig }
+      );
     });
 
     // Collapsible Controls help popover (§4.4)
-    this.elControlsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.controlsPopoverOpen = !this.controlsPopoverOpen;
-      if (this.controlsPopoverOpen) this.autopausePopoverOpen = false;
-      this.syncAutopauseControls();
-      this.syncControlsPopover();
-      this.renderFrame();
-    });
-
-    this.elControlsPopover.addEventListener('click', (e) => {
-      e.stopPropagation();
-    });
-
-    document.addEventListener('click', () => {
-      let changed = false;
-      if (this.autopausePopoverOpen) {
-        this.autopausePopoverOpen = false;
+    this.elControlsBtn.addEventListener(
+      'click',
+      (e) => {
+        e.stopPropagation();
+        this.controlsPopoverOpen = !this.controlsPopoverOpen;
+        if (this.controlsPopoverOpen) this.autopausePopoverOpen = false;
         this.syncAutopauseControls();
-        changed = true;
-      }
-      if (this.controlsPopoverOpen) {
-        this.controlsPopoverOpen = false;
         this.syncControlsPopover();
-        changed = true;
-      }
-      if (changed) this.renderFrame();
-    });
+        this.renderFrame();
+      },
+      { signal: sig }
+    );
+
+    this.elControlsPopover.addEventListener(
+      'click',
+      (e) => {
+        e.stopPropagation();
+      },
+      { signal: sig }
+    );
+
+    document.addEventListener(
+      'click',
+      () => {
+        let changed = false;
+        if (this.autopausePopoverOpen) {
+          this.autopausePopoverOpen = false;
+          this.syncAutopauseControls();
+          changed = true;
+        }
+        if (this.controlsPopoverOpen) {
+          this.controlsPopoverOpen = false;
+          this.syncControlsPopover();
+          changed = true;
+        }
+        if (changed) this.renderFrame();
+      },
+      { signal: this.inputAbort.signal }
+    );
   }
 
   private bindInputEvents(): void {
-    const canvas = this.view.getCanvas();
+    const canvas = this.overlayCanvas;
+    const sig = this.inputAbort.signal;
 
-    window.addEventListener('resize', () => {
-      this.view.resize();
-      this.view.fitArena(
-        this.engine.scenario.arena.width,
-        this.engine.scenario.arena.depth,
-        this.measureDomExclusions()
-      );
-      this.refreshHoverFromCursor();
-      this.renderFrame();
-    });
+    const unlockAudio = () => this.audioBridge.unlock();
+    window.addEventListener('pointerdown', unlockAudio, { passive: true, signal: sig });
+    window.addEventListener('keydown', unlockAudio, { passive: true, signal: sig });
 
-    document.addEventListener('visibilitychange', () => {
-      this.keysHeld.clear();
-      this.shiftHeld = false;
-      if (document.hidden && !this.playbackClock.isPaused()) {
-        this.pause(false);
-      } else if (!document.hidden) {
-        this.playbackClock.rebase(performance.now());
-      }
-    });
+    window.addEventListener(
+      'resize',
+      () => {
+        this.view.resize();
+        this.view.fitArena(
+          this.engine.scenario.arena.width,
+          this.engine.scenario.arena.depth,
+          this.measureDomExclusions()
+        );
+        this.refreshHoverFromCursor();
+        this.renderFrame();
+      },
+      { signal: sig }
+    );
 
-    window.addEventListener('blur', () => {
-      this.keysHeld.clear();
-      this.shiftHeld = false;
-    });
+    document.addEventListener(
+      'visibilitychange',
+      () => {
+        this.keysHeld.clear();
+        this.suppressedPanKeys.clear();
+        this.shiftHeld = false;
+        if (document.hidden && !this.playbackClock.isPaused()) {
+          this.pause(false);
+        } else if (!document.hidden) {
+          this.playbackClock.rebase(performance.now());
+        }
+      },
+      { signal: sig }
+    );
 
-    canvas.addEventListener('contextmenu', (e) => {
-      e.preventDefault();
-      this.keysHeld.clear();
-    });
+    window.addEventListener(
+      'blur',
+      () => {
+        this.keysHeld.clear();
+        this.suppressedPanKeys.clear();
+        this.shiftHeld = false;
+      },
+      { signal: sig }
+    );
 
-    canvas.addEventListener('mousemove', (e) => {
-      const rect = canvas.getBoundingClientRect();
-      const sx = e.clientX - rect.left;
-      const sy = e.clientY - rect.top;
-      this.cursorScreen = { x: sx, y: sy };
-      this.shiftHeld = e.shiftKey;
-      this.refreshHoverFromCursor();
-      this.renderFrame();
-    });
+    canvas.addEventListener(
+      'pointercancel',
+      () => {
+        this.keysHeld.clear();
+        this.shiftHeld = false;
+      },
+      { signal: sig }
+    );
 
-    canvas.addEventListener('mouseleave', () => {
-      this.cursorScreen = null;
-      this.refreshHoverFromCursor();
-      this.renderFrame();
-    });
+    canvas.addEventListener(
+      'contextmenu',
+      (e) => {
+        e.preventDefault();
+        this.keysHeld.clear();
+      },
+      { signal: sig }
+    );
+
+    canvas.addEventListener(
+      'mousemove',
+      (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        this.cursorScreen = { x: sx, y: sy };
+        this.shiftHeld = e.shiftKey;
+        this.refreshHoverFromCursor();
+        this.renderFrame();
+      },
+      { signal: sig }
+    );
+
+    canvas.addEventListener(
+      'mouseleave',
+      () => {
+        this.cursorScreen = null;
+        this.refreshHoverFromCursor();
+        this.renderFrame();
+      },
+      { signal: sig }
+    );
 
     canvas.addEventListener(
       'wheel',
@@ -1114,10 +1524,12 @@ export class CombatBrowserController {
         this.refreshHoverFromCursor();
         this.renderFrame();
       },
-      { passive: false }
+      { passive: false, signal: sig }
     );
 
-    canvas.addEventListener('mousedown', (e) => {
+    canvas.addEventListener(
+      'mousedown',
+      (e) => {
       canvas.focus({ preventScroll: true });
       const rect = canvas.getBoundingClientRect();
       const sx = e.clientX - rect.left;
@@ -1141,11 +1553,13 @@ export class CombatBrowserController {
             { kind: 'focus', actorId: this.selectedActorId, targetId: clickedEnemy.id },
             e.shiftKey
           );
-        } else {
+        } else if (world) {
           this.issuePlayerCommand(
             { kind: 'move', actorId: this.selectedActorId, pos: world },
             e.shiftKey
           );
+        } else {
+          this.showToast('OUT_OF_ARENA: Click inside the arena bounds to move', true);
         }
         return;
       }
@@ -1159,6 +1573,11 @@ export class CombatBrowserController {
           this.updateTargetingPreview();
 
           if (tm.targetMode === 'point') {
+            if (!resolved.world) {
+              this.showToast('OUT_OF_ARENA: Click inside the arena bounds', true);
+              this.renderFrame();
+              return;
+            }
             const ok = this.issuePlayerCommand(
               { kind: 'cast', actorId: tm.actorId, slot: tm.slot, target: { kind: 'point', pos: resolved.world } },
               e.shiftKey
@@ -1217,9 +1636,13 @@ export class CombatBrowserController {
           this.renderFrame();
         }
       }
-    });
+    },
+    { signal: sig }
+    );
 
-    window.addEventListener('keydown', (e) => {
+    window.addEventListener(
+      'keydown',
+      (e) => {
       if (e.key === 'Shift') {
         this.shiftHeld = true;
         if (this.targetingMode) {
@@ -1299,6 +1722,7 @@ export class CombatBrowserController {
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(lower)) {
         if (hasModifier) return;
         if (lower.startsWith('arrow') && !isCombatFocus) return;
+        if (this.suppressedPanKeys.has(lower)) return;
         this.keysHeld.add(lower);
         return;
       }
@@ -1363,6 +1787,7 @@ export class CombatBrowserController {
       if (lower === 'c') {
         const res = this.engine.issue({ kind: 'cancel', actorId: this.selectedActorId, lane: 'aura' });
         if (!res.ok) this.showToast(`${res.code}: ${res.message}`, true);
+        else this.consumeNewEvents(res.events);
         this.syncUi();
         this.renderFrame();
         return;
@@ -1374,27 +1799,41 @@ export class CombatBrowserController {
       if (lower === 't') {
         if (e.repeat || hasModifier) return;
         const next = !this.engine.observe().teamAutoMode;
-        this.engine.issue({ kind: 'set_team_auto', enabled: next });
+        const res = this.engine.issue({ kind: 'set_team_auto', enabled: next });
+        if (res.ok) this.consumeNewEvents(res.events);
         this.syncUi();
         this.renderFrame();
+        return;
+      }
+      if (lower === 'v') {
+        if (e.repeat || hasModifier || e.shiftKey || this.autopausePopoverOpen || this.controlsPopoverOpen) return;
+        this.setViewMode(this.viewMode === '3d' ? '2d' : '3d');
         return;
       }
       if (lower === 'r') {
         this.resetEncounter();
         return;
       }
-    });
+    },
+    { signal: sig }
+    );
 
-    window.addEventListener('keyup', (e) => {
-      if (e.key === 'Shift') {
-        this.shiftHeld = false;
-        if (this.targetingMode) {
-          this.updateTargetingPreview();
-          this.renderFrame();
+    window.addEventListener(
+      'keyup',
+      (e) => {
+        if (e.key === 'Shift') {
+          this.shiftHeld = false;
+          if (this.targetingMode) {
+            this.updateTargetingPreview();
+            this.renderFrame();
+          }
         }
-      }
-      this.keysHeld.delete(e.key.toLowerCase());
-    });
+        const lower = e.key.toLowerCase();
+        this.keysHeld.delete(lower);
+        this.suppressedPanKeys.delete(lower);
+      },
+      { signal: sig }
+    );
   }
 
   private loop = (nowMs: number): void => {
@@ -1417,12 +1856,16 @@ export class CombatBrowserController {
           this.prevObs = null;
           this.showAutopauseBanner = false;
           this.secondaryCausesExpanded = false;
+          this.view.setPaused(true, false);
+          this.audioBridge.onPauseStateChange(true, false);
           return true;
         }
         if (pauseEvent !== null) {
           this.prevObs = null;
           this.showAutopauseBanner = true;
           this.secondaryCausesExpanded = false;
+          this.view.setPaused(true, false);
+          this.audioBridge.onPauseStateChange(true, true);
           return true;
         }
         return false;
@@ -1440,18 +1883,33 @@ export class CombatBrowserController {
         this.refreshHoverFromCursor();
       }
 
+      const camUpdated = this.view.updateCamera(frame.cameraDtMs);
+      if (camUpdated) {
+        this.refreshHoverFromCursor();
+      }
+
       const stepped = frame.steps > 0;
       const isRunningLive =
         !this.playbackClock.isPaused() && visible && this.engine.getState().result === 'running';
       if (stepped) {
-        this.refreshHoverFromCursor();
         this.syncUi();
       }
       if (isRunningLive) {
         this.syncSmoothMonitorBars(this.playbackClock.getSubTickFraction());
       }
-      if (stepped || isRunningLive || panX !== 0 || panY !== 0) {
+      if (stepped || isRunningLive || panX !== 0 || panY !== 0 || camUpdated) {
         this.renderFrame();
+        if (this.cursorScreen) {
+          const prevHoverUnit = this.hoverUnitId;
+          const prevHoverWorld = this.hoverWorld;
+          this.refreshHoverFromCursor();
+          const hoverChanged =
+            this.hoverUnitId !== prevHoverUnit ||
+            (this.hoverWorld?.x !== prevHoverWorld?.x || this.hoverWorld?.z !== prevHoverWorld?.z);
+          if (hoverChanged || this.targetingMode) {
+            this.renderFrame();
+          }
+        }
       }
     } finally {
       this.rafId = requestAnimationFrame(this.loop);
@@ -1471,6 +1929,7 @@ export class CombatBrowserController {
   }
 
   private renderFrame(): void {
+    if (!this.view) return;
     const obs = this.engine.observe();
     const isRunningLive = !this.playbackClock.isPaused() && !document.hidden && obs.result === 'running';
     const subTickAlpha = isRunningLive ? this.playbackClock.getSubTickFraction() : 0;
@@ -1545,6 +2004,23 @@ export class CombatBrowserController {
       btn.setAttribute('aria-pressed', String(active));
     });
     this.elTimeLegend.textContent = formatTimeLegend(speed);
+    if (this.elView3dBtn && this.elView2dBtn) {
+      const is3d = this.viewMode === '3d';
+      this.elView3dBtn.classList.toggle('active', is3d);
+      this.elView3dBtn.setAttribute('aria-pressed', String(is3d));
+      this.elView2dBtn.classList.toggle('active', !is3d);
+      this.elView2dBtn.setAttribute('aria-pressed', String(!is3d));
+    }
+    if (this.elSfxBtn) {
+      const sfxOn = this.audioBridge.isSfxEnabled();
+      this.elSfxBtn.classList.toggle('on', sfxOn);
+      this.elSfxBtn.setAttribute('aria-pressed', String(sfxOn));
+    }
+    if (this.elBgmBtn) {
+      const bgmOn = this.audioBridge.isBgmEnabled();
+      this.elBgmBtn.classList.toggle('on', bgmOn);
+      this.elBgmBtn.setAttribute('aria-pressed', String(bgmOn));
+    }
   }
 
   private syncAutopauseControls(): void {
@@ -1776,6 +2252,7 @@ export class CombatBrowserController {
             u.id === 'ally_kurumi'
               ? `<span class="aegis-pips empty" data-aegis-pips="${u.id}" data-testid="aegis-charges">⚡0/3</span>`
               : '';
+          const portraitSrc = `${import.meta.env.BASE_URL}assets/pilots/${u.unit}.png`;
           return `<div class="pilot-card" data-actor-card="${u.id}" data-testid="pilot-card-${u.id}">
             <div class="pilot-header">
               <span class="pilot-num">${idx + 1}</span>
@@ -1783,10 +2260,15 @@ export class CombatBrowserController {
               <span class="pilot-frame">${escapeHtml(u.frame)}</span>
               <span class="pilot-target"></span>
             </div>
-            <div class="pilot-bars">
-              <div class="bar-row"><span class="bar-lbl">HP</span><div class="bar-track"><div class="bar-fill hp"></div></div><span class="bar-val" data-val="hp"></span></div>
-              <div class="bar-row"><span class="bar-lbl">EN</span><div class="bar-track"><div class="bar-fill en"></div></div><span class="bar-val" data-val="en"></span></div>
-              <div class="bar-row"><span class="bar-lbl">BR</span><div class="bar-track"><div class="bar-fill br" data-bar="br"></div></div><span class="bar-val" data-val="br"></span></div>
+            <div class="pilot-top-row">
+              <div class="pilot-portrait">
+                <img src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(u.displayName)}" data-testid="pilot-portrait-${u.id}" />
+              </div>
+              <div class="pilot-bars">
+                <div class="bar-row"><span class="bar-lbl">HP</span><div class="bar-track"><div class="bar-fill hp"></div></div><span class="bar-val" data-val="hp"></span></div>
+                <div class="bar-row"><span class="bar-lbl">EN</span><div class="bar-track"><div class="bar-fill en"></div></div><span class="bar-val" data-val="en"></span></div>
+                <div class="bar-row"><span class="bar-lbl">BR</span><div class="bar-track"><div class="bar-fill br" data-bar="br"></div></div><span class="bar-val" data-val="br"></span></div>
+              </div>
             </div>
             <div class="pilot-tactic-row">
               <select class="tactic-select" data-tactic-actor="${u.id}" data-testid="tactic-select-${u.id}" aria-label="${escapeHtml(u.displayName)} tactic">${tacticOptionsHtml}</select>
@@ -1823,6 +2305,7 @@ export class CombatBrowserController {
           const actorId = sel.getAttribute('data-tactic-actor')!;
           const res = this.engine.issue({ kind: 'set_tactic', actorId, tacticId: sel.value });
           if (!res.ok) this.showToast(`${res.code}: ${res.message}`, true);
+          else this.consumeNewEvents(res.events);
           this.syncUi();
           this.renderFrame();
         });
@@ -2583,5 +3066,17 @@ export class CombatBrowserController {
 
   destroy(): void {
     cancelAnimationFrame(this.rafId);
+    if (this.toastTimeout !== null) {
+      window.clearTimeout(this.toastTimeout);
+      this.toastTimeout = null;
+    }
+    this.hudResizeObserver?.disconnect();
+    this.hudResizeObserver = null;
+    this.inputAbort.abort();
+    this.view3d?.dispose();
+    this.view3d = null;
+    this.view2d?.dispose();
+    this.view2d = null;
+    this.audioBridge.dispose();
   }
 }

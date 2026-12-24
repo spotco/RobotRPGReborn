@@ -41,7 +41,8 @@ export type LabelKind =
 export type DangerContour =
   | { kind: 'circle'; cx: number; cy: number; r: number }
   | { kind: 'cone'; ox: number; oy: number; r: number; startAngle: number; endAngle: number }
-  | { kind: 'capsule'; ax: number; ay: number; bx: number; by: number; r: number };
+  | { kind: 'capsule'; ax: number; ay: number; bx: number; by: number; r: number }
+  | { kind: 'polyline'; points: Array<{ x: number; y: number }>; closed: boolean };
 
 export interface OverflowEntry {
   kind: LabelKind;
@@ -91,9 +92,24 @@ export interface RenderedGroundLockSnapshot {
 
 export interface LayoutSnapshot {
   mode: 'aiming' | 'paused' | 'live';
+  viewMode?: '3d' | '2d';
   viewport: { width: number; height: number };
   safeBounds: LayoutRect;
   camera: { centerX: number; centerZ: number; pxPerMm: number };
+  camera3d?: {
+    viewMode: '3d' | '2d';
+    projection: 'perspective' | 'orthographic' | 'transition';
+    pitchDeg: number;
+    fovDeg: number | null;
+    zoom: number;
+    focusMm: { x: number; z: number };
+    position: { x: number; y: number; z: number };
+    safeBounds: LayoutRect;
+    arenaCorners: Array<{ x: number; y: number }>;
+    transitionProgress: number;
+    transitioning: boolean;
+    fitted: boolean;
+  };
   domExclusions: DomExclusion[];
   diskExclusions: CircleExclusion[];
   obstacleExclusions: LayoutRect[];
@@ -107,6 +123,23 @@ export interface LayoutSnapshot {
   renderedProjectiles?: RenderedProjectileSnapshot[];
   renderedShockwaves?: RenderedShockwaveSnapshot[];
   renderedGroundLocks?: RenderedGroundLockSnapshot[];
+  modelStatus?: Array<{
+    unitId: string;
+    model: string;
+    loaded: boolean;
+  }>;
+  renderedObstacles?: Array<{
+    id: string;
+    destroyed: boolean;
+    rubbleVisible: boolean;
+    boundsMm: {
+      minX: number;
+      maxX: number;
+      minZ: number;
+      maxZ: number;
+      height: number;
+    };
+  }>;
 }
 
 const VIEWPORT_MARGIN = 8;
@@ -333,6 +366,20 @@ export function rectIntersectsContour(
             return true;
           }
         }
+      }
+    }
+    return false;
+  }
+
+  if (contour.kind === 'polyline') {
+    const pts = contour.points;
+    if (pts.length < 2) return false;
+    const segCount = contour.closed ? pts.length : pts.length - 1;
+    for (let i = 0; i < segCount; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % pts.length];
+      if (segmentIntersectsRect(a.x, a.y, b.x, b.y, rect, pad)) {
+        return true;
       }
     }
     return false;

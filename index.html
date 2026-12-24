@@ -3,14 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ROBOT RPG // TACTICAL COMBAT v5</title>
+    <title>RobotRPGReborn</title>
   </head>
   <body>
     <div id="app">
-      <div id="canvas-host"></div>
+      <div id="canvas-host">
+        <canvas id="combat-webgl" class="combat-webgl" aria-hidden="true"></canvas>
+        <canvas
+          id="combat-overlay"
+          class="combat-canvas"
+          data-testid="combat-canvas"
+          tabindex="0"
+          aria-label="Combat arena"
+        ></canvas>
+      </div>
 
       <header id="hud-top" class="hud-top">
         <div class="hud-top-left">
+          <span class="product-brand">RobotRPGReborn</span>
           <span class="version-badge">V5</span>
           <span id="scenario-name" class="scenario-title">FIRST BREACH</span>
           <span class="sep">|</span>
@@ -45,6 +55,44 @@
         </div>
 
         <div class="hud-top-right">
+          <div class="view-toggle" role="group" aria-label="Rendering mode">
+            <button
+              id="btn-view-3d"
+              type="button"
+              class="view-btn active"
+              data-testid="view-3d"
+              data-view="3d"
+              aria-pressed="true"
+              title="3D Tokyo Battlefield (V)"
+            >3D</button>
+            <button
+              id="btn-view-2d"
+              type="button"
+              class="view-btn"
+              data-testid="view-2d"
+              data-view="2d"
+              aria-pressed="false"
+              title="2D Tactical Overview (V)"
+            >2D</button>
+          </div>
+
+          <button
+            id="btn-sfx-toggle"
+            class="top-btn audio-btn on"
+            type="button"
+            data-testid="sfx-toggle"
+            aria-pressed="true"
+            title="Toggle SFX"
+          >SFX</button>
+          <button
+            id="btn-bgm-toggle"
+            class="top-btn audio-btn on"
+            type="button"
+            data-testid="bgm-toggle"
+            aria-pressed="true"
+            title="Toggle BGM"
+          >BGM</button>
+
           <button
             id="btn-team-auto"
             class="top-btn team-auto-btn"
@@ -125,6 +173,7 @@
                 <span><kbd>H / X</kbd> Hold / Stop</span>
                 <span><kbd>C</kbd> Cancel aura</span>
                 <span><kbd>T</kbd> Team Auto</span>
+                <span><kbd>V</kbd> Toggle 3D / 2D</span>
                 <span><kbd>SPACE</kbd> Pause / Play</span>
                 <span><kbd>TAB</kbd> Pause / Play</span>
                 <span><kbd>[ / ]</kbd> Speed step</span>

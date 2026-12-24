@@ -9,11 +9,12 @@ import type { ScenarioConfig, TuningConfig } from '../src/combat/core';
 const ROOT = process.cwd();
 const SCREENSHOT_DIR = path.join(ROOT, 'tmp', 'screenshots');
 const V5_DIR = path.join(ROOT, 'artifacts', 'combat-v5');
-const V5_SCREENSHOT_DIR = path.join(V5_DIR, 'screenshots');
-const V5_LAYOUT_SNAPSHOTS_PATH = path.join(V5_DIR, 'layout-snapshots.json');
+const INTEGRATION_2D_DIR = path.join(ROOT, 'tmp', 'integration', '2d');
+const V5_SCREENSHOT_DIR = path.join(INTEGRATION_2D_DIR, 'screenshots');
+const V5_LAYOUT_SNAPSHOTS_PATH = path.join(INTEGRATION_2D_DIR, 'layout-snapshots.json');
 
 function recordLayoutSnapshot(name: string, snapshot: unknown) {
-  fs.mkdirSync(V5_DIR, { recursive: true });
+  fs.mkdirSync(INTEGRATION_2D_DIR, { recursive: true });
   let existing: Record<string, unknown> = {};
   if (fs.existsSync(V5_LAYOUT_SNAPSHOTS_PATH)) {
     try {
@@ -552,7 +553,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
     });
 
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/?view=2d');
     await waitForBoot(page);
 
     const init = await page.evaluate(() => {
@@ -583,7 +584,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
     await page.getByTestId('team-auto-toggle').click();
     await expect(page.getByTestId('team-auto-toggle')).toHaveText('TEAM AUTO: ON');
     await expect(page.getByTestId('team-auto-toggle')).toHaveAttribute('aria-pressed', 'true');
-    await page.locator('canvas').focus();
+    await page.getByTestId('combat-canvas').focus();
     await page.keyboard.press('t');
     await expect(page.getByTestId('team-auto-toggle')).toHaveText('TEAM AUTO: OFF');
     await page.getByTestId('tactic-select-ally_manami').selectOption('aggressive');
@@ -707,7 +708,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
 
     await installControlledClock(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/?view=2d');
     await waitForBoot(page);
 
     await page.evaluate(() => {
@@ -922,7 +923,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
 
     await installControlledClock(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/?view=2d');
     await waitForBoot(page);
 
     // Autopause opening: Hound Dash T=21 (eventTick 20), Sentinel Cleave T=61 (60), Mortar Bomb T=101 (100)
@@ -1264,7 +1265,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
 
     await installControlledClock(page);
     await page.setViewportSize({ width: 960, height: 540 });
-    await page.goto('/');
+    await page.goto('/?view=2d');
     await waitForBoot(page);
 
     const routes = [
@@ -1425,12 +1426,12 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
     expect(midContRaw.midProjs).toBeGreaterThanOrEqual(1);
     expect(canonicalize(midContRaw.finalRep) === canonA).toBe(true);
 
-    // Write browser parity evidence artifact (v5)
-    fs.mkdirSync(V5_DIR, { recursive: true });
+    // Write browser parity evidence artifact (v5 integration output; artifacts/combat-v5/ stays immutable)
+    fs.mkdirSync(INTEGRATION_2D_DIR, { recursive: true });
     const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
     const shaFile = (p: string) => createHash('sha256').update(fs.readFileSync(p, 'utf8')).digest('hex');
     fs.writeFileSync(
-      path.join(V5_DIR, 'browser-parity.json'),
+      path.join(INTEGRATION_2D_DIR, 'browser-parity.json'),
       JSON.stringify(
         {
           commit,
@@ -1473,7 +1474,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
 
     await installControlledClock(page);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/?view=2d');
     await waitForBoot(page);
     await assertAllCardsAndSkillsVisible(page);
     await assertHudIntegrity(page, 'desktop_01_start_paused', 'paused');
@@ -1614,7 +1615,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
       }
     });
     await page.setViewportSize({ width: 520, height: 340 });
-    await page.locator('canvas').focus();
+    await page.getByTestId('combat-canvas').focus();
     await page.keyboard.press('Home');
     await page.keyboard.press('2');
     await page.keyboard.press('e');
@@ -1667,7 +1668,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
 
     await installControlledClock(page);
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/');
+    await page.goto('/?view=2d');
     await waitForBoot(page);
     await assertAllCardsAndSkillsVisible(page);
     await assertHudIntegrity(page, 'laptop_01_start_paused', 'paused');
@@ -1743,7 +1744,7 @@ test.describe('Tactical Combat v5 — Hold-by-Default, Knockback/Pushback, Aegis
 
     await installControlledClock(page);
     await page.setViewportSize({ width: 1280, height: 720 });
-    await page.goto('/');
+    await page.goto('/?view=2d');
     await waitForBoot(page);
 
     // 1. Live sub-tick interpolation while aiming a lunge skill (Kurumi E & Ren Q) MUST NOT throw BigInt RangeError

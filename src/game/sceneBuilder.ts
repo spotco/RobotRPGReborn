@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { ARENA_HALF_D, ARENA_HALF_W } from './levelData';
 import { GameTextures, configureRetroPixelTexture } from './textures';
 import {
   VisualCoverObstacle as CoverObstacle,
-  VisualCoverSpot as CoverSpot,
   VisualTelegraphState as TelegraphState,
   VisualVec2 as Vec2,
 } from './visualTypes';
+
+export interface BattlefieldDimensions {
+  halfWidth: number;
+  halfDepth: number;
+}
 
 export interface TacticalPathVisual {
   group: THREE.Group;
@@ -18,11 +21,13 @@ export interface TacticalPathVisual {
 export interface BattlefieldScene {
   groundPlane: THREE.Mesh;
   pauseGrid: THREE.Group;
+  arenaPerimeter: THREE.Group;
+  obstacleGroup: THREE.Group;
   obstacleMeshes: Map<string, THREE.Object3D>;
   obstacleRubbleMeshes: Map<string, THREE.Object3D>;
-  coverSpotMarkers: Map<string, THREE.Mesh>;
   dustParticles: THREE.Points;
   elevatedTrain: THREE.Group;
+  dimensions: BattlefieldDimensions;
 }
 
 function makeDaytimeTokyoSkyTexture(): THREE.CanvasTexture {
@@ -668,35 +673,6 @@ function addBushCluster(parent: THREE.Object3D, x: number, z: number, scale = 1.
 }
 
 /**
- * Refined miniature Tokyo rooftop garden terrace (wood deck + stone rim + tiny potted shrubs).
- */
-function addRooftopGarden(parent: THREE.Object3D, x: number, z: number, yBase: number): void {
-  const g = new THREE.Group();
-  g.position.set(x, yBase, z);
-  const deck = new THREE.Mesh(
-    new THREE.BoxGeometry(1.05, 0.06, 1.65),
-    new THREE.MeshStandardMaterial({ color: 0xb99770, roughness: 0.88, flatShading: true })
-  );
-  deck.position.y = 0.03;
-  g.add(deck);
-  for (const [sx, sz, r] of [
-    [-0.26, -0.45, 0.22],
-    [0.24, -0.35, 0.18],
-    [-0.2, 0.42, 0.2],
-    [0.26, 0.48, 0.17],
-  ]) {
-    const pot = new THREE.Mesh(new THREE.BoxGeometry(r * 1.4, 0.1, r * 1.4), TREE_MATS.planterStone);
-    pot.position.set(sx, 0.09, sz);
-    g.add(pot);
-    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), sx < 0 ? TREE_MATS.leafEmerald : TREE_MATS.leafSpring);
-    bush.position.set(sx, 0.22, sz);
-    bush.scale.set(1.05, 0.8, 1.05);
-    g.add(bush);
-  }
-  parent.add(g);
-}
-
-/**
  * Iconic red-and-white Tokyo Tower carefully proportioned (~16.2u total height at z=-64)
  * so its entire arched base, Main Deck, Top Deck, and bright white spire fit cleanly inside the sunlit blue sky!
  */
@@ -985,11 +961,11 @@ function buildRubbleFootprint(obs: CoverObstacle): THREE.Group {
   const rubble = new THREE.Group();
   rubble.position.set(obs.x, 0, obs.z);
   const scorch = new THREE.Mesh(
-    new THREE.PlaneGeometry(obs.width + 0.5, obs.depth + 0.5),
+    new THREE.PlaneGeometry(obs.width, obs.depth),
     new THREE.MeshBasicMaterial({ color: 0x3b3f4a, transparent: true, opacity: 0.85 })
   );
   scorch.rotation.x = -Math.PI / 2;
-  scorch.position.y = 0.028;
+  scorch.position.y = 0.022;
   rubble.add(scorch);
 
   const chunkMat = new THREE.MeshStandardMaterial({ color: 0xb9bec8, roughness: 0.92, flatShading: true });
@@ -997,11 +973,15 @@ function buildRubbleFootprint(obs: CoverObstacle): THREE.Group {
   const count = 9;
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1) - 0.5;
-    const w = 0.25 + ((i * 37) % 10) * 0.03;
-    const h = 0.12 + ((i * 53) % 7) * 0.025;
-    const d = 0.22 + ((i * 19) % 8) * 0.03;
+    const w = Math.min(obs.width * 0.24, 0.22 + ((i * 37) % 10) * 0.022);
+    const h = 0.09 + ((i * 53) % 7) * 0.018;
+    const d = Math.min(obs.depth * 0.3, 0.18 + ((i * 19) % 8) * 0.02);
     const chunk = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), i % 2 === 0 ? chunkMat : darkChunkMat);
-    chunk.position.set(t * (obs.width * 0.82), h * 0.5, (((i * 29) % 10) / 10 - 0.5) * (obs.depth * 0.72));
+    chunk.position.set(
+      t * (obs.width * 0.72),
+      h * 0.5,
+      (((i * 29) % 10) / 10 - 0.5) * (obs.depth * 0.62)
+    );
     chunk.rotation.y = i * 0.7;
     rubble.add(chunk);
   }
@@ -1009,12 +989,252 @@ function buildRubbleFootprint(obs: CoverObstacle): THREE.Group {
   return rubble;
 }
 
+/**
+ * Build exact-footprint Tokyo city-block obstacle mesh strictly inside [obs.width × obs.height × obs.depth].
+ * Zero oversized aprons, signs, or overhanging props extend beyond the authoritative collision AABB.
+ */
+function buildSingleObstacleMesh(obs: CoverObstacle, textures: GameTextures): THREE.Group {
+  const grp = new THREE.Group();
+  grp.position.set(obs.x, 0, obs.z);
+
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0xb7bfcc, roughness: 0.9, flatShading: true });
+  const parapetMat = new THREE.MeshStandardMaterial({ color: 0xd9dee8, roughness: 0.85, flatShading: true });
+  const acUnitMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ed, roughness: 0.72, flatShading: true });
+  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x455066, roughness: 0.65, flatShading: true });
+
+  const W = obs.width;
+  const D = obs.depth;
+  const H = obs.height;
+  const rimH = Math.min(0.08, H * 0.08);
+  const bodyH = Math.max(0.1, H - rimH);
+
+  if (obs.kind === 'midrise') {
+    const halfD = D * 0.5;
+    const shopMat = makeFacadeMat(textures.tokyoShop, Math.max(0.6, W / 2.2), Math.max(0.6, bodyH / 3.0), 0xfff8ec, 0);
+    const officeMat = makeFacadeMat(textures.tokyoOffice, Math.max(0.6, W / 2.2), Math.max(0.7, bodyH / 2.8), 0xf2f7ff, 0);
+
+    const b1 = new THREE.Mesh(new THREE.BoxGeometry(W, bodyH * 0.94, halfD), [
+      shopMat, shopMat, roofMat, roofMat, shopMat, shopMat,
+    ]);
+    b1.position.set(0, bodyH * 0.47, halfD * 0.5);
+    b1.castShadow = true;
+    b1.receiveShadow = true;
+    grp.add(b1);
+
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(W, bodyH, halfD), [
+      officeMat, officeMat, roofMat, roofMat, officeMat, officeMat,
+    ]);
+    b2.position.set(0, bodyH * 0.5, -halfD * 0.5);
+    b2.castShadow = true;
+    b2.receiveShadow = true;
+    grp.add(b2);
+
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(W, rimH, halfD), parapetMat);
+    cap.position.set(0, bodyH + rimH * 0.5, -halfD * 0.5);
+    grp.add(cap);
+
+    const ac = new THREE.Mesh(
+      new THREE.BoxGeometry(Math.min(0.45, W * 0.42), rimH * 0.9, Math.min(0.4, halfD * 0.42)),
+      acUnitMat
+    );
+    ac.position.set(0, bodyH * 0.94 + rimH * 0.45, halfD * 0.5);
+    grp.add(ac);
+  } else if (obs.kind === 'tower') {
+    const towerMat = makeFacadeMat(textures.tokyoOffice, Math.max(0.7, W / 2.0), Math.max(0.8, bodyH / 2.6), 0xf6fbff, 0);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(W, bodyH, D), [
+      towerMat, towerMat, roofMat, roofMat, towerMat, towerMat,
+    ]);
+    body.position.y = bodyH * 0.5;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    grp.add(body);
+
+    const cornice = new THREE.Mesh(new THREE.BoxGeometry(W, rimH, D), parapetMat);
+    cornice.position.y = bodyH + rimH * 0.5;
+    grp.add(cornice);
+
+    const penthouse = new THREE.Mesh(
+      new THREE.BoxGeometry(W * 0.48, rimH * 0.95, D * 0.42),
+      darkMetalMat
+    );
+    penthouse.position.set(W * 0.12, bodyH + rimH * 0.5, -D * 0.1);
+    grp.add(penthouse);
+  } else if (obs.kind === 'konbini') {
+    const konbiniWall = makeFacadeMat(textures.tokyoShop, Math.max(0.7, W / 2.4), 0.34, 0xfefcf6, 0);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(W, bodyH, D), [
+      konbiniWall, konbiniWall, roofMat, roofMat, konbiniWall, konbiniWall,
+    ]);
+    body.position.y = bodyH * 0.5;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    grp.add(body);
+
+    const bandGreen = new THREE.Mesh(
+      new THREE.BoxGeometry(W, 0.06, D),
+      new THREE.MeshBasicMaterial({ color: 0x1ea85a })
+    );
+    bandGreen.position.y = Math.min(bodyH - 0.12, bodyH * 0.72);
+    grp.add(bandGreen);
+    const bandOrange = new THREE.Mesh(
+      new THREE.BoxGeometry(W, 0.04, D),
+      new THREE.MeshBasicMaterial({ color: 0xff8c2a })
+    );
+    bandOrange.position.y = Math.min(bodyH - 0.07, bodyH * 0.80);
+    grp.add(bandOrange);
+    const bandRed = new THREE.Mesh(
+      new THREE.BoxGeometry(W, 0.03, D),
+      new THREE.MeshBasicMaterial({ color: 0xe63946 })
+    );
+    bandRed.position.y = Math.min(bodyH - 0.03, bodyH * 0.87);
+    grp.add(bandRed);
+
+    const roofRim = new THREE.Mesh(new THREE.BoxGeometry(W, rimH, D), parapetMat);
+    roofRim.position.y = bodyH + rimH * 0.5;
+    grp.add(roofRim);
+  } else {
+    const shopMat = makeFacadeMat(
+      textures.tokyoShop,
+      Math.max(0.7, W / 2.4),
+      0.36,
+      obs.kind === 'arcade' ? 0xfff7e6 : 0xf4ece4,
+      0
+    );
+    const body = new THREE.Mesh(new THREE.BoxGeometry(W, bodyH, D), [
+      shopMat, shopMat, roofMat, roofMat, shopMat, shopMat,
+    ]);
+    body.position.y = bodyH * 0.5;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    grp.add(body);
+
+    const roofRim = new THREE.Mesh(new THREE.BoxGeometry(W, rimH, D), parapetMat);
+    roofRim.position.y = bodyH + rimH * 0.5;
+    grp.add(roofRim);
+
+    const awning = new THREE.Mesh(
+      new THREE.BoxGeometry(W, 0.06, D),
+      new THREE.MeshStandardMaterial({
+        color: obs.kind === 'arcade' ? 0xd94545 : 0x2a9488,
+        roughness: 0.6,
+        flatShading: true,
+      })
+    );
+    awning.position.y = bodyH * 0.78;
+    grp.add(awning);
+  }
+
+  return grp;
+}
+
+function disposeObjectTree(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.LineSegments) {
+      obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (m && typeof (m as THREE.Material).dispose === 'function') {
+          (m as THREE.Material).dispose();
+        }
+      }
+    }
+  });
+}
+
+export function rebuildBattlefieldObstacles(
+  battlefield: BattlefieldScene,
+  textures: GameTextures,
+  obstacles: ReadonlyArray<CoverObstacle>
+): void {
+  while (battlefield.obstacleGroup.children.length > 0) {
+    const child = battlefield.obstacleGroup.children[0];
+    battlefield.obstacleGroup.remove(child);
+    disposeObjectTree(child);
+  }
+  battlefield.obstacleMeshes.clear();
+  battlefield.obstacleRubbleMeshes.clear();
+
+  for (const obs of obstacles) {
+    const grp = buildSingleObstacleMesh(obs, textures);
+    grp.visible = !obs.destroyed;
+    battlefield.obstacleGroup.add(grp);
+    battlefield.obstacleMeshes.set(obs.id, grp);
+
+    if (obs.destructible) {
+      const rubble = buildRubbleFootprint(obs);
+      rubble.visible = obs.destroyed;
+      battlefield.obstacleGroup.add(rubble);
+      battlefield.obstacleRubbleMeshes.set(obs.id, rubble);
+    }
+  }
+}
+
+export function buildArenaTacticalGrid(halfWidth: number, halfDepth: number): {
+  pauseGrid: THREE.Group;
+  arenaPerimeter: THREE.Group;
+} {
+  const pauseGrid = new THREE.Group();
+  const minorPts: number[] = [];
+  const majorPts: number[] = [];
+  const yGrid = 0.025;
+  const fullW = Math.round(halfWidth * 2);
+  const fullD = Math.round(halfDepth * 2);
+
+  for (let xm = 0; xm <= fullW; xm += 1) {
+    const x = xm - halfWidth;
+    const target = xm % 5 === 0 ? majorPts : minorPts;
+    target.push(x, yGrid, -halfDepth, x, yGrid, halfDepth);
+  }
+  for (let zm = 0; zm <= fullD; zm += 1) {
+    const z = zm - halfDepth;
+    const target = zm % 5 === 0 ? majorPts : minorPts;
+    target.push(-halfWidth, yGrid, z, halfWidth, yGrid, z);
+  }
+
+  const minorGeo = new THREE.BufferGeometry();
+  minorGeo.setAttribute('position', new THREE.Float32BufferAttribute(minorPts, 3));
+  const minorLines = new THREE.LineSegments(
+    minorGeo,
+    new THREE.LineBasicMaterial({ color: 0x3fa8d8, transparent: true, opacity: 0.30 })
+  );
+  pauseGrid.add(minorLines);
+
+  const majorGeo = new THREE.BufferGeometry();
+  majorGeo.setAttribute('position', new THREE.Float32BufferAttribute(majorPts, 3));
+  const majorLines = new THREE.LineSegments(
+    majorGeo,
+    new THREE.LineBasicMaterial({ color: 0x55dfff, transparent: true, opacity: 0.62 })
+  );
+  pauseGrid.add(majorLines);
+  pauseGrid.visible = false;
+
+  // Crisp subtle arena boundary always readable in live & paused modes
+  const arenaPerimeter = new THREE.Group();
+  const perimGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-halfWidth, 0.032, -halfDepth),
+    new THREE.Vector3(halfWidth, 0.032, -halfDepth),
+    new THREE.Vector3(halfWidth, 0.032, halfDepth),
+    new THREE.Vector3(-halfWidth, 0.032, halfDepth),
+    new THREE.Vector3(-halfWidth, 0.032, -halfDepth),
+  ]);
+  const perimLine = new THREE.Line(
+    perimGeo,
+    new THREE.LineBasicMaterial({ color: 0x55dfff, transparent: true, opacity: 0.72 })
+  );
+  arenaPerimeter.add(perimLine);
+
+  return { pauseGrid, arenaPerimeter };
+}
+
 export function buildBattlefield(
   scene: THREE.Scene,
   textures: GameTextures,
-  obstacles: CoverObstacle[],
-  coverSpots: CoverSpot[]
+  obstacles: ReadonlyArray<CoverObstacle>,
+  dimensions: BattlefieldDimensions = { halfWidth: 12, halfDepth: 8 }
 ): BattlefieldScene {
+  const ARENA_HALF_W = Math.max(12, dimensions.halfWidth);
+  const ARENA_HALF_D = Math.max(8, dimensions.halfDepth);
+  const SCENERY_HALF_W = Math.max(17.5, ARENA_HALF_W + 2.5);
+  const SCENERY_HALF_D = Math.max(13.5, ARENA_HALF_D + 3.5);
   // === 1. CLEAR DAYTIME JAPANESE ANIME SKY & ATMOSPHERIC PERSPECTIVE ===
   scene.background = new THREE.Color(0x6ec0ff);
   // Linear fog keeps the entire combat arena 100% crisp (dist < 46) while washing distant skyline into luminous summer blue haze!
@@ -1041,7 +1261,7 @@ export function buildBattlefield(
   const sunLight = new THREE.DirectionalLight(0xfff7e6, 2.65);
   sunLight.position.set(-22, 36, -16);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.set(1024, 1024);
+  sunLight.shadow.mapSize.set(512, 512);
   sunLight.shadow.camera.left = -28;
   sunLight.shadow.camera.right = 28;
   sunLight.shadow.camera.top = 24;
@@ -1070,8 +1290,8 @@ export function buildBattlefield(
     metalness: 0.04,
   });
 
-  // Playable arena intersection ground plane (raycast target — exact same bounds!)
-  const deckGeo = new THREE.PlaneGeometry(ARENA_HALF_W * 2 + 2.4, ARENA_HALF_D * 2 + 12);
+  // Playable arena intersection ground plane (continuous asphalt connecting seamlessly into northern avenue)
+  const deckGeo = new THREE.PlaneGeometry(SCENERY_HALF_W * 2 + 2.4, SCENERY_HALF_D * 2 + 12);
   deckGeo.rotateX(-Math.PI / 2);
   const groundPlane = new THREE.Mesh(deckGeo, asphaltMat);
   groundPlane.receiveShadow = true;
@@ -1123,7 +1343,7 @@ export function buildBattlefield(
   const baseSidewalkTex = makeSidewalkTexture();
   const sidewalkTexRun = baseSidewalkTex.clone();
   const sidewalkW = 3.8;
-  const sidewalkLen = ARENA_HALF_D * 2 + 12;
+  const sidewalkLen = SCENERY_HALF_D * 2 + 12;
   configureRetroPixelTexture(sidewalkTexRun, sidewalkW / 2.2, sidewalkLen / 2.2);
   const sidewalkRunMat = new THREE.MeshStandardMaterial({
     map: sidewalkTexRun,
@@ -1147,7 +1367,7 @@ export function buildBattlefield(
   });
 
   const tenjiTex = makeTenjiTexture();
-  const tenjiLen = ARENA_HALF_D * 2 + 6;
+  const tenjiLen = SCENERY_HALF_D * 2 + 6;
   configureRetroPixelTexture(tenjiTex, 1, tenjiLen / 0.9);
   const tactileMat = new THREE.MeshStandardMaterial({
     map: tenjiTex,
@@ -1158,20 +1378,20 @@ export function buildBattlefield(
   for (const side of [-1, 1]) {
     // Clean tiled Tokyo sidewalk promenade
     const sw = new THREE.Mesh(new THREE.BoxGeometry(sidewalkW, 0.14, sidewalkLen), sidewalkRunMat);
-    sw.position.set(side * (ARENA_HALF_W + 2.5), 0.05, 1.5);
+    sw.position.set(side * (SCENERY_HALF_W + 2.5), 0.05, 1.5);
     sw.receiveShadow = true;
     scene.add(sw);
 
     // Crisp curbstone border separating road asphalt from raised sidewalk
     const curbEdge = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.155, sidewalkLen), curbStoneMat);
-    curbEdge.position.set(side * (ARENA_HALF_W + 0.62), 0.052, 1.5);
+    curbEdge.position.set(side * (SCENERY_HALF_W + 0.62), 0.052, 1.5);
     curbEdge.receiveShadow = true;
     scene.add(curbEdge);
 
     // Authentic yellow Japanese tenji tactile paving strip
     const tactile = new THREE.Mesh(new THREE.PlaneGeometry(0.22, tenjiLen), tactileMat);
     tactile.rotation.x = -Math.PI / 2;
-    tactile.position.set(side * (ARENA_HALF_W + 0.96), 0.126, 0);
+    tactile.position.set(side * (SCENERY_HALF_W + 0.96), 0.126, 0);
     scene.add(tactile);
   }
 
@@ -1181,7 +1401,7 @@ export function buildBattlefield(
 
   // Outer avenue curb edges
   for (const x of [-14.2, 14.2]) {
-    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.18, ARENA_HALF_D * 2 + 4), whitePaint);
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.18, SCENERY_HALF_D * 2 + 4), whitePaint);
     edge.rotation.x = -Math.PI / 2;
     edge.position.set(x, 0.015, 0);
     scene.add(edge);
@@ -1252,7 +1472,7 @@ export function buildBattlefield(
   // === 3. MINIATURE TOKYO STREET PROPS & LUSH AVENUE GREENERY (GIANT-MECH SCALE!) ===
   const wireMat = new THREE.LineBasicMaterial({ color: 0x333c4d, transparent: true, opacity: 0.42 });
   for (const side of [-1, 1]) {
-    const px = side * (ARENA_HALF_W + 1.15);
+    const px = side * (SCENERY_HALF_W + 1.15);
     const poleZs = [-11.5, -5.8, 0.2, 6.2, 11.8];
     for (let i = 0; i < poleZs.length; i++) {
       addUtilityPole(scene, px, poleZs[i]);
@@ -1275,7 +1495,7 @@ export function buildBattlefield(
       [9.4, 4.6],
     ];
     for (const [hz, hLen] of hedgeSegments) {
-      addHedgePlanter(scene, side * (ARENA_HALF_W + 2.35), hz, 0.58, hLen, 0.08, 0.24);
+      addHedgePlanter(scene, side * (SCENERY_HALF_W + 2.35), hz, 0.58, hLen, 0.08, 0.24);
     }
 
     const avenueTrees: Array<[number, 'keyaki' | 'sakura', number]> = [
@@ -1289,12 +1509,12 @@ export function buildBattlefield(
       [12.4, 'sakura', 1.02],
     ];
     for (const [tz, kind, sc] of avenueTrees) {
-      addAnimeTree(scene, side * (ARENA_HALF_W + 2.55), tz, kind, sc, true, true);
+      addAnimeTree(scene, side * (SCENERY_HALF_W + 2.55), tz, kind, sc, true, true);
     }
 
-    addVendingMachine(scene, side * (ARENA_HALF_W + 1.65), 4.6, 0xd93030);
-    addVendingMachine(scene, side * (ARENA_HALF_W + 1.65), 4.92, 0x2574d8);
-    addVendingMachine(scene, side * (ARENA_HALF_W + 1.65), -7.4, 0xf2f5fa);
+    addVendingMachine(scene, side * (SCENERY_HALF_W + 1.65), 4.6, 0xd93030);
+    addVendingMachine(scene, side * (SCENERY_HALF_W + 1.65), 4.92, 0x2574d8);
+    addVendingMachine(scene, side * (SCENERY_HALF_W + 1.65), -7.4, 0xf2f5fa);
   }
 
   // Miniature traffic lights at intersection crosswalk corners
@@ -1472,230 +1692,25 @@ export function buildBattlefield(
     addBushCluster(scene, bx, bz, sc, isSakura);
   }
 
-  // === 4. ARENA COVER LANDMARKS = REAL BUILDING-SIZED TOKYO CITY BLOCKS ===
+  // === 4. ARENA COVER LANDMARKS = EXACT-FOOTPRINT TOKYO CITY BLOCKS ===
+  const obstacleGroup = new THREE.Group();
+  obstacleGroup.name = 'arena-obstacles';
+  scene.add(obstacleGroup);
   const obstacleMeshes = new Map<string, THREE.Object3D>();
   const obstacleRubbleMeshes = new Map<string, THREE.Object3D>();
   const roofMat = new THREE.MeshStandardMaterial({ color: 0xb7bfcc, roughness: 0.9, flatShading: true });
   const parapetMat = new THREE.MeshStandardMaterial({ color: 0xd9dee8, roughness: 0.85, flatShading: true });
-  const acUnitMat = new THREE.MeshStandardMaterial({ color: 0xdfe4ed, roughness: 0.72, flatShading: true });
-  const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x455066, roughness: 0.65, flatShading: true });
 
   for (const obs of obstacles) {
-    const grp = new THREE.Group();
-    grp.position.set(obs.x, 0, obs.z);
-
-    // Subtle sidewalk apron beneath every city-block obstacle
-    const apron = new THREE.Mesh(
-      new THREE.BoxGeometry(obs.width + 0.34, 0.08, obs.depth + 0.34),
-      sidewalkMat
-    );
-    apron.position.y = 0.04;
-    apron.receiveShadow = true;
-    grp.add(apron);
-
-    if (obs.kind === 'midrise') {
-      // Landmark 1: 4-Story Shinjuku Commercial Row (2 adjoined buildings: south warm-shop block + north cool-office block!)
-      const halfD = obs.depth * 0.5;
-      const shopSideMat = makeFacadeMat(textures.tokyoShop, 1.0, 0.72, 0xfff8ec, 0.0);
-      const shopEndMat = makeFacadeMat(textures.tokyoShop, 0.75, 0.72, 0xfff8ec, 0.0);
-      const northOfficeMat = makeFacadeMat(textures.tokyoOffice, 1.0, 0.78, 0xf2f7ff, 0.0);
-
-      const b1H = obs.height - 0.08;
-      const b1 = new THREE.Mesh(new THREE.BoxGeometry(obs.width, b1H, halfD - 0.06), [
-        shopSideMat,
-        shopSideMat,
-        roofMat,
-        roofMat,
-        shopEndMat,
-        shopEndMat,
-      ]);
-      b1.position.set(0, b1H * 0.5 + 0.08, halfD * 0.5);
-      b1.castShadow = true;
-      b1.receiveShadow = true;
-      grp.add(b1);
-
-      const b2H = obs.height + 0.24;
-      const b2 = new THREE.Mesh(new THREE.BoxGeometry(obs.width, b2H, halfD - 0.06), [
-        northOfficeMat,
-        northOfficeMat,
-        roofMat,
-        roofMat,
-        northOfficeMat,
-        northOfficeMat,
-      ]);
-      b2.position.set(0, b2H * 0.5 + 0.08, -halfD * 0.5);
-      b2.castShadow = true;
-      b2.receiveShadow = true;
-      grp.add(b2);
-
-      // Crisp rooftop parapet rims, AC chillers, rooftop garden planter & Japanese rooftop water tank
-      const cap1 = new THREE.Mesh(new THREE.BoxGeometry(obs.width + 0.08, 0.14, halfD), parapetMat);
-      cap1.position.set(0, b1H + 0.11, halfD * 0.5);
-      grp.add(cap1);
-      const cap2 = new THREE.Mesh(new THREE.BoxGeometry(obs.width + 0.08, 0.14, halfD), parapetMat);
-      cap2.position.set(0, b2H + 0.11, -halfD * 0.5);
-      grp.add(cap2);
-
-      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.44, 8), acUnitMat);
-      tank.position.set(-0.55, b2H + 0.36, -halfD * 0.45);
-      tank.castShadow = true;
-      grp.add(tank);
-      const ac1 = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.26, 0.58), acUnitMat);
-      ac1.position.set(0.45, b1H + 0.26, halfD * 0.55);
-      grp.add(ac1);
-
-      // Modern Tokyo rooftop garden terrace on the south roof!
-      addRooftopGarden(grp, -0.52, halfD * 0.44, b1H + 0.14);
-
-      // Iconic vertical Japanese anime storefront signboards jutting off sides!
-      const signColors = [0xe83b4c, 0x1b96e0, 0xf2a922];
-      const signZ = [-2.2, 0.8, 2.3];
-      for (let i = 0; i < 3; i++) {
-        const sMesh = new THREE.Mesh(
-          new THREE.BoxGeometry(0.1, 0.86, 0.24),
-          new THREE.MeshStandardMaterial({ color: signColors[i], roughness: 0.45, flatShading: true })
-        );
-        sMesh.position.set(obs.width * 0.5 + 0.09, 1.65 + (i % 2) * 0.25, signZ[i]);
-        grp.add(sMesh);
-      }
-      // Ankle-high red vending machine & potted storefront shrub right outside the shopfront!
-      addVendingMachine(grp, obs.width * 0.5 + 0.12, 1.55, 0xd93030);
-      addHedgePlanter(grp, obs.width * 0.5 + 0.06, -1.65, 0.2, 1.1, 0.06, 0.18);
-    } else if (obs.kind === 'tower') {
-      // Landmark 2: 6-Story Minato Corner Office Tower
-      const towerMat = makeFacadeMat(textures.tokyoOffice, 0.85, 1.0, 0xf6fbff, 0.0);
-      const bH = obs.height;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(obs.width, bH, obs.depth), [
-        towerMat,
-        towerMat,
-        roofMat,
-        roofMat,
-        towerMat,
-        towerMat,
-      ]);
-      body.position.y = bH * 0.5 + 0.08;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      grp.add(body);
-
-      const cornice = new THREE.Mesh(new THREE.BoxGeometry(obs.width + 0.14, 0.18, obs.depth + 0.14), parapetMat);
-      cornice.position.y = bH + 0.14;
-      grp.add(cornice);
-
-      const penthouse = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.55, 1.2), parapetMat);
-      penthouse.position.set(0.3, bH + 0.44, -0.25);
-      penthouse.castShadow = true;
-      grp.add(penthouse);
-
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 1.35, 5), darkMetalMat);
-      mast.position.set(-0.6, bH + 0.82, 0.45);
-      grp.add(mast);
-
-      // Subtle daytime blue/white bank entrance canopy + neat green planter boxes on sidewalk apron
-      const canopy = new THREE.Mesh(
-        new THREE.BoxGeometry(obs.width + 0.18, 0.14, obs.depth + 0.18),
-        new THREE.MeshStandardMaterial({ color: 0x1d68b8, roughness: 0.5, flatShading: true })
-      );
-      canopy.position.y = 0.62;
-      grp.add(canopy);
-      addHedgePlanter(grp, -obs.width * 0.5 - 0.04, 0.65, 0.22, 1.15, 0.06, 0.2);
-      addHedgePlanter(grp, 0.55, obs.depth * 0.5 + 0.04, 1.15, 0.22, 0.06, 0.2);
-    } else if (obs.kind === 'konbini') {
-      // Destructible 2-Story Japanese Corner Konbini!
-      const bH = obs.height;
-      const konbiniWall = makeFacadeMat(textures.tokyoShop, 0.9, 0.34, 0xfefcf6, 0.0);
-      const body = new THREE.Mesh(new THREE.BoxGeometry(obs.width, bH, obs.depth), [
-        konbiniWall,
-        konbiniWall,
-        roofMat,
-        roofMat,
-        konbiniWall,
-        konbiniWall,
-      ]);
-      body.position.y = bH * 0.5 + 0.08;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      grp.add(body);
-
-      const fasciaW = obs.width + 0.06;
-      const fasciaD = obs.depth + 0.06;
-      const bandGreen = new THREE.Mesh(
-        new THREE.BoxGeometry(fasciaW, 0.1, fasciaD),
-        new THREE.MeshBasicMaterial({ color: 0x1ea85a })
-      );
-      bandGreen.position.y = 0.68;
-      grp.add(bandGreen);
-      const bandOrange = new THREE.Mesh(
-        new THREE.BoxGeometry(fasciaW + 0.01, 0.07, fasciaD + 0.01),
-        new THREE.MeshBasicMaterial({ color: 0xff8c2a })
-      );
-      bandOrange.position.y = 0.77;
-      grp.add(bandOrange);
-      const bandRed = new THREE.Mesh(
-        new THREE.BoxGeometry(fasciaW + 0.02, 0.05, fasciaD + 0.02),
-        new THREE.MeshBasicMaterial({ color: 0xe63946 })
-      );
-      bandRed.position.y = 0.83;
-      grp.add(bandRed);
-
-      const roofRim = new THREE.Mesh(new THREE.BoxGeometry(obs.width + 0.08, 0.1, obs.depth + 0.08), parapetMat);
-      roofRim.position.y = bH + 0.1;
-      grp.add(roofRim);
-
-      const ac = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.2, 0.45), acUnitMat);
-      ac.position.set(0.9, bH + 0.22, 0);
-      grp.add(ac);
-    } else {
-      // Destructible 2-Story Tokyo Shopping Arcade / Side-Street Shop Block
-      const bH = obs.height;
-      const shopMat = makeFacadeMat(
-        textures.tokyoShop,
-        obs.width / 3.4,
-        0.36,
-        obs.kind === 'arcade' ? 0xfff7e6 : 0xf4ece4,
-        0.0
-      );
-      const body = new THREE.Mesh(new THREE.BoxGeometry(obs.width, bH, obs.depth), [
-        shopMat,
-        shopMat,
-        roofMat,
-        roofMat,
-        shopMat,
-        shopMat,
-      ]);
-      body.position.y = bH * 0.5 + 0.08;
-      body.castShadow = true;
-      body.receiveShadow = true;
-      grp.add(body);
-
-      const roofRim = new THREE.Mesh(new THREE.BoxGeometry(obs.width + 0.08, 0.1, obs.depth + 0.08), parapetMat);
-      roofRim.position.y = bH + 0.1;
-      grp.add(roofRim);
-
-      const awning = new THREE.Mesh(
-        new THREE.BoxGeometry(obs.width + 0.08, 0.1, obs.depth + 0.16),
-        new THREE.MeshStandardMaterial({
-          color: obs.kind === 'arcade' ? 0xd94545 : 0x2a9488,
-          roughness: 0.6,
-          flatShading: true,
-        })
-      );
-      awning.position.y = 0.62;
-      grp.add(awning);
-
-      for (const ox of [-obs.width * 0.28, obs.width * 0.24]) {
-        const vent = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.18, 0.36), acUnitMat);
-        vent.position.set(ox, bH + 0.2, 0);
-        grp.add(vent);
-      }
-    }
-
-    scene.add(grp);
+    const grp = buildSingleObstacleMesh(obs, textures);
+    grp.visible = !obs.destroyed;
+    obstacleGroup.add(grp);
     obstacleMeshes.set(obs.id, grp);
 
     if (obs.destructible) {
       const rubble = buildRubbleFootprint(obs);
-      scene.add(rubble);
+      rubble.visible = obs.destroyed;
+      obstacleGroup.add(rubble);
       obstacleRubbleMeshes.set(obs.id, rubble);
     }
   }
@@ -1840,32 +1855,10 @@ export function buildBattlefield(
   // Tier 5: Distant Kanto Foothills, Iconic Snow-Capped Mt. Fuji & 3D Sunlit Anime Clouds!
   buildDistantHorizonMountainsAndFuji(scene);
 
-  // === 6. HIGH-CONTRAST DAYTIME TACTICAL PAUSE GRID & COVER DIAMONDS ===
-  const pauseGrid = new THREE.Group();
-  const gridHelper = new THREE.GridHelper(36, 18, 0x00a8e8, 0x2675a8);
-  gridHelper.position.y = 0.045;
-  (gridHelper.material as THREE.Material).transparent = true;
-  (gridHelper.material as THREE.Material).opacity = 0.38;
-  pauseGrid.add(gridHelper);
-  pauseGrid.visible = false;
+  // === 6. EXACT ARENA TACTICAL PAUSE GRID & PERIMETER ===
+  const { pauseGrid, arenaPerimeter } = buildArenaTacticalGrid(dimensions.halfWidth, dimensions.halfDepth);
   scene.add(pauseGrid);
-
-  const coverSpotMarkers = new Map<string, THREE.Mesh>();
-  const spotGeo = new THREE.RingGeometry(0.42, 0.68, 4);
-  spotGeo.rotateX(-Math.PI / 2);
-  spotGeo.rotateY(Math.PI / 4);
-  for (const spot of coverSpots) {
-    const mat = new THREE.MeshBasicMaterial({
-      color: spot.coverType === 'high' ? 0x10d884 : 0x00b8f0,
-      side: THREE.DoubleSide,
-      transparent: true,
-      opacity: 0,
-    });
-    const m = new THREE.Mesh(spotGeo, mat);
-    m.position.set(spot.x, 0.055, spot.z);
-    scene.add(m);
-    coverSpotMarkers.set(spot.id, m);
-  }
+  scene.add(arenaPerimeter);
 
   // Sunlit daytime anime sakura petals & wind-blown pollen motes drifting across the avenue!
   const dustCount = 96;
@@ -1874,9 +1867,13 @@ export function buildBattlefield(
   const cPink = new THREE.Color(0xffc7de);
   const cWhite = new THREE.Color(0xffffff);
   for (let i = 0; i < dustCount; i++) {
-    dustPos[i * 3] = (Math.random() - 0.5) * 46;
-    dustPos[i * 3 + 1] = 0.6 + Math.random() * 9.5;
-    dustPos[i * 3 + 2] = (Math.random() - 0.5) * 38 - 4;
+    // Deterministic pseudo-random distribution so screenshots & tests are 100% reproducible
+    const s1 = ((i * 73 + 19) % 97) / 97;
+    const s2 = ((i * 41 + 11) % 89) / 89;
+    const s3 = ((i * 59 + 23) % 83) / 83;
+    dustPos[i * 3] = (s1 - 0.5) * 46;
+    dustPos[i * 3 + 1] = 0.6 + s2 * 9.5;
+    dustPos[i * 3 + 2] = (s3 - 0.5) * 38 - 4;
     const col = i % 2 === 0 ? cPink : cWhite;
     dustColors[i * 3] = col.r;
     dustColors[i * 3 + 1] = col.g;
@@ -1894,11 +1891,13 @@ export function buildBattlefield(
   return {
     groundPlane,
     pauseGrid,
+    arenaPerimeter,
+    obstacleGroup,
     obstacleMeshes,
     obstacleRubbleMeshes,
-    coverSpotMarkers,
     dustParticles,
     elevatedTrain,
+    dimensions: { halfWidth: dimensions.halfWidth, halfDepth: dimensions.halfDepth },
   };
 }
 

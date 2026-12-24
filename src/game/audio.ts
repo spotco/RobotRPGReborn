@@ -42,6 +42,7 @@ const BGM_FILTER_Q = 1.1;
 export class TacticalAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private bgmFilter: BiquadFilterNode | null = null;
   private bgmGain: GainNode | null = null;
   private enabled = true;
@@ -73,8 +74,12 @@ export class TacticalAudio {
     this.ctx = new AudioCtx();
 
     this.masterGain = this.ctx.createGain();
-    this.masterGain.gain.value = this.enabled ? 0.42 : 0;
+    this.masterGain.gain.value = 0.42;
     this.masterGain.connect(this.ctx.destination);
+
+    this.sfxGain = this.ctx.createGain();
+    this.sfxGain.gain.value = this.enabled ? 1 : 0;
+    this.sfxGain.connect(this.masterGain);
 
     this.bgmFilter = this.ctx.createBiquadFilter();
     this.bgmFilter.type = 'lowpass';
@@ -130,7 +135,7 @@ export class TacticalAudio {
    * cues; `gain` is the per-cue mix level.
    */
   private playSfxBuffer(cue: SfxCue, gain: number, jitter = false): boolean {
-    if (!this.ctx || !this.masterGain || !this.enabled) return false;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return false;
     const buffer = this.sfxCache.get(cue);
     if (!buffer) {
       void this.loadSfxBuffer(cue); // warm the cache for next time
@@ -146,22 +151,21 @@ export class TacticalAudio {
     const g = this.ctx.createGain();
     g.gain.value = gain;
     source.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxGain);
     source.start();
     return true;
   }
 
-  public toggle(): boolean {
-    this.enabled = !this.enabled;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.enabled ? 0.42 : 0, this.ctx.currentTime, 0.04);
+  public setSfxEnabled(enabled: boolean): boolean {
+    this.enabled = enabled;
+    if (this.sfxGain && this.ctx) {
+      this.sfxGain.gain.setTargetAtTime(this.enabled ? 1 : 0, this.ctx.currentTime, 0.04);
     }
     return this.enabled;
   }
 
-  /** BGM-only mute (independent of SFX). Returns the new BGM-enabled state. */
-  public toggleBgm(): boolean {
-    this.bgmEnabled = !this.bgmEnabled;
+  public setBgmEnabled(enabled: boolean): boolean {
+    this.bgmEnabled = enabled;
     if (this.bgmGain && this.ctx) {
       this.bgmGain.gain.setTargetAtTime(
         this.bgmEnabled ? (this.pausedMode ? BGM_PAUSED_GAIN : BGM_BASE_GAIN) : 0,
@@ -172,8 +176,29 @@ export class TacticalAudio {
     return this.bgmEnabled;
   }
 
+  public toggle(): boolean {
+    return this.setSfxEnabled(!this.enabled);
+  }
+
+  /** BGM-only mute (independent of SFX). Returns the new BGM-enabled state. */
+  public toggleBgm(): boolean {
+    return this.setBgmEnabled(!this.bgmEnabled);
+  }
+
+  public get isSfxEnabled(): boolean {
+    return this.enabled;
+  }
+
   public get isBgmEnabled(): boolean {
     return this.bgmEnabled;
+  }
+
+  public get isUnlocked(): boolean {
+    return this.ctx !== null && this.ctx.state === 'running';
+  }
+
+  public get isPausedMode(): boolean {
+    return this.pausedMode;
   }
 
   public setPausedMode(paused: boolean): void {
@@ -322,7 +347,7 @@ export class TacticalAudio {
   }
 
   public playPause(enteringPause: boolean): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return;
     // Sampled bass-drop for entering Pause; resume stays procedural
     // (no crisp Lyria slice for a rising sweep — see sfx_lyria_eval.md).
     if (enteringPause && this.playSfxBuffer('pause_enter', 0.55)) return;
@@ -335,16 +360,16 @@ export class TacticalAudio {
     g.gain.setValueAtTime(0.28, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.22);
   }
 
   public playOrderConfirm(): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return;
     const now = this.ctx.currentTime;
     [680, 1020].forEach((freq, i) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx || !this.sfxGain) return;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'triangle';
@@ -352,17 +377,17 @@ export class TacticalAudio {
       g.gain.setValueAtTime(0.16, now + i * 0.04);
       g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.04 + 0.08);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.sfxGain);
       osc.start(now + i * 0.04);
       osc.stop(now + i * 0.04 + 0.09);
     });
   }
 
   public playTelegraphAlert(): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return;
     const now = this.ctx.currentTime;
     [760, 580].forEach((freq, i) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx || !this.sfxGain) return;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = 'sawtooth';
@@ -370,14 +395,14 @@ export class TacticalAudio {
       g.gain.setValueAtTime(0.14, now + i * 0.08);
       g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.09);
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.sfxGain);
       osc.start(now + i * 0.08);
       osc.stop(now + i * 0.08 + 0.1);
     });
   }
 
   public playShot(kind: 'autocannon' | 'railgun' | 'mortar' | 'alien'): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -407,13 +432,13 @@ export class TacticalAudio {
       g.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
     }
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.25);
   }
 
   public playRicochet(): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -423,17 +448,17 @@ export class TacticalAudio {
     g.gain.setValueAtTime(0.18, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.13);
   }
 
   public playCrit(shatter: boolean): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return;
     const now = this.ctx.currentTime;
     const notes = shatter ? [523.25, 783.99, 1046.5, 1567.98] : [880, 1320];
     notes.forEach((freq, i) => {
-      if (!this.ctx || !this.masterGain) return;
+      if (!this.ctx || !this.sfxGain) return;
       const osc = this.ctx.createOscillator();
       const g = this.ctx.createGain();
       osc.type = shatter ? 'triangle' : 'sine';
@@ -441,7 +466,7 @@ export class TacticalAudio {
       g.gain.setValueAtTime(shatter ? 0.25 : 0.2, now + i * 0.035);
       g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.035 + (shatter ? 0.22 : 0.14));
       osc.connect(g);
-      g.connect(this.masterGain);
+      g.connect(this.sfxGain);
       osc.start(now + i * 0.035);
       osc.stop(now + i * 0.035 + 0.24);
     });
@@ -452,7 +477,7 @@ export class TacticalAudio {
   }
 
   public playDash(): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -462,13 +487,13 @@ export class TacticalAudio {
     g.gain.setValueAtTime(0.22, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.22);
   }
 
   public playExplosion(): void {
-    if (!this.ctx || !this.masterGain || !this.enabled) return;
+    if (!this.ctx || !this.sfxGain || !this.enabled) return;
     if (this.playSfxBuffer('explosion', 0.8, true)) return;
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -479,7 +504,7 @@ export class TacticalAudio {
     g.gain.setValueAtTime(0.35, now);
     g.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.sfxGain);
     osc.start(now);
     osc.stop(now + 0.48);
   }
