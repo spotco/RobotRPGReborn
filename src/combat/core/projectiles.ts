@@ -1,11 +1,13 @@
 import {
   ArenaDims,
   boxOverlaps120DegSector,
+  boxOverlaps150DegSector,
   boxOverlaps90DegSector,
   circleIntersectsObstacleXZ,
   classifyPosition,
   compareRadical,
   diskOverlaps120DegSector,
+  diskOverlaps150DegSector,
   diskOverlaps90DegSector,
   ExactRadical,
   hasGroundLOS,
@@ -716,9 +718,11 @@ export function collectZoneSweepRecipients(
     if (existingHitIds.includes(`u:${u.id}`)) continue;
     const overlaps =
       footprint.kind === 'cone'
-        ? footprint.degrees === 120
-          ? diskOverlaps120DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
-          : diskOverlaps90DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
+        ? footprint.degrees === 150
+          ? diskOverlaps150DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
+          : footprint.degrees === 120
+            ? diskOverlaps120DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
+            : diskOverlaps90DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
         : isInCircleEffect(origin, fullRadius, u.body);
     if (!overlaps) continue;
     if (!hasGroundLOS(origin, u.body, obstacles)) continue;
@@ -732,9 +736,11 @@ export function collectZoneSweepRecipients(
       if (existingHitIds.includes(`o:${obs.id}`)) continue;
       const overlaps =
         footprint.kind === 'cone'
-          ? footprint.degrees === 120
-            ? boxOverlaps120DegSector(origin, footprint.heading, fullRadius, obs)
-            : boxOverlaps90DegSector(origin, footprint.heading, fullRadius, obs)
+          ? footprint.degrees === 150
+            ? boxOverlaps150DegSector(origin, footprint.heading, fullRadius, obs)
+            : footprint.degrees === 120
+              ? boxOverlaps120DegSector(origin, footprint.heading, fullRadius, obs)
+              : boxOverlaps90DegSector(origin, footprint.heading, fullRadius, obs)
           : circleIntersectsObstacleXZ(origin, fullRadius, obs);
       if (!overlaps) continue;
       if (!hasGroundLOSToBox(origin, obs, obstacles)) continue;

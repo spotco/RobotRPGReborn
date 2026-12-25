@@ -248,6 +248,137 @@ export function boxOverlaps120DegSector(
 }
 
 /**
+ * Exact BigInt disk-vs-150°-sector overlap test (for Kurumi wide-but-not-deep melee sweep autoattack).
+ * Sector has apex `origin`, direction `heading`, full radius `fullRadius` (= originRadius + range),
+ * half-angle 75° (cos 75° ≈ 2588/10000, sin 75° ≈ 9659/10000).
+ */
+export function diskOverlaps150DegSector(
+  origin: Vec2,
+  heading: Heading,
+  fullRadius: number,
+  diskCenter: Vec2,
+  diskRadius: number
+): boolean {
+  const vx = BigInt(diskCenter.x - origin.x);
+  const vz = BigInt(diskCenter.z - origin.z);
+  const v2 = vx * vx + vz * vz;
+  const R = BigInt(fullRadius);
+  const r = BigInt(diskRadius);
+  const sumR = R + r;
+  if (v2 > sumR * sumR) return false;
+  if (v2 <= r * r) return true;
+
+  const hx = BigInt(heading.x);
+  const hz = BigInt(heading.z);
+  const dotHV = hx * vx + hz * vz;
+  const h2 = hx * hx + hz * hz;
+  const C75 = 2588n;
+  const S75 = 9659n;
+  // Center inside the 150° angular wedge: dot >= 0 && (10000 * dot)^2 >= C75^2 * h2 * v2
+  const scale2 = 100000000n;
+  const c2 = C75 * C75;
+  if (dotHV >= 0n && scale2 * dotHV * dotHV >= c2 * h2 * v2) return true;
+
+  // Otherwise test distance <= r to either finite ±75° boundary edge E1, E2 of length R.
+  const edges: readonly [bigint, bigint][] = [
+    [hx * C75 - hz * S75, hz * C75 + hx * S75],
+    [hx * C75 + hz * S75, hz * C75 - hx * S75],
+  ];
+  const r2 = r * r;
+  const R2 = R * R;
+
+  for (const [ex, ez] of edges) {
+    const q = ex * ex + ez * ez;
+    if (q === 0n) continue;
+    const d = ex * vx + ez * vz;
+    if (d <= 0n) {
+      if (v2 <= r2) return true;
+    } else if (d * d <= R2 * q) {
+      if (v2 * q - d * d <= r2 * q) return true;
+    } else {
+      const w = v2 + R2 - r2;
+      if (w <= 0n) return true;
+      if (w * w * q <= 4n * R2 * d * d) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Exact rational Sutherland-Hodgman box-vs-150°-sector overlap test.
+ */
+export function boxOverlaps150DegSector(
+  origin: Vec2,
+  heading: Heading,
+  fullRadius: number,
+  obs: ObstacleState
+): boolean {
+  if (obs.destroyed) return false;
+  if (origin.x >= obs.minX && origin.x <= obs.maxX && origin.z >= obs.minZ && origin.z <= obs.maxZ) {
+    return true;
+  }
+  if (!circleIntersectsObstacleXZ(origin, fullRadius, obs)) {
+    return false;
+  }
+
+  const ox = BigInt(origin.x);
+  const oz = BigInt(origin.z);
+  const minX = BigInt(obs.minX) - ox;
+  const maxX = BigInt(obs.maxX) - ox;
+  const minZ = BigInt(obs.minZ) - oz;
+  const maxZ = BigInt(obs.maxZ) - oz;
+
+  let poly: RatVec2[] = [
+    { xn: minX, zn: minZ, d: 1n },
+    { xn: maxX, zn: minZ, d: 1n },
+    { xn: maxX, zn: maxZ, d: 1n },
+    { xn: minX, zn: maxZ, d: 1n },
+  ];
+
+  const hx = BigInt(heading.x);
+  const hz = BigInt(heading.z);
+  const C75 = 2588n;
+  const S75 = 9659n;
+  poly = clipPolygonHalfPlane(poly, hx * S75 + hz * C75, hz * S75 - hx * C75);
+  if (poly.length === 0) return false;
+  poly = clipPolygonHalfPlane(poly, hx * S75 - hz * C75, hz * S75 + hx * C75);
+  if (poly.length === 0) return false;
+
+  const R = BigInt(fullRadius);
+  const R2 = R * R;
+
+  for (const p of poly) {
+    if (p.xn * p.xn + p.zn * p.zn <= R2 * p.d * p.d) {
+      return true;
+    }
+  }
+
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const P = poly[i];
+    const Q = poly[(i + 1) % n];
+    const D = P.d * Q.d;
+    const px = P.xn * Q.d;
+    const pz = P.zn * Q.d;
+    const qx = Q.xn * P.d;
+    const qz = Q.zn * P.d;
+    const dx = qx - px;
+    const dz = qz - pz;
+    const lenSq = dx * dx + dz * dz;
+    if (lenSq === 0n) continue;
+    const proj = -(px * dx + pz * dz);
+    if (proj <= 0n || proj >= lenSq) continue;
+    const cr = px * dz - pz * dx;
+    const RD = R * D;
+    if (cr * cr <= RD * RD * lenSq) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * §5.2.2 Exact BigInt disk-vs-90°-sector overlap test.
  * Sector has apex `origin`, direction `heading`, full radius `fullRadius` (= originRadius + range).
  * Disk has center `diskCenter` and radius `diskRadius`.

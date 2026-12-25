@@ -527,7 +527,7 @@ test('V5-07 — Kurumi Aegis Bulwark: 360° activation taunt, 120° frontal puls
       quietEnemyTuning(t);
       t.units.kurumi.auto.range = 0;
       t.units.simone.auto.range = 0;
-      t.units.simone.autoHeal!.range = 0;
+      if (t.units.simone.autoHeal) t.units.simone.autoHeal.range = 0;
       t.units.mortar.speed = 1;
       t.units.hound.speed = 1;
       t.units.hound.auto.range = 0; // disable back hound for shield test first
@@ -644,4 +644,66 @@ test('V5-08 — Team Auto Mode deterministic replay, tactics, 50t manual overrid
   assert.ok(npcRen.body.x > 4300, 'aiControlled allied NPC must act autonomously even with teamAutoMode OFF');
   assert.equal(manualKurumi.body.x, kSpawnX, 'Manual ally must stay in hold when teamAutoMode OFF');
   assert.equal(verifyReplay(npcEng.exportReplay()).ok, true);
+});
+
+test('V5-09 — Kurumi wide 150° shallow knockback cone autoattack (unaffected by Aegis) & Simone ranged-only autoattack', () => {
+  // 1. Kurumi sweeps two enemies spread ~130° apart within shallow 1050mm gap, knocking both back, even while Aegis is up
+  const { tuning: tK, scenario: sK } = makeFixture({
+    allies: {
+      ally_kurumi: { x: 8000, z: 8000, facing: { x: 10000, z: 0 } },
+    },
+    enemies: [
+      { id: 'enemy_h1', unit: 'hound', x: 9400, z: 7200, facing: { x: -10000, z: 0 } },
+      { id: 'enemy_h2', unit: 'hound', x: 8850, z: 9150, facing: { x: -10000, z: 0 } },
+    ],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.hound.speed = 1;
+    },
+  });
+  assert.equal(tK.units.kurumi.auto.coneDegrees, 150);
+  assert.ok(tK.units.kurumi.auto.damage < tK.units.ren.auto.damage, 'Kurumi auto damage must be less than Ren');
+  assert.ok(tK.units.kurumi.auto.knockbackMm > tK.units.ren.auto.knockbackMm, 'Kurumi auto KB must exceed Ren');
+
+  const eK = createCombat(tK, sK);
+  // Raise Aegis first — verify Aegis does not block her wide melee autoattack!
+  eK.issue({ kind: 'cast', actorId: 'ally_kurumi', slot: 'Q', target: { kind: 'point', pos: { x: 10000, z: 8000 } } });
+  eK.advance(6);
+  const kAutoEvs = eK.getAllEvents().filter((e) => e.type === 'auto_attack' && e.actorId === 'ally_kurumi');
+  assert.ok(kAutoEvs.length >= 1, 'Kurumi must still autoattack while Aegis is active');
+  assert.equal(kAutoEvs[0].footprint?.kind, 'cone');
+  if (kAutoEvs[0].footprint?.kind === 'cone') {
+    assert.equal(kAutoEvs[0].footprint.degrees, 150);
+  }
+  const kAutoHits = eK.getAllEvents().filter((e) => e.type === 'hit' && e.actorId === 'ally_kurumi' && e.skillId === null);
+  assert.ok(kAutoHits.length >= 2, `Wide 150° cone should hit both flanking enemies (got ${kAutoHits.length})`);
+  const kAutoKbs = eK.getAllEvents().filter((e) => e.type === 'knockback' && e.actorId === 'ally_kurumi' && e.skillId === null);
+  assert.ok(kAutoKbs.length >= 2, 'Kurumi wide autoattack must apply knockback to hit enemies');
+
+  // 2. Simone has no autoHeal in canonical tuning — fires ranged attack even when an ally is wounded!
+  const { tuning: tS, scenario: sS } = makeFixture({
+    allies: {
+      ally_simone: { x: 5000, z: 8000, facing: { x: 10000, z: 0 } },
+      ally_kurumi: { x: 7500, z: 6500, facing: { x: 10000, z: 0 } },
+    },
+    enemies: [
+      { id: 'enemy_mortar', unit: 'mortar', x: 10500, z: 8000, facing: { x: -10000, z: 0 } },
+    ],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.kurumi.auto.range = 0;
+      t.units.mortar.speed = 1;
+      t.units.mortar.auto.damage = 450; // wounds Kurumi below 50% HP on first shot
+      t.units.mortar.auto.intervalTicks = 200;
+    },
+  });
+  assert.equal(tS.units.simone.autoHeal, undefined, 'Simone must have no autoHeal in canonical tuning');
+  const eS = createCombat(tS, sS);
+  eS.advance(60);
+  const kAfter = eS.observe().units.find((u) => u.id === 'ally_kurumi')!;
+  assert.ok(kAfter.resources.hp < kAfter.resources.maxHp * 0.6, 'Kurumi must be wounded below 60% HP');
+  const autoHeals = eS.getAllEvents().filter((e) => e.type === 'auto_heal');
+  const simoneShots = eS.getAllEvents().filter((e) => e.type === 'auto_attack' && e.actorId === 'ally_simone');
+  assert.equal(autoHeals.length, 0, 'Simone must perform zero auto-heals');
+  assert.ok(simoneShots.length >= 2, 'Simone must keep firing her ranged autoattack even while ally is wounded');
 });

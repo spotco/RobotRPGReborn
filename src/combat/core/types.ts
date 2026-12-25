@@ -161,6 +161,7 @@ export interface AutoAttackConfig {
   visual: 'slash' | 'shot';
   trajectory: 'ground' | 'direct';
   range: number;
+  coneDegrees?: 90 | 120 | 150;
   intervalTicks: number;
   damage: number;
   break: number;
@@ -397,7 +398,7 @@ export type Footprint =
   | { kind: 'none' }
   | { kind: 'unit'; targetId: string; range: number }
   | { kind: 'circle'; center: Vec2; radius: number; originRadius: number }
-  | { kind: 'cone'; origin: Vec2; heading: Heading; range: number; originRadius: number; degrees: 90 | 120 }
+  | { kind: 'cone'; origin: Vec2; heading: Heading; range: number; originRadius: number; degrees: 90 | 120 | 150 }
   | { kind: 'capsule'; from: Vec2; to: Vec2; radius: number }
   | {
       kind: 'aura';

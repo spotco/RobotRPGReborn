@@ -1074,7 +1074,21 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
           'castPushbackTicks',
           'delivery',
         ];
-        checkAllowedKeys(unitVal.auto, new Set(autoReq), autoReq, autoPath, issues);
+        const autoAllowed = new Set([...autoReq, 'coneDegrees']);
+        checkAllowedKeys(unitVal.auto, autoAllowed, autoReq, autoPath, issues);
+        if (unitVal.auto.coneDegrees !== undefined) {
+          if (
+            unitVal.auto.coneDegrees !== 90 &&
+            unitVal.auto.coneDegrees !== 120 &&
+            unitVal.auto.coneDegrees !== 150
+          ) {
+            issues.push({
+              path: joinPointer(autoPath, 'coneDegrees'),
+              code: 'INVALID_ENUM',
+              message: 'auto.coneDegrees must be 90, 120, or 150',
+            });
+          }
+        }
         if (!isValidLabel(unitVal.auto.displayName)) {
           issues.push({ path: joinPointer(autoPath, 'displayName'), code: 'INVALID_LABEL', message: 'Invalid auto displayName' });
         }

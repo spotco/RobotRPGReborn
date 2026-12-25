@@ -123,7 +123,7 @@
     },
     "hold_fire": {
       "displayName": "Hold & Basic Only",
-      "description": "Hold current ground and conserve all Energy (basic attacks and automatic triage heals only).",
+      "description": "Hold current ground and conserve all Energy (basic attacks only).",
       "decisionIntervalTicks": 10,
       "positionMode": "hold_ground",
       "preferredGapMm": 0,
@@ -189,20 +189,21 @@
       "speed": 70,
       "leash": 0,
       "auto": {
-        "displayName": "Basic Melee Attack",
+        "displayName": "Wide Shield Sweep",
         "visual": "slash",
         "trajectory": "ground",
-        "range": 750,
-        "intervalTicks": 48,
-        "damage": 9,
-        "break": 5,
-        "knockbackMm": 140,
+        "range": 1050,
+        "coneDegrees": 150,
+        "intervalTicks": 40,
+        "damage": 7,
+        "break": 6,
+        "knockbackMm": 220,
         "castPushbackTicks": 3,
         "delivery": {
           "type": "swing",
           "travelTicks": 1,
-          "activeTicks": 3,
-          "obstacleDamage": 9
+          "activeTicks": 4,
+          "obstacleDamage": 7
         }
       },
       "skills": {
@@ -266,11 +267,11 @@
         "displayName": "Basic Ranged Attack",
         "visual": "shot",
         "trajectory": "direct",
-        "range": 7000,
-        "intervalTicks": 52,
+        "range": 7500,
+        "intervalTicks": 44,
         "damage": 8,
-        "break": 2,
-        "knockbackMm": 30,
+        "break": 3,
+        "knockbackMm": 35,
         "castPushbackTicks": 1,
         "delivery": {
           "type": "direct",
@@ -279,20 +280,6 @@
           "filter": "all_bodies",
           "splashRadius": 700,
           "obstacleDamage": 8
-        }
-      },
-      "autoHeal": {
-        "displayName": "Basic Auto Heal",
-        "range": 7000,
-        "heal": 12,
-        "thresholdBps": 7000,
-        "delivery": {
-          "type": "direct",
-          "speedMmPerTick": 1800,
-          "radius": 125,
-          "filter": "ally_only",
-          "splashRadius": 1000,
-          "obstacleDamage": 0
         }
       },
       "skills": {

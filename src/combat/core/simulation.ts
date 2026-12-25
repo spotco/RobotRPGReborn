@@ -4807,7 +4807,7 @@ export class CombatSimulation implements CombatEngine {
           heading: { x: attackHeading.x, z: attackHeading.z },
           range: uCfg.auto.range,
           originRadius: u.body.radius,
-          degrees: 90,
+          degrees: uCfg.auto.coneDegrees ?? 90,
         };
         const zoneId = this.state.nextZoneId++;
         const totalDur = del.travelTicks + del.activeTicks;
