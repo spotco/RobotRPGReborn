@@ -1,0 +1,3869 @@
+{
+  "desktop_01_start_paused.png": {
+    "mode": "paused",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 1130,
+      "h": 677.203125
+    },
+    "camera": {
+      "centerX": 16234.154409593008,
+      "centerZ": 9538.076391877561,
+      "pxPerMm": 0.03471767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 741.203125,
+        "w": 1440,
+        "h": 158.796875
+      },
+      {
+        "id": "action-monitor",
+        "x": 1146,
+        "y": 52,
+        "w": 286,
+        "h": 685
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 305.67389648437495,
+        "y": 330.63797851562504,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 364.6939453125,
+        "y": 396.6015625,
+        "r": 30.5664892578125
+      },
+      {
+        "x": 270.956220703125,
+        "y": 441.73454101562504,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 270.956220703125,
+        "y": 358.412119140625,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 559.1129296874999,
+        "y": 396.6015625,
+        "r": 34.0382568359375
+      },
+      {
+        "x": 774.36251953125,
+        "y": 396.6015625,
+        "r": 27.0947216796875
+      },
+      {
+        "x": 607.7176757812499,
+        "y": 285.505,
+        "r": 23.6229541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 657.794189453125,
+        "y": 398.073330078125,
+        "w": 69.96358398437496,
+        "h": 35.245908203125
+      },
+      {
+        "x": 591.8306054687499,
+        "y": 450.14984375,
+        "w": 66.49181640625,
+        "h": 35.245908203125
+      },
+      {
+        "x": 473.7905078125,
+        "y": 172.40843750000005,
+        "w": 49.13297851562493,
+        "h": 83.85065429687498
+      },
+      {
+        "x": 473.7905078125,
+        "y": 451.8857275390625,
+        "w": 49.13297851562493,
+        "h": 83.85065429687506
+      }
+    ],
+    "dangerContours": [],
+    "placed": [
+      {
+        "x": 244,
+        "y": 245,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_ren",
+        "anchorX": 305.67389648437495,
+        "anchorY": 330.63797851562504,
+        "displaced": false,
+        "strokePad": 1
+      },
+      {
+        "x": 404,
+        "y": 304,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_kurumi",
+        "anchorX": 364.6939453125,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 304,
+        "y": 474,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_manami",
+        "anchorX": 270.956220703125,
+        "anchorY": 441.73454101562504,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 114,
+        "y": 391,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 270.956220703125,
+        "anchorY": 358.412119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 638,
+        "y": 265,
+        "w": 125,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 559.1129296874999,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 810,
+        "y": 308,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 774.36251953125,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 546,
+        "y": 200,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_hound",
+        "anchorX": 607.7176757812499,
+        "anchorY": 285.505,
+        "displaced": false,
+        "strokePad": 1
+      },
+      {
+        "x": 639,
+        "y": 370,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 692.7759814453125,
+        "anchorY": 394.073330078125,
+        "displaced": false,
+        "strokePad": 1
+      },
+      {
+        "x": 669,
+        "y": 438,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 625.0765136718749,
+        "anchorY": 446.14984375,
+        "displaced": true,
+        "strokePad": 1
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": []
+  },
+  "desktop_02_live_a_autopause.png": {
+    "mode": "paused",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 95.1875,
+      "w": 1130,
+      "h": 638.015625
+    },
+    "camera": {
+      "centerX": 16234.154409593008,
+      "centerZ": 9538.076391877561,
+      "pxPerMm": 0.03471767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 741.203125,
+        "w": 1440,
+        "h": 158.796875
+      },
+      {
+        "id": "action-monitor",
+        "x": 1146,
+        "y": 52,
+        "w": 286,
+        "h": 685
+      },
+      {
+        "id": "autopause-banner",
+        "x": 10,
+        "y": 52,
+        "w": 760,
+        "h": 37.1875
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 489.5039897460937,
+        "y": 325.74278623046877,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 440.03130175781246,
+        "y": 396.6015625,
+        "r": 30.5664892578125
+      },
+      {
+        "x": 347.33510742187497,
+        "y": 379.24272460937505,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 270.956220703125,
+        "y": 358.412119140625,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 513.8063627929687,
+        "y": 396.6015625,
+        "r": 34.0382568359375
+      },
+      {
+        "x": 749.1574869140625,
+        "y": 411.35657470703126,
+        "r": 27.0947216796875
+      },
+      {
+        "x": 520.1249797851563,
+        "y": 332.82519208984377,
+        "r": 23.6229541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 657.794189453125,
+        "y": 398.073330078125,
+        "w": 69.96358398437496,
+        "h": 35.245908203125
+      },
+      {
+        "x": 591.8306054687499,
+        "y": 450.14984375,
+        "w": 66.49181640625,
+        "h": 35.245908203125
+      },
+      {
+        "x": 473.7905078125,
+        "y": 172.40843750000005,
+        "w": 49.13297851562493,
+        "h": 83.85065429687498
+      },
+      {
+        "x": 473.7905078125,
+        "y": 451.8857275390625,
+        "w": 49.13297851562493,
+        "h": 83.85065429687506
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 513.8063627929687,
+        "oy": 396.6015625,
+        "r": 130.1912841796875,
+        "startAngle": 2.356194490192345,
+        "endAngle": 3.9269908169872414
+      },
+      {
+        "kind": "circle",
+        "cx": 520.1249797851563,
+        "cy": 332.82519208984377,
+        "r": 20.83060546875
+      }
+    ],
+    "placed": [
+      {
+        "x": 540,
+        "y": 251,
+        "w": 232,
+        "h": 62,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_hound_2",
+        "anchorX": 520.1249797851563,
+        "anchorY": 332.82519208984377,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 188,
+        "y": 429,
+        "w": 192,
+        "h": 49,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_sentinel_3",
+        "anchorX": 412.2571611328124,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 333,
+        "y": 240,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_ren",
+        "anchorX": 489.5039897460937,
+        "anchorY": 325.74278623046877,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 204,
+        "y": 484,
+        "w": 148,
+        "h": 65,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_kurumi",
+        "anchorX": 440.03130175781246,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 167,
+        "y": 270,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_manami",
+        "anchorX": 347.33510742187497,
+        "anchorY": 379.24272460937505,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 114,
+        "y": 332,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 270.956220703125,
+        "anchorY": 358.412119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 617,
+        "y": 500,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 687,
+        "y": 322,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 749.1574869140625,
+        "anchorY": 411.35657470703126,
+        "displaced": false,
+        "strokePad": 1
+      },
+      {
+        "x": 613,
+        "y": 160,
+        "w": 171,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_enemy_hound",
+        "anchorX": 520.1249797851563,
+        "anchorY": 332.82519208984377,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 282,
+        "y": 209,
+        "w": 150,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 440.03130175781246,
+        "anchorY": 217.80553222656252,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 565,
+        "y": 358,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 692.7759814453125,
+        "anchorY": 394.073330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 544,
+        "y": 424,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 625.0765136718749,
+        "anchorY": 446.14984375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 508,
+        "y": 291,
+        "w": 27,
+        "h": 16,
+        "kind": "decisive_text",
+        "id": "ev_52_damage_number",
+        "anchorX": 491.55233261718746,
+        "anchorY": 322.66391953125003,
+        "displaced": true,
+        "strokePad": 0
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": []
+  },
+  "desktop_03_paused_shells_lock.png": {
+    "mode": "paused",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 1130,
+      "h": 672.875
+    },
+    "camera": {
+      "centerX": 16234.154409593008,
+      "centerZ": 9538.076391877561,
+      "pxPerMm": 0.03471767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 736.875,
+        "w": 1440,
+        "h": 163.125
+      },
+      {
+        "id": "action-monitor",
+        "x": 1146,
+        "y": 52,
+        "w": 286,
+        "h": 680
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 576.471767578125,
+        "y": 396.6015625,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 465.2016166992187,
+        "y": 396.6015625,
+        "r": 30.5664892578125
+      },
+      {
+        "x": 347.33510742187497,
+        "y": 379.24272460937505,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 270.956220703125,
+        "y": 358.412119140625,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 513.8063627929687,
+        "y": 396.6015625,
+        "r": 34.0382568359375
+      },
+      {
+        "x": 744.8524951171875,
+        "y": 408.30141923828126,
+        "r": 27.0947216796875
+      },
+      {
+        "x": 699.7195166015624,
+        "y": 353.15412714355466,
+        "r": 8
+      },
+      {
+        "x": 699.7195166015624,
+        "y": 403.54509765625,
+        "r": 6
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 657.794189453125,
+        "y": 398.073330078125,
+        "w": 69.96358398437496,
+        "h": 35.245908203125
+      },
+      {
+        "x": 591.8306054687499,
+        "y": 450.14984375,
+        "w": 66.49181640625,
+        "h": 35.245908203125
+      },
+      {
+        "x": 473.7905078125,
+        "y": 172.40843750000005,
+        "w": 49.13297851562493,
+        "h": 83.85065429687498
+      },
+      {
+        "x": 473.7905078125,
+        "y": 451.8857275390625,
+        "w": 49.13297851562493,
+        "h": 83.85065429687506
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "circle",
+        "cx": 286.50973945312495,
+        "cy": 360.04384990234377,
+        "r": 59.020048828125
+      },
+      {
+        "kind": "circle",
+        "cx": 493.56595781249996,
+        "cy": 394.4837842773438,
+        "r": 62.491816406249995
+      }
+    ],
+    "placed": [
+      {
+        "x": 331,
+        "y": 267,
+        "w": 180,
+        "h": 49,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_mortar_8",
+        "anchorX": 286.50973945312495,
+        "anchorY": 360.04384990234377,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 550,
+        "y": 302,
+        "w": 175,
+        "h": 36,
+        "kind": "ally_telegraph",
+        "id": "tg_ally_manami_9",
+        "anchorX": 493.56595781249996,
+        "anchorY": 394.4837842773438,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 669,
+        "y": 489,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_ren",
+        "anchorX": 576.471767578125,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 267,
+        "y": 424,
+        "w": 161,
+        "h": 80,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_manami",
+        "anchorX": 347.33510742187497,
+        "anchorY": 379.24272460937505,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 78,
+        "y": 403,
+        "w": 148,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_simone",
+        "anchorX": 270.956220703125,
+        "anchorY": 358.412119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 617,
+        "y": 241,
+        "w": 168,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 230,
+        "y": 508,
+        "w": 124,
+        "h": 65,
+        "kind": "unit_plate",
+        "id": "plate_ally_kurumi",
+        "anchorX": 465.2016166992187,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 781,
+        "y": 368,
+        "w": 166,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 744.8524951171875,
+        "anchorY": 408.30141923828126,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 204,
+        "y": 306,
+        "w": 29,
+        "h": 15,
+        "kind": "ground_lock_badge",
+        "id": "lock_enemy_mortar_8",
+        "anchorX": 270.956220703125,
+        "anchorY": 358.412119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 425,
+        "y": 322,
+        "w": 29,
+        "h": 15,
+        "kind": "ground_lock_badge",
+        "id": "lock_ally_manami_9",
+        "anchorX": 513.979951171875,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 347,
+        "y": 226,
+        "w": 110,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 465.2016166992187,
+        "anchorY": 217.80553222656252,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 725,
+        "y": 346,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 692.7759814453125,
+        "anchorY": 394.073330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 669,
+        "y": 438,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 625.0765136718749,
+        "anchorY": 446.14984375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 471,
+        "y": 349,
+        "w": 27,
+        "h": 16,
+        "kind": "decisive_text",
+        "id": "ev_226_damage_number",
+        "anchorX": 513.8063627929687,
+        "anchorY": 380.6015625,
+        "displaced": true,
+        "strokePad": 0
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [
+      {
+        "id": 10,
+        "type": "arc",
+        "x": 699.7195166015624,
+        "y": 353.15412714355466,
+        "shadowX": 699.7195166015624,
+        "shadowY": 403.54509765625,
+        "worldY": 2639
+      }
+    ],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [
+      {
+        "id": "lock_enemy_mortar_8",
+        "x": 270.956220703125,
+        "y": 358.412119140625,
+        "occupied": true,
+        "hasBadge": true
+      },
+      {
+        "id": "lock_ally_manami_9",
+        "x": 513.979951171875,
+        "y": 396.6015625,
+        "occupied": true,
+        "hasBadge": true
+      }
+    ]
+  },
+  "desktop_04_aim_manami_q_intercepted_wall.png": {
+    "mode": "aiming",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 1130,
+      "h": 672.875
+    },
+    "camera": {
+      "centerX": 16234.154409593008,
+      "centerZ": 9538.076391877561,
+      "pxPerMm": 0.03471767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 736.875,
+        "w": 1440,
+        "h": 163.125
+      },
+      {
+        "id": "action-monitor",
+        "x": 1146,
+        "y": 52,
+        "w": 286,
+        "h": 680
+      },
+      {
+        "id": "context-hint",
+        "x": 10,
+        "y": 707,
+        "w": 512.078125,
+        "h": 23
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 592.8237928710937,
+        "y": 323.65972568359376,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 465.2016166992187,
+        "y": 396.6015625,
+        "r": 30.5664892578125
+      },
+      {
+        "x": 434.12929687499997,
+        "y": 472.98044921875004,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 536.8588995117187,
+        "y": 304.8427454101563,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 513.8063627929687,
+        "y": 396.6015625,
+        "r": 34.0382568359375
+      },
+      {
+        "x": 744.8524951171875,
+        "y": 409.8984323242188,
+        "r": 27.0947216796875
+      },
+      {
+        "x": 494.9199471679687,
+        "y": 353.44749150390624,
+        "r": 23.6229541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 657.794189453125,
+        "y": 398.073330078125,
+        "w": 69.96358398437496,
+        "h": 35.245908203125
+      },
+      {
+        "x": 591.8306054687499,
+        "y": 450.14984375,
+        "w": 66.49181640625,
+        "h": 35.245908203125
+      },
+      {
+        "x": 473.7905078125,
+        "y": 172.40843750000005,
+        "w": 49.13297851562493,
+        "h": 83.85065429687498
+      },
+      {
+        "x": 473.7905078125,
+        "y": 451.8857275390625,
+        "w": 49.13297851562493,
+        "h": 83.85065429687506
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 494.9199471679687,
+        "oy": 353.44749150390624,
+        "r": 36.4535595703125,
+        "startAngle": 1.3884687278850745,
+        "endAngle": 2.959265054679971
+      },
+      {
+        "kind": "circle",
+        "cx": 471.4507983398437,
+        "cy": 465.4119958984375,
+        "r": 34.71767578125
+      }
+    ],
+    "placed": [
+      {
+        "x": 537,
+        "y": 492,
+        "w": 416,
+        "h": 168,
+        "kind": "aim_tooltip",
+        "id": "aim_tooltip",
+        "anchorX": 744.8524951171875,
+        "anchorY": 409.8984323242188,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 278,
+        "y": 506,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_manami",
+        "anchorX": 434.12929687499997,
+        "anchorY": 472.98044921875004,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 683,
+        "y": 321,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_mortar",
+        "anchorX": 744.8524951171875,
+        "anchorY": 409.8984323242188,
+        "displaced": false,
+        "strokePad": 1
+      },
+      {
+        "x": 625,
+        "y": 238,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_ren",
+        "anchorX": 592.8237928710937,
+        "anchorY": 323.65972568359376,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 260,
+        "y": 362,
+        "w": 166,
+        "h": 69,
+        "kind": "unit_plate",
+        "id": "plate_ally_kurumi",
+        "anchorX": 465.2016166992187,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 356,
+        "y": 278,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 536.8588995117187,
+        "anchorY": 304.8427454101563,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 304,
+        "y": 200,
+        "w": 161,
+        "h": 69,
+        "kind": "unit_plate",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 278,
+        "y": 446,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_hound",
+        "anchorX": 494.9199471679687,
+        "anchorY": 353.44749150390624,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 329,
+        "y": 169,
+        "w": 104,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 465.2016166992187,
+        "anchorY": 217.80553222656252,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 565,
+        "y": 358,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 692.7759814453125,
+        "anchorY": 394.073330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 669,
+        "y": 438,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 625.0765136718749,
+        "anchorY": 446.14984375,
+        "displaced": true,
+        "strokePad": 1
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
+    "lastAimTooltipLines": [
+      "[Q] Single Target Ranged Attack → Mortar",
+      "INTERCEPTED by wall_south · No eligible hits",
+      "1ST ARRIVAL T=133 (in 37t / 3.7 sim s / 3.7 real s) · launch T=132",
+      "+ 1t flight",
+      "Cost 24 EN → 76 EN · READY",
+      "Contact: wall_south · splash 1.0m",
+      "Gap 8.13m / 10.0m range",
+      "No eligible hits at intercept point",
+      "LAUNCH T=132 · cast end T=124",
+      "RECOVERY END T=152 (56t · 5.6 sim s · 5.6 real s)",
+      "Current positions · other actions excluded"
+    ]
+  },
+  "desktop_05_aim_manami_e_arc_wall.png": {
+    "mode": "aiming",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 1130,
+      "h": 672.875
+    },
+    "camera": {
+      "centerX": 16234.154409593008,
+      "centerZ": 9538.076391877561,
+      "pxPerMm": 0.03471767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 736.875,
+        "w": 1440,
+        "h": 163.125
+      },
+      {
+        "id": "action-monitor",
+        "x": 1146,
+        "y": 52,
+        "w": 286,
+        "h": 680
+      },
+      {
+        "id": "context-hint",
+        "x": 10,
+        "y": 707,
+        "w": 459.09375,
+        "h": 23
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 592.8237928710937,
+        "y": 323.65972568359376,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 465.2016166992187,
+        "y": 396.6015625,
+        "r": 30.5664892578125
+      },
+      {
+        "x": 434.12929687499997,
+        "y": 472.98044921875004,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 536.8588995117187,
+        "y": 304.8427454101563,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 513.8063627929687,
+        "y": 396.6015625,
+        "r": 34.0382568359375
+      },
+      {
+        "x": 744.8524951171875,
+        "y": 409.8984323242188,
+        "r": 27.0947216796875
+      },
+      {
+        "x": 494.9199471679687,
+        "y": 353.44749150390624,
+        "r": 23.6229541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 657.794189453125,
+        "y": 398.073330078125,
+        "w": 69.96358398437496,
+        "h": 35.245908203125
+      },
+      {
+        "x": 591.8306054687499,
+        "y": 450.14984375,
+        "w": 66.49181640625,
+        "h": 35.245908203125
+      },
+      {
+        "x": 473.7905078125,
+        "y": 172.40843750000005,
+        "w": 49.13297851562493,
+        "h": 83.85065429687498
+      },
+      {
+        "x": 473.7905078125,
+        "y": 451.8857275390625,
+        "w": 49.13297851562493,
+        "h": 83.85065429687506
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 494.9199471679687,
+        "oy": 353.44749150390624,
+        "r": 36.4535595703125,
+        "startAngle": 1.3884687278850745,
+        "endAngle": 2.959265054679971
+      },
+      {
+        "kind": "circle",
+        "cx": 763.0098395507812,
+        "cy": 381.98542099609375,
+        "r": 62.491816406249995
+      }
+    ],
+    "placed": [
+      {
+        "x": 555,
+        "y": 106,
+        "w": 416,
+        "h": 182,
+        "kind": "aim_tooltip",
+        "id": "aim_tooltip",
+        "anchorX": 763.0098395507812,
+        "anchorY": 381.98542099609375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 278,
+        "y": 506,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_manami",
+        "anchorX": 434.12929687499997,
+        "anchorY": 472.98044921875004,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 384,
+        "y": 272,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_ren",
+        "anchorX": 592.8237928710937,
+        "anchorY": 323.65972568359376,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 260,
+        "y": 362,
+        "w": 166,
+        "h": 69,
+        "kind": "unit_plate",
+        "id": "plate_ally_kurumi",
+        "anchorX": 465.2016166992187,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 344,
+        "y": 183,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 536.8588995117187,
+        "anchorY": 304.8427454101563,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 617,
+        "y": 500,
+        "w": 161,
+        "h": 69,
+        "kind": "unit_plate",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 793,
+        "y": 458,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 744.8524951171875,
+        "anchorY": 409.8984323242188,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 278,
+        "y": 446,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_hound",
+        "anchorX": 494.9199471679687,
+        "anchorY": 353.44749150390624,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 329,
+        "y": 250,
+        "w": 104,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 465.2016166992187,
+        "anchorY": 217.80553222656252,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 577,
+        "y": 370,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 692.7759814453125,
+        "anchorY": 394.073330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 571,
+        "y": 350,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 625.0765136718749,
+        "anchorY": 446.14984375,
+        "displaced": true,
+        "strokePad": 1
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
+    "lastAimTooltipLines": [
+      "[E] Arcing Area Barrage → (17.5m, 7.58m)",
+      "1ST ARRIVAL T=146 (in 50t / 5.0 sim s / 5.0 real s) · launch T=132",
+      "+ 14t flight",
+      "Cost 32 EN → 68 EN · READY",
+      "ARC apex 4.0m · impact y=0.0m · clears wall_south",
+      "Cover cover_north: 105 → 0 · DESTROYED T=170",
+      "Gap 9.38m / 11.0m range",
+      "ARRIVALS (3): [T=146, T=158, T=170]",
+      "Mortar: 126 HP · 27 BR · hits [T=146, T=158, T=170]",
+      "LAUNCH T=132, T=144, T=156 · cast end T=128",
+      "RECOVERY END T=176 (80t · 8.0 sim s · 8.0 real s)",
+      "Current positions · other actions excluded"
+    ]
+  },
+  "desktop_06_aim_kurumi_e_lunge_interrupt.png": {
+    "mode": "aiming",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 1130,
+      "h": 672.875
+    },
+    "camera": {
+      "centerX": 16234.154409593008,
+      "centerZ": 9538.076391877561,
+      "pxPerMm": 0.03471767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 736.875,
+        "w": 1440,
+        "h": 163.125
+      },
+      {
+        "id": "action-monitor",
+        "x": 1146,
+        "y": 52,
+        "w": 286,
+        "h": 680
+      },
+      {
+        "id": "context-hint",
+        "x": 10,
+        "y": 707,
+        "w": 478.96875,
+        "h": 23
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 513.3550330078125,
+        "y": 300.6071889648438,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 440.03130175781246,
+        "y": 396.6015625,
+        "r": 30.5664892578125
+      },
+      {
+        "x": 347.33510742187497,
+        "y": 379.24272460937505,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 270.956220703125,
+        "y": 358.412119140625,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 513.8063627929687,
+        "y": 396.6015625,
+        "r": 34.0382568359375
+      },
+      {
+        "x": 744.8524951171875,
+        "y": 408.30141923828126,
+        "r": 27.0947216796875
+      },
+      {
+        "x": 520.1249797851563,
+        "y": 332.82519208984377,
+        "r": 23.6229541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 657.794189453125,
+        "y": 398.073330078125,
+        "w": 69.96358398437496,
+        "h": 35.245908203125
+      },
+      {
+        "x": 591.8306054687499,
+        "y": 450.14984375,
+        "w": 66.49181640625,
+        "h": 35.245908203125
+      },
+      {
+        "x": 473.7905078125,
+        "y": 172.40843750000005,
+        "w": 49.13297851562493,
+        "h": 83.85065429687498
+      },
+      {
+        "x": 473.7905078125,
+        "y": 451.8857275390625,
+        "w": 49.13297851562493,
+        "h": 83.85065429687506
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 513.8063627929687,
+        "oy": 396.6015625,
+        "r": 130.1912841796875,
+        "startAngle": 2.356194490192345,
+        "endAngle": 3.9269908169872414
+      },
+      {
+        "kind": "circle",
+        "cx": 500.8566697265625,
+        "cy": 337.99812578125,
+        "r": 34.71767578125
+      },
+      {
+        "kind": "circle",
+        "cx": 500.2664692382812,
+        "cy": 334.8735349609375,
+        "r": 38.189443359375
+      },
+      {
+        "kind": "cone",
+        "ox": 465.2016166992187,
+        "oy": 396.6015625,
+        "r": 57.2841650390625,
+        "startAngle": -0.7853981633974483,
+        "endAngle": 0.7853981633974483
+      }
+    ],
+    "placed": [
+      {
+        "x": 548,
+        "y": 167,
+        "w": 416,
+        "h": 196,
+        "kind": "aim_tooltip",
+        "id": "aim_tooltip",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 556,
+        "y": 389,
+        "w": 25,
+        "h": 15,
+        "kind": "aim_badge",
+        "id": "aim_badge_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 188,
+        "y": 429,
+        "w": 192,
+        "h": 49,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_sentinel_5",
+        "anchorX": 412.2571611328124,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 276,
+        "y": 255,
+        "w": 180,
+        "h": 36,
+        "kind": "ally_telegraph",
+        "id": "tg_ally_simone_3",
+        "anchorX": 500.2664692382812,
+        "anchorY": 334.8735349609375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 248,
+        "y": 208,
+        "w": 215,
+        "h": 36,
+        "kind": "ally_telegraph",
+        "id": "tg_ally_manami_4",
+        "anchorX": 500.8566697265625,
+        "anchorY": 337.99812578125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 204,
+        "y": 484,
+        "w": 148,
+        "h": 65,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_kurumi",
+        "anchorX": 440.03130175781246,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 617,
+        "y": 500,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 392,
+        "y": 96,
+        "w": 151,
+        "h": 69,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_hound",
+        "anchorX": 520.1249797851563,
+        "anchorY": 332.82519208984377,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 552,
+        "y": 104,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_ren",
+        "anchorX": 513.3550330078125,
+        "anchorY": 300.6071889648438,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 87,
+        "y": 339,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_ally_manami",
+        "anchorX": 347.33510742187497,
+        "anchorY": 379.24272460937505,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 82,
+        "y": 246,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 270.956220703125,
+        "anchorY": 358.412119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 781,
+        "y": 382,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 744.8524951171875,
+        "anchorY": 408.30141923828126,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 316,
+        "y": 181,
+        "w": 104,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 440.03130175781246,
+        "anchorY": 217.80553222656252,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 749,
+        "y": 450,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 692.7759814453125,
+        "anchorY": 394.073330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 544,
+        "y": 424,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 625.0765136718749,
+        "anchorY": 446.14984375,
+        "displaced": true,
+        "strokePad": 1
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
+    "lastAimTooltipLines": [
+      "[E] Interrupt Melee Attack → Sentinel",
+      "1ST ARRIVAL T=85 (in 13t / 1.3 sim s / 1.3 real s) · launch T=84 +",
+      "1t flight",
+      "Cost 24 EN → 70 EN · READY",
+      "LUNGE 0.72m → (8.89m, 8.0m) · checks T=85..T=87",
+      "CLEAR LINE",
+      "Gap 0.72m / 2.50m lunge gap",
+      "Sentinel: 55 HP · 48 BR",
+      "Sentinel: INTERRUPTS Frontal Cleave Attack (1st T=122 · ch end",
+      "T=124) · E hits T=85 (13t) · stops 1 [T=122]",
+      "LAUNCH T=84 · cast end T=80",
+      "RECOVERY END T=108 (36t · 3.6 sim s · 3.6 real s)",
+      "Current positions · other actions excluded"
+    ]
+  },
+  "desktop_07_aim_ren_q_lunge_371_stack.png": {
+    "mode": "aiming",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 1130,
+      "h": 672.875
+    },
+    "camera": {
+      "centerX": 16234.154409593008,
+      "centerZ": 9538.076391877561,
+      "pxPerMm": 0.03471767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 736.875,
+        "w": 1440,
+        "h": 163.125
+      },
+      {
+        "id": "action-monitor",
+        "x": 1146,
+        "y": 52,
+        "w": 286,
+        "h": 680
+      },
+      {
+        "id": "context-hint",
+        "x": 10,
+        "y": 707,
+        "w": 445.84375,
+        "h": 23
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 576.471767578125,
+        "y": 396.6015625,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 465.2016166992187,
+        "y": 396.6015625,
+        "r": 30.5664892578125
+      },
+      {
+        "x": 347.33510742187497,
+        "y": 309.807373046875,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 270.956220703125,
+        "y": 358.412119140625,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 513.8063627929687,
+        "y": 396.6015625,
+        "r": 34.0382568359375
+      },
+      {
+        "x": 744.8524951171875,
+        "y": 408.30141923828126,
+        "r": 27.0947216796875
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 657.794189453125,
+        "y": 398.073330078125,
+        "w": 69.96358398437496,
+        "h": 35.245908203125
+      },
+      {
+        "x": 591.8306054687499,
+        "y": 450.14984375,
+        "w": 66.49181640625,
+        "h": 35.245908203125
+      },
+      {
+        "x": 473.7905078125,
+        "y": 172.40843750000005,
+        "w": 49.13297851562493,
+        "h": 83.85065429687498
+      },
+      {
+        "x": 473.7905078125,
+        "y": 451.8857275390625,
+        "w": 49.13297851562493,
+        "h": 83.85065429687506
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 576.471767578125,
+        "oy": 396.6015625,
+        "r": 38.189443359375,
+        "startAngle": 2.356194490192345,
+        "endAngle": 3.9269908169872414
+      },
+      {
+        "kind": "cone",
+        "ox": 555.4675737304688,
+        "oy": 396.6015625,
+        "r": 45.132978515625,
+        "startAngle": 2.356194490192345,
+        "endAngle": 3.9269908169872414
+      }
+    ],
+    "placed": [
+      {
+        "x": 548,
+        "y": 167,
+        "w": 416,
+        "h": 196,
+        "kind": "aim_tooltip",
+        "id": "aim_tooltip",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 499,
+        "y": 340,
+        "w": 30,
+        "h": 15,
+        "kind": "aim_badge",
+        "id": "aim_badge_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": false,
+        "strokePad": 1
+      },
+      {
+        "x": 384,
+        "y": 275,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_ren",
+        "anchorX": 576.471767578125,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 279,
+        "y": 452,
+        "w": 180,
+        "h": 63,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 565,
+        "y": 496,
+        "w": 166,
+        "h": 69,
+        "kind": "unit_plate",
+        "id": "plate_ally_kurumi",
+        "anchorX": 465.2016166992187,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 191,
+        "y": 224,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_manami",
+        "anchorX": 347.33510742187497,
+        "anchorY": 309.807373046875,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 304,
+        "y": 391,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 270.956220703125,
+        "anchorY": 358.412119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 781,
+        "y": 382,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 744.8524951171875,
+        "anchorY": 408.30141923828126,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 353,
+        "y": 226,
+        "w": 104,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 465.2016166992187,
+        "anchorY": 217.80553222656252,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 749,
+        "y": 450,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 692.7759814453125,
+        "anchorY": 394.073330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 600,
+        "y": 376,
+        "w": 103,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 625.0765136718749,
+        "anchorY": 446.14984375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 257,
+        "y": 302,
+        "w": 27,
+        "h": 16,
+        "kind": "decisive_text",
+        "id": "ev_385_damage_number",
+        "anchorX": 270.956220703125,
+        "anchorY": 334.412119140625,
+        "displaced": false,
+        "strokePad": 0
+      },
+      {
+        "x": 459,
+        "y": 337,
+        "w": 27,
+        "h": 16,
+        "kind": "decisive_text",
+        "id": "ev_390_damage_number",
+        "anchorX": 513.8063627929687,
+        "anchorY": 380.6015625,
+        "displaced": true,
+        "strokePad": 0
+      },
+      {
+        "x": 528,
+        "y": 432,
+        "w": 55,
+        "h": 16,
+        "kind": "decisive_text",
+        "id": "ev_392_break_flash",
+        "anchorX": 513.8063627929687,
+        "anchorY": 380.6015625,
+        "displaced": true,
+        "strokePad": 0
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [
+      {
+        "eventId": 398,
+        "projectileId": 20,
+        "radiusPx": 5.554828125,
+        "alpha": 0.65
+      }
+    ],
+    "renderedGroundLocks": [],
+    "lastAimTooltipLines": [
+      "[Q] Back Melee Attack → Sentinel",
+      "1ST ARRIVAL T=373 (in 17t / 1.7 sim s / 1.7 real s) · launch T=372",
+      "+ 1t flight",
+      "Cost 22 EN → 78 EN · READY",
+      "LUNGE 0.60m → (11.5m, 8.0m) · checks T=373..T=375",
+      "CLEAR LINE",
+      "Gap 0.60m / 3.25m lunge gap",
+      "Sentinel [REAR]: 371 HP · 0 BR",
+      "  VULN (×1.5) ends T=424 vs T=373: HITS DURING VULN",
+      "  BROKEN (×1.5) ends T=453 vs T=373: HITS DURING BROKEN",
+      "LAUNCH T=372 · cast end T=368",
+      "RECOVERY END T=392 (36t · 3.6 sim s · 3.6 real s)",
+      "Current positions · other actions excluded"
+    ]
+  },
+  "desktop_08_settings_banner_aim_dense.png": {
+    "mode": "aiming",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 95.1875,
+      "w": 1130,
+      "h": 638.015625
+    },
+    "camera": {
+      "centerX": 16234.154409593008,
+      "centerZ": 9538.076391877561,
+      "pxPerMm": 0.03471767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1440,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 741.203125,
+        "w": 1440,
+        "h": 158.796875
+      },
+      {
+        "id": "action-monitor",
+        "x": 1146,
+        "y": 52,
+        "w": 286,
+        "h": 685
+      },
+      {
+        "id": "autopause-banner",
+        "x": 10,
+        "y": 52,
+        "w": 760,
+        "h": 37.1875
+      },
+      {
+        "id": "autopause-popover",
+        "x": 852,
+        "y": 482.1875,
+        "w": 286,
+        "h": 220.8125
+      },
+      {
+        "id": "context-hint",
+        "x": 10,
+        "y": 712,
+        "w": 478.96875,
+        "h": 23
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 489.5039897460937,
+        "y": 325.74278623046877,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 440.03130175781246,
+        "y": 396.6015625,
+        "r": 30.5664892578125
+      },
+      {
+        "x": 270.956220703125,
+        "y": 441.73454101562504,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 270.956220703125,
+        "y": 358.412119140625,
+        "r": 23.6229541015625
+      },
+      {
+        "x": 513.8063627929687,
+        "y": 396.6015625,
+        "r": 34.0382568359375
+      },
+      {
+        "x": 749.1574869140625,
+        "y": 411.35657470703126,
+        "r": 27.0947216796875
+      },
+      {
+        "x": 520.1249797851563,
+        "y": 332.82519208984377,
+        "r": 23.6229541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 657.794189453125,
+        "y": 398.073330078125,
+        "w": 69.96358398437496,
+        "h": 35.245908203125
+      },
+      {
+        "x": 591.8306054687499,
+        "y": 450.14984375,
+        "w": 66.49181640625,
+        "h": 35.245908203125
+      },
+      {
+        "x": 473.7905078125,
+        "y": 172.40843750000005,
+        "w": 49.13297851562493,
+        "h": 83.85065429687498
+      },
+      {
+        "x": 473.7905078125,
+        "y": 451.8857275390625,
+        "w": 49.13297851562493,
+        "h": 83.85065429687506
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 513.8063627929687,
+        "oy": 396.6015625,
+        "r": 130.1912841796875,
+        "startAngle": 2.356194490192345,
+        "endAngle": 3.9269908169872414
+      },
+      {
+        "kind": "circle",
+        "cx": 520.1249797851563,
+        "cy": 332.82519208984377,
+        "r": 20.83060546875
+      },
+      {
+        "kind": "cone",
+        "ox": 465.2016166992187,
+        "oy": 396.6015625,
+        "r": 57.2841650390625,
+        "startAngle": -0.7853981633974483,
+        "endAngle": 0.7853981633974483
+      }
+    ],
+    "placed": [
+      {
+        "x": 548,
+        "y": 167,
+        "w": 416,
+        "h": 196,
+        "kind": "aim_tooltip",
+        "id": "aim_tooltip",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 556,
+        "y": 389,
+        "w": 25,
+        "h": 15,
+        "kind": "aim_badge",
+        "id": "aim_badge_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 232,
+        "y": 215,
+        "w": 232,
+        "h": 62,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_hound_2",
+        "anchorX": 520.1249797851563,
+        "anchorY": 332.82519208984377,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 140,
+        "y": 477,
+        "w": 192,
+        "h": 49,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_sentinel_3",
+        "anchorX": 412.2571611328124,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 540,
+        "y": 496,
+        "w": 148,
+        "h": 65,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_kurumi",
+        "anchorX": 440.03130175781246,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 376,
+        "y": 544,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 513.8063627929687,
+        "anchorY": 396.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 344,
+        "y": 152,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_ren",
+        "anchorX": 489.5039897460937,
+        "anchorY": 325.74278623046877,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 114,
+        "y": 415,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_manami",
+        "anchorX": 270.956220703125,
+        "anchorY": 441.73454101562504,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 114,
+        "y": 332,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 270.956220703125,
+        "anchorY": 358.412119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 785,
+        "y": 385,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 749.1574869140625,
+        "anchorY": 411.35657470703126,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 536,
+        "y": 568,
+        "w": 171,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_enemy_hound",
+        "anchorX": 520.1249797851563,
+        "anchorY": 332.82519208984377,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 496,
+        "y": 145,
+        "w": 104,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 440.03130175781246,
+        "anchorY": 217.80553222656252,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 749,
+        "y": 450,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 692.7759814453125,
+        "anchorY": 394.073330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 693,
+        "y": 514,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 625.0765136718749,
+        "anchorY": 446.14984375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 508,
+        "y": 291,
+        "w": 27,
+        "h": 16,
+        "kind": "decisive_text",
+        "id": "ev_49_damage_number",
+        "anchorX": 491.55233261718746,
+        "anchorY": 322.66391953125003,
+        "displaced": true,
+        "strokePad": 0
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
+    "lastAimTooltipLines": [
+      "[E] Interrupt Melee Attack → Sentinel",
+      "1ST ARRIVAL T=74 (in 13t / 1.3 sim s / 1.3 real s) · launch T=73 +",
+      "1t flight",
+      "Cost 24 EN → 70 EN · READY",
+      "LUNGE 0.72m → (8.89m, 8.0m) · checks T=74..T=76",
+      "CLEAR LINE",
+      "Gap 0.72m / 2.50m lunge gap",
+      "Sentinel: 55 HP · 48 BR",
+      "Sentinel: INTERRUPTS Frontal Cleave Attack (1st T=122 · ch end",
+      "T=124) · E hits T=74 (13t) · stops 1 [T=122]",
+      "LAUNCH T=73 · cast end T=69",
+      "RECOVERY END T=97 (36t · 3.6 sim s · 3.6 real s)",
+      "Current positions · other actions excluded"
+    ]
+  },
+  "laptop_01_start_paused.png": {
+    "mode": "paused",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 982,
+      "h": 501.203125
+    },
+    "camera": {
+      "centerX": 17681.434524441927,
+      "centerZ": 10071.041541240216,
+      "pxPerMm": 0.02481767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 565.203125,
+        "w": 1280,
+        "h": 154.796875
+      },
+      {
+        "id": "action-monitor",
+        "x": 998,
+        "y": 52,
+        "w": 274,
+        "h": 509
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 307.90389648437497,
+        "y": 261.447978515625,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 350.09394531249995,
+        "y": 308.6015625,
+        "r": 24.1314892578125
+      },
+      {
+        "x": 283.086220703125,
+        "y": 340.86454101562504,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 283.086220703125,
+        "y": 281.302119140625,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 489.07292968749994,
+        "y": 308.6015625,
+        "r": 26.6132568359375
+      },
+      {
+        "x": 642.94251953125,
+        "y": 308.6015625,
+        "r": 21.649721679687502
+      },
+      {
+        "x": 523.8176757812499,
+        "y": 229.185,
+        "r": 19.1679541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 559.044189453125,
+        "y": 309.083330078125,
+        "w": 51.15358398437502,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 511.89060546875,
+        "y": 346.30984375,
+        "w": 48.671816406249945,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 427.5105078125,
+        "y": 147.7684375,
+        "w": 36.26297851562492,
+        "h": 61.080654296875
+      },
+      {
+        "x": 427.5105078125,
+        "y": 347.5507275390625,
+        "w": 36.26297851562492,
+        "h": 61.080654296875025
+      }
+    ],
+    "dangerContours": [],
+    "placed": [
+      {
+        "x": 246,
+        "y": 180,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_ren",
+        "anchorX": 307.90389648437497,
+        "anchorY": 261.447978515625,
+        "displaced": false,
+        "strokePad": 1
+      },
+      {
+        "x": 288,
+        "y": 366,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_kurumi",
+        "anchorX": 350.09394531249995,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 131,
+        "y": 369,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_manami",
+        "anchorX": 283.086220703125,
+        "anchorY": 340.86454101562504,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 131,
+        "y": 309,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 283.086220703125,
+        "anchorY": 281.302119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 549,
+        "y": 196,
+        "w": 125,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 489.07292968749994,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 674,
+        "y": 282,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 642.94251953125,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 564,
+        "y": 136,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_hound",
+        "anchorX": 523.8176757812499,
+        "anchorY": 229.185,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 531,
+        "y": 269,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 584.6209814453125,
+        "anchorY": 305.083330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 568,
+        "y": 374,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 536.226513671875,
+        "anchorY": 342.30984375,
+        "displaced": true,
+        "strokePad": 1
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": []
+  },
+  "laptop_02_live_a_autopause.png": {
+    "mode": "paused",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 95.1875,
+      "w": 982,
+      "h": 462.015625
+    },
+    "camera": {
+      "centerX": 17681.434524441927,
+      "centerZ": 10071.041541240216,
+      "pxPerMm": 0.02481767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 565.203125,
+        "w": 1280,
+        "h": 154.796875
+      },
+      {
+        "id": "action-monitor",
+        "x": 998,
+        "y": 52,
+        "w": 274,
+        "h": 509
+      },
+      {
+        "id": "autopause-banner",
+        "x": 10,
+        "y": 52,
+        "w": 760,
+        "h": 37.1875
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 506.89202089843747,
+        "y": 287.9284385742188,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 403.9483017578125,
+        "y": 308.6015625,
+        "r": 24.1314892578125
+      },
+      {
+        "x": 337.685107421875,
+        "y": 296.19272460937503,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 283.086220703125,
+        "y": 281.302119140625,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 456.6858627929687,
+        "y": 308.6015625,
+        "r": 26.6132568359375
+      },
+      {
+        "x": 621.8474951171875,
+        "y": 316.96511923828126,
+        "r": 21.649721679687502
+      },
+      {
+        "x": 436.80690449218747,
+        "y": 282.3692791992188,
+        "r": 19.1679541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 559.044189453125,
+        "y": 309.083330078125,
+        "w": 51.15358398437502,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 511.89060546875,
+        "y": 346.30984375,
+        "w": 48.671816406249945,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 427.5105078125,
+        "y": 147.7684375,
+        "w": 36.26297851562492,
+        "h": 61.080654296875
+      },
+      {
+        "x": 427.5105078125,
+        "y": 347.5507275390625,
+        "w": 36.26297851562492,
+        "h": 61.080654296875025
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 456.6858627929687,
+        "oy": 308.6015625,
+        "r": 93.0662841796875,
+        "startAngle": 2.356194490192345,
+        "endAngle": 3.9269908169872414
+      },
+      {
+        "kind": "circle",
+        "cx": 348.8282438476562,
+        "cy": 297.01170791015625,
+        "r": 42.190048828125
+      }
+    ],
+    "placed": [
+      {
+        "x": 148,
+        "y": 353,
+        "w": 192,
+        "h": 49,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_sentinel_3",
+        "anchorX": 384.0941611328125,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 125,
+        "y": 204,
+        "w": 180,
+        "h": 49,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_mortar_4",
+        "anchorX": 348.8282438476562,
+        "anchorY": 297.01170791015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 535,
+        "y": 207,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_ren",
+        "anchorX": 506.89202089843747,
+        "anchorY": 287.9284385742188,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 473,
+        "y": 378,
+        "w": 148,
+        "h": 65,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_kurumi",
+        "anchorX": 403.9483017578125,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 114,
+        "y": 270,
+        "w": 148,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_manami",
+        "anchorX": 337.685107421875,
+        "anchorY": 296.19272460937503,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 221,
+        "y": 140,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 283.086220703125,
+        "anchorY": 281.302119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 564,
+        "y": 121,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 456.6858627929687,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 652,
+        "y": 277,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 621.8474951171875,
+        "anchorY": 316.96511923828126,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 344,
+        "y": 416,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_hound",
+        "anchorX": 436.80690449218747,
+        "anchorY": 282.3692791992188,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 276,
+        "y": 329,
+        "w": 29,
+        "h": 15,
+        "kind": "ground_lock_badge",
+        "id": "lock_enemy_mortar_4",
+        "anchorX": 337.685107421875,
+        "anchorY": 296.19272460937503,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 329,
+        "y": 213,
+        "w": 150,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 403.9483017578125,
+        "anchorY": 180.7905322265625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 531,
+        "y": 269,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 584.6209814453125,
+        "anchorY": 305.083330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 480,
+        "y": 448,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 536.226513671875,
+        "anchorY": 342.30984375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 432,
+        "y": 244,
+        "w": 24,
+        "h": 13,
+        "kind": "routine_float",
+        "id": "ev_85_damage_number",
+        "anchorX": 403.9483017578125,
+        "anchorY": 284.6015625,
+        "displaced": true,
+        "strokePad": 0
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [
+      {
+        "id": "lock_enemy_mortar_4",
+        "x": 337.685107421875,
+        "y": 296.19272460937503,
+        "occupied": true,
+        "hasBadge": true
+      }
+    ]
+  },
+  "laptop_03_paused_crowded_vuln_heal.png": {
+    "mode": "paused",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 982,
+      "h": 496.875
+    },
+    "camera": {
+      "centerX": 17681.434524441927,
+      "centerZ": 10071.041541240216,
+      "pxPerMm": 0.02481767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 560.875,
+        "w": 1280,
+        "h": 159.125
+      },
+      {
+        "id": "action-monitor",
+        "x": 998,
+        "y": 52,
+        "w": 274,
+        "h": 504
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 505.20441894531245,
+        "y": 298.0540502929688,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 421.9411166992187,
+        "y": 308.6015625,
+        "r": 24.1314892578125
+      },
+      {
+        "x": 337.685107421875,
+        "y": 296.19272460937503,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 283.086220703125,
+        "y": 281.302119140625,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 456.6858627929687,
+        "y": 308.6015625,
+        "r": 26.6132568359375
+      },
+      {
+        "x": 621.8474951171875,
+        "y": 316.96511923828126,
+        "r": 21.649721679687502
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 559.044189453125,
+        "y": 309.083330078125,
+        "w": 51.15358398437502,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 511.89060546875,
+        "y": 346.30984375,
+        "w": 48.671816406249945,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 427.5105078125,
+        "y": 147.7684375,
+        "w": 36.26297851562492,
+        "h": 61.080654296875
+      },
+      {
+        "x": 427.5105078125,
+        "y": 347.5507275390625,
+        "w": 36.26297851562492,
+        "h": 61.080654296875025
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "circle",
+        "cx": 294.204539453125,
+        "cy": 282.46854990234374,
+        "r": 42.190048828125
+      },
+      {
+        "kind": "circle",
+        "cx": 442.2171578125,
+        "cy": 307.0876842773438,
+        "r": 44.67181640625
+      },
+      {
+        "kind": "circle",
+        "cx": 325.0529104492187,
+        "cy": 289.5415875,
+        "r": 31.0220947265625
+      }
+    ],
+    "placed": [
+      {
+        "x": 82,
+        "y": 201,
+        "w": 180,
+        "h": 49,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_mortar_8",
+        "anchorX": 294.204539453125,
+        "anchorY": 282.46854990234374,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 357,
+        "y": 222,
+        "w": 180,
+        "h": 36,
+        "kind": "ally_telegraph",
+        "id": "tg_ally_simone_10",
+        "anchorX": 325.0529104492187,
+        "anchorY": 289.5415875,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 218,
+        "y": 351,
+        "w": 180,
+        "h": 36,
+        "kind": "ally_telegraph",
+        "id": "tg_ally_manami_9",
+        "anchorX": 442.2171578125,
+        "anchorY": 307.0876842773438,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 545,
+        "y": 205,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_ren",
+        "anchorX": 505.20441894531245,
+        "anchorY": 298.0540502929688,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 260,
+        "y": 116,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_manami",
+        "anchorX": 337.685107421875,
+        "anchorY": 296.19272460937503,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 36,
+        "y": 357,
+        "w": 171,
+        "h": 80,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_simone",
+        "anchorX": 283.086220703125,
+        "anchorY": 281.302119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 528,
+        "y": 380,
+        "w": 168,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 456.6858627929687,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 360,
+        "y": 414,
+        "w": 124,
+        "h": 65,
+        "kind": "unit_plate",
+        "id": "plate_ally_kurumi",
+        "anchorX": 421.9411166992187,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 652,
+        "y": 277,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 621.8474951171875,
+        "anchorY": 316.96511923828126,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 221,
+        "y": 314,
+        "w": 29,
+        "h": 15,
+        "kind": "ground_lock_badge",
+        "id": "lock_enemy_mortar_8",
+        "anchorX": 283.086220703125,
+        "anchorY": 281.302119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 363,
+        "y": 301,
+        "w": 29,
+        "h": 15,
+        "kind": "ground_lock_badge",
+        "id": "lock_ally_manami_9",
+        "anchorX": 456.809951171875,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 292,
+        "y": 201,
+        "w": 110,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 421.9411166992187,
+        "anchorY": 180.7905322265625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 531,
+        "y": 269,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 584.6209814453125,
+        "anchorY": 305.083330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 488,
+        "y": 440,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 536.226513671875,
+        "anchorY": 342.30984375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 366,
+        "y": 276,
+        "w": 20,
+        "h": 16,
+        "kind": "decisive_text",
+        "id": "ev_180_heal_number",
+        "anchorX": 337.685107421875,
+        "anchorY": 284.19272460937503,
+        "displaced": true,
+        "strokePad": 0
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [
+      {
+        "eventId": 179,
+        "projectileId": 6,
+        "radiusPx": 14.476977539062501,
+        "alpha": 0.4333333333333334
+      }
+    ],
+    "renderedGroundLocks": [
+      {
+        "id": "lock_enemy_mortar_8",
+        "x": 283.086220703125,
+        "y": 281.302119140625,
+        "occupied": true,
+        "hasBadge": true
+      },
+      {
+        "id": "lock_ally_manami_9",
+        "x": 456.809951171875,
+        "y": 308.6015625,
+        "occupied": true,
+        "hasBadge": true
+      }
+    ]
+  },
+  "laptop_04_aim_manami_q_cover.png": {
+    "mode": "aiming",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 982,
+      "h": 485.484375
+    },
+    "camera": {
+      "centerX": 17681.434524441927,
+      "centerZ": 10071.041541240216,
+      "pxPerMm": 0.02481767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 549.484375,
+        "w": 1280,
+        "h": 170.515625
+      },
+      {
+        "id": "action-monitor",
+        "x": 998,
+        "y": 52,
+        "w": 274,
+        "h": 493
+      },
+      {
+        "id": "context-hint",
+        "x": 10,
+        "y": 520,
+        "w": 512.078125,
+        "h": 23
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 513.1708928710938,
+        "y": 256.4596256835938,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 421.9411166992187,
+        "y": 308.6015625,
+        "r": 24.1314892578125
+      },
+      {
+        "x": 439.8098432617187,
+        "y": 256.5340787109375,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 473.1647995117187,
+        "y": 243.00844541015627,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 456.6858627929687,
+        "y": 308.6015625,
+        "r": 26.6132568359375
+      },
+      {
+        "x": 621.8474951171875,
+        "y": 318.10673232421874,
+        "r": 21.649721679687502
+      },
+      {
+        "x": 448.6945711914062,
+        "y": 277.35610869140623,
+        "r": 19.1679541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 559.044189453125,
+        "y": 309.083330078125,
+        "w": 51.15358398437502,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 511.89060546875,
+        "y": 346.30984375,
+        "w": 48.671816406249945,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 427.5105078125,
+        "y": 147.7684375,
+        "w": 36.26297851562492,
+        "h": 61.080654296875
+      },
+      {
+        "x": 427.5105078125,
+        "y": 347.5507275390625,
+        "w": 36.26297851562492,
+        "h": 61.080654296875025
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 448.6945711914062,
+        "oy": 277.35610869140623,
+        "r": 26.0585595703125,
+        "startAngle": 1.4935470205466879,
+        "endAngle": 3.0643433473415844
+      },
+      {
+        "kind": "circle",
+        "cx": 605.9890002929687,
+        "cy": 312.74611435546876,
+        "r": 24.81767578125
+      }
+    ],
+    "placed": [
+      {
+        "x": 536,
+        "y": 96,
+        "w": 416,
+        "h": 182,
+        "kind": "aim_tooltip",
+        "id": "aim_tooltip",
+        "anchorX": 621.8474951171875,
+        "anchorY": 318.10673232421874,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 288,
+        "y": 230,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_manami",
+        "anchorX": 439.8098432617187,
+        "anchorY": 256.5340787109375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 652,
+        "y": 292,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_mortar",
+        "anchorX": 621.8474951171875,
+        "anchorY": 318.10673232421874,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 613,
+        "y": 357,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_ren",
+        "anchorX": 513.1708928710938,
+        "anchorY": 256.4596256835938,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 223,
+        "y": 342,
+        "w": 166,
+        "h": 69,
+        "kind": "unit_plate",
+        "id": "plate_ally_kurumi",
+        "anchorX": 421.9411166992187,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 297,
+        "y": 138,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 473.1647995117187,
+        "anchorY": 243.00844541015627,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 564,
+        "y": 416,
+        "w": 161,
+        "h": 69,
+        "kind": "unit_plate",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 456.6858627929687,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 384,
+        "y": 416,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_hound",
+        "anchorX": 448.6945711914062,
+        "anchorY": 277.35610869140623,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 298,
+        "y": 201,
+        "w": 104,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 421.9411166992187,
+        "anchorY": 180.7905322265625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 496,
+        "y": 384,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 584.6209814453125,
+        "anchorY": 305.083330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 448,
+        "y": 480,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 536.226513671875,
+        "anchorY": 342.30984375,
+        "displaced": true,
+        "strokePad": 1
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": [],
+    "lastAimTooltipLines": [
+      "[Q] Single Target Ranged Attack → Mortar",
+      "1ST ARRIVAL T=135 (in 39t / 3.9 sim s / 3.9 real s) · launch T=132",
+      "+ 3t flight",
+      "Cost 24 EN → 76 EN · READY",
+      "Contact: Mortar · splash 1.0m",
+      "COVERED -30% HP (cover_north)",
+      "Cover cover_north: 105 → 70",
+      "Gap 6.74m / 10.0m range",
+      "Mortar: 94 HP · 25 BR",
+      "LAUNCH T=132 · cast end T=124",
+      "RECOVERY END T=152 (56t · 5.6 sim s · 5.6 real s)",
+      "Current positions · other actions excluded"
+    ]
+  },
+  "laptop_05_after_cast_dense.png": {
+    "mode": "paused",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "safeBounds": {
+      "x": 8,
+      "y": 56,
+      "w": 982,
+      "h": 485.484375
+    },
+    "camera": {
+      "centerX": 17681.434524441927,
+      "centerZ": 10071.041541240216,
+      "pxPerMm": 0.02481767578125
+    },
+    "domExclusions": [
+      {
+        "id": "hud-top",
+        "x": 0,
+        "y": 0,
+        "w": 1280,
+        "h": 48
+      },
+      {
+        "id": "hud-bottom",
+        "x": 0,
+        "y": 549.484375,
+        "w": 1280,
+        "h": 170.515625
+      },
+      {
+        "id": "action-monitor",
+        "x": 998,
+        "y": 52,
+        "w": 274,
+        "h": 493
+      }
+    ],
+    "diskExclusions": [
+      {
+        "x": 456.3632330078125,
+        "y": 239.98068896484375,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 403.9483017578125,
+        "y": 308.6015625,
+        "r": 24.1314892578125
+      },
+      {
+        "x": 337.685107421875,
+        "y": 296.19272460937503,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 283.086220703125,
+        "y": 281.302119140625,
+        "r": 19.1679541015625
+      },
+      {
+        "x": 456.6858627929687,
+        "y": 308.6015625,
+        "r": 26.6132568359375
+      },
+      {
+        "x": 621.8474951171875,
+        "y": 316.96511923828126,
+        "r": 21.649721679687502
+      },
+      {
+        "x": 461.2026797851562,
+        "y": 263.0114920898438,
+        "r": 19.1679541015625
+      }
+    ],
+    "obstacleExclusions": [
+      {
+        "x": 559.044189453125,
+        "y": 309.083330078125,
+        "w": 51.15358398437502,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 511.89060546875,
+        "y": 346.30984375,
+        "w": 48.671816406249945,
+        "h": 26.335908203124973
+      },
+      {
+        "x": 427.5105078125,
+        "y": 147.7684375,
+        "w": 36.26297851562492,
+        "h": 61.080654296875
+      },
+      {
+        "x": 427.5105078125,
+        "y": 347.5507275390625,
+        "w": 36.26297851562492,
+        "h": 61.080654296875025
+      }
+    ],
+    "dangerContours": [
+      {
+        "kind": "cone",
+        "ox": 456.6858627929687,
+        "oy": 308.6015625,
+        "r": 93.0662841796875,
+        "startAngle": 2.356194490192345,
+        "endAngle": 3.9269908169872414
+      },
+      {
+        "kind": "cone",
+        "ox": 421.9411166992187,
+        "oy": 308.6015625,
+        "r": 40.9491650390625,
+        "startAngle": -0.7853981633974483,
+        "endAngle": 0.7853981633974483
+      },
+      {
+        "kind": "circle",
+        "cx": 447.4288697265625,
+        "cy": 266.70932578125,
+        "r": 24.81767578125
+      },
+      {
+        "kind": "circle",
+        "cx": 447.0069692382812,
+        "cy": 264.47573496093753,
+        "r": 27.299443359375
+      }
+    ],
+    "placed": [
+      {
+        "x": 160,
+        "y": 341,
+        "w": 192,
+        "h": 49,
+        "kind": "enemy_telegraph",
+        "id": "tg_enemy_sentinel_5",
+        "anchorX": 384.0941611328125,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 479,
+        "y": 196,
+        "w": 180,
+        "h": 36,
+        "kind": "ally_telegraph",
+        "id": "tg_ally_simone_3",
+        "anchorX": 447.0069692382812,
+        "anchorY": 264.47573496093753,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 483,
+        "y": 241,
+        "w": 186,
+        "h": 36,
+        "kind": "ally_telegraph",
+        "id": "tg_ally_kurumi_6",
+        "anchorX": 451.4245155273437,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 200,
+        "y": 199,
+        "w": 215,
+        "h": 36,
+        "kind": "ally_telegraph",
+        "id": "tg_ally_manami_4",
+        "anchorX": 447.4288697265625,
+        "anchorY": 266.70932578125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 509,
+        "y": 135,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_ren",
+        "anchorX": 456.3632330078125,
+        "anchorY": 239.98068896484375,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 473,
+        "y": 378,
+        "w": 151,
+        "h": 80,
+        "kind": "unit_plate_priority",
+        "id": "plate_ally_kurumi",
+        "anchorX": 403.9483017578125,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 205,
+        "y": 404,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_sentinel",
+        "anchorX": 456.6858627929687,
+        "anchorY": 308.6015625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 234,
+        "y": 118,
+        "w": 151,
+        "h": 69,
+        "kind": "unit_plate_priority",
+        "id": "plate_enemy_hound",
+        "anchorX": 461.2026797851562,
+        "anchorY": 263.0114920898438,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 106,
+        "y": 256,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_ally_manami",
+        "anchorX": 337.685107421875,
+        "anchorY": 296.19272460937503,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 39,
+        "y": 113,
+        "w": 156,
+        "h": 80,
+        "kind": "unit_plate",
+        "id": "plate_ally_simone",
+        "anchorX": 283.086220703125,
+        "anchorY": 281.302119140625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 652,
+        "y": 290,
+        "w": 124,
+        "h": 53,
+        "kind": "unit_plate",
+        "id": "plate_enemy_mortar",
+        "anchorX": 621.8474951171875,
+        "anchorY": 316.96511923828126,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 460,
+        "y": 108,
+        "w": 150,
+        "h": 17,
+        "kind": "taunt_label",
+        "id": "taunt_ally_kurumi",
+        "anchorX": 403.9483017578125,
+        "anchorY": 180.7905322265625,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 629,
+        "y": 349,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_north",
+        "anchorX": 584.6209814453125,
+        "anchorY": 305.083330078125,
+        "displaced": true,
+        "strokePad": 1
+      },
+      {
+        "x": 482,
+        "y": 282,
+        "w": 108,
+        "h": 16,
+        "kind": "terrain_label",
+        "id": "obs_cover_south",
+        "anchorX": 536.226513671875,
+        "anchorY": 342.30984375,
+        "displaced": true,
+        "strokePad": 1
+      }
+    ],
+    "suppressed": [],
+    "overflowList": [],
+    "overflowRenderTarget": "none",
+    "renderedProjectiles": [],
+    "renderedShockwaves": [],
+    "renderedGroundLocks": []
+  }
+}

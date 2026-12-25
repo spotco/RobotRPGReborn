@@ -1,0 +1,47 @@
+# First Breach | Mortar raid
+# Kurumi holds center. Vault up the west lane while Manami fires from spawn.
+plan kurumi draw enemy_guard
+order ren cast E @vault now
+then ren cast Q enemy_gun rear
+then ren cast F enemy_gun rear
+then ren cast Q enemy_gun seek
+order manami cast Q enemy_gun seek
+then manami cast E enemy_gun seek
+then manami cast Q enemy_gun seek
+order simone move @spotter
+then simone cast F enemy_gun seek
+then simone cast E ren seek
+advance 40t
+observe
+
+# T40 | Catch Hammer with Ram. Send Manami around the low cover.
+order kurumi cast E enemy_guard seek
+then kurumi cast Q enemy_guard seek
+order manami move @east_route
+order simone cast F enemy_guard seek
+then simone cast Q kurumi seek
+advance 25t on enemy_death
+observe
+
+# T45 | Turn south into the exposed rear before the Sentinel recovers.
+plan ren assault enemy_guard either
+advance 30t on enemy_cast
+observe
+
+# T71 | Break Quake. This time Manami gets Relay for the follow-up Lance.
+order kurumi cast E enemy_guard seek
+plan manami suppress enemy_guard
+order simone cast E manami seek
+then simone cast F enemy_guard seek
+advance 45t on enemy_cast
+observe
+
+# T107 | Brace for Hammer. Queue Spike and Ram for the next Quake.
+order kurumi cast Q enemy_guard seek
+then kurumi cast E enemy_guard seek
+order manami cast Q enemy_guard seek
+then manami cast E enemy_guard seek
+order ren cast Q enemy_guard rear
+order simone cast F enemy_guard seek
+advance 343t
+observe

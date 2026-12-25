@@ -1,0 +1,273 @@
+[
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 16,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1512/1550 · BR 13/180\nFrontal Cleave Attack\nCAST 12t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 14t / 1.4 sim s / 5.6 real s · 1 left [T=30]\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nHound\nTAUNTED\nVULN 27t\nTarget: Kurumi · HP 216/430 · BR 27/90\nDash Forward Attack\nCHANNEL 2t\nMarked: Kurumi\nSWEEP 1t / 0.1 sim s / 0.4 real s · 2 checks [T=17, T=18]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nSingle Target Ranged Attack\nRECOVER 1t\nNo remaining threat · Rec until T=17\nINSPECT\nHITS (9)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 395/460 · EN 100/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Hound\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Hound\nIN aggro ← Mortar\nIN auto ← Mortar"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 26,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1457/1550 · BR 61/180\nFrontal Cleave Attack\nRECOVER 1t\nMarked: Kurumi\nNo remaining threat · Rec until T=27\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCAST 15t\nMarked: Ren → (11.89, 6.82)\nIn danger: Ren\nHIT 17t / 1.7 sim s / 6.8 real s · 1 left [T=43]\nHound\nTAUNTED\nVULN 17t\nTarget: Kurumi · HP 200/430 · BR 30/90\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nKurumi\nInterrupt Melee Attack\nRECOVER 1t\nNo remaining threat · Rec until T=27\nManami\nArcing Area Barrage\nCHANNEL 7t\nHIT 1t / 0.1 sim s / 0.4 real s · 3 left [T=27, T=30, T=33]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 379/460 · EN 100/100 · BR 24/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: No target\nCommitted: None\nOriginal mark: None\nIn danger from: Mortar\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nIN aggro ← Mortar\nIN auto ← Mortar"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 56,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 955/1550 · BR 174/180\nArea Slam Attack\nCAST 6t\nIn danger: Ren, Kurumi\nHIT 7t / 0.7 sim s / 2.8 real s · 1 left [T=63]\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCAST 17t\nMarked: Simone → (3.30, 6.90)\nIn danger: Simone\nHIT 18t / 1.8 sim s / 7.2 real s · 3 left [T=74, T=78, T=82]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel\nManami\nSingle Target Ranged Attack\nRECOVER 2t\nNo remaining threat · Rec until T=58\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nREN (ALLY)\nHP 219/460 · EN 88/100 · BR 52/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: None\nOriginal mark: None\nIn danger from: Sentinel\nSKILLS\n[Q] Back Melee Attack\n22 EN · CD 14t\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 74,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 13t\nTarget: Kurumi · HP 882/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCHANNEL 8t\nMarked: Simone → (3.30, 6.90)\nHIT 4t / 0.4 sim s / 1.6 real s · 2 left [T=78, T=82]\nALLY ACTIONS\nRen\nBack Melee Attack\nCHANNEL 2t\nHIT 1t / 0.1 sim s / 0.4 real s · 1 left [T=75]\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nREN (ALLY)\nHP 231/460 · EN 72/100 · BR 52/100\nNo active statuses\nACTION & TIMELINE\nBack Melee Attack · CHANNEL\nPhase rem: 2t / 0.2 sim s / 0.8 real s\nNext impact: T=75 (1t / 0.1 sim s / 0.4 real s)\nRemaining: [T=75]\nTotal through recovery: T=80 (6t left)\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: Unit: Sentinel\nOriginal mark: Sentinel → (10.34, 8.00)\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · ACTIVE · CD 33t\n[E] Dash Forward Attack\n16 EN · BUSY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel\nOUT skill → Sentinel\nIN heal ← Simone"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 78,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 9t\nTarget: Kurumi · HP 622/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCHANNEL 4t\nMarked: Simone → (3.30, 6.90)\nHIT 4t / 0.4 sim s / 1.6 real s · 1 left [T=82]\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 2t\nNo remaining threat · Rec until T=80\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nREN (ALLY)\nHP 231/460 · EN 74/100 · BR 52/100\nNo active statuses\nACTION & TIMELINE\nBack Melee Attack · RECOVER\nPhase rem: 2t / 0.2 sim s / 0.8 real s\nNo remaining threat\nTotal through recovery: T=80 (2t left)\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: Unit: Sentinel\nOriginal mark: Sentinel → (10.34, 8.00)\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · ACTIVE · CD 29t\n[E] Dash Forward Attack\n16 EN · BUSY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel\nIN heal ← Simone"
+  },
+  {
+    "width": 1280,
+    "id": "a",
+    "tick": 82,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 5t\nTarget: Kurumi · HP 591/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nRECOVER 6t\nMarked: Simone\nNo remaining threat · Rec until T=88\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nREN (ALLY)\nHP 231/460 · EN 76/100 · BR 52/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · CD 25t\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel\nIN heal ← Simone"
+  },
+  {
+    "width": 1280,
+    "id": "b",
+    "tick": 41,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1398/1550 · BR 82/180\nMortar\nVULN 23t\nTarget: Manami · HP 421/650 · BR 30/105\nArcing Area Bomb\nCHANNEL 3t\nMarked: Ren → (12.44, 5.77)\nIn danger: Simone\nHIT 2t / 0.2 sim s / 0.8 real s · 1 left [T=43]\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nMelee Bite Attack\nCAST 5t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 6t / 0.6 sim s / 2.4 real s · 1 left [T=47]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCAST 6t\nHIT 7t / 0.7 sim s / 2.8 real s · 3 left [T=48, T=51, T=54]\nSimone\nHeal Target\nCHANNEL 2t\nHIT 2t / 0.2 sim s / 0.8 real s · 1 left [T=43]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 379/460 · EN 100/100 · BR 24/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Mortar\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Mortar"
+  },
+  {
+    "width": 1280,
+    "id": "b",
+    "tick": 53,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1389/1550 · BR 87/180\nArea Slam Attack\nCAST 9t\nIn danger: Kurumi, Manami, Simone\nHIT 10t / 1.0 sim s / 4.0 real s · 1 left [T=63]\nMortar\nVULN 11t\nTarget: Manami · HP 48/650 · BR 80/105\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 1t\nNo remaining threat · Rec until T=54\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 1t\nHIT 1t / 0.1 sim s / 0.4 real s · 1 left [T=54]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 379/460 · EN 80/100 · BR 24/100\nNo active statuses\nACTION & TIMELINE\nBack Melee Attack · RECOVER\nPhase rem: 1t / 0.1 sim s / 0.4 real s\nNo remaining threat\nTotal through recovery: T=54 (1t left)\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Mortar\nCommitted: Unit: Mortar\nOriginal mark: Mortar → (17.80, 8.00)\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · ACTIVE · CD 28t\n[E] Dash Forward Attack\n16 EN · BUSY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Mortar"
+  },
+  {
+    "width": 1280,
+    "id": "b",
+    "tick": 124,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nVULN 20t\nTarget: Kurumi · HP 1028/1550 · BR 3/180\nHound\nTAUNTED\nTarget: Kurumi · HP 101/430 · BR 71/90\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nH Hound\nREN (ALLY)\nHP 379/460 · EN 86/100 · BR 24/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel"
+  },
+  {
+    "width": 1280,
+    "id": "base-a",
+    "tick": 18,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1512/1550 · BR 13/180\nFrontal Cleave Attack\nCAST 10t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 12t / 1.2 sim s / 4.8 real s · 1 left [T=30]\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCAST 8t\nMarked: Ren → (8.27, 6.45)\nIn danger: Ren, Kurumi\nHIT 10t / 1.0 sim s / 4.0 real s · 1 left [T=28]\nHound\nTAUNTED\nVULN 25t\nTarget: Kurumi · HP 200/430 · BR 30/90\nDash Forward Attack\nRECOVER 5t\nMarked: Kurumi\nNo remaining threat · Rec until T=23\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nINSPECT\nHITS (10)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 395/460 · EN 100/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Hound\nCommitted: None\nOriginal mark: None\nIn danger from: Mortar\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Hound\nIN aggro ← Mortar\nIN auto ← Mortar"
+  },
+  {
+    "width": 1280,
+    "id": "base-a",
+    "tick": 28,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1406/1550 · BR 75/180\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCHANNEL 1t\nMarked: Ren → (8.27, 6.45)\nNo remaining threat\nHound\nTAUNTED\nVULN 15t\nTarget: Kurumi · HP 125/430 · BR 41/90\nMelee Bite Attack\nCAST 1t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 2t / 0.2 sim s / 0.8 real s · 1 left [T=30]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 5t\nHIT 2t / 0.2 sim s / 0.8 real s · 2 left [T=30, T=33]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 395/460 · EN 100/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: No target\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nIN aggro ← Mortar\nIN auto ← Mortar"
+  },
+  {
+    "width": 1280,
+    "id": "base-b",
+    "tick": 53,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1411/1550 · BR 81/180\nArea Slam Attack\nCAST 9t\nIn danger: Kurumi, Manami, Simone\nHIT 10t / 1.0 sim s / 4.0 real s · 1 left [T=63]\nMortar\nVULN 11t\nTarget: Manami · HP 21/650 · BR 86/105\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 1t\nNo remaining threat · Rec until T=54\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 1t\nHIT 1t / 0.1 sim s / 0.4 real s · 1 left [T=54]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 395/460 · EN 80/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nBack Melee Attack · RECOVER\nPhase rem: 1t / 0.1 sim s / 0.4 real s\nNo remaining threat\nTotal through recovery: T=54 (1t left)\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Mortar\nCommitted: Unit: Mortar\nOriginal mark: Mortar → (17.80, 8.00)\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · ACTIVE · CD 28t\n[E] Dash Forward Attack\n16 EN · BUSY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Mortar"
+  },
+  {
+    "width": 1280,
+    "id": "base-b",
+    "tick": 124,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 6t\nVULN 20t\nTarget: Kurumi · HP 1024/1550 · BR 180/180\nHound\nTAUNTED\nTarget: Kurumi · HP 93/430 · BR 73/90\nMelee Bite Attack\nCAST 5t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 6t / 0.6 sim s / 2.4 real s · 1 left [T=130]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nH Hound\nREN (ALLY)\nHP 395/460 · EN 86/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 16,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1512/1550 · BR 13/180\nFrontal Cleave Attack\nCAST 12t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 14t / 1.4 sim s / 5.6 real s · 1 left [T=30]\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nHound\nTAUNTED\nVULN 27t\nTarget: Kurumi · HP 216/430 · BR 27/90\nDash Forward Attack\nCHANNEL 2t\nMarked: Kurumi\nSWEEP 1t / 0.1 sim s / 0.4 real s · 2 checks [T=17, T=18]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nSingle Target Ranged Attack\nRECOVER 1t\nNo remaining threat · Rec until T=17\nINSPECT\nHITS (9)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 395/460 · EN 100/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Hound\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Hound\nIN aggro ← Mortar\nIN auto ← Mortar"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 26,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1457/1550 · BR 61/180\nFrontal Cleave Attack\nRECOVER 1t\nMarked: Kurumi\nNo remaining threat · Rec until T=27\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCAST 15t\nMarked: Ren → (11.89, 6.82)\nIn danger: Ren\nHIT 17t / 1.7 sim s / 6.8 real s · 1 left [T=43]\nHound\nTAUNTED\nVULN 17t\nTarget: Kurumi · HP 200/430 · BR 30/90\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nKurumi\nInterrupt Melee Attack\nRECOVER 1t\nNo remaining threat · Rec until T=27\nManami\nArcing Area Barrage\nCHANNEL 7t\nHIT 1t / 0.1 sim s / 0.4 real s · 3 left [T=27, T=30, T=33]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 379/460 · EN 100/100 · BR 24/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: No target\nCommitted: None\nOriginal mark: None\nIn danger from: Mortar\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nIN aggro ← Mortar\nIN auto ← Mortar"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 56,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 955/1550 · BR 174/180\nArea Slam Attack\nCAST 6t\nIn danger: Ren, Kurumi\nHIT 7t / 0.7 sim s / 2.8 real s · 1 left [T=63]\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCAST 17t\nMarked: Simone → (3.30, 6.90)\nIn danger: Simone\nHIT 18t / 1.8 sim s / 7.2 real s · 3 left [T=74, T=78, T=82]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel\nManami\nSingle Target Ranged Attack\nRECOVER 2t\nNo remaining threat · Rec until T=58\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nREN (ALLY)\nHP 219/460 · EN 88/100 · BR 52/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: None\nOriginal mark: None\nIn danger from: Sentinel\nSKILLS\n[Q] Back Melee Attack\n22 EN · CD 14t\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 74,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 13t\nTarget: Kurumi · HP 882/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCHANNEL 8t\nMarked: Simone → (3.30, 6.90)\nHIT 4t / 0.4 sim s / 1.6 real s · 2 left [T=78, T=82]\nALLY ACTIONS\nRen\nBack Melee Attack\nCHANNEL 2t\nHIT 1t / 0.1 sim s / 0.4 real s · 1 left [T=75]\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nREN (ALLY)\nHP 231/460 · EN 72/100 · BR 52/100\nNo active statuses\nACTION & TIMELINE\nBack Melee Attack · CHANNEL\nPhase rem: 2t / 0.2 sim s / 0.8 real s\nNext impact: T=75 (1t / 0.1 sim s / 0.4 real s)\nRemaining: [T=75]\nTotal through recovery: T=80 (6t left)\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: Unit: Sentinel\nOriginal mark: Sentinel → (10.34, 8.00)\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · ACTIVE · CD 33t\n[E] Dash Forward Attack\n16 EN · BUSY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel\nOUT skill → Sentinel\nIN heal ← Simone"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 78,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 9t\nTarget: Kurumi · HP 622/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nCHANNEL 4t\nMarked: Simone → (3.30, 6.90)\nHIT 4t / 0.4 sim s / 1.6 real s · 1 left [T=82]\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 2t\nNo remaining threat · Rec until T=80\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nREN (ALLY)\nHP 231/460 · EN 74/100 · BR 52/100\nNo active statuses\nACTION & TIMELINE\nBack Melee Attack · RECOVER\nPhase rem: 2t / 0.2 sim s / 0.8 real s\nNo remaining threat\nTotal through recovery: T=80 (2t left)\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: Unit: Sentinel\nOriginal mark: Sentinel → (10.34, 8.00)\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · ACTIVE · CD 29t\n[E] Dash Forward Attack\n16 EN · BUSY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel\nIN heal ← Simone"
+  },
+  {
+    "width": 1440,
+    "id": "a",
+    "tick": 82,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 5t\nTarget: Kurumi · HP 591/1550 · BR 180/180\nMortar\nTarget: Simone · HP 650/650 · BR 0/105\nThree Arcing Area Bombs\nRECOVER 6t\nMarked: Simone\nNo remaining threat · Rec until T=88\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nREN (ALLY)\nHP 231/460 · EN 76/100 · BR 52/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · CD 25t\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel\nIN heal ← Simone"
+  },
+  {
+    "width": 1440,
+    "id": "b",
+    "tick": 41,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1398/1550 · BR 82/180\nMortar\nVULN 23t\nTarget: Manami · HP 421/650 · BR 30/105\nArcing Area Bomb\nCHANNEL 3t\nMarked: Ren → (12.44, 5.77)\nIn danger: Simone\nHIT 2t / 0.2 sim s / 0.8 real s · 1 left [T=43]\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nMelee Bite Attack\nCAST 5t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 6t / 0.6 sim s / 2.4 real s · 1 left [T=47]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCAST 6t\nHIT 7t / 0.7 sim s / 2.8 real s · 3 left [T=48, T=51, T=54]\nSimone\nHeal Target\nCHANNEL 2t\nHIT 2t / 0.2 sim s / 0.8 real s · 1 left [T=43]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 379/460 · EN 100/100 · BR 24/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Mortar\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Mortar"
+  },
+  {
+    "width": 1440,
+    "id": "b",
+    "tick": 53,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1389/1550 · BR 87/180\nArea Slam Attack\nCAST 9t\nIn danger: Kurumi, Manami, Simone\nHIT 10t / 1.0 sim s / 4.0 real s · 1 left [T=63]\nMortar\nVULN 11t\nTarget: Manami · HP 48/650 · BR 80/105\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 1t\nNo remaining threat · Rec until T=54\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 1t\nHIT 1t / 0.1 sim s / 0.4 real s · 1 left [T=54]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 379/460 · EN 80/100 · BR 24/100\nNo active statuses\nACTION & TIMELINE\nBack Melee Attack · RECOVER\nPhase rem: 1t / 0.1 sim s / 0.4 real s\nNo remaining threat\nTotal through recovery: T=54 (1t left)\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Mortar\nCommitted: Unit: Mortar\nOriginal mark: Mortar → (17.80, 8.00)\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · ACTIVE · CD 28t\n[E] Dash Forward Attack\n16 EN · BUSY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Mortar"
+  },
+  {
+    "width": 1440,
+    "id": "b",
+    "tick": 124,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nVULN 20t\nTarget: Kurumi · HP 1028/1550 · BR 3/180\nHound\nTAUNTED\nTarget: Kurumi · HP 101/430 · BR 71/90\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nH Hound\nREN (ALLY)\nHP 379/460 · EN 86/100 · BR 24/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel"
+  },
+  {
+    "width": 1440,
+    "id": "base-a",
+    "tick": 18,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1512/1550 · BR 13/180\nFrontal Cleave Attack\nCAST 10t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 12t / 1.2 sim s / 4.8 real s · 1 left [T=30]\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCAST 8t\nMarked: Ren → (8.27, 6.45)\nIn danger: Ren, Kurumi\nHIT 10t / 1.0 sim s / 4.0 real s · 1 left [T=28]\nHound\nTAUNTED\nVULN 25t\nTarget: Kurumi · HP 200/430 · BR 30/90\nDash Forward Attack\nRECOVER 5t\nMarked: Kurumi\nNo remaining threat · Rec until T=23\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nINSPECT\nHITS (10)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 395/460 · EN 100/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Hound\nCommitted: None\nOriginal mark: None\nIn danger from: Mortar\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Hound\nIN aggro ← Mortar\nIN auto ← Mortar"
+  },
+  {
+    "width": 1440,
+    "id": "base-a",
+    "tick": 28,
+    "live": true,
+    "suppressed": [
+      {
+        "kind": "routine_float",
+        "id": "ev_113_damage_number",
+        "reason": "no_legal_space_or_near_telegraph"
+      },
+      {
+        "kind": "routine_float",
+        "id": "ev_115_damage_number",
+        "reason": "no_legal_space_or_near_telegraph"
+      }
+    ],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1406/1550 · BR 75/180\nMortar\nTarget: Ren · HP 650/650 · BR 0/105\nArcing Area Bomb\nCHANNEL 1t\nMarked: Ren → (8.27, 6.45)\nNo remaining threat\nHound\nTAUNTED\nVULN 15t\nTarget: Kurumi · HP 125/430 · BR 41/90\nMelee Bite Attack\nCAST 1t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 2t / 0.2 sim s / 0.8 real s · 1 left [T=30]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 5t\nHIT 2t / 0.2 sim s / 0.8 real s · 2 left [T=30, T=33]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 395/460 · EN 100/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: No target\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nIN aggro ← Mortar\nIN auto ← Mortar"
+  },
+  {
+    "width": 1440,
+    "id": "base-b",
+    "tick": 53,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nTarget: Kurumi · HP 1411/1550 · BR 81/180\nArea Slam Attack\nCAST 9t\nIn danger: Kurumi, Manami, Simone\nHIT 10t / 1.0 sim s / 4.0 real s · 1 left [T=63]\nMortar\nVULN 11t\nTarget: Manami · HP 21/650 · BR 86/105\nHound\nTAUNTED\nTarget: Kurumi · HP 430/430 · BR 0/90\nALLY ACTIONS\nRen\nBack Melee Attack\nRECOVER 1t\nNo remaining threat · Rec until T=54\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nManami\nArcing Area Barrage\nCHANNEL 1t\nHIT 1t / 0.1 sim s / 0.4 real s · 1 left [T=54]\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nM Mortar\nH Hound\nREN (ALLY)\nHP 395/460 · EN 80/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nBack Melee Attack · RECOVER\nPhase rem: 1t / 0.1 sim s / 0.4 real s\nNo remaining threat\nTotal through recovery: T=54 (1t left)\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Mortar\nCommitted: Unit: Mortar\nOriginal mark: Mortar → (17.80, 8.00)\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · ACTIVE · CD 28t\n[E] Dash Forward Attack\n16 EN · BUSY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Mortar"
+  },
+  {
+    "width": 1440,
+    "id": "base-b",
+    "tick": 124,
+    "live": true,
+    "suppressed": [],
+    "monitorOverflow": 0,
+    "recentOverflow": 0,
+    "monitor": "Flank Sentinel (F)\nENEMY ACTIONS\nSentinel\nTAUNTED\nBRK 6t\nVULN 20t\nTarget: Kurumi · HP 1024/1550 · BR 180/180\nHound\nTAUNTED\nTarget: Kurumi · HP 93/430 · BR 73/90\nMelee Bite Attack\nCAST 5t\nMarked: Kurumi\nIn danger: Kurumi\nHIT 6t / 0.6 sim s / 2.4 real s · 1 left [T=130]\nALLY ACTIONS\nKurumi\nCHANNEL ∞\nAoE Taunt · Holding: Sentinel, Hound\nINSPECT\nHITS (14)\n1 Ren\n2 Kurumi\n3 Manami\n4 Simone\nS Sentinel\nH Hound\nREN (ALLY)\nHP 395/460 · EN 86/100 · BR 20/100\nNo active statuses\nACTION & TIMELINE\nNo active foreground action\nTARGETING & EXPOSURE\nForced target: None\nCurrent target: Sentinel\nCommitted: None\nOriginal mark: None\nIn danger from: None\nSKILLS\n[Q] Back Melee Attack\n22 EN · READY\n[E] Dash Forward Attack\n16 EN · READY\nQUEUED COMMANDS (FIFO)\nQueue empty\nCONNECTIONS\nOUT auto → Sentinel"
+  }
+]

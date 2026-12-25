@@ -1,0 +1,38 @@
+# First Breach | Sentinel first
+# Keep free autos on. Ren's opening auto completes the first Break.
+plan kurumi draw enemy_guard
+plan ren assault enemy_guard either
+plan manami suppress enemy_guard
+plan simone enable ren enemy_guard
+then simone move @support
+advance 38t
+observe
+
+# T38 | Quake has started. Rebuild Break and give Ren a second Sever.
+order kurumi cast E enemy_guard seek
+then kurumi cast Q enemy_guard seek
+order manami cast E enemy_guard seek
+then manami cast Q enemy_guard seek
+order ren cast Q enemy_guard rear
+then ren cast F enemy_guard rear
+order simone cast F enemy_guard seek
+then simone cast E ren seek
+advance 34t
+observe
+
+# T72 | Patch up Ren before the chase. Approach the Mortar from both sides.
+order simone cast Q ren seek
+then simone cast F enemy_gun seek
+order kurumi cast E enemy_gun seek
+order manami cast E enemy_gun seek
+then manami cast Q enemy_gun seek
+order ren cast Q enemy_gun rear
+then ren cast F enemy_gun rear
+advance 73t
+observe
+
+# T145 | Interrupt the shell. Expose boosts the Lance already in the queue.
+order kurumi cast E enemy_gun seek
+order simone cast F enemy_gun seek
+advance 305t
+observe

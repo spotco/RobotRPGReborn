@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GameTextures } from './textures';
-import { UnitState } from './types';
+import { VisualUnitState as UnitState } from './visualTypes';
 
 export interface UnitVisual {
   root: THREE.Group;
@@ -10,6 +10,8 @@ export interface UnitVisual {
   rightLeg: THREE.Group;
   weaponPivot: THREE.Group;
   selectionRing: THREE.Mesh;
+  outerSelectionRing: THREE.Mesh;
+  outlineMaterial: THREE.MeshBasicMaterial;
   coverAura: THREE.Mesh;
   shieldWall: THREE.Mesh | null;
   aegisTeamWall: THREE.Mesh | null;
@@ -27,6 +29,16 @@ export interface UnitVisual {
   restWeaponZ: number;
   /** Loaded GLB scene (once swapped in); undefined while the procedural fallback shows. */
   modelGroup?: THREE.Group;
+  /** Cached local Y bounds computed once when GLB mounts (avoids per-frame Box3 walks). */
+  cachedModelBounds?: { minY: number; maxY: number };
+  /** Model URL requested for this unit visual. */
+  modelUrl: string;
+  /** True once the GLB finished loading and mounted into root. */
+  modelLoaded: boolean;
+  /** Non-null if GLB loading failed and procedural fallback remained mounted. */
+  modelError: string | null;
+  /** Promise resolving when this unit's GLB finishes (rejects on error). */
+  modelPromise: Promise<void>;
 }
 
 /** Role -> GLB file stem. Weaver is disambiguated by unit id (sniper vs mortar). */
@@ -39,13 +51,19 @@ const MODEL_BY_ROLE = {
   mantis: 'razor_mantis',
 } as const satisfies Record<Exclude<UnitState['role'], 'weaver'>, string>;
 
-export function modelUrlForUnit(unit: UnitState): string {
+export function isMortarUnitId(id: string): boolean {
+  return id === 'enemy_mortar' || id === 'enemy_weaver_mortar' || id.includes('mortar');
+}
+
+export function modelFileNameForUnit(unit: Pick<UnitState, 'id' | 'role'>): string {
   if (unit.role === 'weaver') {
-    return unit.id === 'enemy_weaver_mortar'
-      ? './assets/models/weaver_mortar.glb'
-      : './assets/models/weaver_sniper.glb';
+    return isMortarUnitId(unit.id) ? 'weaver_mortar.glb' : 'weaver_sniper.glb';
   }
-  return `./assets/models/${MODEL_BY_ROLE[unit.role]}.glb`;
+  return `${MODEL_BY_ROLE[unit.role]}.glb`;
+}
+
+export function modelUrlForUnit(unit: Pick<UnitState, 'id' | 'role'>): string {
+  return `${import.meta.env.BASE_URL}assets/models/${modelFileNameForUnit(unit)}`;
 }
 
 const gltfLoader = new GLTFLoader();
@@ -63,9 +81,19 @@ function loadGltfScene(url: string): Promise<THREE.Group> {
   return cached;
 }
 
-/** Resolves once every GLB swap started so far has finished (success or failure). */
-export function waitForUnitModels(): Promise<void> {
-  return Promise.allSettled([...pendingLoads]).then(() => undefined);
+/** Resolves once every requested GLB swap has succeeded; rejects with failed unit IDs if any failed. */
+export async function waitForUnitModels(visuals?: ReadonlyArray<UnitVisual>): Promise<void> {
+  if (visuals && visuals.length > 0) {
+    await Promise.allSettled(visuals.map((v) => v.modelPromise));
+    const failed = visuals.filter((v) => !v.modelLoaded || v.modelError !== null);
+    if (failed.length > 0) {
+      throw new Error(
+        `Failed to load GLB models: ${failed.map((v) => `${v.root.userData.unitId ?? 'unknown'} (${v.modelUrl})`).join(', ')}`
+      );
+    }
+    return;
+  }
+  await Promise.allSettled([...pendingLoads]);
 }
 
 function findNamed<T extends THREE.Object3D>(root: THREE.Object3D, name: string): T | null {
@@ -86,7 +114,11 @@ const OUTLINE_MAT = new THREE.MeshBasicMaterial({
  * along them for a gap-free PS1/N64 anime inverted-hull outline (no split edges
  * even on flat-shaded hard-normal low-poly armor!).
  */
-function buildOutlineMesh(source: THREE.Mesh, thickness: number): THREE.Mesh {
+function buildOutlineMesh(
+  source: THREE.Mesh,
+  thickness: number,
+  mat: THREE.Material = OUTLINE_MAT
+): THREE.Mesh {
   const geo = source.geometry.clone();
   const pos = geo.attributes.position as THREE.BufferAttribute;
   // Ensure vertex normals exist so we can average them by shared position key.
@@ -122,7 +154,7 @@ function buildOutlineMesh(source: THREE.Mesh, thickness: number): THREE.Mesh {
   }
   pos.needsUpdate = true;
 
-  const outline = new THREE.Mesh(geo, OUTLINE_MAT);
+  const outline = new THREE.Mesh(geo, mat);
   outline.name = `${source.name}_outline`;
   outline.castShadow = false;
   outline.receiveShadow = false;
@@ -185,13 +217,36 @@ function addBox(
 }
 
 /** Swaps the procedural placeholder for the unit's GLB once it loads. */
-function loadUnitModel(unit: UnitState, vis: UnitVisual, placeholderGroup: THREE.Group): void {
-  const task = loadGltfScene(modelUrlForUnit(unit))
+function loadUnitModel(
+  unit: UnitState,
+  vis: UnitVisual,
+  placeholderGroup: THREE.Group,
+  onLoaded?: () => void
+): Promise<void> {
+  const url = modelUrlForUnit(unit);
+  const task = loadGltfScene(url)
     .then((cachedScene) => {
       // Visual was rebuilt/removed while loading: leave the detached root alone.
-      if (placeholderGroup.parent !== vis.root || vis.root.parent === null) return;
+      if (placeholderGroup.parent !== vis.root || vis.root.parent === null) {
+        vis.modelLoaded = true;
+        return;
+      }
       const modelGroup = cachedScene.clone(true) as THREE.Group;
       modelGroup.name = 'modelGroup';
+
+      // Normalize rest-pose ground contact (minY = 0) and uniform scale to authoritative height BEFORE adding outlines.
+      modelGroup.updateMatrixWorld(true);
+      const restBox = new THREE.Box3().setFromObject(modelGroup);
+      let appliedScale = 1;
+      if (Number.isFinite(restBox.min.y) && Number.isFinite(restBox.max.y)) {
+        const restHeight = restBox.max.y - restBox.min.y;
+        const targetHeight = unit.height;
+        if (targetHeight !== undefined && targetHeight > 0.1 && restHeight > 0.05) {
+          appliedScale = targetHeight / restHeight;
+          modelGroup.scale.setScalar(appliedScale);
+        }
+        modelGroup.position.y = -restBox.min.y * appliedScale;
+      }
 
       const hitMeshes: THREE.Mesh[] = [];
       const outlineTargets: THREE.Mesh[] = [];
@@ -211,14 +266,23 @@ function loadUnitModel(unit: UnitState, vis: UnitVisual, placeholderGroup: THREE
           }
         }
       });
-      const outlineThickness = unit.role === 'goliath' ? 0.030 : 0.022;
+      const baseOutlineThickness = unit.role === 'goliath' ? 0.030 : 0.022;
+      const outlineThickness = baseOutlineThickness / Math.max(0.35, appliedScale);
       for (const armorMesh of outlineTargets) {
-        const outline = buildOutlineMesh(armorMesh, outlineThickness);
+        const outline = buildOutlineMesh(armorMesh, outlineThickness, vis.outlineMaterial);
         outline.userData.unitId = unit.id;
         armorMesh.add(outline);
       }
 
       vis.root.add(modelGroup);
+      modelGroup.updateMatrixWorld(true);
+      const mountedBox = new THREE.Box3().setFromObject(modelGroup);
+      if (Number.isFinite(mountedBox.min.y) && Number.isFinite(mountedBox.max.y)) {
+        vis.cachedModelBounds = {
+          minY: Number(mountedBox.min.y.toFixed(3)),
+          maxY: Number(mountedBox.max.y.toFixed(3)),
+        };
+      }
       vis.root.remove(placeholderGroup);
       placeholderGroup.traverse((obj) => {
         if (obj instanceof THREE.Mesh) {
@@ -257,6 +321,22 @@ function loadUnitModel(unit: UnitState, vis: UnitVisual, placeholderGroup: THREE
       vis.rearCore =
         unit.role === 'goliath' ? findNamed<THREE.Object3D>(modelGroup, 'rearCore') : null;
 
+      // Rebind striker dash thruster flame onto mounted GLB body so Ren's dash trail renders on the real mech
+      if (unit.role === 'striker') {
+        const glbFlame = new THREE.Mesh(
+          new THREE.ConeGeometry(0.24, 0.85, 5),
+          new THREE.MeshBasicMaterial({ color: 0x52f2ff, transparent: true, opacity: 0.88 })
+        );
+        glbFlame.name = 'thrusterFlame';
+        glbFlame.rotation.x = -Math.PI / 2;
+        glbFlame.position.set(0, 0.42, -0.82);
+        glbFlame.visible = false;
+        vis.body.add(glbFlame);
+        vis.thrusterFlame = glbFlame;
+      } else {
+        vis.thrusterFlame = null;
+      }
+
       vis.hitMeshes = hitMeshes;
       vis.originalEmissives = hitMeshes.map((m) => {
         const mat = m.material as THREE.MeshStandardMaterial;
@@ -266,15 +346,25 @@ function loadUnitModel(unit: UnitState, vis: UnitVisual, placeholderGroup: THREE
         const mat = m.material as THREE.MeshStandardMaterial;
         return mat.emissive ? mat.emissiveIntensity : 0;
       });
+      vis.modelLoaded = true;
+      vis.modelError = null;
+      onLoaded?.();
     })
     .catch((err: unknown) => {
+      vis.modelError = err instanceof Error ? err.message : String(err);
       console.warn(`[mechBuilder] GLB load failed for ${unit.id}; keeping procedural fallback.`, err);
+      throw err;
     });
   pendingLoads.add(task);
-  void task.finally(() => pendingLoads.delete(task));
+  void task.catch(() => undefined).finally(() => pendingLoads.delete(task));
+  return task;
 }
 
-export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVisual {
+export function buildUnitVisual(
+  unit: UnitState,
+  textures: GameTextures,
+  onModelLoaded?: () => void
+): UnitVisual {
   const root = new THREE.Group();
   // Procedural fallback lives here so the GLB swap can drop it in one remove().
   // Selection/cover/shield/flank/stun/hitbox stay directly on root (see below).
@@ -556,7 +646,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     placeholderGroup.add(body);
   } else {
     // === WEAVER PRISM ===
-    const isMortar = unit.id === 'enemy_weaver_mortar';
+    const isMortar = isMortarUnitId(unit.id);
     const obsidian = makeMat(0x462d6e, armorTex, 0x3b1469, 0.55);
     const coreColor = isMortar ? 0xff8a47 : 0xde7aff;
     const core = makeMat(coreColor, undefined, coreColor, 2.3, 0.2, 0.1);
@@ -577,9 +667,22 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     placeholderGroup.add(body);
   }
 
-  // Ground selection / faction ring
+  // Normalize placeholder group height to authoritative body height when specified
+  if (unit.height !== undefined && unit.height > 0.1) {
+    placeholderGroup.updateMatrixWorld(true);
+    const pBox = new THREE.Box3().setFromObject(placeholderGroup);
+    const pH = pBox.max.y - pBox.min.y;
+    if (Number.isFinite(pH) && pH > 0.05) {
+      const s = unit.height / pH;
+      placeholderGroup.scale.setScalar(s);
+      placeholderGroup.position.y = -pBox.min.y * s;
+    }
+  }
+  const visualHeight = unit.height ?? (unit.role === 'goliath' ? 2.8 : 2.3);
+
+  // Ground selection / faction ring (authoritative body radius)
   const ringColor = unit.faction === 'ally' ? 0x4fe6ff : 0xff3f9b;
-  const ringGeo = new THREE.RingGeometry(unit.radius * 0.98, unit.radius * 1.24, 6);
+  const ringGeo = new THREE.RingGeometry(unit.radius * 0.96, unit.radius * 1.18, 24);
   ringGeo.rotateX(-Math.PI / 2);
   const selectionRing = new THREE.Mesh(
     ringGeo,
@@ -587,14 +690,33 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
       color: ringColor,
       side: THREE.DoubleSide,
       transparent: true,
-      opacity: unit.faction === 'ally' ? 0.45 : 0.25,
+      opacity: unit.faction === 'ally' ? 0.55 : 0.35,
     })
   );
-  selectionRing.position.y = 0.05;
+  selectionRing.position.y = 0.03;
   root.add(selectionRing);
 
+  // Outer luminous ring for actively selected player (brightest tier of 3D highlight ladder)
+  const outerRingGeo = new THREE.RingGeometry(unit.radius * 1.18, unit.radius * 1.38, 28);
+  outerRingGeo.rotateX(-Math.PI / 2);
+  const outerSelectionRing = new THREE.Mesh(
+    outerRingGeo,
+    new THREE.MeshBasicMaterial({
+      color: 0x8ef4ff,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
+  );
+  outerSelectionRing.position.y = 0.034;
+  outerSelectionRing.visible = false;
+  root.add(outerSelectionRing);
+
+  const outlineMaterial = OUTLINE_MAT.clone();
+
   // Subtle green cover ring on ground
-  const coverGeo = new THREE.RingGeometry(unit.radius * 0.72, unit.radius * 0.95, 12);
+  const coverGeo = new THREE.RingGeometry(unit.radius * 0.72, unit.radius * 0.94, 16);
   coverGeo.rotateX(-Math.PI / 2);
   const coverAura = new THREE.Mesh(
     coverGeo,
@@ -605,26 +727,31 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
       opacity: 0,
     })
   );
-  coverAura.position.y = 0.04;
+  coverAura.position.y = 0.025;
   root.add(coverAura);
 
-  // Stun halo spinning above stunned units (crystal clear visual status!)
+  // Stun halo spinning above broken units (crystal clear visual status!)
   const stunHalo = new THREE.Mesh(
-    new THREE.TorusGeometry(unit.radius * 0.78, 0.08, 4, 8),
+    new THREE.TorusGeometry(unit.radius * 0.82, 0.05, 5, 16),
     new THREE.MeshBasicMaterial({ color: 0xffd24c, transparent: true, opacity: 0.95 })
   );
   stunHalo.rotation.x = Math.PI / 2;
-  stunHalo.position.y = unit.role === 'goliath' ? 3.2 : 2.7;
+  stunHalo.position.y = visualHeight + 0.25;
   stunHalo.visible = false;
   root.add(stunHalo);
 
-  // Generous invisible click cylinder
+  // Invisible click cylinder matching authoritative body dimensions
   const hitbox = new THREE.Mesh(
-    new THREE.CylinderGeometry(unit.radius * 1.3, unit.radius * 1.3, 2.8, 8),
+    new THREE.CylinderGeometry(unit.radius * 1.15, unit.radius * 1.15, Math.max(0.9, visualHeight), 10),
     new THREE.MeshBasicMaterial({ visible: false })
   );
-  hitbox.position.y = 1.4;
+  hitbox.position.y = Math.max(0.45, visualHeight * 0.5);
   root.add(hitbox);
+
+  // Hide legacy master shield / flank rings when driving from v5 authoritative telegraphs
+  if (shieldWall) shieldWall.visible = false;
+  if (flankZone) flankZone.visible = false;
+  if (aegisTeamWall) aegisTeamWall.visible = false;
 
   const originalEmissives = hitMeshes.map((m) => {
     const mat = m.material as THREE.MeshStandardMaterial;
@@ -639,6 +766,7 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     obj.userData.unitId = unit.id;
   });
 
+  const modelUrl = modelUrlForUnit(unit);
   const vis: UnitVisual = {
     root,
     body,
@@ -646,6 +774,8 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     rightLeg,
     weaponPivot,
     selectionRing,
+    outerSelectionRing,
+    outlineMaterial,
     coverAura,
     shieldWall,
     aegisTeamWall,
@@ -659,8 +789,12 @@ export function buildUnitVisual(unit: UnitState, textures: GameTextures): UnitVi
     // Fallback rest transforms so animation works before (and if) the GLB loads.
     restBodyY: body.position.y,
     restWeaponZ: weaponPivot.position.z,
+    modelUrl,
+    modelLoaded: false,
+    modelError: null,
+    modelPromise: Promise.resolve(),
   };
 
-  loadUnitModel(unit, vis, placeholderGroup);
+  vis.modelPromise = loadUnitModel(unit, vis, placeholderGroup, onModelLoaded);
   return vis;
 }

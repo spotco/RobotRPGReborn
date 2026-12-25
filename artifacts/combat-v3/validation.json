@@ -1,0 +1,24 @@
+{
+  "ok": true,
+  "ruleset": "tactical-v3",
+  "scenarioId": "first_breach_v3",
+  "scenarioIssues": [],
+  "schemaVersion": 3,
+  "tuningIssues": [],
+  "commit": "19732f17bff7cf86af5c214d63d53ecd1f961fe6",
+  "contentPaths": {
+    "scenario": "content/combat/scenario.json",
+    "tuning": "content/combat/tuning.json"
+  },
+  "matchingDelta": true,
+  "validatedMaps": [
+    "full",
+    "wall_south",
+    "cover_north",
+    "empty"
+  ],
+  "hashes": {
+    "scenario": "a7c348552d9a1755e6f0e21d1427138b6e6753ede3c50c6f44aeadfd89b63f84",
+    "tuning": "a6e5828e6b8a552cfde05441470a784488f1c69f66daf108a34500fa4ebd744b"
+  }
+}

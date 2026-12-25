@@ -3,173 +3,248 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AEGIS LINE // SECTOR 07 — Minato Daytime Intercept</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Orbitron:wght@600;800;900&family=Rajdhani:wght@500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <title>RobotRPGReborn</title>
   </head>
   <body>
     <div id="app">
-      <div id="canvas-host"></div>
-
-      <!-- Subtle Pause Frame -->
-      <div id="pause-frame" class="pause-frame" aria-hidden="true">
-        <div class="pause-corner tl"></div>
-        <div class="pause-corner tr"></div>
-        <div class="pause-corner bl"></div>
-        <div class="pause-corner br"></div>
+      <div id="canvas-host">
+        <canvas id="combat-webgl" class="combat-webgl" aria-hidden="true"></canvas>
+        <canvas
+          id="combat-overlay"
+          class="combat-canvas"
+          data-testid="combat-canvas"
+          tabindex="0"
+          aria-label="Combat arena"
+        ></canvas>
       </div>
 
-      <!-- Minimal World-Projected Overlay (Clean HP bars, Pause Previews, Big Impact Popups) -->
-      <div id="world-overlay" class="world-overlay"></div>
-
-      <!-- Slim Top Header -->
-      <header class="hud-top">
-        <div class="sector-pill">
-          <span class="sector-code">SECTOR 07</span>
-          <span class="sector-sep">//</span>
-          <span class="sector-name">MINATO DISTRICT</span>
+      <header id="hud-top" class="hud-top">
+        <div class="hud-top-left">
+          <span class="product-brand">RobotRPGReborn</span>
+          <span class="version-badge">V5</span>
+          <span id="scenario-name" class="scenario-title">FIRST BREACH</span>
+          <span class="sep">|</span>
+          <span id="tick-clock" class="mono-dim">T=0 · 0.0 sim s</span>
         </div>
 
-        <div class="phase-center">
-          <button id="btn-pause-toggle" class="phase-pill live" type="button" data-testid="pause-toggle">
+        <div class="hud-top-center">
+          <button
+            id="btn-pause-toggle"
+            class="phase-pill paused"
+            type="button"
+            data-testid="pause-toggle"
+            aria-label="Toggle pause and resume"
+          >
             <span class="phase-dot"></span>
-            <span id="phase-label">LIVE COMBAT</span>
+            <span id="phase-label">PAUSED</span>
             <kbd>SPACE</kbd>
           </button>
-          <div id="context-hint" class="context-hint hidden"></div>
+
+          <button
+            id="btn-overhead-toggle"
+            class="overhead-pill"
+            type="button"
+            data-testid="overhead-toggle"
+            aria-pressed="false"
+            title="Tap Tab to toggle 90° Tactical Overhead · Hold Tab to Quick-Peek"
+          >
+            <span id="overhead-label">48° PERSP</span>
+            <kbd>TAB</kbd>
+          </button>
+
+          <div class="speed-group" role="group" aria-label="Playback speed">
+            <button type="button" class="speed-btn" data-speed="0.25" data-testid="playback-speed-0.25" aria-pressed="false" aria-label="Playback speed 0.25x">0.25×</button>
+            <button type="button" class="speed-btn" data-speed="0.5" data-testid="playback-speed-0.5" aria-pressed="false" aria-label="Playback speed 0.5x">0.5×</button>
+            <button type="button" class="speed-btn active" data-speed="1" data-testid="playback-speed-1" aria-pressed="true" aria-label="Playback speed 1x">1×</button>
+            <button type="button" class="speed-btn" data-speed="2" data-testid="playback-speed-2" aria-pressed="false" aria-label="Playback speed 2x">2×</button>
+            <button type="button" class="speed-btn" data-speed="4" data-testid="playback-speed-4" aria-pressed="false" aria-label="Playback speed 4x">4×</button>
+          </div>
+
+          <div class="time-stack">
+            <span id="remaining-time" class="time-left">1800t · 180.0 sim s · 180.0 real s left</span>
+            <span id="time-legend" class="time-legend">10t = 1.0 sim s = 1.0 real s @1×</span>
+          </div>
         </div>
 
-        <div class="top-controls">
-          <div class="threat-pill" data-testid="threat-counter">
-            <span class="threat-lbl">HOSTILES</span>
-            <span class="threat-val" id="hostiles-count">4</span>
+        <div class="hud-top-right">
+          <div class="view-toggle" role="group" aria-label="Rendering mode">
+            <button
+              id="btn-view-3d"
+              type="button"
+              class="view-btn active"
+              data-testid="view-3d"
+              data-view="3d"
+              aria-pressed="true"
+              title="3D Tokyo Battlefield (V)"
+            >3D</button>
+            <button
+              id="btn-view-2d"
+              type="button"
+              class="view-btn"
+              data-testid="view-2d"
+              data-view="2d"
+              aria-pressed="false"
+              title="2D Tactical Overview (V)"
+            >2D</button>
           </div>
-          <button id="btn-audio" class="icon-btn" type="button" title="Toggle Audio (M)">SFX</button>
-          <button id="btn-bgm" class="icon-btn" type="button" data-testid="bgm-btn" title="Toggle Background Music">BGM</button>
-          <button id="btn-restart" class="icon-btn" type="button" data-testid="restart-btn" title="Restart (R)">RETRY</button>
+
+          <button
+            id="btn-sfx-toggle"
+            class="top-btn audio-btn on"
+            type="button"
+            data-testid="sfx-toggle"
+            aria-pressed="true"
+            title="Toggle SFX"
+          >SFX</button>
+          <button
+            id="btn-bgm-toggle"
+            class="top-btn audio-btn on"
+            type="button"
+            data-testid="bgm-toggle"
+            aria-pressed="true"
+            title="Toggle BGM"
+          >BGM</button>
+
+          <button
+            id="btn-team-auto"
+            class="top-btn team-auto-btn"
+            type="button"
+            data-testid="team-auto-toggle"
+            aria-pressed="false"
+            title="Toggle Team Auto Mode (T)"
+            aria-label="Toggle Team Auto Mode"
+          >
+            TEAM AUTO: OFF
+          </button>
+
+          <div class="autopause-wrap">
+            <button
+              id="btn-autopause-settings"
+              class="top-btn autopause-btn"
+              type="button"
+              data-testid="autopause-settings"
+              aria-expanded="false"
+              aria-controls="autopause-popover"
+              aria-label="Autopause settings"
+            >
+              AUTOPAUSE <span id="autopause-count">0/4</span>
+            </button>
+            <div id="autopause-popover" class="autopause-popover hidden" role="dialog" aria-label="Autopause settings">
+              <div class="ap-title">BROWSER AUTOPAUSE (DEFAULT OFF)</div>
+              <div class="ap-row">
+                <div class="ap-info">
+                  <span id="ap-label-dangerousCasts" class="ap-label">Dangerous enemy casts</span>
+                  <span id="ap-desc-dangerousCasts" class="ap-desc">Dash Forward Attack, Frontal Cleave Attack, Area Slam Attack, Arcing Area Bomb, Three Arcing Area Bombs</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-labelledby="ap-label-dangerousCasts" aria-describedby="ap-desc-dangerousCasts" class="ap-switch" data-ap-key="dangerousCasts" data-testid="autopause-dangerousCasts">OFF</button>
+              </div>
+              <div class="ap-row">
+                <div class="ap-info">
+                  <span id="ap-label-enemyBreak" class="ap-label">Enemy Break</span>
+                  <span id="ap-desc-enemyBreak" class="ap-desc">Pause when an enemy enters Broken</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-labelledby="ap-label-enemyBreak" aria-describedby="ap-desc-enemyBreak" class="ap-switch" data-ap-key="enemyBreak" data-testid="autopause-enemyBreak">OFF</button>
+              </div>
+              <div class="ap-row">
+                <div class="ap-info">
+                  <span id="ap-label-alliedBreak" class="ap-label">Allied Break</span>
+                  <span id="ap-desc-alliedBreak" class="ap-desc">Pause when an ally enters Broken</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-labelledby="ap-label-alliedBreak" aria-describedby="ap-desc-alliedBreak" class="ap-switch" data-ap-key="alliedBreak" data-testid="autopause-alliedBreak">OFF</button>
+              </div>
+              <div class="ap-row">
+                <div class="ap-info">
+                  <span id="ap-label-criticalHp" class="ap-label">Critical ally HP (&le;35%)</span>
+                  <span id="ap-desc-criticalHp" class="ap-desc">Pause when a living ally crosses to &le;35% HP</span>
+                </div>
+                <button type="button" role="switch" aria-checked="false" aria-labelledby="ap-label-criticalHp" aria-describedby="ap-desc-criticalHp" class="ap-switch" data-ap-key="criticalHp" data-testid="autopause-criticalHp">OFF</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="controls-wrap">
+            <button
+              id="btn-controls-toggle"
+              class="top-btn"
+              type="button"
+              data-testid="controls-toggle"
+              aria-expanded="false"
+              aria-controls="controls-popover"
+              aria-label="Toggle controls help"
+            >
+              CONTROLS
+            </button>
+            <div id="controls-popover" class="controls-popover hidden" role="dialog" aria-label="Controls help">
+              <div class="mon-section-title">CONTROLS</div>
+              <div class="ctrl-grid">
+                <span><kbd>1-9/0/-/=</kbd> Select pilot</span>
+                <span><kbd>Q / E</kbd> Aim &amp; cast skill</span>
+                <span><kbd>R-Click</kbd> Move / Focus</span>
+                <span><kbd>RMB-Drag</kbd> Free pan map</span>
+                <span><kbd>WASD</kbd> Pan · <kbd>Wheel</kbd> Zoom</span>
+                <span><kbd>, / .</kbd> or <kbd>Alt+Drag</kbd> Orbit</span>
+                <span><kbd>SPACE</kbd> Pause in place</span>
+                <span><kbd>TAB</kbd> 90° Overhead / Hold Peek</span>
+                <span><kbd>SHIFT</kbd> Queue order</span>
+                <span><kbd>F</kbd> Flank enemy</span>
+                <span><kbd>H / X</kbd> Hold / Stop</span>
+                <span><kbd>C</kbd> Cancel aura</span>
+                <span><kbd>T</kbd> Team Auto</span>
+                <span><kbd>V</kbd> Toggle 3D / 2D</span>
+                <span><kbd>[ / ]</kbd> Speed step</span>
+                <span><kbd>Home</kbd> Refit · <kbd>R</kbd> Reset</span>
+              </div>
+            </div>
+          </div>
+
+          <span id="objective-text" class="objective-pill" data-testid="objective-text">3 hostiles left</span>
+          <button id="btn-refit" class="top-btn" type="button" title="Refit Arena (Home)" aria-label="Refit arena camera">REFIT</button>
+          <button id="btn-restart" class="top-btn" type="button" data-testid="restart-btn" title="Restart Encounter (R)" aria-label="Restart encounter">RESTART</button>
         </div>
       </header>
 
-      <!-- Compact Pilot Radio Chatter (Transparent Character Cutout) -->
-      <aside id="radio-box" class="radio-box hidden" aria-live="polite">
-        <div class="radio-portrait-wrap">
-          <img id="radio-portrait" src="" alt="" />
-        </div>
-        <div class="radio-body">
-          <div class="radio-header">
-            <span id="radio-name" class="radio-name">KURUMI</span>
-            <span id="radio-callsign" class="radio-callsign">BASTION-04</span>
+      <div id="autopause-banner" class="autopause-banner hidden" role="status" aria-live="polite" data-testid="autopause-banner"></div>
+      <div id="context-hint" class="context-hint hidden"></div>
+      <div id="error-toast" class="error-toast hidden"></div>
+
+      <!-- FLOATING TOP-RIGHT TARGET INSPECTOR (Opens on Enemy/Boss/NPC click; 0px bottom dock cost) -->
+      <aside id="target-inspector" class="target-inspector hidden" data-testid="unit-inspector" aria-label="Target inspector">
+        <div class="insp-head">
+          <div class="insp-title" id="insp-title">SENTINEL</div>
+          <div class="insp-actions">
+            <button type="button" class="insp-btn" id="insp-pin" data-testid="inspector-pin">PIN</button>
+            <button type="button" class="insp-btn" id="insp-close" data-testid="inspector-close" aria-label="Close target inspector">×</button>
           </div>
-          <div id="radio-text" class="radio-text"></div>
+        </div>
+        <div class="insp-badges" id="insp-badges"></div>
+        <div class="insp-bars" id="insp-bars"></div>
+        <div class="insp-detail" id="insp-detail"></div>
+        <div class="insp-foot">
+          <span id="insp-cast" class="insp-cast"></span>
+          <button
+            id="btn-flank"
+            class="flank-mini-btn"
+            type="button"
+            data-testid="flank-button"
+            aria-label="Flank inspected enemy"
+          >Flank (F)</button>
         </div>
       </aside>
 
-      <!-- Dramatic Anime Pilot Combat Cut-In (Transparent Action Cutout) -->
-      <div id="pilot-cutin" class="pilot-cutin hidden" aria-hidden="true" data-testid="pilot-cutin">
-        <div class="cutin-ribbon">
-          <div class="cutin-speedlines"></div>
-          <img id="cutin-img" class="cutin-portrait" src="" alt="" />
-          <div class="cutin-copy">
-            <div class="cutin-meta">
-              <span id="cutin-pilot" class="cutin-pilot">KURUMI</span>
-              <span class="cutin-slash">//</span>
-              <span id="cutin-callsign" class="cutin-callsign">BASTION-04</span>
-            </div>
-            <div id="cutin-skill" class="cutin-skill">INTERCEPT RAIL</div>
-            <div id="cutin-sub" class="cutin-sub">AEGIS WALL DEPLOYED</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Bottom Squad Command Deck -->
-      <footer class="hud-bottom">
-        <div id="squad-deck" class="squad-deck" data-testid="squad-deck"></div>
+      <!-- ALWAYS-VISIBLE DYNAMIC 1-12 CHARACTER BOTTOM DOCK -->
+      <footer id="hud-bottom" class="hud-bottom">
+        <div id="squad-deck" class="squad-deck layout-4p" data-testid="squad-deck"></div>
       </footer>
+      <div id="skill-tooltip" class="skill-tooltip"></div>
 
-      <!-- Crisp, Scannable Tactical Briefing Featuring Returning Pilot Cutouts -->
-      <div id="briefing-modal" class="modal-backdrop" data-testid="briefing-modal">
-        <div class="briefing-card">
-          <div class="briefing-eyebrow">TOKYO DAYTIME INTERCEPT // REAL-TIME WITH PAUSE</div>
-          <h1 class="briefing-title">AEGIS LINE: <span>SECTOR 07</span></h1>
-          <p class="briefing-lead">
-            Hostiles have breached Minato District. Read enemy red telegraphs, hit <b>SPACE</b> to freeze time, and chain all four giant mechs into a single clean counterplay.
-          </p>
-          <div class="briefing-tactics">
-            <div class="tactic-pill" style="--pilot-accent: #ff644a">
-              <div class="tactic-portrait-stage">
-                <img src="./assets/pilots/ren.png" alt="Ren" />
-              </div>
-              <div class="tactic-k">1 · REN · BOOSTER DASH</div>
-              <div class="briefing-icon-row">
-                <img class="briefing-role-icon" src="./assets/icons/role_attack.png" alt="" aria-hidden="true" />
-                <img class="briefing-skill-icon" src="./assets/icons/skill_booster_dash.png" alt="" aria-hidden="true" />
-              </div>
-              <div class="tactic-v">Goliath's front shield is <b>immune</b>. Dash behind its glowing gold core mid-charge to <b>SHATTER</b> it.</div>
-            </div>
-            <div class="tactic-pill" style="--pilot-accent: #38e6d0">
-              <div class="tactic-portrait-stage">
-                <img src="./assets/pilots/kurumi.png" alt="Kurumi" />
-              </div>
-              <div class="tactic-k">2 · KURUMI · INTERCEPT RAIL</div>
-              <div class="briefing-icon-row">
-                <img class="briefing-role-icon" src="./assets/icons/role_defense.png" alt="" aria-hidden="true" />
-                <img class="briefing-skill-icon" src="./assets/icons/skill_intercept_rail.png" alt="" aria-hidden="true" />
-              </div>
-              <div class="tactic-v">Raises a <b>Team Shield Wall</b> and fires a disruptor shot that <b>INTERRUPTS</b> any charging enemy.</div>
-            </div>
-            <div class="tactic-pill" style="--pilot-accent: #ff6ca8">
-              <div class="tactic-portrait-stage">
-                <img src="./assets/pilots/manami.png" alt="Manami" />
-              </div>
-              <div class="tactic-k">3 · MANAMI · STARFALL EMP</div>
-              <div class="briefing-icon-row">
-                <img class="briefing-role-icon" src="./assets/icons/role_ranged.png" alt="" aria-hidden="true" />
-                <img class="briefing-skill-icon" src="./assets/icons/skill_starfall_emp.png" alt="" aria-hidden="true" />
-              </div>
-              <div class="tactic-v">Arcs over city blocks to <b>drop Goliath's shield</b> and stun nearby hostiles.</div>
-            </div>
-            <div class="tactic-pill" style="--pilot-accent: #cdb4ff">
-              <div class="tactic-portrait-stage">
-                <img src="./assets/pilots/simone.png" alt="Simone" />
-              </div>
-              <div class="tactic-k">4 · SIMONE · GRACE BLOOM</div>
-              <div class="briefing-icon-row">
-                <img class="briefing-role-icon" src="./assets/icons/role_support.png" alt="" aria-hidden="true" />
-                <img class="briefing-skill-icon" src="./assets/icons/skill_grace_bloom.png" alt="" aria-hidden="true" />
-              </div>
-              <div class="tactic-v">Drops a <b>repair field</b> that restores <b>+45 HP</b> and <b>+15 HP/s for 3s</b> to allies inside.</div>
-            </div>
-          </div>
-          <div class="briefing-actions">
-            <button id="btn-deploy" class="deploy-btn" type="button" data-testid="deploy-btn">
-              DEPLOY SQUAD <span>▶</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Victory / Defeat Screen with Tactical Rank & Pilot Lineup -->
-      <div id="outcome-modal" class="modal-backdrop hidden" data-testid="outcome-modal">
-        <div class="briefing-card outcome-card">
-          <div class="outcome-top">
-            <div>
-              <div id="outcome-eyebrow" class="briefing-eyebrow">INTERCEPT COMPLETE</div>
-              <h2 id="outcome-title" class="briefing-title">MINATO <span>SECURED</span></h2>
-              <p id="outcome-summary" class="briefing-lead"></p>
-            </div>
-            <div id="outcome-rank" class="rank-badge">S</div>
-          </div>
-          <div id="outcome-pilots" class="outcome-pilots"></div>
+      <div id="outcome-modal" class="outcome-backdrop hidden" data-testid="outcome-modal">
+        <div class="outcome-card">
+          <h2 id="outcome-title" class="outcome-title">VICTORY</h2>
+          <p id="outcome-summary" class="outcome-summary"></p>
           <div id="outcome-stats" class="outcome-stats"></div>
-          <div class="briefing-actions">
-            <button id="btn-play-again" class="deploy-btn" type="button" data-testid="play-again-btn">
-              PLAY AGAIN FOR S-RANK ↻
-            </button>
-          </div>
+          <button id="btn-play-again" class="play-again-btn" type="button" data-testid="play-again-btn">
+            PLAY AGAIN (R)
+          </button>
         </div>
       </div>
     </div>

@@ -1,0 +1,358 @@
+diff --git a/content/combat/scenario.json b/content/combat/scenario.json
+index 9283633..9d2ee9d 100644
+--- a/content/combat/scenario.json
++++ b/content/combat/scenario.json
+@@ -1,7 +1,7 @@
+ {
+-  "schemaVersion": 3,
+-  "ruleset": "tactical-v3",
+-  "id": "first_breach_v3",
++  "schemaVersion": 4,
++  "ruleset": "tactical-v4",
++  "id": "first_breach_v4",
+   "displayName": "First Breach",
+   "arena": {
+     "width": 24000,
+diff --git a/content/combat/tuning.json b/content/combat/tuning.json
+index e38b89c..3588f2e 100644
+--- a/content/combat/tuning.json
++++ b/content/combat/tuning.json
+@@ -1,6 +1,6 @@
+ {
+-  "schemaVersion": 3,
+-  "ruleset": "tactical-v3",
++  "schemaVersion": 4,
++  "ruleset": "tactical-v4",
+   "constants": {
+     "tickHz": 10,
+     "headingScale": 10000,
+@@ -37,7 +37,13 @@
+         "range": 650,
+         "intervalTicks": 36,
+         "damage": 10,
+-        "break": 3
++        "break": 3,
++        "delivery": {
++          "type": "swing",
++          "travelTicks": 1,
++          "activeTicks": 3,
++          "obstacleDamage": 10
++        }
+       },
+       "skills": {
+         "Q": "ren_back_melee",
+@@ -63,7 +69,13 @@
+         "range": 750,
+         "intervalTicks": 48,
+         "damage": 9,
+-        "break": 5
++        "break": 5,
++        "delivery": {
++          "type": "swing",
++          "travelTicks": 1,
++          "activeTicks": 3,
++          "obstacleDamage": 9
++        }
+       },
+       "skills": {
+         "Q": "kurumi_taunt",
+@@ -89,7 +101,15 @@
+         "range": 8500,
+         "intervalTicks": 40,
+         "damage": 11,
+-        "break": 3
++        "break": 3,
++        "delivery": {
++          "type": "direct",
++          "speedMmPerTick": 2200,
++          "radius": 125,
++          "filter": "all_bodies",
++          "splashRadius": 700,
++          "obstacleDamage": 11
++        }
+       },
+       "skills": {
+         "Q": "manami_ranged",
+@@ -115,13 +135,29 @@
+         "range": 7000,
+         "intervalTicks": 52,
+         "damage": 8,
+-        "break": 2
++        "break": 2,
++        "delivery": {
++          "type": "direct",
++          "speedMmPerTick": 2000,
++          "radius": 125,
++          "filter": "all_bodies",
++          "splashRadius": 700,
++          "obstacleDamage": 8
++        }
+       },
+       "autoHeal": {
+         "displayName": "Basic Auto Heal",
+         "range": 7000,
+         "heal": 12,
+-        "thresholdBps": 7000
++        "thresholdBps": 7000,
++        "delivery": {
++          "type": "direct",
++          "speedMmPerTick": 1800,
++          "radius": 125,
++          "filter": "ally_only",
++          "splashRadius": 1000,
++          "obstacleDamage": 0
++        }
+       },
+       "skills": {
+         "Q": "simone_heal",
+@@ -147,7 +183,13 @@
+         "range": 900,
+         "intervalTicks": 48,
+         "damage": 24,
+-        "break": 8
++        "break": 8,
++        "delivery": {
++          "type": "swing",
++          "travelTicks": 1,
++          "activeTicks": 3,
++          "obstacleDamage": 24
++        }
+       },
+       "skills": {
+         "Q": "sentinel_cleave",
+@@ -173,7 +215,15 @@
+         "range": 13000,
+         "intervalTicks": 72,
+         "damage": 16,
+-        "break": 4
++        "break": 4,
++        "delivery": {
++          "type": "direct",
++          "speedMmPerTick": 2000,
++          "radius": 125,
++          "filter": "all_bodies",
++          "splashRadius": 800,
++          "obstacleDamage": 16
++        }
+       },
+       "skills": {
+         "Q": "mortar_bomb",
+@@ -199,7 +249,13 @@
+         "range": 600,
+         "intervalTicks": 36,
+         "damage": 13,
+-        "break": 4
++        "break": 4,
++        "delivery": {
++          "type": "swing",
++          "travelTicks": 1,
++          "activeTicks": 3,
++          "obstacleDamage": 13
++        }
+       },
+       "skills": {
+         "Q": "hound_dash",
+@@ -226,7 +282,14 @@
+       "flankDamage": 105,
+       "flankBreak": 20,
+       "rearDamage": 165,
+-      "rearBreak": 32
++      "rearBreak": 32,
++      "delivery": {
++        "type": "lunge",
++        "stepMm": 600,
++        "travelTicks": 1,
++        "activeTicks": 3,
++        "obstacleDamage": 60
++      }
+     },
+     "ren_dash_attack": {
+       "displayName": "Dash Forward Attack",
+@@ -246,7 +309,10 @@
+       "dashStep": 175,
+       "maxDisplacement": 3500,
+       "minGap": 0,
+-      "hitRadius": 250
++      "hitRadius": 250,
++      "delivery": {
++        "type": "dash"
++      }
+     },
+     "kurumi_taunt": {
+       "displayName": "AoE Taunt Channel",
+@@ -263,7 +329,10 @@
+       "pulseTicks": [],
+       "activationThreat": 100,
+       "pulseThreat": 25,
+-      "pulseIntervalTicks": 40
++      "pulseIntervalTicks": 40,
++      "delivery": {
++        "type": "aura"
++      }
+     },
+     "kurumi_interrupt": {
+       "displayName": "Interrupt Melee Attack",
+@@ -279,7 +348,14 @@
+       "recoverTicks": 20,
+       "pulseTicks": [4],
+       "damage": 55,
+-      "break": 48
++      "break": 48,
++      "delivery": {
++        "type": "lunge",
++        "stepMm": 375,
++        "travelTicks": 1,
++        "activeTicks": 3,
++        "obstacleDamage": 55
++      }
+     },
+     "manami_ranged": {
+       "displayName": "Single Target Ranged Attack",
+@@ -295,7 +371,15 @@
+       "recoverTicks": 16,
+       "pulseTicks": [8],
+       "damage": 135,
+-      "break": 25
++      "break": 25,
++      "delivery": {
++        "type": "direct",
++        "speedMmPerTick": 2500,
++        "radius": 125,
++        "filter": "all_bodies",
++        "splashRadius": 1000,
++        "obstacleDamage": 35
++      }
+     },
+     "manami_barrage": {
+       "displayName": "Arcing Area Barrage",
+@@ -313,7 +397,11 @@
+       "damage": 42,
+       "break": 9,
+       "radius": 1800,
+-      "obstacleDamage": 35
++      "obstacleDamage": 35,
++      "delivery": {
++        "type": "arc",
++        "speedMmPerTick": 800
++      }
+     },
+     "simone_heal": {
+       "displayName": "Heal Target",
+@@ -328,7 +416,15 @@
+       "channelTicks": 16,
+       "recoverTicks": 12,
+       "pulseTicks": [4, 16],
+-      "heal": 85
++      "heal": 85,
++      "delivery": {
++        "type": "direct",
++        "speedMmPerTick": 1800,
++        "radius": 125,
++        "filter": "ally_only",
++        "splashRadius": 1250,
++        "obstacleDamage": 0
++      }
+     },
+     "simone_vulnerability": {
+       "displayName": "Increase Damage Taken",
+@@ -344,7 +440,15 @@
+       "recoverTicks": 12,
+       "pulseTicks": [4],
+       "durationTicks": 140,
+-      "magnitudeBps": 15000
++      "magnitudeBps": 15000,
++      "delivery": {
++        "type": "direct",
++        "speedMmPerTick": 2000,
++        "radius": 125,
++        "filter": "enemy_only",
++        "splashRadius": 1100,
++        "obstacleDamage": 0
++      }
+     },
+     "sentinel_cleave": {
+       "displayName": "Frontal Cleave Attack",
+@@ -362,7 +466,13 @@
+       "damage": 145,
+       "break": 40,
+       "coneDegrees": 90,
+-      "effectRange": 3000
++      "effectRange": 3000,
++      "delivery": {
++        "type": "wave",
++        "travelTicks": 2,
++        "activeTicks": 3,
++        "obstacleDamage": 45
++      }
+     },
+     "sentinel_slam": {
+       "displayName": "Area Slam Attack",
+@@ -380,7 +490,13 @@
+       "damage": 115,
+       "break": 65,
+       "radius": 2600,
+-      "minVictims": 2
++      "minVictims": 2,
++      "delivery": {
++        "type": "wave",
++        "travelTicks": 2,
++        "activeTicks": 3,
++        "obstacleDamage": 45
++      }
+     },
+     "mortar_bomb": {
+       "displayName": "Arcing Area Bomb",
+@@ -398,7 +514,11 @@
+       "damage": 160,
+       "break": 28,
+       "radius": 1700,
+-      "obstacleDamage": 45
++      "obstacleDamage": 45,
++      "delivery": {
++        "type": "arc",
++        "speedMmPerTick": 800
++      }
+     },
+     "mortar_triple": {
+       "displayName": "Three Arcing Area Bombs",
+@@ -416,7 +536,11 @@
+       "damage": 80,
+       "break": 16,
+       "radius": 1500,
+-      "obstacleDamage": 25
++      "obstacleDamage": 25,
++      "delivery": {
++        "type": "arc",
++        "speedMmPerTick": 800
++      }
+     },
+     "hound_dash": {
+       "displayName": "Dash Forward Attack",
+@@ -436,7 +560,10 @@
+       "dashStep": 250,
+       "maxDisplacement": 5000,
+       "minGap": 1200,
+-      "hitRadius": 150
++      "hitRadius": 150,
++      "delivery": {
++        "type": "dash"
++      }
+     },
+     "hound_bite": {
+       "displayName": "Melee Bite Attack",
+@@ -452,7 +579,14 @@
+       "recoverTicks": 16,
+       "pulseTicks": [4],
+       "damage": 70,
+-      "break": 22
++      "break": 22,
++      "delivery": {
++        "type": "lunge",
++        "stepMm": 300,
++        "travelTicks": 1,
++        "activeTicks": 3,
++        "obstacleDamage": 70
++      }
+     }
+   }
+ }
