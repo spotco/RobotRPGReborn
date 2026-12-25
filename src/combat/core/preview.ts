@@ -6,7 +6,7 @@ import {
   isUnitInRange,
   pointCloserThanSegment,
 } from './geometry';
-import { asciiCompare, ceilDiv, ceilSqrt, normalize } from './math';
+import { asciiCompare, ceilDiv, ceilSqrt, normalize, roundDiv } from './math';
 import { computeDashStep, getSolidBodiesForActor } from './navigation';
 import {
   collectBurstRecipients,
@@ -525,6 +525,9 @@ export function simulateCommitmentForecast(
     const brk = brokenBefore ? 0 : Math.min(victim.resources.maxBreak - victim.resources.break, effBaseBrk);
     victim.resources.hp -= dmg;
     victim.resources.break += brk;
+    if (brk > 0) {
+      victim.lastBreakDamageTick = tick;
+    }
 
     allAffectedSet.add(victim.id);
     recordEffectTick(victim.id, tick);
@@ -754,9 +757,19 @@ export function simulateCommitmentForecast(
     const n = T + stepIdx;
     const b = n + 1;
 
-    // 1. Boundary housekeeping: expire statuses due at b
+    // 1. Boundary housekeeping: expire statuses due at b, then apply break decay
+    const decayRateBps = tuning.constants.breakDecayRateBps;
+    const decayDelay = tuning.constants.breakDecayDelayTicks;
+    const decayInterval = tuning.constants.breakDecayIntervalTicks;
     for (const u of units) {
       expireStatusesAt(u, b);
+      if (decayRateBps > 0 && u.alive && u.resources.break > 0 && !isUnitBrokenAt(u, b)) {
+        const elapsed = b - u.lastBreakDamageTick;
+        if (elapsed >= decayDelay && (elapsed - decayDelay) % decayInterval === 0) {
+          const stepAmt = Math.max(1, roundDiv(u.resources.maxBreak * decayRateBps, 10000));
+          u.resources.break = Math.max(0, u.resources.break - stepAmt);
+        }
+      }
     }
 
     // 2. Movement for subject action only (dash or lunge)

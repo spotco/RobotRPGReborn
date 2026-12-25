@@ -302,6 +302,9 @@ export interface TuningConstants {
   energyRegenAmount: number;
   brokenDurationTicks: number;
   brokenDamageBps: number;
+  breakDecayDelayTicks: number;
+  breakDecayIntervalTicks: number;
+  breakDecayRateBps: number;
   coverDamageBps: number;
   directGroundHeight: number;
   arcHeight: number;
@@ -519,6 +522,7 @@ export interface UnitState {
   chaseTicks: number;
   relentlessActive: boolean;
   aegisCharges: number;
+  lastBreakDamageTick: number;
 
   targetId: string | null;
   forcedTargetId: string | null;
@@ -668,6 +672,7 @@ export type CombatEventType =
   | 'status_expired'
   | 'break_start'
   | 'break_end'
+  | 'break_decay'
   | 'obstacle_damage'
   | 'obstacle_destroyed'
   | 'death'

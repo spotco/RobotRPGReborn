@@ -614,17 +614,6 @@ export class CombatBrowserController {
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el.isContentEditable;
   }
 
-  private isInteractiveControlTarget(el: EventTarget | null): boolean {
-    if (!(el instanceof Element)) return false;
-    if (el === this.view.getCanvas()) return false;
-    if (this.isPopoverTarget(el)) return true;
-    return (
-      el.closest(
-        'button, input, textarea, select, a, [role="switch"], [role="button"], [tabindex]:not([tabindex="-1"]), [contenteditable="true"], #target-inspector, #hud-top, #hud-bottom, #autopause-banner'
-      ) !== null
-    );
-  }
-
   private isCombatFocusTarget(el: EventTarget | null): boolean {
     return (
       el === null ||
@@ -1485,6 +1474,7 @@ export class CombatBrowserController {
       () => {
         this.keysHeld.clear();
         this.suppressedPanKeys.clear();
+        this.tabDownAt = 0;
         this.shiftHeld = false;
         this.dragMode = 'none';
         if (document.hidden && !this.playbackClock.isPaused()) {
@@ -1501,6 +1491,7 @@ export class CombatBrowserController {
       () => {
         this.keysHeld.clear();
         this.suppressedPanKeys.clear();
+        this.tabDownAt = 0;
         this.shiftHeld = false;
         this.dragMode = 'none';
       },
@@ -1733,6 +1724,19 @@ export class CombatBrowserController {
       { signal: sig }
     );
 
+    // Release focus from mouse-clicked buttons so Space never re-triggers them
+    document.addEventListener(
+      'click',
+      (e) => {
+        if (e.detail === 0) return;
+        const btn = e.target instanceof Element ? e.target.closest('button') : null;
+        if (btn instanceof HTMLButtonElement) {
+          btn.blur();
+        }
+      },
+      { signal: sig }
+    );
+
     window.addEventListener(
       'keydown',
       (e) => {
@@ -1744,14 +1748,25 @@ export class CombatBrowserController {
           }
         }
         const targetEl = e.target as HTMLElement | null;
+        const targetElem = e.target instanceof Element ? e.target : null;
         const inPopover = this.isPopoverTarget(targetEl);
         const isEditable = this.isEditableTarget(targetEl);
-        const isInteractive = this.isInteractiveControlTarget(targetEl);
+        const buttonEl = targetElem?.closest('button, [role="button"]') as HTMLElement | null;
         const isCombatFocus = this.isCombatFocusTarget(targetEl);
 
         const key = e.key;
         const lower = key.toLowerCase();
         const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
+
+        // Never let Space activate a focused button (even inside popovers)
+        if ((key === ' ' || e.code === 'Space') && buttonEl) {
+          e.preventDefault();
+          if (!inPopover && !e.repeat && !hasModifier) {
+            buttonEl.blur();
+            this.togglePause();
+          }
+          return;
+        }
 
         if (key === 'Escape') {
           if (this.autopausePopoverOpen) {
@@ -1804,8 +1819,7 @@ export class CombatBrowserController {
         }
 
         // SPACE: Pause-in-Place (0ms, 0°, 0px camera motion!)
-        if (key === ' ') {
-          if (!isCombatFocus || isInteractive) return;
+        if (key === ' ' || e.code === 'Space') {
           e.preventDefault();
           if (e.repeat || hasModifier) return;
           this.togglePause();
@@ -1920,11 +1934,14 @@ export class CombatBrowserController {
     window.addEventListener(
       'keyup',
       (e) => {
+        if ((e.key === ' ' || e.code === 'Space') && e.target instanceof Element && e.target.closest('button, [role="button"]')) {
+          e.preventDefault();
+        }
         if (e.key === 'Tab' && this.tabDownAt > 0) {
           const heldMs = performance.now() - this.tabDownAt;
           this.tabDownAt = 0;
-          // Hold >220ms = Momentary Quick-Peek -> return smoothly to previous angle on release!
-          if (heldMs > 220 && this.viewMode === '3d' && this.view.setOverhead) {
+          // Hold >180ms = Momentary Quick-Peek -> smoothly animate back over 100ms on release!
+          if (heldMs > 180 && this.viewMode === '3d' && this.view.setOverhead) {
             this.setOverhead(this.tabPrevOverhead, false);
           }
         }

@@ -1001,6 +1001,15 @@ test('T32 — Automatic support triage heals lowest HP% ally via ally_only proje
       ally_simone: { x: 4000, z: 5000 },
     },
     enemies: [{ id: 'enemy_sentinel', unit: 'sentinel', x: 9000, z: 5000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      t.units.simone.autoHeal = {
+        displayName: 'Basic Triage Pulse',
+        range: 5000,
+        heal: 12,
+        thresholdBps: 8000,
+        delivery: { type: 'direct', speedMmPerTick: 1800, radius: 125, filter: 'ally_only', splashRadius: 1000, obstacleDamage: 0 },
+      };
+    },
   });
   const engine = createCombat(tuning, scenario);
   engine.step(); // tick 1: autoHeal projectile launches
@@ -1274,6 +1283,13 @@ test('T44 — Full simultaneous targeting & visual audit from pure Observation',
       t.skills.sentinel_slam.initialReadyTick = 500;
       t.skills.mortar_bomb.initialReadyTick = 0;
       t.skills.mortar_triple.initialReadyTick = 500;
+      t.units.simone.autoHeal = {
+        displayName: 'Basic Triage Pulse',
+        range: 5000,
+        heal: 12,
+        thresholdBps: 8000,
+        delivery: { type: 'direct', speedMmPerTick: 1800, radius: 125, filter: 'ally_only', splashRadius: 1000, obstacleDamage: 0 },
+      };
     },
   });
   const engine = createCombat(tuning, scenario);

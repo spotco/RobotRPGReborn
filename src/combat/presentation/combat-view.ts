@@ -65,9 +65,14 @@ const COLORS = {
   gridMajor: 'rgba(130, 165, 205, 0.16)',
   arenaBorder: '#4f6d8c',
   ally: '#58B9FF',
+  playerMove: '#3EF0C8',
+  playerAttack: '#60A5FF',
+  playerAttackSkill: '#4890FF',
   allyBrokenFill: '#2a5f8a',
   selectedRing: '#FFFFFF',
-  enemy: '#FF665F',
+  enemy: '#FF5852',
+  enemyMove: '#FF5852',
+  enemyAttack: '#FF5852',
   enemyBrokenFill: '#7f3330',
   hp: '#55D68B',
   energy: '#53BFFF',
@@ -75,7 +80,7 @@ const COLORS = {
   broken: '#FFE16B',
   heal: '#68EFAD',
   vulnerable: '#D886FF',
-  danger: '#FF4B55',
+  danger: '#FF3B47',
   allyArea: '#55DFFF',
   taunt: '#FFCA58',
   lowObstacle: '#778391',
@@ -1105,13 +1110,24 @@ export class TopDownCombatView implements ICombatView {
       const isInspected = u.id === state.inspectedUnitId;
       const isRelevant = !aimRelevant || aimRelevant.has(u.id);
 
-      if (mode === 'live' && !isSelected && !isInspected) continue;
-
       if (u.currentPath.length >= 2) {
+        const moveColor = u.team === 'ally' ? COLORS.playerMove : COLORS.enemyMove;
         ctx.save();
-        ctx.globalAlpha = mode === 'aiming' && !isRelevant ? 0.3 : isSelected ? 0.92 : 0.55;
-        ctx.strokeStyle = u.team === 'ally' ? COLORS.ally : COLORS.enemy;
-        ctx.lineWidth = isSelected ? 2 : 1.3;
+        ctx.globalAlpha =
+          mode === 'aiming' && !isRelevant
+            ? 0.25
+            : isSelected || isInspected
+              ? 0.94
+              : mode === 'paused'
+                ? u.team === 'ally'
+                  ? 0.86
+                  : 0.78
+                : u.team === 'ally'
+                  ? 0.76
+                  : 0.58;
+        ctx.strokeStyle = moveColor;
+        ctx.lineWidth = isSelected ? 2.2 : isInspected ? 1.9 : 1.6;
+        ctx.setLineDash([7, 5]);
         ctx.beginPath();
         u.currentPath.forEach((wp, idx) => {
           const sp = this.worldToScreen(wp.x, wp.z);
@@ -1119,12 +1135,13 @@ export class TopDownCombatView implements ICombatView {
           else ctx.lineTo(sp.x, sp.y);
         });
         ctx.stroke();
+        ctx.setLineDash([]);
         const end = u.currentPath[u.currentPath.length - 1];
         const ep = this.worldToScreen(end.x, end.z);
-        ctx.strokeStyle = u.team === 'ally' ? COLORS.ally : COLORS.enemy;
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = moveColor;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
-        ctx.arc(ep.x, ep.y, isSelected ? 4 : 3, 0, Math.PI * 2);
+        ctx.arc(ep.x, ep.y, isSelected ? 4.5 : 3.2, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -1135,7 +1152,7 @@ export class TopDownCombatView implements ICombatView {
         u.queue.forEach((qCmd, qIdx) => {
           const raw = qCmd.kind === 'queue' ? qCmd.command : qCmd;
           let dest: Vec2 | null = null;
-          let color = COLORS.ally;
+          let color = COLORS.playerMove;
           let isUnitOrSelf = false;
           let targetBodyR = 0;
           let linkedGlyph = '';
@@ -1143,6 +1160,7 @@ export class TopDownCombatView implements ICombatView {
 
           if (raw.kind === 'move') {
             dest = raw.pos;
+            color = COLORS.playerMove;
             summaryAction = `MOVE (${formatMm(raw.pos.x)},${formatMm(raw.pos.z)})`;
           } else if (raw.kind === 'focus' || raw.kind === 'flank' || raw.kind === 'kite') {
             const tgt = byId.get(raw.targetId);
@@ -1153,9 +1171,9 @@ export class TopDownCombatView implements ICombatView {
               linkedGlyph = unitGlyph(tgt);
               summaryAction = `${raw.kind.toUpperCase()} ${tgt.displayName}`;
             }
-            color = '#ffd166';
+            color = COLORS.playerAttack;
           } else if (raw.kind === 'cast') {
-            color = COLORS.allyArea;
+            color = COLORS.playerAttackSkill;
             if (raw.target.kind === 'point') {
               dest = raw.target.pos;
               summaryAction = `CAST ${raw.slot} (${formatMm(raw.target.pos.x)},${formatMm(raw.target.pos.z)})`;
@@ -3834,6 +3852,7 @@ export class TopDownCombatView implements ICombatView {
         edge.toId === state.selectedActorId ||
         edge.fromId === state.inspectedUnitId ||
         edge.toId === state.inspectedUnitId ||
+        edge.kind === 'focus' ||
         edge.kind === 'forcedAggro' ||
         edge.kind === 'skill';
       if (mode === 'live' && !involved) return false;
@@ -3973,23 +3992,23 @@ export class TopDownCombatView implements ICombatView {
         ctx.save();
         ctx.globalAlpha = alpha;
 
-        let color = COLORS.ally;
-        let width = 1.5;
+        let color = COLORS.playerAttack;
+        let width = 1.7;
         let dash: number[] = [];
 
         if (edge.kind === 'auto') {
-          color = fromU.team === 'ally' ? COLORS.ally : COLORS.enemy;
-          width = 1.5;
+          color = fromU.team === 'ally' ? COLORS.playerAttack : COLORS.enemyAttack;
+          width = 1.7;
         } else if (edge.kind === 'heal') {
           color = COLORS.heal;
           width = 2;
         } else if (edge.kind === 'focus') {
-          color = COLORS.ally;
-          width = 2;
+          color = COLORS.playerAttack;
+          width = 2.2;
           dash = [7, 5];
         } else if (edge.kind === 'aggro') {
-          color = COLORS.enemy;
-          width = 1.8;
+          color = COLORS.enemyAttack;
+          width = 1.9;
           dash = [6, 5];
         } else if (edge.kind === 'forcedAggro') {
           ctx.strokeStyle = COLORS.danger;
@@ -4002,7 +4021,12 @@ export class TopDownCombatView implements ICombatView {
           width = 3.2;
           dash = [8, 8];
         } else if (edge.kind === 'skill') {
-          color = fromU.team === 'ally' ? COLORS.allyArea : COLORS.danger;
+          color =
+            fromU.team === 'ally'
+              ? toU.team === 'ally'
+                ? COLORS.heal
+                : COLORS.playerAttackSkill
+              : COLORS.danger;
           width = 3.0;
         } else if (edge.kind === 'taunt') {
           color = COLORS.taunt;

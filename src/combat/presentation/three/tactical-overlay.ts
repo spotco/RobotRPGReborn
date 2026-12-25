@@ -46,14 +46,19 @@ const OVERLAY_COLORS = {
   textPrimary: '#F4F8FF',
   textSecondary: '#C5D7EA',
   ally: '#65C7FF',
-  enemy: '#FF8178',
+  playerMove: '#3EF0C8',
+  playerAttack: '#60A5FF',
+  playerAttackSkill: '#4890FF',
+  enemy: '#FF5852',
+  enemyMove: '#FF5852',
+  enemyAttack: '#FF5852',
   hp: '#55D68B',
   energy: '#53BFFF',
   breakBar: '#FFB84D',
   broken: '#FFE16B',
-  heal: '#70F0B3',
+  heal: '#68EFAD',
   vuln: '#D886FF',
-  danger: '#FF4B55',
+  danger: '#FF3B47',
   aegis: '#FFD56A',
   selected: '#FFFFFF',
 };
@@ -738,6 +743,17 @@ export class TacticalOverlay {
       }
     }
 
+    // 1.5. Render crisp dark-haloed movement paths (Player Move: mint-aqua, Enemy Move: crimson-red)
+    this.drawMovementPaths(
+      ctx,
+      living,
+      camera,
+      mode,
+      state.selectedActorId,
+      state.inspectedUnitId,
+      aimRelevant
+    );
+
     // 2. Render canonical targeting edges (parallel offsets, rim-port fan-out, coincident loops)
     this.drawTargetingEdges(
       ctx,
@@ -1113,7 +1129,16 @@ export class TacticalOverlay {
           const fromScr = camera.worldToScreen(prevWorld.x, prevWorld.z, 40);
           const toScr = camera.worldToScreen(destWorld.x, destWorld.z, 40);
           if (Math.hypot(toScr.x - fromScr.x, toScr.y - fromScr.y) > 4) {
-            queueRouteSegments.push({ from: fromScr, to: toScr, color: OVERLAY_COLORS.aegis });
+            const rawCmd = qCmd.kind === 'queue' ? qCmd.command : qCmd;
+            const segColor =
+              rawCmd.kind === 'move'
+                ? OVERLAY_COLORS.playerMove
+                : rawCmd.kind === 'focus' || rawCmd.kind === 'flank' || rawCmd.kind === 'kite'
+                  ? OVERLAY_COLORS.playerAttack
+                  : rawCmd.kind === 'cast'
+                    ? OVERLAY_COLORS.playerAttackSkill
+                    : OVERLAY_COLORS.aegis;
+            queueRouteSegments.push({ from: fromScr, to: toScr, color: segColor });
           }
           const text = `Q${idx + 1} ${info.tag}`;
           ctx.font = `700 10px ${FONT_MONO}`;
@@ -1478,6 +1503,82 @@ export class TacticalOverlay {
    * parallel offsets, incoming rim-port fan-out, coincident-center loops,
    * and canonical descending priority painted reverse so highest priority paints last.
    */
+  private drawMovementPaths(
+    ctx: CanvasRenderingContext2D,
+    living: ReadonlyArray<UnitObservation>,
+    camera: TacticalCamera,
+    mode: DisclosureMode,
+    selectedActorId: string,
+    inspectedUnitId: string | null,
+    aimRelevant: Set<string> | null
+  ): void {
+    for (const u of living) {
+      if (u.currentPath.length < 2) continue;
+      const isSelected = u.id === selectedActorId;
+      const isInspected = u.id === inspectedUnitId;
+      const isRelevant = !aimRelevant || aimRelevant.has(u.id);
+
+      const color = u.team === 'ally' ? OVERLAY_COLORS.playerMove : OVERLAY_COLORS.enemyMove;
+      const width = isSelected ? 2.4 : isInspected ? 2.1 : u.team === 'ally' ? 1.85 : 1.7;
+      const alpha =
+        mode === 'aiming' && !isRelevant
+          ? 0.25
+          : isSelected || isInspected
+            ? 0.95
+            : mode === 'paused'
+              ? u.team === 'ally'
+                ? 0.88
+                : 0.82
+              : u.team === 'ally'
+                ? 0.78
+                : 0.62;
+
+      const pts = u.currentPath.map((pt) => camera.worldToScreen(pt.x, pt.z, 55));
+      if (pts.length < 2) continue;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      // Dark contrast backing halo for bright daytime Tokyo asphalt
+      ctx.strokeStyle = 'rgba(4, 10, 18, 0.86)';
+      ctx.lineWidth = width + 2.0;
+      ctx.setLineDash([8, 5]);
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+        else ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.stroke();
+
+      // Primary colored dashed movement path
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (let i = 0; i < pts.length; i++) {
+        if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+        else ctx.lineTo(pts[i].x, pts[i].y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Destination waypoint dot
+      const end = pts[pts.length - 1];
+      const dotR = isSelected ? 4.2 : 3.2;
+      ctx.fillStyle = 'rgba(4, 10, 18, 0.9)';
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, dotR + 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(end.x, end.y, dotR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+  }
+
   private drawTargetingEdges(
     ctx: CanvasRenderingContext2D,
     obs: Observation,
@@ -1509,6 +1610,7 @@ export class TacticalOverlay {
         edge.toId === selectedActorId ||
         edge.fromId === inspectedUnitId ||
         edge.toId === inspectedUnitId ||
+        edge.kind === 'focus' ||
         edge.kind === 'forcedAggro' ||
         edge.kind === 'skill';
       if (mode === 'live' && !involved) return false;
@@ -1624,30 +1726,35 @@ export class TacticalOverlay {
         const ex = p2.x + Math.cos(arrAng) * rTo;
         const ey = p2.y + Math.sin(arrAng) * rTo;
 
-        let color = OVERLAY_COLORS.ally;
+        let color = OVERLAY_COLORS.playerAttack;
         let width = 1.6;
         let dash: number[] = [];
 
         if (edge.kind === 'auto') {
-          color = fromU.team === 'ally' ? OVERLAY_COLORS.ally : OVERLAY_COLORS.enemy;
-          width = 1.5;
+          color = fromU.team === 'ally' ? OVERLAY_COLORS.playerAttack : OVERLAY_COLORS.enemyAttack;
+          width = 1.7;
         } else if (edge.kind === 'heal') {
           color = OVERLAY_COLORS.heal;
           width = 2.0;
         } else if (edge.kind === 'focus') {
-          color = OVERLAY_COLORS.ally;
-          width = 2.1;
+          color = OVERLAY_COLORS.playerAttack;
+          width = 2.2;
           dash = [7, 5];
         } else if (edge.kind === 'aggro') {
-          color = OVERLAY_COLORS.enemy;
-          width = 1.8;
+          color = OVERLAY_COLORS.enemyAttack;
+          width = 1.9;
           dash = [6, 5];
         } else if (edge.kind === 'forcedAggro') {
           color = OVERLAY_COLORS.aegis;
           width = 3.0;
           dash = [8, 6];
         } else if (edge.kind === 'skill') {
-          color = fromU.team === 'ally' ? '#55DFFF' : OVERLAY_COLORS.danger;
+          color =
+            fromU.team === 'ally'
+              ? toU.team === 'ally'
+                ? OVERLAY_COLORS.heal
+                : OVERLAY_COLORS.playerAttackSkill
+              : OVERLAY_COLORS.danger;
           width = 2.8;
         } else if (edge.kind === 'taunt') {
           color = OVERLAY_COLORS.aegis;
@@ -1657,13 +1764,18 @@ export class TacticalOverlay {
 
         ctx.save();
         ctx.globalAlpha = alpha;
-        // High-contrast dark backing halo for bright daytime asphalt
+        ctx.lineCap = 'round';
+        // High-contrast dark backing halo for bright daytime asphalt (match dash pattern except solid forcedAggro)
         ctx.strokeStyle = 'rgba(4, 10, 18, 0.85)';
-        ctx.lineWidth = width + 1.8;
+        ctx.lineWidth = width + 2.0;
+        if (edge.kind !== 'forcedAggro' && dash.length > 0) {
+          ctx.setLineDash(dash);
+        }
         ctx.beginPath();
         ctx.moveTo(sx, sy);
         ctx.lineTo(ex, ey);
         ctx.stroke();
+        ctx.setLineDash([]);
 
         if (edge.kind === 'forcedAggro') {
           ctx.strokeStyle = OVERLAY_COLORS.danger;

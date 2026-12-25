@@ -489,25 +489,15 @@ export class TelegraphRenderer {
         )
       );
 
-      // Movement path (selected/inspected in live; all living units in paused)
-      if (u.currentPath.length >= 2 && (mode === 'paused' || isSelected || isInspected)) {
-        const pathPts = u.currentPath.map((pt) => toThree(pt.x, pt.z, 55, arena));
-        const pathLine = new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints(pathPts),
-          new THREE.LineDashedMaterial({
-            color: u.team === 'ally' ? 0x65c7ff : 0xff8178,
-            dashSize: 0.35,
-            gapSize: 0.22,
-            transparent: true,
-            opacity: mode === 'paused' ? 0.88 : 0.7,
-          })
-        );
-        pathLine.computeLineDistances();
-        this.root.add(pathLine);
-
+      // Movement destination ground ring (crisp dark-haloed path lines render in TacticalOverlay2D)
+      if (
+        u.currentPath.length >= 2 &&
+        (mode === 'paused' || u.team === 'ally' || isSelected || isInspected || mode === 'live')
+      ) {
         const dest = u.currentPath[u.currentPath.length - 1];
         const d3 = toThreeXZ(dest.x, dest.z, arena);
-        this.addOutlineCircle(d3.x, d3.z, 0.22, u.team === 'ally' ? 0x65c7ff : 0xff8178, 0.048, 0.22, false);
+        const destColor = u.team === 'ally' ? 0x3ef0c8 : 0xff5852;
+        this.addOutlineCircle(d3.x, d3.z, isSelected ? 0.28 : 0.22, destColor, 0.048, isSelected ? 0.28 : 0.18, false);
       }
 
       // 2. Active Aegis Bulwark aura (directional 120° shield wall + pulse/taunt cones)

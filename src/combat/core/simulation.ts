@@ -223,6 +223,7 @@ function cloneUnitState(u: UnitState): UnitState {
     chaseTicks: u.chaseTicks,
     relentlessActive: u.relentlessActive,
     aegisCharges: u.aegisCharges,
+    lastBreakDamageTick: u.lastBreakDamageTick,
     targetId: u.targetId,
     forcedTargetId: u.forcedTargetId,
     basicAction: u.basicAction,
@@ -475,6 +476,7 @@ export class CombatSimulation implements CombatEngine {
         chaseTicks: 0,
         relentlessActive: false,
         aegisCharges: 0,
+        lastBreakDamageTick: 0,
         targetId: null,
         forcedTargetId: null,
         basicAction: null,
@@ -3201,6 +3203,9 @@ export class CombatSimulation implements CombatEngine {
 
     victim.resources.hp -= appliedDamage;
     victim.resources.break += appliedBreak;
+    if (appliedBreak > 0) {
+      victim.lastBreakDamageTick = tick;
+    }
 
     const aMetrics = this.state.metrics.units[attacker.id];
     const vMetrics = this.state.metrics.units[victim.id];
@@ -5171,23 +5176,52 @@ export class CombatSimulation implements CombatEngine {
     }
 
     const regenDue = newTick % this.tuning.constants.energyRegenInterval === 0;
-    if (!regenDue) return;
-    const regenAmt = this.tuning.constants.energyRegenAmount;
-    for (const u of this.state.units) {
-      if (!u.alive) continue;
-      if (u.resources.energy < u.resources.maxEnergy) {
-        const gained = Math.min(u.resources.maxEnergy - u.resources.energy, regenAmt);
-        u.resources.energy += gained;
-        this.emit(
-          newTick,
-          'energy_regen',
-          {
-            actorId: u.id,
-            amount: gained,
-            energyAfter: u.resources.energy,
-          },
-          collector
-        );
+    if (regenDue) {
+      const regenAmt = this.tuning.constants.energyRegenAmount;
+      for (const u of this.state.units) {
+        if (!u.alive) continue;
+        if (u.resources.energy < u.resources.maxEnergy) {
+          const gained = Math.min(u.resources.maxEnergy - u.resources.energy, regenAmt);
+          u.resources.energy += gained;
+          this.emit(
+            newTick,
+            'energy_regen',
+            {
+              actorId: u.id,
+              amount: gained,
+              energyAfter: u.resources.energy,
+            },
+            collector
+          );
+        }
+      }
+    }
+
+    const decayRateBps = this.tuning.constants.breakDecayRateBps;
+    if (decayRateBps > 0) {
+      const decayDelay = this.tuning.constants.breakDecayDelayTicks;
+      const decayInterval = this.tuning.constants.breakDecayIntervalTicks;
+      for (const u of this.state.units) {
+        if (!u.alive || u.resources.break <= 0) continue;
+        if (isUnitBrokenAt(u, newTick)) continue;
+        const elapsed = newTick - u.lastBreakDamageTick;
+        if (elapsed < decayDelay || (elapsed - decayDelay) % decayInterval !== 0) continue;
+        const stepAmt = Math.max(1, roundDiv(u.resources.maxBreak * decayRateBps, 10000));
+        const decayed = Math.min(u.resources.break, stepAmt);
+        if (decayed > 0) {
+          u.resources.break -= decayed;
+          this.emit(
+            newTick,
+            'break_decay',
+            {
+              actorId: u.id,
+              targetId: u.id,
+              amount: decayed,
+              breakAfter: u.resources.break,
+            },
+            collector
+          );
+        }
       }
     }
   }

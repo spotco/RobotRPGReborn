@@ -596,6 +596,9 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     'energyRegenAmount',
     'brokenDurationTicks',
     'brokenDamageBps',
+    'breakDecayDelayTicks',
+    'breakDecayIntervalTicks',
+    'breakDecayRateBps',
     'coverDamageBps',
     'directGroundHeight',
     'arcHeight',
@@ -638,6 +641,9 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     checkIntRange(c.energyRegenAmount, 1, 1000, '/constants/energyRegenAmount', issues);
     checkIntRange(c.brokenDurationTicks, 1, 6000, '/constants/brokenDurationTicks', issues);
     checkIntRange(c.brokenDamageBps, 1, 50000, '/constants/brokenDamageBps', issues);
+    checkIntRange(c.breakDecayDelayTicks, 0, 6000, '/constants/breakDecayDelayTicks', issues);
+    checkIntRange(c.breakDecayIntervalTicks, 1, 6000, '/constants/breakDecayIntervalTicks', issues);
+    checkIntRange(c.breakDecayRateBps, 0, 10000, '/constants/breakDecayRateBps', issues);
     checkIntRange(c.coverDamageBps, 1, 50000, '/constants/coverDamageBps', issues);
     if (checkIntRange(c.directGroundHeight, 0, 20000, '/constants/directGroundHeight', issues)) {
       directGroundHeight = c.directGroundHeight as number;

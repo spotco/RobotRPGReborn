@@ -121,6 +121,7 @@ const VALID_EVENT_TYPES = new Set<string>([
   'status_expired',
   'break_start',
   'break_end',
+  'break_decay',
   'obstacle_damage',
   'obstacle_destroyed',
   'death',

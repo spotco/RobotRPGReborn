@@ -707,3 +707,159 @@ test('V5-09 — Kurumi wide 150° shallow knockback cone autoattack (unaffected 
   assert.equal(autoHeals.length, 0, 'Simone must perform zero auto-heals');
   assert.ok(simoneShots.length >= 2, 'Simone must keep firing her ranged autoattack even while ally is wounded');
 });
+
+// ==================== V5-10: Deterministic Break Decay (Grace Delay, Zero-Break Non-Reset, Clamp, Broken Guard & Replay) ====================
+
+test('V5-10 — Break decay: post-hit grace delay, 0-break non-reset, exact integer rate, clamp at 0, broken guard & replay determinism', () => {
+  const baseScen = cloneScenario();
+  // 1. Validation bounds on breakDecay constants
+  assert.equal(validateContent(cloneTuning((x) => { x.constants.breakDecayDelayTicks = -1; }), baseScen).ok, false);
+  assert.equal(validateContent(cloneTuning((x) => { x.constants.breakDecayIntervalTicks = 0; }), baseScen).ok, false);
+  assert.equal(validateContent(cloneTuning((x) => { x.constants.breakDecayRateBps = -1; }), baseScen).ok, false);
+  assert.equal(validateContent(cloneTuning((x) => { x.constants.breakDecayRateBps = 10001; }), baseScen).ok, false);
+  assert.equal(validateContent(cloneTuning((x) => { x.constants.breakDecayRateBps = 0; }), baseScen).ok, true);
+
+  // 2. Grace delay (60t) + 0-break hit does NOT reset delay + exact proportional integer decay + clamp at 0
+  // Kurumi (maxBreak=160 -> roundDiv(160*300,10000)=5/s) & Hound (maxBreak=90 -> roundDiv(90*300,10000)=3/s)
+  const { tuning: tDec, scenario: sDec } = makeFixture({
+    allies: {
+      ally_kurumi: { x: 6000, z: 4000, startBreak: 12 },
+      ally_manami: { x: 3000, z: 8000 },
+    },
+    enemies: [
+      { id: 'enemy_h', unit: 'hound', x: 9000, z: 8000, facing: { x: -10000, z: 0 }, startBreak: 20 },
+    ],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.hound.speed = 1;
+      t.units.hound.auto.range = 0;
+      t.units.kurumi.auto.range = 0;
+      // Manami hits enemy_h with 0-break autos — must NOT reset enemy_h's break decay delay!
+      t.units.manami.auto.damage = 1;
+      t.units.manami.auto.break = 0;
+      t.units.manami.auto.knockbackMm = 0;
+      t.units.manami.auto.intervalTicks = 20;
+    },
+  });
+  const eDec = createCombat(tDec, sDec);
+  eDec.advance(59); // T=59: still inside 60t grace delay -> zero decay!
+  assert.equal(eDec.observe().units.find((u) => u.id === 'ally_kurumi')!.resources.break, 12);
+  assert.equal(eDec.observe().units.find((u) => u.id === 'enemy_h')!.resources.break, 20);
+  // Confirm Manami actually landed 0-break hits during grace without resetting enemy_h's timer!
+  const zeroBrkHits = eDec.getAllEvents().filter((e) => e.type === 'hit' && e.targetId === 'enemy_h' && e.breakDamage === 0);
+  assert.ok(zeroBrkHits.length >= 2, 'Manami should have landed 0-break hits during grace');
+
+  // T=60: first decay fires! Kurumi 12 -> 7 (-5), Hound 20 -> 17 (-3)
+  eDec.step();
+  assert.equal(eDec.observe().units.find((u) => u.id === 'ally_kurumi')!.resources.break, 7);
+  assert.equal(eDec.observe().units.find((u) => u.id === 'enemy_h')!.resources.break, 17);
+
+  // T=69: mid-interval -> still 7 and 17
+  eDec.advance(9);
+  assert.equal(eDec.observe().units.find((u) => u.id === 'ally_kurumi')!.resources.break, 7);
+  assert.equal(eDec.observe().units.find((u) => u.id === 'enemy_h')!.resources.break, 17);
+
+  // T=70: second decay! Kurumi 7 -> 2 (-5), Hound 17 -> 14 (-3)
+  eDec.step();
+  assert.equal(eDec.observe().units.find((u) => u.id === 'ally_kurumi')!.resources.break, 2);
+  assert.equal(eDec.observe().units.find((u) => u.id === 'enemy_h')!.resources.break, 14);
+
+  // T=80: Kurumi clamps cleanly 2 -> 0 (amount=2), Hound 14 -> 11 (-3)
+  eDec.advance(10);
+  assert.equal(eDec.observe().units.find((u) => u.id === 'ally_kurumi')!.resources.break, 0);
+  assert.equal(eDec.observe().units.find((u) => u.id === 'enemy_h')!.resources.break, 11);
+
+  // T=100: Kurumi stays at 0 with NO extra break_decay events after T=80
+  eDec.advance(20);
+  const kDecays = eDec.getAllEvents().filter((e) => e.type === 'break_decay' && e.targetId === 'ally_kurumi');
+  assert.deepEqual(
+    kDecays.map((e) => ({ tick: e.tick, amount: e.amount, breakAfter: e.breakAfter })),
+    [
+      { tick: 60, amount: 5, breakAfter: 7 },
+      { tick: 70, amount: 5, breakAfter: 2 },
+      { tick: 80, amount: 2, breakAfter: 0 },
+    ]
+  );
+
+  // 3. Actual break damage (>0) resets the 60-tick grace delay cleanly
+  const { tuning: tRst, scenario: sRst } = makeFixture({
+    allies: { ally_manami: { x: 4000, z: 8000 } },
+    enemies: [{ id: 'enemy_s', unit: 'sentinel', x: 8000, z: 8000, facing: { x: -10000, z: 0 }, startBreak: 50 }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.sentinel.speed = 1;
+      t.units.sentinel.auto.range = 0;
+      t.units.manami.auto.intervalTicks = 200; // fires once at T=1, lands ~T=3 (+3 BRK -> 53)
+      t.units.manami.auto.damage = 1;
+      t.units.manami.auto.break = 3;
+      t.units.manami.auto.knockbackMm = 0;
+    },
+  });
+  const eRst = createCombat(tRst, sRst);
+  eRst.advance(10);
+  const hitEv = eRst.getAllEvents().find((e) => e.type === 'hit' && e.targetId === 'enemy_s')!;
+  assert.ok(hitEv && hitEv.breakDamage === 3);
+  const hitTick = hitEv.tick;
+  assert.equal(eRst.observe().units.find((u) => u.id === 'enemy_s')!.lastBreakDamageTick, hitTick);
+  // Advance to hitTick + 59 -> STILL 53 (no decay yet!)
+  eRst.advance(hitTick + 59 - eRst.observe().tick);
+  assert.equal(eRst.observe().units.find((u) => u.id === 'enemy_s')!.resources.break, 53);
+  // Advance 1 tick to hitTick + 60 -> Sentinel (maxBreak=180 -> 5/s) decays 53 -> 48!
+  eRst.step();
+  assert.equal(eRst.observe().units.find((u) => u.id === 'enemy_s')!.resources.break, 48);
+
+  // 4. While BROKEN, break meter must NOT decay — remains at maxBreak for full 100t, then resets to 0 on break_end
+  const { tuning: tBrk, scenario: sBrk } = makeFixture({
+    allies: { ally_manami: { x: 4000, z: 8000 } },
+    enemies: [{ id: 'enemy_h', unit: 'hound', x: 8000, z: 8000, facing: { x: -10000, z: 0 }, startBreak: 88 }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.hound.speed = 1;
+      t.units.hound.auto.range = 0;
+      t.units.manami.auto.intervalTicks = 500;
+      t.units.manami.auto.damage = 1;
+      t.units.manami.auto.break = 5;
+      t.units.manami.auto.knockbackMm = 0;
+    },
+  });
+  const eBrk = createCombat(tBrk, sBrk);
+  eBrk.advance(10);
+  const brkStart = eBrk.getAllEvents().find((e) => e.type === 'break_start' && e.targetId === 'enemy_h')!;
+  assert.ok(brkStart, 'Hound must break from initial shot');
+  // Advance 80 ticks into the 100-tick broken window (> 60t grace delay!) -> MUST still be 90/90 with 0 break_decay events!
+  eBrk.advance(brkStart.tick + 80 - eBrk.observe().tick);
+  const hMidBrk = eBrk.observe().units.find((u) => u.id === 'enemy_h')!;
+  assert.equal(hMidBrk.resources.break, 90);
+  assert.equal(eBrk.getAllEvents().filter((e) => e.type === 'break_decay' && e.targetId === 'enemy_h').length, 0);
+  // Advance past brokenDurationTicks (100t) -> break_end resets cleanly to 0
+  eBrk.advance(brkStart.tick + 105 - eBrk.observe().tick);
+  const hPostBrk = eBrk.observe().units.find((u) => u.id === 'enemy_h')!;
+  assert.equal(hPostBrk.resources.break, 0);
+  assert.equal(hPostBrk.statuses.some((s) => s.id === 'broken'), false);
+  assert.equal(eBrk.getAllEvents().filter((e) => e.type === 'break_decay' && e.targetId === 'enemy_h').length, 0);
+
+  // 5. Fully-blocked 0-break Aegis hit (frontBreakBps=0) does NOT reset Kurumi's break decay timer
+  const { tuning: tAegZero, scenario: sAegZero } = makeFixture({
+    allies: { ally_kurumi: { x: 8000, z: 8000, facing: { x: 10000, z: 0 }, startBreak: 30 } },
+    enemies: [{ id: 'enemy_h', unit: 'hound', x: 9300, z: 8000, facing: { x: -10000, z: 0 } }],
+    tuningMut: (t) => {
+      quietEnemyTuning(t);
+      t.units.hound.speed = 1;
+      t.units.hound.auto.intervalTicks = 20;
+      t.units.kurumi.auto.range = 0;
+      t.skills.kurumi_aegis.frontBreakBps = 0; // full break block
+    },
+  });
+  const eAegZero = createCombat(tAegZero, sAegZero);
+  eAegZero.issue({ kind: 'cast', actorId: 'ally_kurumi', slot: 'Q', target: { kind: 'point', pos: { x: 10000, z: 8000 } } });
+  eAegZero.advance(60); // Hound lands blocked 0-break hits during T=1..59; at T=60 Kurumi MUST still decay 30 -> 25!
+  const kAegBlocks = eAegZero.getAllEvents().filter((e) => e.type === 'aegis_block' && e.actorId === 'ally_kurumi');
+  assert.ok(kAegBlocks.length >= 2, 'Kurumi must have blocked Hound attacks with Aegis');
+  assert.equal(eAegZero.observe().units.find((u) => u.id === 'ally_kurumi')!.resources.break, 25);
+
+  // 6. Full replay verification & bit-for-bit determinism
+  assert.equal(verifyReplay(eDec.exportReplay()).ok, true);
+  assert.equal(verifyReplay(eRst.exportReplay()).ok, true);
+  assert.equal(verifyReplay(eBrk.exportReplay()).ok, true);
+  assert.equal(verifyReplay(eAegZero.exportReplay()).ok, true);
+});

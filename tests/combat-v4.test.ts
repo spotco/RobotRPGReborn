@@ -93,12 +93,12 @@ test('V4-01 — All 22 delivery rows, strict schema errors & reset (v5 ruleset)'
   assert.equal(s.ruleset, 'tactical-v5');
   assert.equal(s.id, 'first_breach_v5');
 
-  // Verify all 22 table rows
+  // Verify canonical delivery rows (v5: Kurumi 150deg sweep, Simone ranged-only)
   assert.deepEqual(t.units.ren.auto.delivery, { type: 'swing', travelTicks: 1, activeTicks: 3, obstacleDamage: 10 });
-  assert.deepEqual(t.units.kurumi.auto.delivery, { type: 'swing', travelTicks: 1, activeTicks: 3, obstacleDamage: 9 });
+  assert.deepEqual(t.units.kurumi.auto.delivery, { type: 'swing', travelTicks: 1, activeTicks: 4, obstacleDamage: 7 });
   assert.deepEqual(t.units.manami.auto.delivery, { type: 'direct', speedMmPerTick: 2200, radius: 125, filter: 'all_bodies', splashRadius: 700, obstacleDamage: 11 });
   assert.deepEqual(t.units.simone.auto.delivery, { type: 'direct', speedMmPerTick: 2000, radius: 125, filter: 'all_bodies', splashRadius: 700, obstacleDamage: 8 });
-  assert.deepEqual(t.units.simone.autoHeal?.delivery, { type: 'direct', speedMmPerTick: 1800, radius: 125, filter: 'ally_only', splashRadius: 1000, obstacleDamage: 0 });
+  assert.equal(t.units.simone.autoHeal, undefined);
   assert.deepEqual(t.units.sentinel.auto.delivery, { type: 'swing', travelTicks: 1, activeTicks: 3, obstacleDamage: 24 });
   assert.deepEqual(t.units.mortar.auto.delivery, { type: 'direct', speedMmPerTick: 2000, radius: 125, filter: 'all_bodies', splashRadius: 800, obstacleDamage: 16 });
   assert.deepEqual(t.units.hound.auto.delivery, { type: 'swing', travelTicks: 1, activeTicks: 3, obstacleDamage: 13 });
@@ -1251,7 +1251,7 @@ test('V4-11 — Simone Q, autoHeal & E faction filters, multi-recipient splashes
       quietEnemyTuning(t);
       t.units.sentinel.auto.range = 0;
       t.units.simone.auto.range = 0;
-      t.units.simone.autoHeal!.range = 0;
+      if (t.units.simone.autoHeal) t.units.simone.autoHeal.range = 0;
       t.units.ren.auto.range = 0;
       t.units.kurumi.auto.range = 0;
     },
@@ -1277,7 +1277,7 @@ test('V4-11 — Simone Q, autoHeal & E faction filters, multi-recipient splashes
     tuningMut: (t) => {
       quietEnemyTuning(t);
       t.units.simone.auto.range = 0;
-      t.units.simone.autoHeal!.range = 0;
+      if (t.units.simone.autoHeal) t.units.simone.autoHeal.range = 0;
     },
   });
   const eSelf = createCombat(fSelf.tuning, fSelf.scenario);
@@ -1333,7 +1333,7 @@ test('V4-11 — Simone Q, autoHeal & E faction filters, multi-recipient splashes
     tuningMut: (t) => {
       quietEnemyTuning(t);
       t.units.simone.auto.range = 0;
-      t.units.simone.autoHeal!.range = 0;
+      if (t.units.simone.autoHeal) t.units.simone.autoHeal.range = 0;
     },
   });
   const eFullInt = createCombat(fFullInt.tuning, fFullInt.scenario);
@@ -1354,7 +1354,7 @@ test('V4-11 — Simone Q, autoHeal & E faction filters, multi-recipient splashes
     tuningMut: (t) => {
       quietEnemyTuning(t);
       t.units.simone.auto.range = 0;
-      t.units.simone.autoHeal!.range = 0;
+      if (t.units.simone.autoHeal) t.units.simone.autoHeal.range = 0;
     },
   });
   const pHiSup = createCombat(fHiSup.tuning, fHiSup.scenario).preview({
@@ -1376,6 +1376,14 @@ test('V4-11 — Simone Q, autoHeal & E faction filters, multi-recipient splashes
     tuningMut: (t) => {
       quietEnemyTuning(t);
       t.units.simone.auto.range = 0;
+      t.units.simone.auto.intervalTicks = 52;
+      t.units.simone.autoHeal = {
+        displayName: 'Basic Triage Pulse',
+        range: 5000,
+        heal: 12,
+        thresholdBps: 8000,
+        delivery: { type: 'direct', speedMmPerTick: 1800, radius: 125, filter: 'ally_only', splashRadius: 1000, obstacleDamage: 0 },
+      };
     },
   });
   const eAutoH = createCombat(fAutoH.tuning, fAutoH.scenario);
@@ -1522,7 +1530,7 @@ test('V4-12 — Same-tick vuln then Q (202) vs reverse ID order (135), Broken+vu
       t.units.kurumi.auto.range = 0;
       t.units.manami.auto.range = 0;
       t.units.simone.auto.range = 0;
-      t.units.simone.autoHeal!.range = 0;
+      if (t.units.simone.autoHeal) t.units.simone.autoHeal.range = 0;
     },
   });
   const eMutual = createCombat(fMutual.tuning, fMutual.scenario);

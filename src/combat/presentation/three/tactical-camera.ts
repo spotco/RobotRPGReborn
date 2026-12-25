@@ -60,6 +60,9 @@ export class TacticalCamera {
   private transitionProgress = 0;
   private transitionFrom = 0;
   private transitionElapsedMs = OVERHEAD_GLIDE_MS;
+  private transitionDurationMs = OVERHEAD_GLIDE_MS;
+  private transitionStartMs = 0;
+  private transitionFirstFrame = false;
   private transitioning = false;
 
   private fitted = false;
@@ -173,15 +176,17 @@ export class TacticalCamera {
   }
 
   /**
-   * Intentional Tactical Overhead (Tab): 100ms smoothstep glide to/from 90° orthographic.
+   * Intentional Tactical Overhead (Tab): smooth 100ms glide to/from 90° orthographic.
    */
   setOverhead(on: boolean, instant = false): void {
     const target = on ? 1 : 0;
-    if (instant || this.prefersReducedMotion()) {
+    if (instant) {
       this.overheadTarget = on;
       this.transitionProgress = target;
       this.transitionFrom = target;
       this.transitionElapsedMs = OVERHEAD_GLIDE_MS;
+      this.transitionDurationMs = OVERHEAD_GLIDE_MS;
+      this.transitionFirstFrame = false;
       this.transitioning = false;
       this.applyCameraMatrix();
       return;
@@ -192,7 +197,11 @@ export class TacticalCamera {
     this.overheadTarget = on;
     this.transitionFrom = this.transitionProgress;
     this.transitionElapsedMs = 0;
-    this.transitioning = Math.abs(target - this.transitionFrom) > 1e-4;
+    const dist = Math.abs(target - this.transitionFrom);
+    this.transitionDurationMs = Math.max(16, OVERHEAD_GLIDE_MS * dist);
+    this.transitionStartMs = typeof performance !== 'undefined' ? performance.now() : 0;
+    this.transitionFirstFrame = true;
+    this.transitioning = dist > 1e-4;
     if (!this.transitioning) {
       this.transitionProgress = target;
     }
@@ -225,8 +234,16 @@ export class TacticalCamera {
     }
 
     if (this.transitioning) {
-      this.transitionElapsedMs += clampedDt;
-      const rawT = Math.min(1, this.transitionElapsedMs / OVERHEAD_GLIDE_MS);
+      let stepDt = clampedDt;
+      if (this.transitionFirstFrame) {
+        this.transitionFirstFrame = false;
+        if (typeof performance !== 'undefined' && this.transitionStartMs > 0) {
+          stepDt = Math.max(0, Math.min(clampedDt, performance.now() - this.transitionStartMs));
+        }
+      }
+      // Cap per-frame step so a single frame hitch never skips the entire 100ms glide in 1 frame
+      this.transitionElapsedMs += Math.min(25, stepDt);
+      const rawT = Math.min(1, this.transitionElapsedMs / Math.max(1, this.transitionDurationMs));
       const eased = smoothstep(rawT);
       const target = this.overheadTarget ? 1 : 0;
       this.transitionProgress = this.transitionFrom + (target - this.transitionFrom) * eased;
