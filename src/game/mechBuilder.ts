@@ -229,8 +229,8 @@ function loadUnitModel(
   const url = modelUrlForUnit(unit);
   const task = loadGltfScene(url)
     .then((cachedScene) => {
-      // Visual was rebuilt/removed while loading: leave the detached root alone.
-      if (placeholderGroup.parent !== vis.root || vis.root.parent === null) {
+      // Visual was rebuilt/removed/disposed while loading: leave the detached root alone.
+      if (vis.root.userData.disposed || placeholderGroup.parent !== vis.root || vis.root.parent === null) {
         vis.modelLoaded = true;
         return;
       }
@@ -800,4 +800,79 @@ export function buildUnitVisual(
 
   vis.modelPromise = loadUnitModel(unit, vis, placeholderGroup, onModelLoaded);
   return vis;
+}
+
+/**
+ * Dispose all per-unit GPU geometries & materials owned by a UnitVisual.
+ * NEVER disposes shared cached GLB base geometries in `gltfCache`, shared `GameTextures` maps,
+ * or the module-level `OUTLINE_MAT` prototype.
+ */
+export function disposeUnitVisual(vis: UnitVisual): void {
+  const disposedGeos = new Set<THREE.BufferGeometry>();
+  const disposedMats = new Set<THREE.Material>();
+
+  const disposeGeo = (geo: THREE.BufferGeometry | null | undefined): void => {
+    if (geo && !disposedGeos.has(geo)) {
+      disposedGeos.add(geo);
+      geo.dispose();
+    }
+  };
+  const disposeMat = (mat: THREE.Material | THREE.Material[] | null | undefined): void => {
+    if (!mat) return;
+    const list = Array.isArray(mat) ? mat : [mat];
+    for (const m of list) {
+      if (m && m !== OUTLINE_MAT && !disposedMats.has(m)) {
+        disposedMats.add(m);
+        m.dispose();
+      }
+    }
+  };
+
+  vis.root.userData.disposed = true;
+
+  // Dispose direct non-modelGroup children (selection rings, coverAura, stunHalo, shields, hitbox, unswapped placeholderGroup)
+  for (const child of vis.root.children) {
+    if (child === vis.modelGroup) continue;
+    child.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        disposeGeo(obj.geometry);
+        disposeMat(obj.material);
+      }
+    });
+  }
+
+  // Explicitly dispose tracked per-unit overlay meshes in case any were detached
+  for (const overlay of [
+    vis.selectionRing,
+    vis.outerSelectionRing,
+    vis.coverAura,
+    vis.stunHalo,
+    vis.flankZone,
+    vis.shieldWall,
+    vis.aegisTeamWall,
+    vis.thrusterFlame,
+  ]) {
+    if (overlay) {
+      disposeGeo(overlay.geometry);
+      disposeMat(overlay.material);
+    }
+  }
+
+  // Inside mounted GLB modelGroup: dispose per-unit cloned materials, cloned _outline geometries, and striker thrusterFlame
+  // NEVER dispose shared cached GLB base geometries!
+  if (vis.modelGroup) {
+    vis.modelGroup.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        if (obj.name.endsWith('_outline') || obj === vis.thrusterFlame || obj.name === 'thrusterFlame') {
+          disposeGeo(obj.geometry);
+        }
+        disposeMat(obj.material);
+      }
+    });
+  }
+
+  for (const mesh of vis.hitMeshes) {
+    disposeMat(mesh.material);
+  }
+  disposeMat(vis.outlineMaterial);
 }

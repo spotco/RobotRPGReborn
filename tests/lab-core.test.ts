@@ -24,6 +24,7 @@ import {
 } from '../src/combat/core';
 import { DslController, formatAsciiMap } from '../src/combat/dsl';
 import {
+  deepMergeOverlay,
   LevelPackageError,
   LevelPackageManifest,
   resolveLevelPackage,
@@ -93,7 +94,9 @@ test('LAB-01 — First Breach v5 golden parity: all pinned baseline replays veri
   assert.equal('ramps' in obs, false);
   assert.equal('objectiveState' in obs, false);
 
-  const baselineDir = 'e:\\dev\\RobotRPGReborn\\artifacts\\baseline-ec36719';
+  const localBaselineDir = path.resolve(process.cwd(), 'artifacts/baseline-ec36719');
+  const mainRepoBaselineDir = 'e:\\dev\\RobotRPGReborn\\artifacts\\baseline-ec36719';
+  const baselineDir = fs.existsSync(localBaselineDir) ? localBaselineDir : mainRepoBaselineDir;
   if (fs.existsSync(baselineDir)) {
     const replayFiles = fs.readdirSync(baselineDir).filter((f) => f.endsWith('.replay.json')).sort();
     assert.ok(replayFiles.length >= 7, `Expected >= 7 baseline replays, found ${replayFiles.length}`);
@@ -1698,4 +1701,211 @@ test('LAB-16 — Conflicting compound capture unitIds rejected (R2-B1) & failed 
   assert.equal(eng.getState().result, 'defeat');
   const objOut = ctrl.exec('objectives').output;
   assert.match(objOut, /survive \[FAILED\].*minAllies=4/, `Expected failed child to render [FAILED] and minAllies=4, got:\n${objOut}`);
+});
+
+test('LAB-17 — Code Review Round 1 Regressions (H1 accentColor XSS, H4 v6 autoHeal elevation, H5 prototype pollution, M4 hazard break parity, M5 Empower heal preview parity)', () => {
+  // 1. H1 — validation.ts rejects malicious visual.accentColor and accepts valid hex
+  const tBadColor = makeLabTuning((t) => {
+    t.units.vanguard_warden.visual = {
+      ...t.units.vanguard_warden.visual,
+      accentColor: '#fff"><img src=x onerror=alert(1)>',
+    };
+  });
+  const badColorIssues = validateTuning(tBadColor);
+  assert.ok(
+    badColorIssues.some((i) => i.code === 'INVALID_COLOR' && i.path.endsWith('/accentColor')),
+    `Expected INVALID_COLOR for malicious accentColor, got ${JSON.stringify(badColorIssues)}`
+  );
+
+  const tGoodColor = makeLabTuning((t) => {
+    t.units.vanguard_warden.visual = {
+      ...t.units.vanguard_warden.visual,
+      accentColor: '#58d9ff',
+    };
+  });
+  assert.equal(validateTuning(tGoodColor).length, 0, 'Valid hex #58d9ff accentColor must pass validation');
+
+  // 2. H5 — deepMergeOverlay rejects __proto__, constructor, and prototype keys
+  const protoPayload = JSON.parse('{"__proto__":{"polluted":true}}');
+  assert.throws(
+    () => deepMergeOverlay({ a: 1 }, protoPayload),
+    (err: unknown) => err instanceof LevelPackageError && err.code === 'INVALID_OVERRIDE_KEY'
+  );
+  assert.throws(
+    () => deepMergeOverlay({ a: 1 }, { constructor: { prototype: { polluted: true } } }),
+    (err: unknown) => err instanceof LevelPackageError && err.code === 'INVALID_OVERRIDE_KEY'
+  );
+  assert.throws(
+    () => deepMergeOverlay({ a: 1 }, { nested: { prototype: { polluted: true } } }),
+    (err: unknown) => err instanceof LevelPackageError && err.code === 'INVALID_OVERRIDE_KEY'
+  );
+  assert.equal(({} as Record<string, unknown>).polluted, undefined);
+
+  // 3. H4 — v6 autoHeal from ground healer (0mm) to elevated (+1500mm) ally lands & heals with aimY
+  const tAutoHeal = makeLabTuning((t) => {
+    t.units.simone.autoHeal = {
+      displayName: 'Basic Triage Pulse',
+      range: 6000,
+      heal: 20,
+      thresholdBps: 8000,
+      delivery: {
+        type: 'direct',
+        speedMmPerTick: 1800,
+        radius: 125,
+        filter: 'ally_only',
+        splashRadius: 1000,
+        obstacleDamage: 0,
+      },
+    };
+    for (const sk of Object.values(t.skills)) sk.initialReadyTick = 900;
+  });
+  const sAutoHeal = makeLabScenario((s) => {
+    s.platforms = [
+      { id: 'high_perch', minX: 7000, maxX: 11000, minZ: 5000, maxZ: 9000, elevationMm: 1500 },
+    ];
+    s.allies = [
+      { id: 'ally_healer', unit: 'simone', x: 4000, z: 7000, facing: { x: 10000, z: 0 }, tactic: 'hold_fire' },
+      { id: 'ally_high', unit: 'vanguard_warden', x: 8500, z: 7000, facing: { x: 10000, z: 0 }, startHp: 300, tactic: 'hold_fire' },
+    ];
+    s.enemies = [
+      { id: 'enemy_far', unit: 'breach_sapper', x: 18500, z: 12500, facing: { x: -10000, z: 0 } },
+    ];
+  });
+  const engHeal = createCombat(tAutoHeal, sAutoHeal);
+  assert.equal(engHeal.getState().units.find((u) => u.id === 'ally_healer')!.elevationMm, 0);
+  assert.equal(engHeal.getState().units.find((u) => u.id === 'ally_high')!.elevationMm, 1500);
+  // Advance 1 tick at a time to observe the launched autoHeal projectile aimY AND final heal landing
+  let sawElevatedAimY = false;
+  for (let i = 0; i < 60; i++) {
+    engHeal.step();
+    for (const p of engHeal.getState().projectiles) {
+      if (p.source === 'autoHeal' && p.aimY === 1500 + tAutoHeal.constants.directGroundHeight) {
+        sawElevatedAimY = true;
+      }
+    }
+  }
+  assert.equal(sawElevatedAimY, true, 'v6 autoHeal projectile to +1.5m ally must set elevated aimY');
+  const healEvs = engHeal.getAllEvents().filter((e) => e.type === 'heal' && e.actorId === 'ally_healer' && e.targetId === 'ally_high');
+  assert.ok(healEvs.length > 0 && (healEvs[0].healing ?? 0) > 0, 'v6 autoHeal from ground to +1.5m ally must land and heal');
+  assert.ok(engHeal.getState().units.find((u) => u.id === 'ally_high')!.resources.hp > 300);
+  assert.equal(verifyReplay(engHeal.exportReplay()).ok, true);
+
+  // 4. M4 — environmental hazard Break emits skill_cancel (reason: 'broken') and resets chaseTicks/relentlessActive
+  const tHazBrk = makeLabTuning((t) => {
+    t.skills.lab_piercing_rail.initialReadyTick = 0;
+    t.skills.lab_piercing_rail.castTicks = 30;
+  });
+  const sHazBrk = makeLabScenario((s) => {
+    s.terrainZones = [
+      {
+        id: 'break_vent',
+        kind: 'hazard',
+        shape: 'circle',
+        x: 5000,
+        z: 7000,
+        radius: 2500,
+        damagePerPulse: 10,
+        breakPerPulse: 200,
+        pulseIntervalTicks: 10,
+        initialDelayTicks: 4,
+        activeDurationTicks: 20,
+        inactiveDurationTicks: 20,
+        telegraphTicks: 2,
+        affectsTeams: 'all',
+      },
+    ];
+    s.allies = [
+      { id: 'ally_caster', unit: 'arc_sniper', x: 4500, z: 7000, facing: { x: 10000, z: 0 }, tactic: 'hold_fire' },
+    ];
+    s.enemies = [
+      { id: 'enemy_chaser', unit: 'flank_stalker', x: 6000, z: 7000, facing: { x: -10000, z: 0 } },
+    ];
+  });
+  const engHaz = createCombat(tHazBrk, sHazBrk);
+  // Start a long cast on ally_caster and give enemy_chaser active chase state via ticking before hazard fires
+  assert.equal(
+    engHaz.issue({ kind: 'cast', actorId: 'ally_caster', slot: 'Q', target: { kind: 'point', pos: { x: 12000, z: 7000 } } }).ok,
+    true
+  );
+  engHaz.advance(12);
+  const hazEvs = engHaz.getAllEvents();
+  const cancelEv = hazEvs.find(
+    (e) => e.type === 'skill_cancel' && e.actorId === 'ally_caster' && e.reason === 'broken'
+  );
+  assert.ok(cancelEv, 'Environmental hazard Break must emit skill_cancel with reason="broken"');
+  const chaserAfter = engHaz.getState().units.find((u) => u.id === 'enemy_chaser')!;
+  assert.equal(chaserAfter.chaseTicks, 0, 'Hazard Break must reset enemy chaseTicks');
+  assert.equal(chaserAfter.relentlessActive, false, 'Hazard Break must reset enemy relentlessActive');
+  assert.equal(chaserAfter.movement.kind, 'guard', 'Hazard Break must reset enemy movement to guard');
+  assert.equal(verifyReplay(engHaz.exportReplay()).ok, true);
+
+  // 5. M5 — v6 heal preview matches live Empower-boosted heal amount
+  const tEmpHeal = makeLabTuning((t) => {
+    t.skills.lab_empower_self = {
+      displayName: 'Empower Surge',
+      kind: 'buff',
+      target: 'self',
+      trajectory: 'none',
+      range: 0,
+      energy: 10,
+      cooldownTicks: 100,
+      initialReadyTick: 0,
+      castTicks: 1,
+      channelTicks: 2,
+      recoverTicks: 1,
+      pulseTicks: [1],
+      knockbackMm: 0,
+      castPushbackTicks: 0,
+      statusId: 'empower',
+      magnitudeBps: 12500,
+      durationTicks: 120,
+      delivery: { type: 'instant' },
+    };
+    t.units.field_engineer.skills = { Q: 'lab_repair_field', E: 'lab_empower_self' };
+    t.skills.lab_repair_field.initialReadyTick = 0;
+    t.skills.lab_repair_field.heal = 100;
+    for (const skId of Object.keys(t.skills)) {
+      if (skId !== 'lab_empower_self' && skId !== 'lab_repair_field') {
+        t.skills[skId].initialReadyTick = 900;
+      }
+    }
+  });
+  const sEmpHeal = makeLabScenario((s) => {
+    s.allies = [
+      { id: 'ally_eng', unit: 'field_engineer', x: 4000, z: 7000, facing: { x: 10000, z: 0 }, tactic: 'hold_fire' },
+      { id: 'ally_hurt', unit: 'vanguard_warden', x: 5200, z: 7000, facing: { x: 10000, z: 0 }, startHp: 400, tactic: 'hold_fire' },
+    ];
+    s.enemies = [
+      { id: 'enemy_far', unit: 'breach_sapper', x: 18500, z: 12500, facing: { x: -10000, z: 0 } },
+    ];
+  });
+  const engEmp = createCombat(tEmpHeal, sEmpHeal);
+  assert.equal(engEmp.issue({ kind: 'cast', actorId: 'ally_eng', slot: 'E', target: { kind: 'self' } }).ok, true);
+  engEmp.advance(6);
+  // ally_eng now has Empower (+25%, 12500 bps) -> each 100-base pulse must preview & execute as 125!
+  const expectedTotalHeal = tEmpHeal.skills.lab_repair_field.pulseTicks.length * 125;
+  const prevEmpHeal = engEmp.preview({
+    kind: 'cast',
+    actorId: 'ally_eng',
+    slot: 'Q',
+    target: { kind: 'point', pos: { x: 5200, z: 7000 } },
+  });
+  assert.equal(prevEmpHeal.ok, true);
+  assert.equal(
+    prevEmpHeal.predictedHealing['ally_hurt'],
+    expectedTotalHeal,
+    `Empower (+25%) heal preview should predict ${expectedTotalHeal}, got ${prevEmpHeal.predictedHealing['ally_hurt']}`
+  );
+  assert.equal(
+    engEmp.issue({ kind: 'cast', actorId: 'ally_eng', slot: 'Q', target: { kind: 'point', pos: { x: 5200, z: 7000 } } }).ok,
+    true
+  );
+  engEmp.advance(40);
+  const liveEmpHealEvs = engEmp
+    .getAllEvents()
+    .filter((e) => e.type === 'heal' && e.actorId === 'ally_eng' && e.targetId === 'ally_hurt');
+  assert.equal(liveEmpHealEvs.length, tEmpHeal.skills.lab_repair_field.pulseTicks.length);
+  const liveTotalHeal = liveEmpHealEvs.reduce((sum, e) => sum + (e.healing ?? 0), 0);
+  assert.equal(liveTotalHeal, prevEmpHeal.predictedHealing['ally_hurt'], 'Preview heal must equal live Empower heal');
+  assert.equal(verifyReplay(engEmp.exportReplay()).ok, true);
 });

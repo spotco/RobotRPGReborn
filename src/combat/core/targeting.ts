@@ -231,14 +231,15 @@ export function checkBasicAttackEligibility(
   obstacles: ReadonlyArray<ObstacleState>,
   units: ReadonlyArray<UnitState>,
   overrideBody?: Body,
-  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> },
+  overrideAttackerElevMm?: number
 ): { eligible: boolean; inRange: boolean; trajectory: TrajectoryResult } {
   if (!attacker.alive || !target.alive || attacker.team === target.team) {
     return { eligible: false, inRange: false, trajectory: 'blocked' };
   }
   const actorBody = overrideBody ?? attacker.body;
   const del = unitCfg.auto.delivery;
-  const attackerElev = attacker.elevationMm ?? 0;
+  const attackerElev = overrideAttackerElevMm ?? attacker.elevationMm ?? 0;
   const targetElev = target.elevationMm ?? 0;
   const rangeBonus =
     tuning.schemaVersion === 6 && del.type === 'direct'

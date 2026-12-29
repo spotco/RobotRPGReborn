@@ -1478,7 +1478,8 @@ export class CombatSimulation implements CombatEngine {
           skill.channelTicks!,
           this.arena,
           this.state.obstacles,
-          solid
+          solid,
+          this.terrainContext
         );
         return {
           kind: 'capsule',
@@ -1847,7 +1848,8 @@ export class CombatSimulation implements CombatEngine {
         this.arena,
         this.state.obstacles,
         solid,
-        this.tuning.constants.navigationClearance
+        this.tuning.constants.navigationClearance,
+        this.terrainContext
       );
       if (!flankRes) {
         return { ok: false, code: 'NO_FLANK_POSITION', message: `No legal reachable flank position behind "${tgt.id}"` };
@@ -2135,7 +2137,8 @@ export class CombatSimulation implements CombatEngine {
           this.arena,
           this.state.obstacles,
           solid,
-          this.tuning.constants.navigationClearance
+          this.tuning.constants.navigationClearance,
+          this.terrainContext
         );
         if (!flankRes) {
           return this.reject('NO_FLANK_POSITION', `No legal reachable flank position behind "${tgt.id}"`);
@@ -3595,7 +3598,8 @@ export class CombatSimulation implements CombatEngine {
                   remTicks,
                   this.arena,
                   this.state.obstacles,
-                  solid
+                  solid,
+                  this.terrainContext
                 )
               : { x: u.body.x, z: u.body.z };
           fg.footprint = {
@@ -3738,7 +3742,7 @@ export class CombatSimulation implements CombatEngine {
             heading: { x: vFg.lockedHeading.x, z: vFg.lockedHeading.z },
             range: vSkill.effectRange!,
             originRadius: victim.body.radius,
-            degrees: 90,
+            degrees: vSkill.coneDegrees ?? 90,
           };
         }
       }
@@ -6418,14 +6422,21 @@ export class CombatSimulation implements CombatEngine {
           );
         }
         const aim: Vec2 = { x: tgt.body.x, z: tgt.body.z };
+        const uElev = u.elevationMm ?? 0;
+        const tElev = tgt.elevationMm ?? 0;
         const params = computeDirectFlightParams(
           u.body,
           aim,
           u.body.radius,
           uCfg.autoHeal.range,
           del.speedMmPerTick,
-          this.tuning.constants.directGroundHeight
+          this.tuning.constants.directGroundHeight,
+          uElev
         );
+        const healAimY =
+          this.isLabV6 && tElev !== uElev
+            ? tElev + this.tuning.constants.directGroundHeight
+            : undefined;
         const projId = this.state.nextProjectileId++;
         const proj: ProjectileState = {
           id: projId,
@@ -6441,6 +6452,7 @@ export class CombatSimulation implements CombatEngine {
           filter: del.filter,
           start: params.start,
           aim,
+          ...(healAimY !== undefined ? { aimY: healAimY } : {}),
           prevPos: { ...params.start },
           pos: { ...params.start },
           radius: del.radius,
@@ -6455,7 +6467,10 @@ export class CombatSimulation implements CombatEngine {
         this.state.projectiles.push(proj);
         const intendedTo: Vec3 = {
           x: aim.x,
-          y: aim.x === u.body.x && aim.z === u.body.z ? 0 : this.tuning.constants.directGroundHeight,
+          y:
+            aim.x === u.body.x && aim.z === u.body.z
+              ? uElev
+              : (healAimY ?? (this.isLabV6 ? tElev + this.tuning.constants.directGroundHeight : this.tuning.constants.directGroundHeight)),
           z: aim.z,
         };
         this.emit(
@@ -6629,7 +6644,9 @@ export class CombatSimulation implements CombatEngine {
         this.state.projectiles.push(proj);
         const intendedTo: Vec3 = {
           x: aim.x,
-          y: this.tuning.constants.directGroundHeight,
+          y: this.isLabV6
+            ? (autoAimY ?? this.tuning.constants.directGroundHeight)
+            : this.tuning.constants.directGroundHeight,
           z: aim.z,
         };
         this.emit(
@@ -7032,9 +7049,32 @@ export class CombatSimulation implements CombatEngine {
         untilTick,
         magnitudeBps: this.tuning.constants.brokenDamageBps,
       });
-      if (victim.actions.foreground) victim.actions.foreground = null;
+      if (victim.actions.foreground) {
+        const fg = victim.actions.foreground;
+        victim.actions.foreground = null;
+        this.emit(
+          tick,
+          'skill_cancel',
+          {
+            actorId: victim.id,
+            skillId: fg.skillId,
+            displayName: fg.displayName,
+            actionId: fg.instanceId,
+            phase: fg.phase,
+            reason: 'broken',
+          },
+          collector
+        );
+      }
       if (victim.actions.aura) this.cancelAura(victim, tick, 'skill_cancel', 'broken', collector);
       victim.queue = [];
+      victim.movement =
+        victim.team === 'ally'
+          ? { kind: 'hold' }
+          : { kind: 'guard', post: { x: victim.body.x, z: victim.body.z } };
+      victim.blockedTicks = 0;
+      victim.chaseTicks = 0;
+      victim.relentlessActive = false;
       this.emit(
         tick,
         'break_start',
@@ -7729,7 +7769,8 @@ export class CombatSimulation implements CombatEngine {
         u.body.radius,
         this.arena,
         this.state.obstacles,
-        solid
+        solid,
+        this.terrainContext
       );
       if (partial.x !== u.body.x || partial.z !== u.body.z) {
         return [{ x: u.body.x, z: u.body.z }, partial];
@@ -8036,7 +8077,8 @@ export class CombatSimulation implements CombatEngine {
         this.arena,
         this.state.obstacles,
         solid,
-        clearance
+        clearance,
+        this.terrainContext
       );
       if (!flankRes) return baseFail('NO_FLANK_POSITION', actor.id, { targetId: tgt.id });
       return {

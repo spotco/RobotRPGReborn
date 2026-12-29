@@ -283,6 +283,7 @@ interface DockCardRefs {
 export class CombatBrowserController {
   private engine: CombatEngine;
   private engineCreationCount = 1;
+  private loadRequestSeq = 0;
   private dsl: DslController;
   private readonly levelRepo: BrowserLevelRepository;
   private activeLevel: ActiveLevelInfo;
@@ -546,7 +547,11 @@ export class CombatBrowserController {
   }
 
   private async loadLevelById(levelId: string, variantId?: string): Promise<Observation> {
+    const reqSeq = ++this.loadRequestSeq;
     const pkg = await this.levelRepo.loadLevelPackage(levelId, variantId ?? null);
+    if (reqSeq !== this.loadRequestSeq) {
+      return this.getObs();
+    }
     const info: ActiveLevelInfo = {
       id: pkg.manifest.id,
       version: pkg.manifest.version,
@@ -569,6 +574,7 @@ export class CombatBrowserController {
     scenario: ScenarioConfig,
     label?: string
   ): Observation {
+    this.loadRequestSeq++;
     const displayName = label ?? scenario.displayName;
     const syntheticManifest: LevelPackageManifest = {
       packageVersion: 1,
@@ -1176,8 +1182,38 @@ export class CombatBrowserController {
           }
           throw new Error(`Replay verification failed at ${playback.verification.mismatchPath ?? ''}`);
         }
+        self.loadRequestSeq++;
         self.engine = playback.engine;
         self.dsl = new DslController(playback.engine, playback.lastStepEvents);
+        const repScenario = playback.engine.scenario;
+        const repTuning = playback.engine.tuning;
+        const reuseManifest =
+          self.activeLevel.id === repScenario.id && self.activeLevel.manifest
+            ? self.activeLevel.manifest
+            : {
+                packageVersion: 1 as const,
+                id: repScenario.id,
+                version: 'replay',
+                displayName: repScenario.displayName,
+                subtitle: 'Verified Replay',
+                category: (repScenario.id === 'first_breach' ? 'reference' : 'custom') as 'reference' | 'custom',
+                tags: ['replay', `v${repTuning.schemaVersion}`],
+                author: 'Replay',
+                description: `Loaded verified replay for ${repScenario.displayName} (${repTuning.ruleset}).`,
+                tuningFile: 'tuning.json',
+                scenarioFile: 'scenario.json',
+                variants: {},
+                replays: [],
+              };
+        self.activeLevel = {
+          id: repScenario.id,
+          version: reuseManifest.version,
+          displayName: repScenario.displayName,
+          variantId: self.activeLevel.id === repScenario.id ? self.activeLevel.variantId : null,
+          schemaVersion: repTuning.schemaVersion,
+          ruleset: repTuning.ruleset,
+          manifest: reuseManifest,
+        };
         self.invalidateObs();
         self.squadCardOrder = [];
         self.dockCardRefs.clear();
@@ -1199,6 +1235,7 @@ export class CombatBrowserController {
           self.view.fitArena(nextArena.width, nextArena.depth, self.getDomExclusions(true));
         }
         self.renderFrame(16);
+        self.labMenu?.refresh();
         return self.getObs();
       },
       getContent(): { tuning: TuningConfig; scenario: ScenarioConfig } {
@@ -2789,7 +2826,11 @@ export class CombatBrowserController {
       .map((u, idx) => {
         const slot = idx + 1;
         const normRole = normalizeRoleKey(u.role);
-        const roleCol = u.visual?.accentColor ?? ROLE_COLORS[normRole] ?? '#58d9ff';
+        const rawAccent = u.visual?.accentColor;
+        const roleCol =
+          typeof rawAccent === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(rawAccent)
+            ? rawAccent
+            : (ROLE_COLORS[normRole] ?? '#58d9ff');
         const roleSvg = ROLE_SVG[normRole] ?? ROLE_SVG.attacker;
         const portraitSrc = resolvePilotPortraitSrc(u, false);
         const squadCls = n >= 9 ? ` squad-${['a', 'b', 'c'][Math.floor(idx / 4) % 3]}` : '';
@@ -2819,7 +2860,7 @@ export class CombatBrowserController {
           <div class="dock-upper" data-select="${u.id}">
             <div class="dock-art-slot">
               <img class="dock-portrait" src="${escapeHtml(portraitSrc)}" alt="${escapeHtml(u.displayName)}" data-testid="pilot-portrait-${u.id}" />
-              <div class="dock-role-circle" style="--role-col:${roleCol}">${roleSvg}</div>
+              <div class="dock-role-circle" style="--role-col:${escapeHtml(roleCol)}">${roleSvg}</div>
             </div>
             <div class="dock-stats-col">
               <div class="dock-name-row">

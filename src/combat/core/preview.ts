@@ -614,6 +614,18 @@ export function simulateCommitmentForecast(
     arr.push(tick);
   };
 
+  const computeSimHeal = (healerId: string, configuredHeal: number, tick: number): number => {
+    let effHeal = configuredHeal;
+    if (tuning.schemaVersion === 6 && effHeal > 0) {
+      const healer = unitById.get(healerId);
+      const outBps = healer ? getOutgoingDamageBps(healer, tick) : 10000;
+      if (outBps !== 10000) {
+        effHeal = Math.max(1, roundDiv(effHeal * outBps, 10000));
+      }
+    }
+    return effHeal;
+  };
+
   const applySimDamage = (
     attackerId: string,
     victim: UnitState,
@@ -640,8 +652,11 @@ export function simulateCommitmentForecast(
         auraSkill.kind === 'aegis' &&
         (forceAegisBlocked || (attackOriginXZ !== undefined && isAttackBlockedByAegis(victim, attackOriginXZ, tuning).blocked));
       if (aegisBlocked && auraSkill) {
-        effBaseDmg = Math.max(1, Math.floor((effBaseDmg * (auraSkill.frontDamageBps ?? 7000)) / 10000));
-        effBaseBrk = Math.floor((effBaseBrk * (auraSkill.frontBreakBps ?? 7000)) / 10000);
+        effBaseDmg =
+          effBaseDmg > 0
+            ? Math.max(1, Math.floor((effBaseDmg * (auraSkill.frontDamageBps ?? 5000)) / 10000))
+            : 0;
+        effBaseBrk = Math.floor((effBaseBrk * (auraSkill.frontBreakBps ?? 5000)) / 10000);
       }
     }
     const brokenBefore = isUnitBrokenAt(victim, tick);
@@ -943,11 +958,15 @@ export function simulateCommitmentForecast(
             actor.body.radius,
             arena,
             obstacles,
-            solid
+            solid,
+            terrainCtx
           );
           endPos = stepRes.next;
           actor.body.x = endPos.x;
           actor.body.z = endPos.z;
+          if (terrainCtx) {
+            actor.elevationMm = getGroundElevationAt(endPos, terrainCtx.platforms, terrainCtx.ramps);
+          }
           if (stepRes.obstructed) fg.dashStopped = true;
         }
         const hitExtra = fgSkill.hitRadius ?? 0;
@@ -978,11 +997,15 @@ export function simulateCommitmentForecast(
                 actor.body.radius,
                 arena,
                 obstacles,
-                solid
+                solid,
+                terrainCtx
               );
               endPos = stepRes.next;
               actor.body.x = endPos.x;
               actor.body.z = endPos.z;
+              if (terrainCtx) {
+                actor.elevationMm = getGroundElevationAt(endPos, terrainCtx.platforms, terrainCtx.ramps);
+              }
               if (stepRes.obstructed || (endPos.x === fg.targetPos.x && endPos.z === fg.targetPos.z)) {
                 fg.dashStopped = true;
               }
@@ -1339,7 +1362,8 @@ export function simulateCommitmentForecast(
                 allAffectedSet.add(v.id);
                 recordEffectTick(v.id, b);
                 if (fgSkill.heal && fgSkill.heal > 0) {
-                  const h = Math.min(v.resources.maxHp - v.resources.hp, fgSkill.heal);
+                  const effH = computeSimHeal(actor.id, fgSkill.heal, b);
+                  const h = Math.min(v.resources.maxHp - v.resources.hp, effH);
                   v.resources.hp += h;
                   totalHeal.set(v.id, (totalHeal.get(v.id) ?? 0) + h);
                   rowHeal.set(v.id, (rowHeal.get(v.id) ?? 0) + h);
@@ -1546,7 +1570,8 @@ export function simulateCommitmentForecast(
           if (!v.alive) continue;
           rowAffected.push(v.id);
           if (pInfo.isHeal) {
-            const h = Math.min(v.resources.maxHp - v.resources.hp, pInfo.healAmount);
+            const effH = computeSimHeal(sp.proj.actorId, pInfo.healAmount, b);
+            const h = Math.min(v.resources.maxHp - v.resources.hp, effH);
             v.resources.hp += h;
             allAffectedSet.add(v.id);
             recordEffectTick(v.id, b);
@@ -1742,7 +1767,8 @@ export function simulateCommitmentForecast(
             if (!v.alive) continue;
             sz.affectedSet.add(v.id);
             if (pInfo.isHeal && pInfo.healAmount > 0) {
-              const h = Math.min(v.resources.maxHp - v.resources.hp, pInfo.healAmount);
+              const effH = computeSimHeal(sz.zone.actorId, pInfo.healAmount, b);
+              const h = Math.min(v.resources.maxHp - v.resources.hp, effH);
               v.resources.hp += h;
               allAffectedSet.add(v.id);
               recordEffectTick(v.id, b);

@@ -22,6 +22,7 @@ import {
 } from './types';
 
 const ID_RE = /^[a-z][a-z0-9_]{0,47}$/;
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 
 const CANONICAL_ALLY_IDS = ['ally_ren', 'ally_kurumi', 'ally_manami', 'ally_simone'] as const;
 const CANONICAL_ALLY_ROLES: Record<(typeof CANONICAL_ALLY_IDS)[number], Role> = {
@@ -1423,6 +1424,12 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
             const v = unitVal.visual[vk];
             if (v !== undefined && (typeof v !== 'string' || v.length === 0 || v.length > 160)) {
               issues.push({ path: joinPointer(vp, vk), code: 'INVALID_LABEL', message: `Invalid visual.${vk}` });
+            } else if (vk === 'accentColor' && v !== undefined && !HEX_COLOR_RE.test(v)) {
+              issues.push({
+                path: joinPointer(vp, vk),
+                code: 'INVALID_COLOR',
+                message: 'visual.accentColor must be a hex color (#RGB to #RRGGBBAA)',
+              });
             }
           }
         }

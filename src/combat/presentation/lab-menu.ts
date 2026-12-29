@@ -87,6 +87,8 @@ export const FALLBACK_FIRST_BREACH_MANIFEST: LevelPackageManifest = {
   ],
 };
 
+const VALID_CATEGORIES = new Set<string>(['reference', 'assault', 'defense', 'custom']);
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -309,6 +311,7 @@ export class LabMenuUI {
   private catalog: LevelCatalogEntry[] = [];
   private statusMessage = '';
   private statusTone: 'ok' | 'err' | 'muted' = 'muted';
+  private inFlightLoad = false;
 
   constructor(
     modal: HTMLElement,
@@ -413,6 +416,14 @@ export class LabMenuUI {
     });
   }
 
+  private setLoadButtonsDisabled(disabled: boolean): void {
+    this.bodyEl
+      .querySelectorAll<HTMLButtonElement>('[data-launch-level], #lab-apply-variant-btn')
+      .forEach((b) => {
+        b.disabled = disabled;
+      });
+  }
+
   private renderTab(): void {
     if (this.activeTab === 'gallery') {
       this.renderGalleryTab();
@@ -428,7 +439,8 @@ export class LabMenuUI {
     const cardsHtml = this.catalog
       .map((entry) => {
         const isCurrent = entry.id === active.id;
-        const catCls = `cat-${entry.category}`;
+        const safeCat = VALID_CATEGORIES.has(entry.category) ? entry.category : 'custom';
+        const catCls = `cat-${safeCat}`;
         const tagsHtml = entry.tags
           .map((t) => `<span class="lab-tag">${escapeHtml(t)}</span>`)
           .join('');
@@ -440,7 +452,7 @@ export class LabMenuUI {
                 <span class="lab-ver">v${escapeHtml(entry.version)}</span>
               </div>
               <div class="lab-card-badges">
-                <span class="lab-cat ${catCls}">${escapeHtml(entry.category.toUpperCase())}</span>
+                <span class="lab-cat ${escapeHtml(catCls)}">${escapeHtml(safeCat.toUpperCase())}</span>
                 ${isCurrent ? '<span class="lab-active-pill">ACTIVE</span>' : ''}
               </div>
             </div>
@@ -453,6 +465,7 @@ export class LabMenuUI {
                 class="lab-launch-btn"
                 data-launch-level="${escapeHtml(entry.id)}"
                 data-testid="launch-level-${escapeHtml(entry.id)}"
+                ${this.inFlightLoad ? 'disabled' : ''}
               >${isCurrent ? 'RELAUNCH' : 'PLAY / LAUNCH'}</button>
             </div>
           </article>
@@ -469,8 +482,10 @@ export class LabMenuUI {
 
     this.bodyEl.querySelectorAll<HTMLButtonElement>('[data-launch-level]').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        if (this.inFlightLoad) return;
         const lid = btn.getAttribute('data-launch-level')!;
-        btn.disabled = true;
+        this.inFlightLoad = true;
+        this.setLoadButtonsDisabled(true);
         try {
           this.setStatus(`Loading level "${lid}"...`, 'muted');
           await this.callbacks.onLaunchLevel(lid, null);
@@ -478,7 +493,9 @@ export class LabMenuUI {
           this.close();
         } catch (err) {
           this.setStatus(`Failed to launch "${lid}": ${err instanceof Error ? err.message : String(err)}`, 'err');
-          btn.disabled = false;
+        } finally {
+          this.inFlightLoad = false;
+          this.setLoadButtonsDisabled(false);
         }
       });
     });
@@ -686,7 +703,7 @@ export class LabMenuUI {
           <select id="lab-variant-select" class="lab-select" data-testid="variant-select">
             ${variantOptionsHtml}
           </select>
-          <button type="button" class="lab-launch-btn" id="lab-apply-variant-btn" data-testid="apply-variant-btn">
+          <button type="button" class="lab-launch-btn" id="lab-apply-variant-btn" data-testid="apply-variant-btn"${this.inFlightLoad ? ' disabled' : ''}>
             APPLY VARIANT &amp; RESTART
           </button>
         </div>
@@ -735,7 +752,10 @@ export class LabMenuUI {
     sel.addEventListener('change', updateDesc);
 
     this.bodyEl.querySelector('#lab-apply-variant-btn')?.addEventListener('click', async () => {
+      if (this.inFlightLoad) return;
       const v = sel.value;
+      this.inFlightLoad = true;
+      this.setLoadButtonsDisabled(true);
       try {
         this.setStatus(`Applying variant "${v}"...`, 'muted');
         await this.callbacks.onApplyVariant(v);
@@ -743,6 +763,9 @@ export class LabMenuUI {
         this.renderVariantsTab();
       } catch (err) {
         this.setStatus(`Failed to apply variant: ${err instanceof Error ? err.message : String(err)}`, 'err');
+      } finally {
+        this.inFlightLoad = false;
+        this.setLoadButtonsDisabled(false);
       }
     });
 

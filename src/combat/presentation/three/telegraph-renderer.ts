@@ -4,6 +4,7 @@ import {
   CombatEvent,
   Footprint,
   getGroundElevationAt,
+  getObstacleBaseElevation,
   Heading,
   Observation,
   TuningConfig,
@@ -270,7 +271,8 @@ export class TelegraphRenderer {
     arena: ArenaDimensionsMm,
     blockFlash: number,
     activationAge: number | null,
-    pulseWaveAge: number | null
+    pulseWaveAge: number | null,
+    baseYM = 0
   ): void {
     const c = toThreeXZ(center.x, center.z, arena);
     const shieldR = shieldRadiusMm / 1000;
@@ -297,7 +299,7 @@ export class TelegraphRenderer {
       depthWrite: false,
     });
     const wall = new THREE.Mesh(wallGeo, wallMat);
-    wall.position.set(c.x, shieldH * 0.5 + 0.04, c.z);
+    wall.position.set(c.x, baseYM + shieldH * 0.5 + 0.04, c.z);
     wall.rotation.y = yaw;
     this.root.add(wall);
 
@@ -305,7 +307,7 @@ export class TelegraphRenderer {
     const segs = 20;
     const baseAngle = Math.atan2(heading.z, heading.x);
     const halfRad = thetaSpan * 0.5;
-    for (const rimY of [0.05, shieldH + 0.04]) {
+    for (const rimY of [baseYM + 0.05, baseYM + shieldH + 0.04]) {
       const rimPts: THREE.Vector3[] = [];
       for (let i = 0; i <= segs; i++) {
         const a = baseAngle - halfRad + (i / segs) * thetaSpan;
@@ -322,7 +324,7 @@ export class TelegraphRenderer {
       const a = baseAngle - halfRad + (r / 4) * thetaSpan;
       const rx = c.x + Math.cos(a) * shieldR;
       const rz = c.z + Math.sin(a) * shieldR;
-      ribPts.push(rx, 0.05, rz, rx, shieldH + 0.04, rz);
+      ribPts.push(rx, baseYM + 0.05, rz, rx, baseYM + shieldH + 0.04, rz);
     }
     const ribGeo = new THREE.BufferGeometry();
     ribGeo.setAttribute('position', new THREE.Float32BufferAttribute(ribPts, 3));
@@ -336,14 +338,14 @@ export class TelegraphRenderer {
     // 3. Dashed inner pulse cone (originRadius + pulseRange, normally 3.45m) and outer taunt cone (4.25m)
     const pulseR = (originRadiusMm + pulseRangeMm) / 1000;
     const tauntR = (originRadiusMm + tauntRangeMm) / 1000;
-    this.addCone(c.x, c.z, heading, pulseR, sectorDegrees, 0x55dfff, 0.042, 0.08, true);
-    this.addCone(c.x, c.z, heading, tauntR, sectorDegrees, 0xffd56a, 0.036, 0.04, true);
+    this.addCone(c.x, c.z, heading, pulseR, sectorDegrees, 0x55dfff, baseYM + 0.042, 0.08, true);
+    this.addCone(c.x, c.z, heading, tauntR, sectorDegrees, 0xffd56a, baseYM + 0.036, 0.04, true);
 
     // 4. Directional kinetic pulse wave on aegis_pulse (360° activation burst is consolidated in CombatVfx!)
     if (pulseWaveAge !== null && pulseWaveAge >= 0 && pulseWaveAge < 5) {
       const u = pulseWaveAge / 5;
       const r = shieldR + (pulseR - shieldR) * (1 - Math.pow(1 - u, 2));
-      this.addCone(c.x, c.z, heading, r, sectorDegrees, 0x70f0ff, 0.068, (1 - u) * 0.24, false);
+      this.addCone(c.x, c.z, heading, r, sectorDegrees, 0x70f0ff, baseYM + 0.068, (1 - u) * 0.24, false);
     }
     void activationAge;
   }
@@ -371,7 +373,8 @@ export class TelegraphRenderer {
     maxZMm: number,
     heightMm: number,
     arena: ArenaDimensionsMm,
-    colorHex: number
+    colorHex: number,
+    baseYM = 0
   ): void {
     const c = toThreeXZ((minXMm + maxXMm) / 2, (minZMm + maxZMm) / 2, arena);
     const w = (maxXMm - minXMm) / 1000 + 0.08;
@@ -384,7 +387,7 @@ export class TelegraphRenderer {
       edges,
       new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity: 0.95 })
     );
-    wire.position.set(c.x, h * 0.5, c.z);
+    wire.position.set(c.x, baseYM + h * 0.5, c.z);
     this.root.add(wire);
   }
 
@@ -431,7 +434,10 @@ export class TelegraphRenderer {
     const tmKey = targetingMode
       ? `${targetingMode.actorId}:${targetingMode.slot}:${targetingMode.hoverUnitId ?? ''}:${targetingMode.hoverWorld?.x ?? ''},${targetingMode.hoverWorld?.z ?? ''}:${targetingMode.preview?.ok ?? ''}:${targetingMode.preview?.targetPos?.x ?? ''},${targetingMode.preview?.targetPos?.z ?? ''}`
       : '';
-    const syncKey = `${displayTick.toFixed(3)}|${authoritativeObs.tick}|${authoritativeObs.events.length}|${mode}|${selectedActorId}|${inspectedUnitId ?? ''}|${zones.length}|${authoritativeObs.deliveries.length}|${tmKey}`;
+    const unitDigest = displayedObs.units
+      .map((u) => `${u.id}:${u.alive ? 1 : 0}:${u.body.x},${u.body.z},${u.elevationMm ?? 0}:${u.heading.x},${u.heading.z}:${u.currentPath.length}`)
+      .join(';');
+    const syncKey = `${authoritativeObs.scenarioId}|${displayTick.toFixed(3)}|${authoritativeObs.tick}|${authoritativeObs.events.length}|${mode}|${selectedActorId}|${inspectedUnitId ?? ''}|${zones.length}|${authoritativeObs.deliveries.length}|${tmKey}|${unitDigest}`;
     if (syncKey === this.lastSyncKey) return;
     this.lastSyncKey = syncKey;
 
@@ -445,6 +451,17 @@ export class TelegraphRenderer {
     const elevAtM = (pt: Vec2): number =>
       plats.length > 0 || ramps.length > 0 ? getGroundElevationAt(pt, plats, ramps) / 1000 : 0;
     const byId = new Map(displayedObs.units.map((u) => [u.id, u]));
+    const footprintElevM = (fp: Footprint, fallbackM = 0): number => {
+      if (plats.length === 0 && ramps.length === 0) return 0;
+      if (fp.kind === 'circle') return elevAtM(fp.center);
+      if (fp.kind === 'cone') return elevAtM(fp.origin);
+      if (fp.kind === 'capsule') return Math.max(elevAtM(fp.from), elevAtM(fp.to));
+      if (fp.kind === 'unit') {
+        const t = byId.get(fp.targetId);
+        return t ? (t.elevationMm ?? 0) / 1000 : fallbackM;
+      }
+      return fallbackM;
+    };
 
     // Track recent Aegis events for crisp reactive feedback
     let aegisBlockFlash = 0;
@@ -524,7 +541,8 @@ export class TelegraphRenderer {
           arena,
           aegisBlockFlash,
           aegisActivationAge,
-          aegisPulseAge
+          aegisPulseAge,
+          uElevM
         );
       }
 
@@ -569,7 +587,7 @@ export class TelegraphRenderer {
             : z.team === 'enemy'
               ? 0xff4b55
               : 0x55dfff;
-      this.renderFootprint(z.footprint, col, arena, 0.062, 0.26, false, byId);
+      this.renderFootprint(z.footprint, col, arena, footprintElevM(z.footprint) + 0.062, 0.26, false, byId);
     }
 
     // 5. Detached in-flight projectile landing rings (even after caster enters recovery or dies!)
@@ -586,7 +604,7 @@ export class TelegraphRenderer {
       }
       const isEnemy = d.team === 'enemy' || d.actorId.startsWith('enemy_');
       const col = isEnemy ? 0xff7040 : d.source === 'autoHeal' || d.skillId === 'simone_heal' ? 0x68efad : 0x55dfff;
-      this.renderFootprint(d.footprint, col, arena, 0.058, 0.16, true, byId);
+      this.renderFootprint(d.footprint, col, arena, footprintElevM(d.footprint) + 0.058, 0.16, true, byId);
     }
 
     // 6. Authoritative Aim Preview in 3D space (consumes PreviewResult.footprint & all deliveries!)
@@ -617,6 +635,7 @@ export class TelegraphRenderer {
               : 0x55dfff;
 
       // Range ring around casting actor
+      const actorElevM = actor ? (actor.elevationMm ?? 0) / 1000 : 0;
       if (actor && targetingMode.range > 0) {
         const a3 = toThreeXZ(actor.body.x, actor.body.z, arena);
         this.addOutlineCircle(
@@ -624,7 +643,7 @@ export class TelegraphRenderer {
           a3.z,
           (targetingMode.range + actor.body.radius) / 1000,
           0x55dfff,
-          0.032,
+          actorElevM + 0.032,
           0,
           true
         );
@@ -647,14 +666,31 @@ export class TelegraphRenderer {
           arena,
           0,
           null,
-          null
+          null,
+          elevAtM(afp.center)
         );
       } else if (deliveries.length > 0 && prev.footprint.kind !== 'capsule') {
         for (const del of deliveries) {
-          this.renderFootprint(del.footprint, previewCol, arena, 0.072, isOk ? 0.22 : 0.12, !isOk, byId);
+          this.renderFootprint(
+            del.footprint,
+            previewCol,
+            arena,
+            footprintElevM(del.footprint, actorElevM) + 0.072,
+            isOk ? 0.22 : 0.12,
+            !isOk,
+            byId
+          );
         }
       } else {
-        this.renderFootprint(prev.footprint, previewCol, arena, 0.072, isOk ? 0.22 : 0.12, !isOk, byId);
+        this.renderFootprint(
+          prev.footprint,
+          previewCol,
+          arena,
+          footprintElevM(prev.footprint, actorElevM) + 0.072,
+          isOk ? 0.22 : 0.12,
+          !isOk,
+          byId
+        );
       }
 
       // Highlight crossed/blocking/cover obstacles from authoritative preview diagnostics
@@ -671,17 +707,50 @@ export class TelegraphRenderer {
       }
       for (const oid of blockedObs) {
         const o = authoritativeObs.obstacles.find((ob) => ob.id === oid && !ob.destroyed);
-        if (o) this.addObstacleHighlight(o.minX, o.maxX, o.minZ, o.maxZ, o.height, arena, 0xff4b55);
+        if (o) {
+          this.addObstacleHighlight(
+            o.minX,
+            o.maxX,
+            o.minZ,
+            o.maxZ,
+            o.height,
+            arena,
+            0xff4b55,
+            getObstacleBaseElevation(o, plats, ramps) / 1000
+          );
+        }
       }
       for (const oid of coverObs) {
         if (blockedObs.has(oid)) continue;
         const o = authoritativeObs.obstacles.find((ob) => ob.id === oid && !ob.destroyed);
-        if (o) this.addObstacleHighlight(o.minX, o.maxX, o.minZ, o.maxZ, o.height, arena, 0xffb84d);
+        if (o) {
+          this.addObstacleHighlight(
+            o.minX,
+            o.maxX,
+            o.minZ,
+            o.maxZ,
+            o.height,
+            arena,
+            0xffb84d,
+            getObstacleBaseElevation(o, plats, ramps) / 1000
+          );
+        }
       }
       for (const oid of arcOverObs) {
         if (blockedObs.has(oid) || coverObs.has(oid)) continue;
         const o = authoritativeObs.obstacles.find((ob) => ob.id === oid && !ob.destroyed);
-        if (o) this.addObstacleHighlight(o.minX, o.maxX, o.minZ, o.maxZ, o.height, arena, 0x55dfff);
+        if (o) {
+          this.addObstacleHighlight(
+            o.minX,
+            o.maxX,
+            o.minZ,
+            o.maxZ,
+            o.height,
+            arena,
+            0x55dfff,
+            getObstacleBaseElevation(o, plats, ramps) / 1000
+          );
+        }
       }
 
       // Preview 3D trajectory lines for ALL deliveries + explicit blocked-contact X cross!
@@ -714,8 +783,8 @@ export class TelegraphRenderer {
         }
       } else if (actor && prev.stopPos) {
         const pts = [
-          toThree(actor.body.x, actor.body.z, 80, arena),
-          toThree(prev.stopPos.x, prev.stopPos.z, 80, arena),
+          toThree(actor.body.x, actor.body.z, (actor.elevationMm ?? 0) + 80, arena),
+          toThree(prev.stopPos.x, prev.stopPos.z, Math.round(elevAtM(prev.stopPos) * 1000) + 80, arena),
         ];
         this.root.add(
           new THREE.Line(
@@ -725,7 +794,7 @@ export class TelegraphRenderer {
         );
       } else if (!isOk && actor && prev.targetPos) {
         const cp = toThreeXZ(prev.targetPos.x, prev.targetPos.z, arena);
-        this.addGroundCross(cp.x, cp.z, 0.12, 0.36, 0xff4b55);
+        this.addGroundCross(cp.x, cp.z, elevAtM(prev.targetPos) + 0.12, 0.36, 0xff4b55);
       }
     }
   }
