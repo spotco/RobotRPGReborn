@@ -844,3 +844,807 @@ test('LAB-08 — Designer CLI (levels, inspect, validate --level --variant, bran
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('LAB-09 — Compound captureZone requireUncontested: false & strict softlock/reference validation', () => {
+  const tuning = makeLabTuning((t) => {
+    for (const sk of Object.values(t.skills)) sk.initialReadyTick = 900;
+  });
+
+  const runContestedCase = (objective: ObjectiveConfig): number => {
+    const s = makeLabScenario((sc) => {
+      sc.timeLimitTicks = 120;
+      sc.terrainZones = [
+        { id: 'cap_mid', kind: 'capture', shape: 'circle', x: 10000, z: 7000, radius: 2200 },
+      ];
+      sc.allies = [
+        { id: 'ally_warden', unit: 'vanguard_warden', x: 9300, z: 7000, facing: { x: 10000, z: 0 } },
+      ];
+      sc.enemies = [
+        { id: 'enemy_sapper', unit: 'breach_sapper', x: 10700, z: 7000, facing: { x: -10000, z: 0 } },
+      ];
+      sc.objective = objective;
+    });
+    const eng = createCombat(tuning, s);
+    eng.advance(15);
+    const z = eng.getState().terrainZones?.find((x) => x.id === 'cap_mid');
+    return z?.captureProgressTicks ?? 0;
+  };
+
+  const standaloneProg = runContestedCase({
+    kind: 'captureZone',
+    zoneIds: ['cap_mid'],
+    holdTicks: 40,
+    requireUncontested: false,
+    minimumSurvivingAllies: 1,
+  });
+  const compAllProg = runContestedCase({
+    kind: 'compound',
+    mode: 'all',
+    minimumSurvivingAllies: 1,
+    subObjectives: [
+      { kind: 'captureZone', zoneIds: ['cap_mid'], holdTicks: 40, requireUncontested: false, minimumSurvivingAllies: 1 },
+      { kind: 'survive', surviveTicks: 50, minimumSurvivingAllies: 1 },
+    ],
+  });
+  const compAnyProg = runContestedCase({
+    kind: 'compound',
+    mode: 'any',
+    minimumSurvivingAllies: 1,
+    subObjectives: [
+      { kind: 'captureZone', zoneIds: ['cap_mid'], holdTicks: 40, requireUncontested: false, minimumSurvivingAllies: 1 },
+      { kind: 'defeatTargets', targetIds: ['enemy_sapper'], minimumSurvivingAllies: 1 },
+    ],
+  });
+  const nestedProg = runContestedCase({
+    kind: 'compound',
+    mode: 'all',
+    minimumSurvivingAllies: 1,
+    subObjectives: [
+      {
+        kind: 'compound',
+        mode: 'any',
+        minimumSurvivingAllies: 1,
+        subObjectives: [
+          { kind: 'captureZone', zoneIds: ['cap_mid'], holdTicks: 40, requireUncontested: false, minimumSurvivingAllies: 1 },
+          { kind: 'survive', surviveTicks: 90, minimumSurvivingAllies: 1 },
+        ],
+      },
+      { kind: 'survive', surviveTicks: 10, minimumSurvivingAllies: 1 },
+    ],
+  });
+
+  assert.ok(standaloneProg >= 10, `Expected contested progress >= 10, got ${standaloneProg}`);
+  assert.equal(compAllProg, standaloneProg);
+  assert.equal(compAnyProg, standaloneProg);
+  assert.equal(nestedProg, standaloneProg);
+
+  // Conflicting requireUncontested across compound sub-objectives on same zoneId rejected
+  const sConflict = makeLabScenario((sc) => {
+    sc.terrainZones = [{ id: 'cap_mid', kind: 'capture', shape: 'circle', x: 10000, z: 7000, radius: 1500 }];
+    sc.objective = {
+      kind: 'compound',
+      mode: 'any',
+      minimumSurvivingAllies: 1,
+      subObjectives: [
+        { kind: 'captureZone', zoneIds: ['cap_mid'], holdTicks: 30, requireUncontested: true, minimumSurvivingAllies: 1 },
+        { kind: 'captureZone', zoneIds: ['cap_mid'], holdTicks: 50, requireUncontested: false, minimumSurvivingAllies: 1 },
+      ],
+    };
+  });
+  assert.ok(validateScenario(sConflict, tuning).some((i) => i.code === 'CONFLICTING_CAPTURE_RULE'));
+
+  // Indestructible obstacle in destroyObstacles rejected
+  const sIndest = makeLabScenario((sc) => {
+    sc.obstacles = [{ id: 'solid_wall', kind: 'high', minX: 9000, maxX: 10000, minZ: 6000, maxZ: 8000, height: 2200, maxHp: 0 }];
+    sc.objective = { kind: 'destroyObstacles', obstacleIds: ['solid_wall'], minimumSurvivingAllies: 1 };
+  });
+  assert.ok(validateScenario(sIndest, tuning).some((i) => i.code === 'INVALID_OBJECTIVE_OBSTACLE'));
+
+  // Non-capture zone in captureZone & defendTarget rejected
+  const sBadCapZone = makeLabScenario((sc) => {
+    sc.terrainZones = [{ id: 'mud_1', kind: 'slow', shape: 'rect', minX: 8000, maxX: 10000, minZ: 6000, maxZ: 8000, moveCostBps: 5000 }];
+    sc.objective = { kind: 'captureZone', zoneIds: ['mud_1'], holdTicks: 30, minimumSurvivingAllies: 1 };
+  });
+  assert.ok(validateScenario(sBadCapZone, tuning).some((i) => i.code === 'INVALID_OBJECTIVE_ZONE'));
+
+  const sBadDefZone = makeLabScenario((sc) => {
+    sc.terrainZones = [{ id: 'boost_1', kind: 'boost', shape: 'rect', minX: 8000, maxX: 10000, minZ: 6000, maxZ: 8000, moveCostBps: 13000 }];
+    sc.objective = { kind: 'defendTarget', zoneId: 'boost_1', surviveTicks: 100, minimumSurvivingAllies: 1 };
+  });
+  assert.ok(validateScenario(sBadDefZone, tuning).some((i) => i.code === 'INVALID_OBJECTIVE_ZONE'));
+
+  // aiProfile.targetZoneId & targetUnitId validation on BOTH UnitConfig and SpawnConfig
+  const tBadProf = makeLabTuning((t) => {
+    t.units.breach_sapper.aiProfile = {
+      behavior: 'objective_hunter',
+      aggroMode: 'vip_target',
+      targetZoneId: 'nonexistent_zone',
+      targetUnitId: 'nonexistent_unit',
+    };
+  });
+  const profIssues = validateScenario(makeLabScenario(), tBadProf);
+  assert.ok(profIssues.some((i) => i.code === 'UNKNOWN_ZONE_REF'));
+  assert.ok(profIssues.some((i) => i.code === 'UNKNOWN_UNIT_REF'));
+
+  const sBadSpawnProf = makeLabScenario((sc) => {
+    sc.enemies[0].aiProfile = { targetZoneId: 'missing_z', targetUnitId: 'missing_u' };
+  });
+  const spawnProfIssues = validateScenario(sBadSpawnProf, tuning);
+  assert.ok(spawnProfIssues.some((i) => i.code === 'UNKNOWN_ZONE_REF'));
+  assert.ok(spawnProfIssues.some((i) => i.code === 'UNKNOWN_UNIT_REF'));
+});
+
+test('LAB-10 — Checkpoint compare --from-state policies, rush on wave-0, dynamic spam, non-truncated table & CLI --help', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'robotrpg-lab-cmp-'));
+  try {
+    const runCli = (args: string[]): string =>
+      execFileSync(process.execPath, ['dist/combat-cli.mjs', ...args], {
+        cwd: process.cwd(),
+        encoding: 'utf8',
+      });
+
+    // 1. --help, -h, help exit 0 and print usage
+    for (const flag of ['--help', '-h', 'help']) {
+      const helpOut = runCli([flag]);
+      assert.match(helpOut, /Usage:/);
+      assert.match(helpOut, /compare/);
+    }
+
+    // Build a small package with a long variant name `fast_capture`
+    const pkgDir = path.join(tmpDir, 'cmp_pkg');
+    fs.mkdirSync(pkgDir, { recursive: true });
+    const manifest: LevelPackageManifest = {
+      packageVersion: 1,
+      id: 'cmp_pkg',
+      version: '1.0.0',
+      displayName: 'Compare Test Arena',
+      subtitle: 'Policy Differentiation',
+      category: 'custom',
+      tags: ['test'],
+      author: 'Test',
+      description: 'Checkpoint compare & wave-0 rush test.',
+      sharedAssetsVersion: 1,
+      tuningFile: 'tuning.json',
+      scenarioFile: 'scenario.json',
+      variants: {
+        fast_capture: {
+          displayName: 'Fast Capture',
+          description: 'Shorter time limit',
+          scenarioOverrides: { timeLimitTicks: 300 },
+        },
+      },
+    };
+    const rawTuning = { schemaVersion: 6, ruleset: 'tactical-lab-v6', extendsShared: true };
+    const rawScenario = makeLabScenario((s) => {
+      s.timeLimitTicks = 350;
+      s.allies = [
+        { id: 'ally_warden', unit: 'vanguard_warden', x: 3500, z: 7000, facing: { x: 10000, z: 0 } },
+        { id: 'ally_sniper', unit: 'arc_sniper', x: 2000, z: 8500, facing: { x: 10000, z: 0 } },
+        { id: 'ally_eng', unit: 'field_engineer', x: 2000, z: 5500, facing: { x: 10000, z: 0 } },
+      ];
+      s.enemies = [
+        { id: 'enemy_sapper', unit: 'breach_sapper', x: 13500, z: 7000, facing: { x: -10000, z: 0 } },
+        { id: 'enemy_stalker', unit: 'flank_stalker', x: 13000, z: 5000, facing: { x: -10000, z: 0 } },
+      ];
+    });
+    const manifestPath = path.join(pkgDir, 'manifest.json');
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+    fs.writeFileSync(path.join(pkgDir, 'tuning.json'), JSON.stringify(rawTuning, null, 2));
+    fs.writeFileSync(path.join(pkgDir, 'scenario.json'), JSON.stringify(rawScenario, null, 2));
+
+    // 2. Non-truncated variant name (`fast_capture`) in table output
+    const tblOut = runCli([
+      'compare',
+      '--level',
+      manifestPath,
+      '--variants',
+      'fast_capture',
+      '--policy',
+      'idle,rush',
+    ]);
+    assert.match(tblOut, /fast_capture/, 'Variant name fast_capture must NOT be truncated');
+
+    // 3. Checkpoint compare --from-state with all 4 policies produces genuine distinct behavior
+    const ckpt = path.join(tmpDir, 'mid.json');
+    runCli(['init', '--level', manifestPath, '--state', ckpt]);
+    runCli(['advance', '10', '--state', ckpt]);
+
+    const cmpFromState = JSON.parse(
+      runCli(['compare', '--from-state', ckpt, '--policy', 'idle,rush,spam,team-auto', '--json'])
+    );
+    assert.equal(cmpFromState.ok, true);
+    assert.equal(cmpFromState.runs.length, 4);
+    const byLabel = Object.fromEntries(cmpFromState.runs.map((r: { label: string }) => [r.label, r]));
+    assert.equal(byLabel['idle'].commands, 0);
+    assert.ok(byLabel['rush'].commands > 0, 'rush from checkpoint must issue focus commands');
+    assert.ok(byLabel['spam'].commands > byLabel['rush'].commands, 'spam from checkpoint must issue skills');
+    assert.ok(byLabel['spam'].skillDamage > 0, 'v6 spam must cast custom v6 offensive skills');
+    assert.notEqual(byLabel['idle'].stateHash, byLabel['rush'].stateHash);
+    assert.notEqual(byLabel['rush'].stateHash, byLabel['spam'].stateHash);
+
+    // 4. Unknown --policy rejected with exit code 1 (both fresh and --from-state)
+    let badFreshCode = 0;
+    try {
+      runCli(['compare', '--level', manifestPath, '--policy', 'invalid_pol']);
+    } catch (e: unknown) {
+      badFreshCode = (e as { status?: number }).status ?? 0;
+    }
+    assert.equal(badFreshCode, 1, 'Unknown fresh --policy must exit 1');
+
+    let badStateCode = 0;
+    try {
+      runCli(['compare', '--from-state', ckpt, '--policy', 'bogus_policy']);
+    } catch (e: unknown) {
+      badStateCode = (e as { status?: number }).status ?? 0;
+    }
+    assert.equal(badStateCode, 1, 'Unknown --from-state --policy must exit 1');
+
+    // 5. rush policy on wave-0 scenario (0 initial enemies, wave spawns at T15) does NOT stop at T0!
+    const wave0Scenario = makeLabScenario((s) => {
+      s.timeLimitTicks = 250;
+      s.enemies = [];
+      s.allies = [{ id: 'ally_sniper', unit: 'arc_sniper', x: 5000, z: 7000, facing: { x: 10000, z: 0 } }];
+      s.waves = [
+        {
+          id: 'w1',
+          trigger: { kind: 'tick', atTick: 15 },
+          spawns: [{ id: 'enemy_w1', unit: 'flank_stalker', x: 11000, z: 7000, facing: { x: -10000, z: 0 }, startHp: 40 }],
+        },
+      ];
+    });
+    const w0Path = path.join(tmpDir, 'wave0_scenario.json');
+    const w0TuningPath = path.join(tmpDir, 'wave0_tuning.json');
+    fs.writeFileSync(w0Path, JSON.stringify(wave0Scenario, null, 2));
+    fs.writeFileSync(w0TuningPath, JSON.stringify(makeLabTuning(), null, 2));
+    const w0Res = JSON.parse(
+      runCli(['baseline', 'rush', '--tuning', w0TuningPath, '--scenario', w0Path, '--json'])
+    );
+    assert.ok(w0Res.endTick >= 15, `rush on wave-0 must not stop at T0 (ended at T${w0Res.endTick})`);
+    assert.equal(w0Res.result, 'victory');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('LAB-11 — Team Auto v6 generalization: 36m wide arena, East-to-West frontline, multi-zone capture hold & destroyObstacles', () => {
+  const tuning = makeLabTuning();
+
+  // 1. 36m wide arena: ranged_line ally advances past x=8500 (no hardcoded 8500mm cap!)
+  const sWide = makeLabScenario((s) => {
+    s.arena = { width: 36000, depth: 14000 };
+    s.timeLimitTicks = 300;
+    s.allies = [{ id: 'ally_sniper', unit: 'arc_sniper', x: 3000, z: 7000, facing: { x: 10000, z: 0 } }];
+    s.enemies = [{ id: 'enemy_far', unit: 'breach_sapper', x: 28000, z: 7000, facing: { x: -10000, z: 0 } }];
+  });
+  const eWide = createCombat(tuning, sWide, { teamAutoMode: true });
+  eWide.advance(160);
+  const sniperAfter = eWide.getState().units.find((u) => u.id === 'ally_sniper')!;
+  assert.ok(sniperAfter.body.x > 10000, `Expected ranged_line to advance past 10m in 36m arena, got x=${sniperAfter.body.x}`);
+
+  // 2. East-to-West orientation: follow_frontline positions behind frontline (east of tank when enemy is west!)
+  const sEW = makeLabScenario((s) => {
+    s.arena = { width: 24000, depth: 14000 };
+    s.timeLimitTicks = 200;
+    s.allies = [
+      { id: 'ally_warden', unit: 'vanguard_warden', x: 17000, z: 7000, facing: { x: -10000, z: 0 } },
+      { id: 'ally_eng', unit: 'field_engineer', x: 15000, z: 7000, facing: { x: -10000, z: 0 } },
+    ];
+    s.enemies = [{ id: 'enemy_west', unit: 'breach_sapper', x: 5000, z: 7000, facing: { x: 10000, z: 0 } }];
+  });
+  const eEW = createCombat(tuning, sEW, { teamAutoMode: true });
+  eEW.advance(80);
+  const tankEW = eEW.getState().units.find((u) => u.id === 'ally_warden')!;
+  const engEW = eEW.getState().units.find((u) => u.id === 'ally_eng')!;
+  assert.ok(engEW.body.x > tankEW.body.x, `Support should position behind (east of) tank in E->W arena: eng=${engEW.body.x}, tank=${tankEW.body.x}`);
+
+  // 3. Multi-zone capture hold: ally with objective tactic stays in zone_a until holdTicks met, then captures zone_b!
+  const sMultiCap = makeLabScenario((s) => {
+    s.timeLimitTicks = 400;
+    s.terrainZones = [
+      { id: 'zone_a', kind: 'capture', shape: 'circle', x: 7000, z: 7000, radius: 1500 },
+      { id: 'zone_b', kind: 'capture', shape: 'circle', x: 12000, z: 7000, radius: 1500 },
+    ];
+    s.objective = { kind: 'captureZone', zoneIds: ['zone_a', 'zone_b'], holdTicks: 20, requireUncontested: true, minimumSurvivingAllies: 1 };
+    s.allies = [{ id: 'ally_runner', unit: 'assault_striker', x: 4000, z: 7000, facing: { x: 10000, z: 0 }, tactic: 'objective_push' }];
+    s.enemies = [{ id: 'enemy_corner', unit: 'breach_sapper', x: 19000, z: 13000, facing: { x: -10000, z: 0 } }];
+  });
+  const eCap = createCombat(tuning, sMultiCap, { teamAutoMode: true });
+  eCap.advance(300);
+  assert.equal(eCap.getState().result, 'victory', 'Team Auto objective_push must hold zone_a to completion and then capture zone_b');
+
+  // 4. destroyObstacles: Team Auto advances to and destroys intact objective obstacle!
+  const sDestObs = makeLabScenario((s) => {
+    s.timeLimitTicks = 300;
+    s.obstacles = [
+      { id: 'obj_pylon', kind: 'low', minX: 11000, maxX: 12000, minZ: 6500, maxZ: 7500, height: 800, maxHp: 50 },
+    ];
+    s.objective = {
+      kind: 'compound',
+      mode: 'any',
+      minimumSurvivingAllies: 1,
+      subObjectives: [
+        { kind: 'destroyObstacles', obstacleIds: ['obj_pylon'], minimumSurvivingAllies: 1 },
+        { kind: 'defeatTargets', targetIds: ['enemy_far'], minimumSurvivingAllies: 1 },
+      ],
+    };
+    s.allies = [
+      { id: 'ally_sniper', unit: 'arc_sniper', x: 4000, z: 7000, facing: { x: 10000, z: 0 }, tactic: 'objective_push' },
+    ];
+    s.enemies = [{ id: 'enemy_far', unit: 'breach_sapper', x: 19000, z: 13000, facing: { x: -10000, z: 0 } }];
+  });
+  const eDest = createCombat(tuning, sDestObs, { teamAutoMode: true });
+  eDest.advance(200);
+  assert.equal(eDest.getState().result, 'victory', 'Team Auto must attack and destroy objective obstacle');
+  assert.equal(eDest.getState().obstacles.find((o) => o.id === 'obj_pylon')?.destroyed, true);
+});
+
+test('LAB-12 — 3D elevation combat: high-ground point direct shot, 3m cliff melee block, elevated obstacle collision, 3D los predicate & sniper high-ground hold', () => {
+  const tuning = makeLabTuning((t) => {
+    for (const sk of Object.values(t.skills)) sk.initialReadyTick = 900;
+    // Add a point-aimed direct shot skill to test ground-point aimY slope from high ground
+    t.skills.high_point_shot = {
+      displayName: 'High Point Bolt',
+      kind: 'damage',
+      target: 'point',
+      trajectory: 'direct',
+      range: 12000,
+      energy: 10,
+      cooldownTicks: 40,
+      initialReadyTick: 0,
+      castTicks: 4,
+      channelTicks: 4,
+      recoverTicks: 4,
+      pulseTicks: [1],
+      damage: 80,
+      break: 10,
+      knockbackMm: 0,
+      castPushbackTicks: 0,
+      delivery: {
+        type: 'direct',
+        speedMmPerTick: 2500,
+        radius: 125,
+        filter: 'enemy_only',
+        splashRadius: 300,
+        obstacleDamage: 20,
+      },
+    };
+    t.units.arc_sniper.skills.Q = 'high_point_shot';
+  });
+
+  // 1. High-ground point-aimed direct shot hits ground target + 3m cliff blocks melee + sniper holds high ground
+  const sElev = makeLabScenario((s) => {
+    s.timeLimitTicks = 200;
+    s.platforms = [
+      { id: 'cliff_west', minX: 2000, maxX: 6000, minZ: 5000, maxZ: 9000, elevationMm: 3000 },
+      { id: 'ledge_east', minX: 11000, maxX: 16000, minZ: 5000, maxZ: 9000, elevationMm: 1500 },
+    ];
+    s.allies = [
+      { id: 'ally_sniper', unit: 'arc_sniper', x: 4000, z: 7000, facing: { x: 10000, z: 0 } },
+      // Ground melee directly adjacent to 3m cliff edge (surfaceGap < 700mm horizontally, but 3000mm below!)
+      { id: 'ally_striker', unit: 'assault_striker', x: 6600, z: 8200, facing: { x: -10000, z: 0 } },
+    ];
+    s.enemies = [
+      // Ground target for sniper's point-aimed direct shot (clear line at z=7000)
+      { id: 'enemy_low', unit: 'breach_sapper', x: 10000, z: 7000, facing: { x: -10000, z: 0 } },
+      // Elevated enemy right at cliff edge (3000mm above ally_striker at z=8200)
+      { id: 'enemy_cliff', unit: 'flank_stalker', x: 5400, z: 8200, facing: { x: 10000, z: 0 } },
+      // Elevated sniper on east ledge
+      { id: 'enemy_sniper', unit: 'arc_marksman', x: 13500, z: 7000, facing: { x: -10000, z: 0 } },
+    ];
+  });
+
+  const eElev = createCombat(tuning, sElev);
+  // High-ground point-aimed direct shot at ground target (10000, 7000) MUST slope down and hit!
+  assert.equal(
+    eElev.issue({ kind: 'cast', actorId: 'ally_sniper', slot: 'Q', target: { kind: 'point', pos: { x: 10000, z: 7000 } } }).ok,
+    true
+  );
+  // Ground striker CANNOT melee-hit enemy_cliff 3m above!
+  eElev.issue({ kind: 'focus', actorId: 'ally_striker', targetId: 'enemy_cliff' });
+  eElev.advance(45);
+
+  const elevEvs = eElev.getAllEvents();
+  assert.ok(
+    elevEvs.some((e) => e.type === 'hit' && e.actorId === 'ally_sniper' && e.skillId === 'high_point_shot' && e.targetId === 'enemy_low'),
+    'High-ground point-aimed direct shot must slope down and hit ground-level enemy'
+  );
+  assert.equal(
+    elevEvs.some((e) => e.type === 'hit' && e.actorId === 'ally_striker' && e.targetId === 'enemy_cliff'),
+    false,
+    'Ground melee unit must NOT stab an enemy standing 3m up a sheer cliff'
+  );
+  // Elevated enemy_sniper must hold high ground (stay at 1500mm) while engaging
+  const eSniper = eElev.getState().units.find((u) => u.id === 'enemy_sniper')!;
+  assert.equal(eSniper.elevationMm, 1500, 'Elevated ranged_sniper must hold high ground while shooting');
+
+  // 2. Obstacle placed atop an elevated platform blocks elevated shots & 3D los predicate
+  const sPlatObs = makeLabScenario((s) => {
+    s.platforms = [
+      { id: 'high_deck', minX: 3000, maxX: 16000, minZ: 4000, maxZ: 10000, elevationMm: 1500 },
+    ];
+    // 1.8m tall wall sitting ON the 1.5m deck -> spans y=[1500, 3300], blocking elevated shots at y=2500!
+    s.obstacles = [
+      { id: 'deck_wall', kind: 'high', minX: 8800, maxX: 9600, minZ: 5500, maxZ: 8500, height: 1800, maxHp: 0 },
+    ];
+    s.allies = [{ id: 'ally_sniper', unit: 'arc_sniper', x: 5000, z: 7000, facing: { x: 10000, z: 0 } }];
+    s.enemies = [{ id: 'enemy_sapper', unit: 'breach_sapper', x: 13500, z: 7000, facing: { x: -10000, z: 0 } }];
+  });
+  const ePlatObs = createCombat(tuning, sPlatObs);
+  const ctrlPlat = new DslController(ePlatObs);
+  assert.equal(ctrlPlat.exec('assert los sniper sapper = blocked').ok, true, 'Obstacle on elevated platform must block elevated 3D LOS');
+
+  // Conversely, a 1.8m wall on GROUND (y=0..1800) does NOT block elevated LOS between two units on 1.5m decks (y=2500)!
+  const sClearOver = makeLabScenario((s) => {
+    s.platforms = [
+      { id: 'west_deck', minX: 2000, maxX: 7000, minZ: 4000, maxZ: 10000, elevationMm: 1500 },
+      { id: 'east_deck', minX: 12000, maxX: 17000, minZ: 4000, maxZ: 10000, elevationMm: 1500 },
+    ];
+    s.obstacles = [
+      { id: 'valley_wall', kind: 'high', minX: 8800, maxX: 9600, minZ: 5500, maxZ: 8500, height: 1800, maxHp: 0 },
+    ];
+    s.allies = [{ id: 'ally_sniper', unit: 'arc_sniper', x: 5000, z: 7000, facing: { x: 10000, z: 0 } }];
+    s.enemies = [{ id: 'enemy_sapper', unit: 'breach_sapper', x: 14000, z: 7000, facing: { x: -10000, z: 0 } }];
+  });
+  const ctrlClear = new DslController(createCombat(tuning, sClearOver));
+  assert.equal(ctrlClear.exec('assert los sniper sapper = clear').ok, true, 'Elevated 3D LOS must pass cleanly over a shorter ground-level wall');
+});
+
+test('LAB-13 — Line pierceUnits/pierceCover (wave & direct), arc low-cover preview, on-body vs off-body pull & static hazard knockback', () => {
+  const makeLineTest = (deliveryType: 'wave' | 'direct', pierceUnits: boolean, pierceCover: boolean) => {
+    const t = makeLabTuning((tc) => {
+      for (const sk of Object.values(tc.skills)) sk.initialReadyTick = 900;
+      tc.skills.test_beam = {
+        displayName: 'Test Beam',
+        kind: 'line',
+        target: 'direction',
+        trajectory: deliveryType === 'direct' ? 'direct' : 'ground',
+        range: 12000,
+        energy: 10,
+        cooldownTicks: 60,
+        initialReadyTick: 0,
+        castTicks: 4,
+        channelTicks: 4,
+        recoverTicks: 4,
+        pulseTicks: [1],
+        damage: 90,
+        break: 20,
+        lineWidthMm: 900,
+        obstacleDamage: 50,
+        pierceCover,
+        pierceUnits,
+        knockbackMm: 0,
+        castPushbackTicks: 0,
+        delivery:
+          deliveryType === 'direct'
+            ? { type: 'direct', speedMmPerTick: 4000, radius: 150, filter: 'all_bodies', splashRadius: 150, obstacleDamage: 50 }
+            : { type: 'wave', travelTicks: 1, activeTicks: 2, obstacleDamage: 50 },
+      };
+      tc.units.arc_sniper.skills.Q = 'test_beam';
+    });
+    const s = makeLabScenario((sc) => {
+      sc.allies = [{ id: 'ally_sniper', unit: 'arc_sniper', x: 3000, z: 7000, facing: { x: 10000, z: 0 } }];
+      sc.enemies = [
+        { id: 'enemy_front', unit: 'breach_sapper', x: 9000, z: 7000, facing: { x: -10000, z: 0 } },
+        { id: 'enemy_back', unit: 'flank_stalker', x: 11500, z: 7000, facing: { x: -10000, z: 0 } },
+      ];
+      sc.obstacles = [
+        { id: 'mid_wall', kind: 'high', minX: 6000, maxX: 6800, minZ: 6000, maxZ: 8000, height: 2200, maxHp: 200 },
+      ];
+    });
+    const eng = createCombat(t, s);
+    const prev = eng.preview({ kind: 'cast', actorId: 'ally_sniper', slot: 'Q', target: { kind: 'point', pos: { x: 11500, z: 7000 } } });
+    eng.issue({ kind: 'cast', actorId: 'ally_sniper', slot: 'Q', target: { kind: 'point', pos: { x: 11500, z: 7000 } } });
+    eng.advance(20);
+    const hits = eng.getAllEvents().filter((e) => e.type === 'hit' && e.skillId === 'test_beam').map((e) => e.targetId);
+    const obsHits = eng.getAllEvents().filter((e) => e.type === 'obstacle_damage' && e.skillId === 'test_beam');
+    return { prev, hits, obsHits };
+  };
+
+  for (const del of ['wave', 'direct'] as const) {
+    // pierceCover: true, pierceUnits: true -> hits BOTH enemies and preview NOT blockedBy
+    const both = makeLineTest(del, true, true);
+    assert.deepEqual(both.hits.sort(), ['enemy_back', 'enemy_front'], `${del} pierceUnits=true must hit both enemies`);
+    assert.equal(both.prev.terrain?.blockedBy ?? null, null, `${del} pierceCover=true preview must not report blockedBy`);
+
+    // pierceCover: true, pierceUnits: false -> hits ONLY enemy_front
+    const firstOnly = makeLineTest(del, false, true);
+    assert.deepEqual(firstOnly.hits, ['enemy_front'], `${del} pierceUnits=false must hit only nearest enemy`);
+
+    // pierceCover: false -> truncates at mid_wall, hits 0 enemies, damages mid_wall
+    const blocked = makeLineTest(del, true, false);
+    assert.deepEqual(blocked.hits, [], `${del} pierceCover=false must truncate beam at obstacle`);
+    assert.ok(blocked.obsHits.length > 0, `${del} pierceCover=false must damage blocking obstacle`);
+  }
+
+  // Arc pull: on-body pulls toward caster; off-body pulls toward vortex center; arc over low cover preview not blocked!
+  const tPull = makeLabTuning((t) => {
+    for (const sk of Object.values(t.skills)) sk.initialReadyTick = 900;
+    t.skills.lab_vortex_pull.initialReadyTick = 0;
+  });
+  const sPullOnBody = makeLabScenario((s) => {
+    s.allies = [{ id: 'ally_sniper', unit: 'arc_sniper', x: 3000, z: 7000, facing: { x: 10000, z: 0 } }];
+    s.enemies = [{ id: 'enemy_sapper', unit: 'breach_sapper', x: 9500, z: 7000, facing: { x: -10000, z: 0 } }];
+    s.obstacles = [{ id: 'low_c', kind: 'low', minX: 6000, maxX: 6800, minZ: 6400, maxZ: 7600, height: 800, maxHp: 100 }];
+  });
+  const ePullOn = createCombat(tPull, sPullOnBody);
+  const prevPull = ePullOn.preview({ kind: 'cast', actorId: 'ally_sniper', slot: 'E', target: { kind: 'point', pos: { x: 9500, z: 7000 } } });
+  assert.notEqual(prevPull.trajectory, 'blocked', 'Arc skill over low cover must not report trajectory=blocked');
+  assert.ok(Object.keys(prevPull.predictedPull ?? {}).length > 0, 'v6 preview must report predictedPull');
+  ePullOn.issue({ kind: 'cast', actorId: 'ally_sniper', slot: 'E', target: { kind: 'point', pos: { x: 9500, z: 7000 } } });
+  ePullOn.advance(35);
+  const sapperOnAfter = ePullOn.getState().units.find((u) => u.id === 'enemy_sapper')!;
+  assert.ok(sapperOnAfter.body.x < 8500, `On-body pull must pull enemy toward caster (x<8500), got x=${sapperOnAfter.body.x}`);
+
+  // Off-body pull (aimed south of sapper at z=8500 -> pulls sapper south toward vortex center!)
+  const ePullOff = createCombat(tPull, sPullOnBody);
+  ePullOff.issue({ kind: 'cast', actorId: 'ally_sniper', slot: 'E', target: { kind: 'point', pos: { x: 9500, z: 8500 } } });
+  ePullOff.advance(35);
+  const sapperOffAfter = ePullOff.getState().units.find((u) => u.id === 'enemy_sapper')!;
+  assert.ok(sapperOffAfter.body.z > 7800, `Off-body pull must pull enemy toward vortex center (z>7800), got z=${sapperOffAfter.body.z}`);
+
+  // Static terrain hazard knockbackMm pushes victims radially outward!
+  const sHazKb = makeLabScenario((s) => {
+    s.terrainZones = [
+      {
+        id: 'blast_vent',
+        kind: 'hazard',
+        shape: 'circle',
+        x: 7000,
+        z: 7000,
+        radius: 2000,
+        damagePerPulse: 20,
+        breakPerPulse: 5,
+        pulseIntervalTicks: 10,
+        initialDelayTicks: 0,
+        activeDurationTicks: 30,
+        inactiveDurationTicks: 20,
+        telegraphTicks: 2,
+        affectsTeams: 'all',
+        knockbackMm: 900,
+      },
+    ];
+    s.allies = [{ id: 'ally_striker', unit: 'assault_striker', x: 7600, z: 7000, facing: { x: 10000, z: 0 } }];
+    s.enemies = [{ id: 'enemy_far', unit: 'breach_sapper', x: 18000, z: 7000, facing: { x: -10000, z: 0 } }];
+  });
+  const eHazKb = createCombat(tPull, sHazKb);
+  eHazKb.advance(10);
+  const strikerKb = eHazKb.getState().units.find((u) => u.id === 'ally_striker')!;
+  assert.ok(strikerKb.body.x > 8000, `Static hazard knockbackMm must push victim radially outward (x>8000), got x=${strikerKb.body.x}`);
+  assert.ok(eHazKb.getAllEvents().some((e) => e.type === 'knockback' && e.targetId === 'ally_striker'));
+});
+
+test('LAB-14 — Bounded primitives: captureZone/zone_entered unitIds, per-spawn aiProfile & static hazard activationTrigger', () => {
+  const tuning = makeLabTuning((t) => {
+    for (const sk of Object.values(t.skills)) sk.initialReadyTick = 900;
+  });
+
+  // 1. captureZone.unitIds & zone_entered.unitIds
+  const sUnitFilter = makeLabScenario((s) => {
+    s.timeLimitTicks = 200;
+    s.terrainZones = [{ id: 'vip_pad', kind: 'capture', shape: 'circle', x: 6000, z: 7000, radius: 1800 }];
+    s.objective = {
+      kind: 'captureZone',
+      zoneIds: ['vip_pad'],
+      holdTicks: 15,
+      requireUncontested: true,
+      unitIds: ['ally_sniper'],
+      minimumSurvivingAllies: 1,
+    };
+    s.allies = [
+      // Standing in zone, but NOT in unitIds!
+      { id: 'ally_warden', unit: 'vanguard_warden', x: 6000, z: 7000, facing: { x: 10000, z: 0 } },
+      // Listed in unitIds, starts outside zone
+      { id: 'ally_sniper', unit: 'arc_sniper', x: 2500, z: 7000, facing: { x: 10000, z: 0 } },
+    ];
+    s.enemies = [{ id: 'enemy_far', unit: 'breach_sapper', x: 18000, z: 12000, facing: { x: -10000, z: 0 } }];
+    s.waves = [
+      {
+        id: 'vip_wave',
+        trigger: { kind: 'zone_entered', zoneId: 'vip_pad', team: 'ally', unitIds: ['ally_sniper'] },
+        telegraphTicks: 0,
+        spawns: [{ id: 'w_e1', unit: 'flank_stalker', x: 17000, z: 2000, facing: { x: -10000, z: 0 } }],
+      },
+    ];
+  });
+  const eFilt = createCombat(tuning, sUnitFilter);
+  eFilt.advance(20);
+  assert.equal(eFilt.getState().terrainZones?.[0].captureProgressTicks, 0, 'Non-listed unit must NOT advance captureZone with unitIds');
+  assert.equal(eFilt.getState().waves?.[0].status, 'pending', 'Non-listed unit must NOT fire zone_entered with unitIds');
+  // Move listed unit into zone
+  eFilt.issue({ kind: 'move', actorId: 'ally_sniper', pos: { x: 6000, z: 7000 } });
+  eFilt.advance(80);
+  assert.equal(eFilt.getState().result, 'victory', 'Listed unit entering zone must complete captureZone');
+  assert.equal(eFilt.getState().waves?.[0].status, 'spawned', 'Listed unit entering zone must fire zone_entered wave');
+
+  // 2. Per-spawn aiProfile override on same UnitConfig
+  const sSpawnProf = makeLabScenario((s) => {
+    s.timeLimitTicks = 200;
+    s.terrainZones = [
+      { id: 'zone_north', kind: 'capture', shape: 'circle', x: 8000, z: 2500, radius: 1200 },
+      { id: 'zone_south', kind: 'capture', shape: 'circle', x: 8000, z: 11500, radius: 1200 },
+    ];
+    s.allies = [{ id: 'ally_far', unit: 'vanguard_warden', x: 2000, z: 7000, facing: { x: 10000, z: 0 } }];
+    s.enemies = [
+      {
+        id: 'hunter_n',
+        unit: 'flank_stalker',
+        x: 13000,
+        z: 6000,
+        facing: { x: -10000, z: 0 },
+        aiProfile: { behavior: 'objective_hunter', targetZoneId: 'zone_north' },
+      },
+      {
+        id: 'hunter_s',
+        unit: 'flank_stalker',
+        x: 13000,
+        z: 8000,
+        facing: { x: -10000, z: 0 },
+        aiProfile: { behavior: 'objective_hunter', targetZoneId: 'zone_south' },
+      },
+    ];
+  });
+  const eProf = createCombat(tuning, sSpawnProf);
+  eProf.advance(60);
+  const hn = eProf.getState().units.find((u) => u.id === 'hunter_n')!;
+  const hs = eProf.getState().units.find((u) => u.id === 'hunter_s')!;
+  assert.ok(hn.body.z < 4500, `hunter_n should march north toward zone_north (z<4500), got z=${hn.body.z}`);
+  assert.ok(hs.body.z > 9500, `hunter_s should march south toward zone_south (z>9500), got z=${hs.body.z}`);
+
+  // 3. Static hazard activationTrigger (dormant until trigger fires)
+  const sDormant = makeLabScenario((s) => {
+    s.timeLimitTicks = 150;
+    s.terrainZones = [
+      {
+        id: 'triggered_vent',
+        kind: 'hazard',
+        shape: 'circle',
+        x: 5000,
+        z: 7000,
+        radius: 1500,
+        damagePerPulse: 50,
+        breakPerPulse: 10,
+        pulseIntervalTicks: 5,
+        initialDelayTicks: 0,
+        activeDurationTicks: 40,
+        inactiveDurationTicks: 10,
+        telegraphTicks: 3,
+        affectsTeams: 'all',
+        activationTrigger: { kind: 'tick', atTick: 25 },
+      },
+    ];
+    s.allies = [{ id: 'ally_warden', unit: 'vanguard_warden', x: 5000, z: 7000, facing: { x: 10000, z: 0 } }];
+    s.enemies = [{ id: 'enemy_far', unit: 'breach_sapper', x: 18000, z: 7000, facing: { x: -10000, z: 0 } }];
+  });
+  const eDorm = createCombat(tuning, sDormant);
+  assert.equal(eDorm.getState().terrainZones?.[0].phase, 'dormant');
+  eDorm.advance(20);
+  assert.equal(eDorm.getState().terrainZones?.[0].phase, 'dormant');
+  assert.equal(eDorm.getAllEvents().some((e) => e.type === 'hazard_hit'), false, 'Dormant hazard must deal 0 hits before trigger');
+  eDorm.advance(20);
+  assert.notEqual(eDorm.getState().terrainZones?.[0].phase, 'dormant');
+  assert.ok(eDorm.getAllEvents().some((e) => e.type === 'hazard_hit'), 'Triggered hazard must activate and deal hits after trigger');
+});
+
+test('LAB-15 — Observability & ergonomics: compact columns, waves/objectives/terrain/loadout, point unit alias, unreachable pathReason, v6 map glyphs & shared readyTick=0', () => {
+  // 1. Shared library ally skills lab_piercing_rail & lab_proximity_mine ready at T0
+  assert.equal(sharedAssets.skills.lab_piercing_rail.initialReadyTick, 0);
+  assert.equal(sharedAssets.skills.lab_proximity_mine.initialReadyTick, 0);
+
+  const tuning = makeLabTuning();
+  const scenario = makeLabScenario((s) => {
+    s.platforms = [{ id: 'p_high', minX: 2000, maxX: 5500, minZ: 4500, maxZ: 9500, elevationMm: 1000 }];
+    s.obstacles = [{ id: 'box_1', kind: 'high', minX: 14500, maxX: 16500, minZ: 6000, maxZ: 8000, height: 2200, maxHp: 120 }];
+    s.terrainZones = [
+      { id: 'cap_a', kind: 'capture', shape: 'circle', x: 9000, z: 7000, radius: 1400 },
+      {
+        id: 'vent_a',
+        kind: 'hazard',
+        shape: 'circle',
+        x: 9000,
+        z: 3000,
+        radius: 1200,
+        damagePerPulse: 30,
+        breakPerPulse: 10,
+        pulseIntervalTicks: 10,
+        initialDelayTicks: 15,
+        activeDurationTicks: 25,
+        inactiveDurationTicks: 20,
+        telegraphTicks: 8,
+        affectsTeams: 'all',
+        knockbackMm: 300,
+      },
+    ];
+    s.objective = {
+      kind: 'compound',
+      mode: 'all',
+      minimumSurvivingAllies: 1,
+      subObjectives: [
+        { kind: 'captureZone', zoneIds: ['cap_a'], holdTicks: 40, requireUncontested: false, minimumSurvivingAllies: 1 },
+        { kind: 'destroyObstacles', obstacleIds: ['box_1'], minimumSurvivingAllies: 1 },
+      ],
+    };
+    // Multiple enemies starting with 'S' (Sapper, Stalker, Sentinel) to test collision-free v6 map glyphs!
+    s.enemies = [
+      { id: 'enemy_sapper', unit: 'breach_sapper', x: 11000, z: 7000, facing: { x: -10000, z: 0 } },
+      { id: 'enemy_stalker', unit: 'flank_stalker', x: 11500, z: 4500, facing: { x: -10000, z: 0 } },
+      { id: 'enemy_sentinel', unit: 'sentinel', x: 12500, z: 9500, facing: { x: -10000, z: 0 } },
+    ];
+    s.waves = [
+      {
+        id: 'w_reinforce',
+        label: 'Late Marksman',
+        trigger: { kind: 'tick', atTick: 120 },
+        telegraphTicks: 20,
+        spawns: [{ id: 'enemy_future_sniper', unit: 'arc_marksman', x: 17500, z: 7000, facing: { x: -10000, z: 0 } }],
+      },
+    ];
+  });
+
+  const eng = createCombat(tuning, scenario);
+  const ctrl = new DslController(eng);
+
+  // Rich v6 preview fields (shield & hazard) checked before casting puts Q on cooldown
+  const shPrev = eng.preview({ kind: 'cast', actorId: 'ally_warden', slot: 'Q', target: { kind: 'point', pos: { x: 4000, z: 7000 } } });
+  assert.ok(Object.keys(shPrev.predictedShield ?? {}).length > 0, 'Shield skill preview must report predictedShield');
+  const hazPrev = eng.preview({ kind: 'cast', actorId: 'ally_eng', slot: 'E', target: { kind: 'point', pos: { x: 9000, z: 7000 } } });
+  assert.ok(hazPrev.predictedHazard !== undefined, 'placeHazard preview must report predictedHazard');
+
+  // Give warden a shield so compact table shows SHD + ELEV cleanly without collision!
+  ctrl.exec('warden cast Q 4 7\nadvance 15');
+  const compactOut = ctrl.exec('observe compact').output;
+  assert.match(compactOut, /\bSHD\b/, 'v6 compact observe must have dedicated SHD column');
+  assert.match(compactOut, /\bELEV\b/, 'v6 compact observe must have dedicated ELEV column');
+  assert.doesNotMatch(compactOut, /\+160\d/, 'Shield value must never fuse with EN');
+  assert.doesNotMatch(compactOut, /@1\.00m[A-Za-z]/, 'Elevation must never fuse with TARGET');
+
+  // waves trigger/warn/expectedSpawn
+  const wavesOut = ctrl.exec('waves').output;
+  assert.match(wavesOut, /trigger=tick@120/);
+  assert.match(wavesOut, /warn=20t/);
+  assert.match(wavesOut, /expectedSpawn=T140/);
+
+  // compound objectives tree
+  const objOut = ctrl.exec('objectives').output;
+  assert.match(objOut, /compound \(mode=all/);
+  assert.match(objOut, /captureZone .*requireUncontested=false/);
+  assert.match(objOut, /destroyObstacles .*obstacles=\[box_1\]/);
+
+  // terrain hazard cycle timings
+  const terOut = ctrl.exec('terrain').output;
+  assert.match(terOut, /delay=15t warn=8t active=25t rest=20t pulse=10t/);
+  assert.match(terOut, /kb=300mm/);
+
+  // loadout core stats & unspawned wave unit lookup
+  const loadOut = ctrl.exec('loadout enemy_future_sniper').output;
+  assert.match(loadOut, /enemy_future_sniper/);
+  assert.match(loadOut, /\[WAVE:w_reinforce\]/);
+  assert.match(loadOut, /dmg=125/);
+  assert.match(loadOut, /width=0\.90m/);
+
+  // Point-target skill unit alias aiming & clear INVALID_POINT on bogus token
+  const prevAlias = ctrl.exec('preview sniper cast E sapper');
+  assert.equal(prevAlias.ok, true, 'Point-target skill must accept living unit alias');
+  const parsedPrev = JSON.parse(prevAlias.output);
+  assert.equal(parsedPrev.ok, true);
+
+  const badPoint = ctrl.exec('sniper cast E totally_unknown_token');
+  assert.equal(badPoint.ok, false);
+  assert.equal(badPoint.error?.code, 'INVALID_POINT');
+  assert.match(badPoint.error?.message ?? '', /living unit alias/);
+
+  // Unreachable move preview (off un-ramped elevated platform) reports pathReachable: false & pathReason
+  const unreachPrev = eng.preview({ kind: 'move', actorId: 'ally_warden', pos: { x: 9000, z: 7000 } });
+  assert.equal(unreachPrev.ok, true);
+  assert.equal(unreachPrev.pathReachable, false);
+  assert.equal(unreachPrev.pathReason, 'BLOCKED_BY_TERRAIN');
+
+  // Distinct enemy glyphs & meter ruler on v6 ASCII map
+  const mapRes = formatAsciiMap(eng.observe(), 1000);
+  assert.equal(mapRes.ok, true);
+  if (mapRes.ok) {
+    assert.match(mapRes.text, /^0m\s+5m\s+10m/m, 'v6 ASCII map must include meter ruler header');
+    const coordLines = mapRes.text.split('\n').filter((l) => l.includes('enemy_'));
+    const glyphs = coordLines.map((l) => l.match(/\[([^\]]+)\]/)?.[1]);
+    assert.equal(new Set(glyphs).size, 3, `Expected 3 distinct enemy glyphs, got ${JSON.stringify(glyphs)}`);
+  }
+});

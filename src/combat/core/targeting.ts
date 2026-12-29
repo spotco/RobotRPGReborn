@@ -8,21 +8,34 @@ import {
 } from './geometry';
 import { asciiCompare, distSqBig, roundDiv } from './math';
 import { getSkillAcquisitionRange, traceProjectileStatic } from './projectiles';
-import { getHighGroundBonus } from './terrain';
+import { getHighGroundBonus, getMaxMeleeElevationDiffMm } from './terrain';
 import {
   Body,
   CombatState,
   Heading,
   ObstacleState,
+  PlatformConfig,
+  RampConfig,
   SkillConfig,
   StatusId,
   TargetingEdge,
   TrajectoryResult,
   TuningConfig,
+  UnitAiProfile,
   UnitConfig,
   UnitState,
   Vec2,
 } from './types';
+
+export function getEffectiveUnitAiProfile(
+  unit: UnitState,
+  tuning: Readonly<TuningConfig>
+): UnitAiProfile | undefined {
+  if (tuning.schemaVersion !== 6) return undefined;
+  const base = tuning.units[unit.unit]?.aiProfile;
+  if (!unit.aiProfile) return base;
+  return base ? { ...base, ...unit.aiProfile } : unit.aiProfile;
+}
 
 export function isStatusActiveAt(status: { startTick: number; untilTick: number }, tick: number): boolean {
   return status.startTick <= tick && tick < status.untilTick;
@@ -84,9 +97,16 @@ export function isInsideTauntArea(
   enemy: UnitState,
   tauntSkill: SkillConfig,
   obstacles: ReadonlyArray<ObstacleState>,
-  overrideHeading?: Heading
+  overrideHeading?: Heading,
+  maxElevDiffMm?: number
 ): boolean {
   if (!taunter.alive || !enemy.alive || enemy.team === taunter.team) return false;
+  if (
+    maxElevDiffMm !== undefined &&
+    Math.abs((taunter.elevationMm ?? 0) - (enemy.elevationMm ?? 0)) > maxElevDiffMm
+  ) {
+    return false;
+  }
   const heading =
     overrideHeading ?? taunter.actions.aura?.lockedHeading ?? taunter.heading;
   if (tauntSkill.kind === 'aegis') {
@@ -114,11 +134,18 @@ export function getAegisActivationAffectedEnemyIds(
   taunter: UnitState,
   units: ReadonlyArray<UnitState>,
   aegisSkill: SkillConfig,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  maxElevDiffMm?: number
 ): string[] {
   const affected: string[] = [];
   for (const u of units) {
     if (!u.alive || u.team === taunter.team) continue;
+    if (
+      maxElevDiffMm !== undefined &&
+      Math.abs((taunter.elevationMm ?? 0) - (u.elevationMm ?? 0)) > maxElevDiffMm
+    ) {
+      continue;
+    }
     if (!isUnitInRange(taunter.body, u.body, aegisSkill.range)) continue;
     if (!hasGroundLOS(taunter.body, u.body, obstacles)) continue;
     affected.push(u.id);
@@ -149,11 +176,12 @@ export function getPotentialTauntAffectedEnemyIds(
   units: ReadonlyArray<UnitState>,
   tauntSkill: SkillConfig,
   obstacles: ReadonlyArray<ObstacleState>,
-  overrideHeading?: Heading
+  overrideHeading?: Heading,
+  maxElevDiffMm?: number
 ): string[] {
   const affected: string[] = [];
   for (const u of units) {
-    if (isInsideTauntArea(taunter, u, tauntSkill, obstacles, overrideHeading)) {
+    if (isInsideTauntArea(taunter, u, tauntSkill, obstacles, overrideHeading, maxElevDiffMm)) {
       affected.push(u.id);
     }
   }
@@ -164,21 +192,30 @@ export function isTauntAffecting(
   taunter: UnitState,
   enemy: UnitState,
   tauntSkill: SkillConfig,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  maxElevDiffMm?: number
 ): boolean {
   if (!taunter.actions.aura || taunter.actions.aura.phase !== 'channel') return false;
-  return isInsideTauntArea(taunter, enemy, tauntSkill, obstacles, taunter.actions.aura.lockedHeading ?? taunter.heading);
+  return isInsideTauntArea(
+    taunter,
+    enemy,
+    tauntSkill,
+    obstacles,
+    taunter.actions.aura.lockedHeading ?? taunter.heading,
+    maxElevDiffMm
+  );
 }
 
 export function getTauntAffectedEnemyIds(
   taunter: UnitState,
   units: ReadonlyArray<UnitState>,
   tauntSkill: SkillConfig,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  maxElevDiffMm?: number
 ): string[] {
   const affected: string[] = [];
   for (const u of units) {
-    if (isTauntAffecting(taunter, u, tauntSkill, obstacles)) {
+    if (isTauntAffecting(taunter, u, tauntSkill, obstacles, maxElevDiffMm)) {
       affected.push(u.id);
     }
   }
@@ -193,7 +230,8 @@ export function checkBasicAttackEligibility(
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
   units: ReadonlyArray<UnitState>,
-  overrideBody?: Body
+  overrideBody?: Body,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): { eligible: boolean; inRange: boolean; trajectory: TrajectoryResult } {
   if (!attacker.alive || !target.alive || attacker.team === target.team) {
     return { eligible: false, inRange: false, trajectory: 'blocked' };
@@ -210,6 +248,12 @@ export function checkBasicAttackEligibility(
   const inRange = isUnitInRange(actorBody, target.body, effectiveRange);
 
   if (del.type === 'swing') {
+    if (
+      tuning.schemaVersion === 6 &&
+      Math.abs(attackerElev - targetElev) > getMaxMeleeElevationDiffMm(tuning.constants)
+    ) {
+      return { eligible: false, inRange: false, trajectory: 'blocked' };
+    }
     const los = hasGroundLOS(actorBody, target.body, obstacles);
     return {
       eligible: inRange && los,
@@ -234,6 +278,7 @@ export function checkBasicAttackEligibility(
       splashRadius: del.splashRadius,
       canDamageObstacles: del.obstacleDamage > 0,
       ...(attackerElev > 0 || targetElev > 0 ? { elevationMm: attackerElev, aimElevationMm: targetElev } : {}),
+      ...(terrain ? { platforms: terrain.platforms, ramps: terrain.ramps } : {}),
     },
     arena,
     obstacles,
@@ -250,7 +295,7 @@ export function checkBasicAttackEligibility(
 
 /**
  * §9.3 & §9.4 Enemy aggro resolution (forced taunt overrides ordinary threat).
- * In v6, respects optional UnitConfig.aiProfile.aggroMode when present.
+ * In v6, respects optional UnitConfig.aiProfile & SpawnConfig.aiProfile.aggroMode when present.
  */
 export function selectEnemyAggroTarget(
   enemy: UnitState,
@@ -260,16 +305,19 @@ export function selectEnemyAggroTarget(
 ): { targetId: string | null; forcedTargetId: string | null } {
   if (!enemy.alive) return { targetId: null, forcedTargetId: null };
 
+  const maxElevDiff =
+    tuning.schemaVersion === 6 ? getMaxMeleeElevationDiffMm(tuning.constants) : undefined;
+
   // Check forced taunt first (in canonical ally declaration order)
   for (const ally of units) {
     if (ally.team !== 'ally' || !ally.alive || !ally.actions.aura) continue;
     const auraSkill = tuning.skills[ally.actions.aura.skillId];
-    if (auraSkill && auraSkill.kind === 'aegis' && isTauntAffecting(ally, enemy, auraSkill, obstacles)) {
+    if (auraSkill && auraSkill.kind === 'aegis' && isTauntAffecting(ally, enemy, auraSkill, obstacles, maxElevDiff)) {
       return { targetId: ally.id, forcedTargetId: ally.id };
     }
   }
 
-  const aiProfile = tuning.schemaVersion === 6 ? tuning.units[enemy.unit]?.aiProfile : undefined;
+  const aiProfile = getEffectiveUnitAiProfile(enemy, tuning);
   const aggroMode = aiProfile?.aggroMode ?? 'threat';
 
   if (aggroMode === 'vip_target' && aiProfile?.targetUnitId) {
@@ -356,7 +404,8 @@ export function selectSimoneAutoHealTarget(
   unitCfg: UnitConfig,
   tuning: TuningConfig,
   arena: ArenaDims,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): UnitState | null {
   const autoHeal = unitCfg.autoHeal;
   if (!simone.alive || !autoHeal) return null;
@@ -386,6 +435,10 @@ export function selectSimoneAutoHealTarget(
         radius: del.radius,
         splashRadius: del.splashRadius,
         canDamageObstacles: false,
+        ...(simone.elevationMm || ally.elevationMm
+          ? { elevationMm: simone.elevationMm ?? 0, aimElevationMm: ally.elevationMm ?? 0 }
+          : {}),
+        ...(terrain ? { platforms: terrain.platforms, ramps: terrain.ramps } : {}),
       },
       arena,
       obstacles,
@@ -433,7 +486,8 @@ export function selectAllyAutonomousAction(
   units: ReadonlyArray<UnitState>,
   tuning: TuningConfig,
   arena: ArenaDims,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): { targetId: string | null; basicAction: 'attack' | 'heal' | null; attackableIds: string[] } {
   if (!ally.alive) {
     return { targetId: null, basicAction: null, attackableIds: [] };
@@ -444,14 +498,14 @@ export function selectAllyAutonomousAction(
   const attackable: UnitState[] = [];
   for (const other of units) {
     if (other.team !== 'enemy' || !other.alive) continue;
-    const chk = checkBasicAttackEligibility(ally, other, unitCfg, tuning, arena, obstacles, units);
+    const chk = checkBasicAttackEligibility(ally, other, unitCfg, tuning, arena, obstacles, units, undefined, terrain);
     if (chk.eligible) attackable.push(other);
   }
   const attackableIds = attackable.map((u) => u.id);
 
   // Support auto-heal triage takes priority for basic action (§11.4; any role in v6 with autoHeal)
   if ((unitCfg.role === 'support' || tuning.schemaVersion === 6) && unitCfg.autoHeal) {
-    const healTarget = selectSimoneAutoHealTarget(ally, units, unitCfg, tuning, arena, obstacles);
+    const healTarget = selectSimoneAutoHealTarget(ally, units, unitCfg, tuning, arena, obstacles, terrain);
     if (healTarget) {
       return { targetId: healTarget.id, basicAction: 'heal', attackableIds };
     }
@@ -540,7 +594,8 @@ export function selectMortarGroundCandidate(
   units: ReadonlyArray<UnitState>,
   tuning: TuningConfig,
   arena: ArenaDims,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): { targetPos: Vec2; primaryTargetId: string } | null {
   const areaRadius = skillCfg.radius ?? 0;
   const speed = skillCfg.delivery.type === 'arc' ? skillCfg.delivery.speedMmPerTick : 800;
@@ -560,6 +615,7 @@ export function selectMortarGroundCandidate(
         radius: 0,
         splashRadius: areaRadius,
         canDamageObstacles: (skillCfg.obstacleDamage ?? 0) > 0,
+        ...(terrain ? { platforms: terrain.platforms, ramps: terrain.ramps } : {}),
       },
       arena,
       obstacles,
@@ -613,7 +669,8 @@ export function selectMortarGroundCandidate(
 export function buildTargetingEdges(
   state: CombatState,
   tuning: TuningConfig,
-  arena: ArenaDims
+  arena: ArenaDims,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): TargetingEdge[] {
   const unitIndex = new Map<string, number>();
   const unitById = new Map<string, UnitState>();
@@ -648,6 +705,10 @@ export function buildTargetingEdges(
             radius: del.radius,
             splashRadius: del.splashRadius,
             canDamageObstacles: false,
+            ...(u.elevationMm || tgt.elevationMm
+              ? { elevationMm: u.elevationMm ?? 0, aimElevationMm: tgt.elevationMm ?? 0 }
+              : {}),
+            ...(terrain ? { platforms: terrain.platforms, ramps: terrain.ramps } : {}),
           },
           arena,
           state.obstacles,
@@ -667,7 +728,7 @@ export function buildTargetingEdges(
     } else if (u.basicAction === 'attack' && u.targetId) {
       const tgt = unitById.get(u.targetId);
       if (tgt && tgt.alive) {
-        const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units);
+        const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units, undefined, terrain);
         edges.push({
           fromId: u.id,
           toId: tgt.id,
@@ -686,7 +747,7 @@ export function buildTargetingEdges(
       if (aggroId) {
         const tgt = unitById.get(aggroId);
         if (tgt && tgt.alive) {
-          const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units);
+          const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units, undefined, terrain);
           edges.push({
             fromId: u.id,
             toId: tgt.id,
@@ -704,7 +765,7 @@ export function buildTargetingEdges(
     if (u.team === 'ally' && u.movement.kind === 'focus') {
       const tgt = unitById.get(u.movement.targetId);
       if (tgt && tgt.alive) {
-        const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units);
+        const chk = checkBasicAttackEligibility(u, tgt, uCfg, tuning, arena, state.obstacles, state.units, undefined, terrain);
         edges.push({
           fromId: u.id,
           toId: tgt.id,
@@ -742,6 +803,10 @@ export function buildTargetingEdges(
               radius: del.radius,
               splashRadius: del.splashRadius,
               canDamageObstacles: del.obstacleDamage > 0,
+              ...(u.elevationMm || tgt.elevationMm
+                ? { elevationMm: u.elevationMm ?? 0, aimElevationMm: tgt.elevationMm ?? 0 }
+                : {}),
+              ...(terrain ? { platforms: terrain.platforms, ramps: terrain.ramps } : {}),
             },
             arena,
             state.obstacles,

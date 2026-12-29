@@ -3,6 +3,7 @@ import {
   CombatEvent,
   DynamicHazardState,
   getGroundElevationAt,
+  getObstacleBaseElevation,
   Observation,
   ObstacleState,
   PlatformConfig,
@@ -91,10 +92,15 @@ function mapObstacleToVisual(obs: ObstacleState, arena: ArenaDimensionsMm): Visu
 }
 
 function obstacleSignature(obs: Observation): string {
+  const plats = obs.schemaVersion === 6 ? obs.platforms : undefined;
+  const ramps = obs.schemaVersion === 6 ? obs.ramps : undefined;
   return (
     `${obs.arena.width}x${obs.arena.depth}|` +
     obs.obstacles
-      .map((o) => `${o.id}:${o.kind}:${o.minX}:${o.maxX}:${o.minZ}:${o.maxZ}:${o.height}:${o.maxHp}`)
+      .map((o) => {
+        const baseY = obs.schemaVersion === 6 ? getObstacleBaseElevation(o, plats, ramps) : 0;
+        return `${o.id}:${o.kind}:${o.minX}:${o.maxX}:${o.minZ}:${o.maxZ}:${o.height}:${o.maxHp}:${baseY}`;
+      })
       .join(';')
   );
 }
@@ -709,7 +715,13 @@ export class BattlefieldAdapter {
     }
   }
 
-  private addCollapseDebris(obs: ObstacleState, arena: ArenaDimensionsMm, u: number, seed: number): void {
+  private addCollapseDebris(
+    obs: ObstacleState,
+    arena: ArenaDimensionsMm,
+    u: number,
+    seed: number,
+    baseYM = 0
+  ): void {
     const c = toThreeXZ((obs.minX + obs.maxX) / 2, (obs.minZ + obs.maxZ) / 2, arena);
     const wM = (obs.maxX - obs.minX) / 1000;
     const dM = (obs.maxZ - obs.minZ) / 1000;
@@ -730,7 +742,7 @@ export class BattlefieldAdapter {
       const rz = (seededCollapse(seed, i + 11) - 0.5) * dM * (0.9 + u * 0.7);
       const startY = (0.25 + seededCollapse(seed, i + 23) * 0.75) * hM;
       const peakLift = (0.2 + seededCollapse(seed, i + 37) * 0.45) * Math.sin(u * Math.PI);
-      const curY = Math.max(0.08, startY * (1 - u * u) + peakLift);
+      const curY = baseYM + Math.max(0.08, startY * (1 - u * u) + peakLift);
       const s = 0.14 + seededCollapse(seed, i + 53) * 0.16;
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(s, s * 0.75, s), mat);
       mesh.position.set(c.x + rx, curY, c.z + rz);
@@ -779,15 +791,19 @@ export class BattlefieldAdapter {
         continue;
       }
 
+      const obsBaseYMm =
+        displayedObs.schemaVersion === 6
+          ? getObstacleBaseElevation(o, displayedObs.platforms, displayedObs.ramps)
+          : 0;
       const pts = [
-        camera.worldToScreen(o.minX, o.minZ, 0),
-        camera.worldToScreen(o.maxX, o.minZ, 0),
-        camera.worldToScreen(o.maxX, o.maxZ, 0),
-        camera.worldToScreen(o.minX, o.maxZ, 0),
-        camera.worldToScreen(o.minX, o.minZ, o.height),
-        camera.worldToScreen(o.maxX, o.minZ, o.height),
-        camera.worldToScreen(o.maxX, o.maxZ, o.height),
-        camera.worldToScreen(o.minX, o.maxZ, o.height),
+        camera.worldToScreen(o.minX, o.minZ, obsBaseYMm),
+        camera.worldToScreen(o.maxX, o.minZ, obsBaseYMm),
+        camera.worldToScreen(o.maxX, o.maxZ, obsBaseYMm),
+        camera.worldToScreen(o.minX, o.maxZ, obsBaseYMm),
+        camera.worldToScreen(o.minX, o.minZ, obsBaseYMm + o.height),
+        camera.worldToScreen(o.maxX, o.minZ, obsBaseYMm + o.height),
+        camera.worldToScreen(o.maxX, o.maxZ, obsBaseYMm + o.height),
+        camera.worldToScreen(o.minX, o.maxZ, obsBaseYMm + o.height),
       ];
       let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
       for (const p of pts) {
@@ -904,9 +920,14 @@ export class BattlefieldAdapter {
       const intact = this.battlefield.obstacleMeshes.get(o.id);
       const rubble = this.battlefield.obstacleRubbleMeshes.get(o.id);
       const isDestroyed = o.destroyed;
+      const obsBaseYM =
+        obs.schemaVersion === 6
+          ? getObstacleBaseElevation(o, obs.platforms, obs.ramps) / 1000
+          : 0;
 
       if (intact) {
         // Immediate removal of intact collision-representing geometry upon destruction
+        intact.position.y = obsBaseYM;
         intact.visible = !isDestroyed;
         if (!isDestroyed) {
           intact.scale.y = 1;
@@ -914,6 +935,7 @@ export class BattlefieldAdapter {
         }
       }
       if (rubble) {
+        rubble.position.y = obsBaseYM;
         rubble.visible = isDestroyed;
         if (isDestroyed) {
           // Only record a collapse tick if we observed an obstacle_destroyed event or a live intact->destroyed transition.
@@ -927,7 +949,7 @@ export class BattlefieldAdapter {
             if (age >= 0 && age < 6) {
               const u = age / 6;
               rubble.scale.y = 1.35 - 0.35 * (1 - Math.pow(1 - u, 2));
-              this.addCollapseDebris(o, arena, u, destroyTick * 31 + o.minX);
+              this.addCollapseDebris(o, arena, u, destroyTick * 31 + o.minX, obsBaseYM);
             } else {
               rubble.scale.y = 1;
             }

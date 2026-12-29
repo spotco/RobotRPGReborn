@@ -11,16 +11,15 @@ import {
   ActionState,
   CombatCommand,
   Footprint,
+  ObjectiveConfig,
   Observation,
   ScenarioConfig,
+  SkillConfig,
   TuningConfig,
   UnitObservation,
   Vec2,
+  WaveTriggerConfig,
 } from '../core/types';
-
-function pad(s: string, w: number): string {
-  return s.length >= w ? s : s + ' '.repeat(w - s.length);
-}
 
 function unitShortName(obs: Observation, id: string | null): string {
   if (!id) return '-';
@@ -88,6 +87,40 @@ export function formatForegroundAction(obs: Observation, a: ActionState): string
   return `${a.displayName} | ${phaseLabel} ${timing}${targetStr}`;
 }
 
+function formatDynamicTable(headers: string[], rows: string[][], minWidths?: number[]): string[] {
+  const widths = headers.map((h, i) => {
+    let w = Math.max(h.length, minWidths?.[i] ?? 0);
+    for (const r of rows) {
+      if (r[i].length > w) w = r[i].length;
+    }
+    return w + 2;
+  });
+  const renderRow = (cells: string[]): string =>
+    cells
+      .map((c, i) => (i === cells.length - 1 ? c : c + ' '.repeat(Math.max(2, widths[i] - c.length))))
+      .join('');
+  return [renderRow(headers), ...rows.map(renderRow)];
+}
+
+export function formatTriggerSummary(t: WaveTriggerConfig): string {
+  switch (t.kind) {
+    case 'tick':
+      return `tick@${t.atTick}`;
+    case 'enemies_remaining':
+      return `enemies_remaining<=${t.count}`;
+    case 'unit_dead':
+      return `unit_dead(${t.unitId})`;
+    case 'unit_hp_pct':
+      return `unit_hp_pct(${t.unitId}<=${Math.round((t.maxBps ?? 0) / 100)}%)`;
+    case 'zone_entered':
+      return `zone_entered(${t.zoneId},${t.team}${t.unitIds && t.unitIds.length > 0 ? `,units=[${t.unitIds.join(',')}]` : ''})`;
+    case 'obstacle_destroyed':
+      return `obstacle_destroyed(${t.obstacleId})`;
+    case 'objective_progress':
+      return `objective_progress>=${t.minPct}%`;
+  }
+}
+
 export function formatCompact(obs: Observation): string {
   const lines: string[] = [];
   lines.push(
@@ -102,43 +135,49 @@ export function formatCompact(obs: Observation): string {
 
   const allies = obs.units.filter((u) => u.team === 'ally');
   const enemies = obs.units.filter((u) => u.team === 'enemy');
+  const showShieldCol = obs.schemaVersion === 6 || obs.units.some((u) => (u.shieldHp ?? 0) > 0);
+  const showElevCol = obs.schemaVersion === 6 || obs.units.some((u) => (u.elevationMm ?? 0) > 0);
 
-  lines.push(
-    `${pad('ALLY', 11)}${pad('HP', 10)}${pad('EN', 6)}${pad('BR', 9)}${pad('POSITION', 14)}${pad('TARGET', 11)}ACTION`
-  );
-  for (const u of allies) {
-    const sh = (u.shieldHp ?? 0) > 0 ? `+${u.shieldHp}` : '';
-    const hp = `${u.resources.hp}/${u.resources.maxHp}${sh}`;
-    const en = String(u.resources.energy);
-    const br = `${u.resources.break}/${u.resources.maxBreak}`;
-    const elev = (u.elevationMm ?? 0) > 0 ? `@${formatMm(u.elevationMm!)}m` : '';
-    const pos = `${formatMm(u.body.x)},${formatMm(u.body.z)}${elev}`;
-    const tgt = u.targetId ? unitShortName(obs, u.targetId) : '-';
-    lines.push(
-      `${pad(u.displayName, 11)}${pad(hp, 10)}${pad(en, 6)}${pad(br, 9)}${pad(pos, 14)}${pad(tgt, 11)}${formatActionSummary(obs, u)}`
-    );
-  }
+  const buildUnitRows = (list: UnitObservation[], isEnemy: boolean): string[][] =>
+    list.map((u) => {
+      const hp = `${u.resources.hp}/${u.resources.maxHp}`;
+      const shd = (u.shieldHp ?? 0) > 0 ? String(u.shieldHp) : '-';
+      const en = String(u.resources.energy);
+      const br = `${u.resources.break}/${u.resources.maxBreak}`;
+      const pos = `${formatMm(u.body.x)},${formatMm(u.body.z)}`;
+      const elev = `${formatMm(u.elevationMm ?? 0)}m`;
+      const tgt = isEnemy
+        ? u.forcedTargetId
+          ? `${unitShortName(obs, u.forcedTargetId)}*`
+          : u.targetId
+            ? unitShortName(obs, u.targetId)
+            : '-'
+        : u.targetId
+          ? unitShortName(obs, u.targetId)
+          : '-';
+      const cells: string[] = [u.displayName, hp];
+      if (showShieldCol) cells.push(shd);
+      cells.push(en, br, pos);
+      if (showElevCol) cells.push(elev);
+      cells.push(tgt, formatActionSummary(obs, u));
+      return cells;
+    });
 
+  const allyHeaders = ['ALLY', 'HP'];
+  if (showShieldCol) allyHeaders.push('SHD');
+  allyHeaders.push('EN', 'BR', 'POSITION');
+  if (showElevCol) allyHeaders.push('ELEV');
+  allyHeaders.push('TARGET', 'ACTION');
+
+  const enemyHeaders = ['ENEMY', 'HP'];
+  if (showShieldCol) enemyHeaders.push('SHD');
+  enemyHeaders.push('EN', 'BR', 'POSITION');
+  if (showElevCol) enemyHeaders.push('ELEV');
+  enemyHeaders.push('TARGET', 'ACTION');
+
+  lines.push(...formatDynamicTable(allyHeaders, buildUnitRows(allies, false)));
   lines.push('');
-  lines.push(
-    `${pad('ENEMY', 11)}${pad('HP', 11)}${pad('EN', 5)}${pad('BR', 9)}${pad('POSITION', 14)}${pad('TARGET', 11)}ACTION`
-  );
-  for (const u of enemies) {
-    const sh = (u.shieldHp ?? 0) > 0 ? `+${u.shieldHp}` : '';
-    const hp = `${u.resources.hp}/${u.resources.maxHp}${sh}`;
-    const en = String(u.resources.energy);
-    const br = `${u.resources.break}/${u.resources.maxBreak}`;
-    const elev = (u.elevationMm ?? 0) > 0 ? `@${formatMm(u.elevationMm!)}m` : '';
-    const pos = `${formatMm(u.body.x)},${formatMm(u.body.z)}${elev}`;
-    const tgt = u.forcedTargetId
-      ? `${unitShortName(obs, u.forcedTargetId)}*`
-      : u.targetId
-        ? unitShortName(obs, u.targetId)
-        : '-';
-    lines.push(
-      `${pad(u.displayName, 11)}${pad(hp, 11)}${pad(en, 5)}${pad(br, 9)}${pad(pos, 14)}${pad(tgt, 11)}${formatActionSummary(obs, u)}`
-    );
-  }
+  lines.push(...formatDynamicTable(enemyHeaders, buildUnitRows(enemies, true)));
 
   return lines.join('\n');
 }
@@ -178,11 +217,34 @@ export function formatAsciiMap(obs: Observation, resolutionMm = 500): { ok: true
   const unitSymbols = new Map<string, string>();
   const allies = obs.units.filter((u) => u.team === 'ally');
   allies.forEach((u, idx) => unitSymbols.set(u.id, idx < 9 ? String(idx + 1) : 'A'));
-  for (const u of obs.units.filter((x) => x.team === 'enemy')) {
-    if (u.role === 'sentinel') unitSymbols.set(u.id, 'S');
-    else if (u.role === 'mortar') unitSymbols.set(u.id, 'M');
-    else if (u.role === 'hound') unitSymbols.set(u.id, 'H');
-    else unitSymbols.set(u.id, (u.displayName[0] ?? 'E').toUpperCase());
+  const enemies = obs.units.filter((x) => x.team === 'enemy');
+  if (obs.schemaVersion === 6) {
+    // Assign distinct uppercase enemy glyphs avoiding terrain symbols X (hazard) and Z (capture) first
+    const used = new Set<string>(['X', 'Z']);
+    const fallbackPool = 'ABCDEFGHIJKLMNOPQRSTUVWYZabcdefghijklmnopqrstuvwxyz'.split('');
+    for (const u of enemies) {
+      const preferred =
+        u.role === 'sentinel'
+          ? 'S'
+          : u.role === 'mortar'
+            ? 'M'
+            : u.role === 'hound'
+              ? 'H'
+              : (u.displayName[0] ?? 'E').toUpperCase();
+      let glyph = preferred;
+      if (used.has(glyph) || !/^[A-Za-z]$/.test(glyph)) {
+        glyph = fallbackPool.find((ch) => !used.has(ch)) ?? 'E';
+      }
+      used.add(glyph);
+      unitSymbols.set(u.id, glyph);
+    }
+  } else {
+    for (const u of enemies) {
+      if (u.role === 'sentinel') unitSymbols.set(u.id, 'S');
+      else if (u.role === 'mortar') unitSymbols.set(u.id, 'M');
+      else if (u.role === 'hound') unitSymbols.set(u.id, 'H');
+      else unitSymbols.set(u.id, (u.displayName[0] ?? 'E').toUpperCase());
+    }
   }
 
   // Assign living unit centers by integer floor division (§22.4)
@@ -213,6 +275,28 @@ export function formatAsciiMap(obs: Observation, resolutionMm = 500): { ok: true
 
   const lines: string[] = [];
   lines.push(`MAP (${formatMm(obs.arena.width)}m x ${formatMm(obs.arena.depth)}m @ ${formatMm(resolutionMm)}m)`);
+  if (obs.schemaVersion === 6 && cols >= 4) {
+    // Compact meter ruler header aligned to cell columns
+    const stepM = obs.arena.width >= 30000 ? 10 : obs.arena.width >= 12000 ? 5 : 2;
+    const rulerChars = new Array<string>(cols).fill(' ');
+    for (let m = 0; m * 1000 <= obs.arena.width; m += stepM) {
+      const col = Math.min(cols - 1, Math.floor((m * 1000) / resolutionMm));
+      const lbl = `${m}m`;
+      if (col + lbl.length <= cols) {
+        let canPlace = true;
+        for (let k = 0; k < lbl.length; k++) {
+          if (rulerChars[col + k] !== ' ') {
+            canPlace = false;
+            break;
+          }
+        }
+        if (canPlace) {
+          for (let k = 0; k < lbl.length; k++) rulerChars[col + k] = lbl[k];
+        }
+      }
+    }
+    lines.push(rulerChars.join('').trimEnd());
+  }
   for (let r = 0; r < rows; r++) {
     let rowStr = '';
     const sampleZ = r * resolutionMm + Math.floor(resolutionMm / 2);
@@ -288,7 +372,105 @@ export function formatAsciiMap(obs: Observation, resolutionMm = 500): { ok: true
   return { ok: true, text: lines.join('\n') };
 }
 
-export function formatObjectives(obs: Observation): string {
+function formatObjectiveTreeLines(
+  cfg: Readonly<ObjectiveConfig>,
+  obs: Observation,
+  indent = '    '
+): string[] {
+  const outLines: string[] = [];
+  const oState = obs.objectiveState;
+  const zones = obs.terrainZones ?? [];
+  const waves = obs.waves ?? [];
+  const aliveEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive).length;
+  const pendingEnemyWaves = waves.filter(
+    (w) => w.status !== 'spawned' && w.spawnPoints.length > 0
+  ).length;
+
+  switch (cfg.kind) {
+    case 'compound': {
+      const mode = cfg.mode ?? 'all';
+      outLines.push(`${indent}- compound (mode=${mode}, minAllies=${cfg.minimumSurvivingAllies ?? 1}):`);
+      for (const sub of cfg.subObjectives ?? []) {
+        outLines.push(...formatObjectiveTreeLines(sub, obs, indent + '  '));
+      }
+      break;
+    }
+    case 'captureZone': {
+      const zIds = cfg.zoneIds ?? [];
+      const hold = cfg.holdTicks ?? 1;
+      const reqUnc = cfg.requireUncontested !== false;
+      const unitFilter = cfg.unitIds && cfg.unitIds.length > 0 ? ` units=[${cfg.unitIds.join(',')}]` : '';
+      const zParts = zIds.map((zid) => {
+        const z = zones.find((x) => x.id === zid);
+        const p = z?.captureProgressTicks ?? oState?.zoneProgressTicks?.[zid] ?? 0;
+        return `${zid}=${p}/${hold}t`;
+      });
+      const done = zIds.length > 0 && zIds.every((zid) => (zones.find((x) => x.id === zid)?.captureProgressTicks ?? 0) >= hold);
+      outLines.push(
+        `${indent}- captureZone [${done ? 'DONE' : 'ACTIVE'}] zones=[${zParts.join(', ')}] requireUncontested=${reqUnc}${unitFilter}`
+      );
+      break;
+    }
+    case 'defeatTargets': {
+      const tIds = cfg.targetIds ?? [];
+      const deadCount = tIds.filter((id) => {
+        const u = obs.units.find((x) => x.id === id);
+        return Boolean(u && !u.alive);
+      }).length;
+      const done = tIds.length > 0 && deadCount === tIds.length;
+      outLines.push(
+        `${indent}- defeatTargets [${done ? 'DONE' : 'ACTIVE'}] targets=[${tIds.join(', ')}] (${deadCount}/${tIds.length})`
+      );
+      break;
+    }
+    case 'destroyObstacles': {
+      const oIds = cfg.obstacleIds ?? [];
+      const destCount = oIds.filter((id) => Boolean(obs.obstacles.find((x) => x.id === id)?.destroyed)).length;
+      const done = oIds.length > 0 && destCount === oIds.length;
+      outLines.push(
+        `${indent}- destroyObstacles [${done ? 'DONE' : 'ACTIVE'}] obstacles=[${oIds.join(', ')}] (${destCount}/${oIds.length})`
+      );
+      break;
+    }
+    case 'defendTarget': {
+      const targetTicks = cfg.surviveTicks ?? obs.timeLimitTicks;
+      const breachLim = cfg.breachTicks ?? 50;
+      const vip = cfg.targetUnitId ? obs.units.find((u) => u.id === cfg.targetUnitId) : null;
+      const z = cfg.zoneId ? zones.find((x) => x.id === cfg.zoneId) : null;
+      const vipDead = Boolean(cfg.targetUnitId && vip && !vip.alive);
+      const breached = Boolean(cfg.zoneId && (z?.breachProgressTicks ?? 0) >= breachLim);
+      const failed = vipDead || breached;
+      const clearOk = cfg.requireClearWaves ? aliveEnemies === 0 && pendingEnemyWaves === 0 : true;
+      const done = !failed && obs.tick >= targetTicks && clearOk;
+      const status = failed ? 'FAIL' : done ? 'DONE' : 'ACTIVE';
+      const bits: string[] = [`survive=${Math.min(obs.tick, targetTicks)}/${targetTicks}t`];
+      if (cfg.targetUnitId) bits.push(`vip=${cfg.targetUnitId}(${vip && !vip.alive ? 'DEAD' : `${vip?.resources.hp ?? '?'}hp`})`);
+      if (cfg.zoneId) bits.push(`zone=${cfg.zoneId}(breach=${z?.breachProgressTicks ?? 0}/${breachLim}t)`);
+      if (cfg.requireClearWaves) bits.push(`requireClearWaves=true`);
+      outLines.push(`${indent}- defendTarget [${status}] ${bits.join(' ')}`);
+      break;
+    }
+    case 'survive': {
+      const targetTicks = cfg.surviveTicks ?? obs.timeLimitTicks;
+      const done = obs.tick >= targetTicks;
+      outLines.push(
+        `${indent}- survive [${done ? 'DONE' : 'ACTIVE'}] ${Math.min(obs.tick, targetTicks)}/${targetTicks}t`
+      );
+      break;
+    }
+    case 'eliminateAll': {
+      const reqWaves = cfg.requireClearWaves !== false;
+      const done = aliveEnemies === 0 && (!reqWaves || pendingEnemyWaves === 0);
+      outLines.push(
+        `${indent}- eliminateAll [${done ? 'DONE' : 'ACTIVE'}] aliveEnemies=${aliveEnemies} requireClearWaves=${reqWaves}`
+      );
+      break;
+    }
+  }
+  return outLines;
+}
+
+export function formatObjectives(obs: Observation, objCfg?: Readonly<ObjectiveConfig>): string {
   const lines: string[] = ['OBJECTIVES:'];
   if (!obs.objectiveState) {
     lines.push(`  Eliminate all hostiles | result=${obs.result}`);
@@ -322,6 +504,10 @@ export function formatObjectives(obs: Observation): string {
   }
   if (o.wavesTotal > 0) {
     lines.push(`  Waves Spawned: ${o.wavesSpawned}/${o.wavesTotal}`);
+  }
+  if (objCfg) {
+    lines.push('  Tree:');
+    lines.push(...formatObjectiveTreeLines(objCfg, obs, '    '));
   }
   return lines.join('\n');
 }
@@ -362,12 +548,32 @@ export function formatTerrain(obs: Observation): string {
         z.shape === 'circle'
           ? `circle (${formatMm(z.x ?? 0)},${formatMm(z.z ?? 0)}) r=${formatMm(z.radius ?? 0)}m`
           : `rect [${formatMm(z.minX ?? 0)}..${formatMm(z.maxX ?? 0)}, ${formatMm(z.minZ ?? 0)}..${formatMm(z.maxZ ?? 0)}]`;
-      const extra =
-        z.kind === 'hazard'
-          ? ` phase=${z.phase} dmg=${z.damagePerPulse} brk=${z.breakPerPulse} teams=${z.affectsTeams}`
-          : z.kind === 'capture'
-            ? ` owner=${z.owner} cap=${z.captureProgressTicks}t breach=${z.breachProgressTicks}t`
-            : ` moveCostBps=${z.moveCostBps}`;
+      let extra: string;
+      if (z.kind === 'hazard') {
+        const remTicks =
+          z.phase === 'dormant' || z.phaseEndsTick === null
+            ? null
+            : Math.max(0, z.phaseEndsTick - obs.tick);
+        const hParts = [
+          `phase=${z.phase}${remTicks !== null ? `(rem=${remTicks}t)` : ''}`,
+          `dmg=${z.damagePerPulse}`,
+          `brk=${z.breakPerPulse}`,
+          `teams=${z.affectsTeams}`,
+          `delay=${z.initialDelayTicks}t`,
+          `warn=${z.telegraphTicks}t`,
+          `active=${z.activeDurationTicks}t`,
+          `rest=${z.inactiveDurationTicks}t`,
+          `pulse=${z.pulseIntervalTicks}t`,
+        ];
+        if ((z.knockbackMm ?? 0) > 0) hParts.push(`kb=${z.knockbackMm}mm`);
+        if (z.statusId) hParts.push(`status=${z.statusId}(${z.statusMagnitudeBps ?? 10000}bps,${z.statusDurationTicks ?? 0}t)`);
+        if (z.activationTrigger) hParts.push(`trigger=${formatTriggerSummary(z.activationTrigger)}`);
+        extra = ' ' + hParts.join(' ');
+      } else if (z.kind === 'capture') {
+        extra = ` owner=${z.owner} cap=${z.captureProgressTicks}t breach=${z.breachProgressTicks}t`;
+      } else {
+        extra = ` moveCostBps=${z.moveCostBps}`;
+      }
       lines.push(`    ${z.id} (${z.kind}) ${geom}${extra}`);
     }
   }
@@ -391,15 +597,20 @@ export function formatWaves(obs: Observation): string {
     return lines.join('\n');
   }
   for (const w of waves) {
-    const timing =
-      w.status === 'telegraphing'
-        ? ` spawnAt=T${w.spawnTick}`
-        : w.status === 'spawned'
-          ? ` spawnedAt=T${w.spawnTick}`
-          : '';
-    lines.push(
-      `  ${w.id} "${w.label}" status=${w.status.toUpperCase()}${timing} spawns=[${w.spawnPoints.map((s) => `${s.id}:${s.unit}@(${formatMm(s.x)},${formatMm(s.z)})`).join(', ')}]`
+    const parts: string[] = [`${w.id} "${w.label}" status=${w.status.toUpperCase()}`];
+    if (w.trigger) parts.push(`trigger=${formatTriggerSummary(w.trigger)}`);
+    if (w.telegraphTicks !== undefined && w.telegraphTicks > 0) parts.push(`warn=${w.telegraphTicks}t`);
+    if (w.status === 'telegraphing') {
+      parts.push(`spawnAt=T${w.spawnTick}`);
+    } else if (w.status === 'spawned') {
+      parts.push(`spawnedAt=T${w.spawnTick}`);
+    } else if (w.expectedSpawnTick !== null && w.expectedSpawnTick !== undefined) {
+      parts.push(`expectedSpawn=T${w.expectedSpawnTick}`);
+    }
+    parts.push(
+      `spawns=[${w.spawnPoints.map((s) => `${s.id}:${s.unit}@(${formatMm(s.x)},${formatMm(s.z)})`).join(', ')}]`
     );
+    lines.push(`  ${parts.join(' ')}`);
   }
   return lines.join('\n');
 }
@@ -413,7 +624,11 @@ export function formatIntent(obs: Observation, tuning: Readonly<TuningConfig>): 
   }
   for (const e of enemies) {
     const uCfg = tuning.units[e.unit];
-    const aiStr = uCfg?.aiProfile ? ` ai=${uCfg.aiProfile.behavior}/${uCfg.aiProfile.aggroMode ?? 'threat'}` : '';
+    const prof = e.aiProfile ?? uCfg?.aiProfile;
+    const profExtra = prof
+      ? `${prof.targetZoneId ? `,zone=${prof.targetZoneId}` : ''}${prof.targetUnitId ? `,vip=${prof.targetUnitId}` : ''}`
+      : '';
+    const aiStr = prof ? ` ai=${prof.behavior}/${prof.aggroMode ?? 'threat'}${profExtra}` : '';
     const tgtStr = e.forcedTargetId ? `${e.forcedTargetId} (TAUNTED)` : (e.targetId ?? 'none');
     const fg = e.actions.foreground;
     const castStr = fg
@@ -428,27 +643,84 @@ export function formatIntent(obs: Observation, tuning: Readonly<TuningConfig>): 
   return lines.join('\n');
 }
 
+function formatSkillStatsSummary(sk: SkillConfig): string {
+  const stats: string[] = [];
+  if (sk.initialReadyTick > 0) stats.push(`init=${sk.initialReadyTick}t`);
+  if ((sk.damage ?? 0) > 0) stats.push(`dmg=${sk.damage}`);
+  if (sk.rearDamage !== undefined) stats.push(`rear=${sk.rearDamage}`);
+  if ((sk.break ?? 0) > 0) stats.push(`brk=${sk.break}`);
+  if ((sk.heal ?? 0) > 0) stats.push(`heal=${sk.heal}`);
+  if ((sk.shieldAmount ?? 0) > 0) stats.push(`shd=${sk.shieldAmount}`);
+  if ((sk.radius ?? 0) > 0) stats.push(`rad=${formatMm(sk.radius!)}m`);
+  if ((sk.pullMm ?? 0) > 0) stats.push(`pull=${formatMm(sk.pullMm!)}m`);
+  if ((sk.lineWidthMm ?? 0) > 0) stats.push(`width=${formatMm(sk.lineWidthMm!)}m`);
+  if ((sk.durationTicks ?? 0) > 0) stats.push(`dur=${sk.durationTicks}t`);
+  if (sk.statusId) stats.push(`status=${sk.statusId}`);
+  if (sk.kind === 'vulnerability') stats.push(`status=vulnerable(${sk.magnitudeBps ?? 15000}bps)`);
+  if (sk.knockbackMm > 0) stats.push(`kb=${sk.knockbackMm}mm`);
+  const obsDmg =
+    sk.obstacleDamage ??
+    ('obstacleDamage' in sk.delivery ? sk.delivery.obstacleDamage : 0) ??
+    0;
+  if (obsDmg > 0) stats.push(`obsDmg=${obsDmg}`);
+  if (sk.pierceCover) stats.push('pierceCover=true');
+  if (sk.pierceUnits !== undefined) stats.push(`pierceUnits=${sk.pierceUnits}`);
+  return stats.length > 0 ? ' ' + stats.join(' ') : '';
+}
+
+function appendUnitLoadoutLines(
+  lines: string[],
+  id: string,
+  unitKey: string,
+  tuning: Readonly<TuningConfig>,
+  tag = ''
+): void {
+  const uCfg = tuning.units[unitKey];
+  if (!uCfg) return;
+  lines.push(
+    `  ${id} [${uCfg.team}/${uCfg.role}] ${uCfg.displayName} (${uCfg.frame})${tag} HP=${uCfg.maxHp} EN=${uCfg.maxEnergy} BRK=${uCfg.maxBreak} SPD=${uCfg.speed} WT=${uCfg.weight} R=${uCfg.radius}mm`
+  );
+  lines.push(
+    `    Auto: ${uCfg.auto.displayName} (${uCfg.auto.delivery.type}) range=${formatMm(uCfg.auto.range)}m dmg=${uCfg.auto.damage} brk=${uCfg.auto.break} iv=${uCfg.auto.intervalTicks}t`
+  );
+  for (const slot of ['Q', 'E'] as const) {
+    const sid = uCfg.skills[slot];
+    const sk = tuning.skills[sid];
+    if (!sk) continue;
+    lines.push(
+      `    ${slot}: ${sk.displayName} [${sid}] kind=${sk.kind} tgt=${sk.target} del=${sk.delivery.type} range=${formatMm(sk.range)}m cost=${sk.energy} cd=${sk.cooldownTicks}t cast=${sk.castTicks}t ch=${sk.channelTicks}t${formatSkillStatsSummary(sk)}`
+    );
+  }
+}
+
 export function formatLoadout(
   obs: Observation,
   tuning: Readonly<TuningConfig>,
-  unitId: string | null = null
+  unitId: string | null = null,
+  scenario?: Readonly<ScenarioConfig>
 ): string {
   const units = unitId ? obs.units.filter((u) => u.id === unitId) : obs.units;
   const lines: string[] = ['LOADOUTS:'];
+  const shownIds = new Set<string>();
   for (const u of units) {
-    const uCfg = tuning.units[u.unit];
-    lines.push(
-      `  ${u.id} [${u.team}/${u.role}] ${u.displayName} (${u.frame}) HP=${u.resources.maxHp} EN=${u.resources.maxEnergy} BRK=${u.resources.maxBreak} SPD=${uCfg.speed} WT=${uCfg.weight} R=${uCfg.radius}mm`
-    );
-    lines.push(
-      `    Auto: ${uCfg.auto.displayName} (${uCfg.auto.delivery.type}) range=${formatMm(uCfg.auto.range)}m dmg=${uCfg.auto.damage} brk=${uCfg.auto.break} iv=${uCfg.auto.intervalTicks}t`
-    );
-    for (const slot of ['Q', 'E'] as const) {
-      const sid = uCfg.skills[slot];
-      const sk = tuning.skills[sid];
-      lines.push(
-        `    ${slot}: ${sk.displayName} [${sid}] kind=${sk.kind} tgt=${sk.target} del=${sk.delivery.type} range=${formatMm(sk.range)}m cost=${sk.energy} cd=${sk.cooldownTicks}t cast=${sk.castTicks}t ch=${sk.channelTicks}t`
-      );
+    shownIds.add(u.id);
+    appendUnitLoadoutLines(lines, u.id, u.unit, tuning);
+  }
+  if (scenario?.waves && scenario.waves.length > 0) {
+    const unspawned: Array<{ waveId: string; id: string; unit: string }> = [];
+    for (const w of scenario.waves) {
+      for (const sp of w.spawns) {
+        if (shownIds.has(sp.id)) continue;
+        if (unitId && sp.id !== unitId) continue;
+        shownIds.add(sp.id);
+        unspawned.push({ waveId: w.id, id: sp.id, unit: sp.unit });
+      }
+    }
+    if (unspawned.length > 0) {
+      if (!unitId) lines.push('  WAVE REINFORCEMENTS (UNSPAWNED):');
+      for (const entry of unspawned) {
+        appendUnitLoadoutLines(lines, entry.id, entry.unit, tuning, ` [WAVE:${entry.waveId}]`);
+      }
     }
   }
   return lines.join('\n');
@@ -506,11 +778,11 @@ export function formatLevelInspection(
     }
   }
   lines.push('');
-  lines.push(formatObjectives(obs));
+  lines.push(formatObjectives(obs, scenario.objective));
   lines.push('');
   lines.push(formatTerrain(obs));
   lines.push('');
-  lines.push(formatLoadout(obs, tuning));
+  lines.push(formatLoadout(obs, tuning, null, scenario));
   lines.push('');
   lines.push(formatWaves(obs));
   lines.push('');

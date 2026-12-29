@@ -15,6 +15,7 @@ import {
   TargetMode,
   Team,
   TerrainZoneConfig,
+  TerrainZoneKind,
   TuningConfig,
   UnitConfig,
   ValidationIssue,
@@ -622,6 +623,136 @@ function validateDeliveryObject(
   }
 
   return val as unknown as DeliveryConfig;
+}
+
+function validateAiProfileObject(
+  val: unknown,
+  ap: string,
+  requireBehavior: boolean,
+  issues: ValidationIssue[]
+): void {
+  if (!isPlainObject(val)) {
+    issues.push({ path: ap, code: 'INVALID_TYPE', message: 'aiProfile must be an object' });
+    return;
+  }
+  checkAllowedKeys(
+    val,
+    new Set([
+      'behavior',
+      'aggroMode',
+      'preferredRangeMm',
+      'kiteGapMm',
+      'targetUnitId',
+      'targetZoneId',
+      'skillPriority',
+    ]),
+    requireBehavior ? ['behavior'] : [],
+    ap,
+    issues
+  );
+  if (
+    val.behavior !== undefined &&
+    (typeof val.behavior !== 'string' || !VALID_AI_BEHAVIORS.has(val.behavior))
+  ) {
+    issues.push({ path: joinPointer(ap, 'behavior'), code: 'INVALID_ENUM', message: 'Invalid aiProfile.behavior' });
+  }
+  if (
+    val.aggroMode !== undefined &&
+    (typeof val.aggroMode !== 'string' || !VALID_AI_AGGRO_MODES.has(val.aggroMode))
+  ) {
+    issues.push({ path: joinPointer(ap, 'aggroMode'), code: 'INVALID_ENUM', message: 'Invalid aiProfile.aggroMode' });
+  }
+  if (val.preferredRangeMm !== undefined) {
+    checkIntRange(val.preferredRangeMm, 0, 50000, joinPointer(ap, 'preferredRangeMm'), issues);
+  }
+  if (val.kiteGapMm !== undefined) {
+    checkIntRange(val.kiteGapMm, 0, 50000, joinPointer(ap, 'kiteGapMm'), issues);
+  }
+  if (
+    val.targetUnitId !== undefined &&
+    (typeof val.targetUnitId !== 'string' || !ID_RE.test(val.targetUnitId))
+  ) {
+    issues.push({ path: joinPointer(ap, 'targetUnitId'), code: 'INVALID_ID', message: 'Invalid aiProfile.targetUnitId' });
+  }
+  if (
+    val.targetZoneId !== undefined &&
+    (typeof val.targetZoneId !== 'string' || !ID_RE.test(val.targetZoneId))
+  ) {
+    issues.push({ path: joinPointer(ap, 'targetZoneId'), code: 'INVALID_ID', message: 'Invalid aiProfile.targetZoneId' });
+  }
+  if (val.skillPriority !== undefined) {
+    if (
+      !Array.isArray(val.skillPriority) ||
+      val.skillPriority.length === 0 ||
+      val.skillPriority.length > 2 ||
+      !val.skillPriority.every((s) => s === 'Q' || s === 'E')
+    ) {
+      issues.push({ path: joinPointer(ap, 'skillPriority'), code: 'INVALID_ENUM', message: 'skillPriority must be an array of Q/E' });
+    }
+  }
+}
+
+function validateTriggerObject(
+  tr: Record<string, unknown>,
+  tp: string,
+  allUnitIds: ReadonlySet<string>,
+  validZoneIds: ReadonlySet<string>,
+  validObstacleIds: ReadonlySet<string>,
+  issues: ValidationIssue[]
+): void {
+  const k = tr.kind;
+  if (k === 'tick') {
+    checkAllowedKeys(tr, new Set(['kind', 'atTick']), ['kind', 'atTick'], tp, issues);
+    checkIntRange(tr.atTick, 1, 36000, joinPointer(tp, 'atTick'), issues);
+  } else if (k === 'enemies_remaining') {
+    checkAllowedKeys(tr, new Set(['kind', 'count']), ['kind', 'count'], tp, issues);
+    checkIntRange(tr.count, 0, 24, joinPointer(tp, 'count'), issues);
+  } else if (k === 'unit_dead') {
+    checkAllowedKeys(tr, new Set(['kind', 'unitId']), ['kind', 'unitId'], tp, issues);
+    if (typeof tr.unitId !== 'string' || !allUnitIds.has(tr.unitId)) {
+      issues.push({ path: joinPointer(tp, 'unitId'), code: 'UNKNOWN_UNIT_REF', message: `Unknown trigger unitId "${String(tr.unitId)}"` });
+    }
+  } else if (k === 'unit_hp_pct') {
+    checkAllowedKeys(tr, new Set(['kind', 'unitId', 'maxBps']), ['kind', 'unitId', 'maxBps'], tp, issues);
+    if (typeof tr.unitId !== 'string' || !allUnitIds.has(tr.unitId)) {
+      issues.push({ path: joinPointer(tp, 'unitId'), code: 'UNKNOWN_UNIT_REF', message: `Unknown trigger unitId "${String(tr.unitId)}"` });
+    }
+    checkIntRange(tr.maxBps, 0, 10000, joinPointer(tp, 'maxBps'), issues);
+  } else if (k === 'zone_entered') {
+    checkAllowedKeys(tr, new Set(['kind', 'zoneId', 'team', 'unitIds']), ['kind', 'zoneId', 'team'], tp, issues);
+    if (typeof tr.zoneId !== 'string' || !validZoneIds.has(tr.zoneId)) {
+      issues.push({ path: joinPointer(tp, 'zoneId'), code: 'UNKNOWN_ZONE_REF', message: `Unknown trigger zoneId "${String(tr.zoneId)}"` });
+    }
+    if (tr.team !== 'ally' && tr.team !== 'enemy') {
+      issues.push({ path: joinPointer(tp, 'team'), code: 'INVALID_ENUM', message: 'trigger team must be ally or enemy' });
+    }
+    if (tr.unitIds !== undefined) {
+      if (!Array.isArray(tr.unitIds) || tr.unitIds.length === 0) {
+        issues.push({ path: joinPointer(tp, 'unitIds'), code: 'INVALID_TYPE', message: 'zone_entered unitIds must be a non-empty array' });
+      } else {
+        for (let i = 0; i < tr.unitIds.length; i++) {
+          const uid = tr.unitIds[i];
+          if (typeof uid !== 'string' || !allUnitIds.has(uid)) {
+            issues.push({
+              path: joinPointer(joinPointer(tp, 'unitIds'), i),
+              code: 'UNKNOWN_UNIT_REF',
+              message: `Unknown trigger unitId "${String(uid)}"`,
+            });
+          }
+        }
+      }
+    }
+  } else if (k === 'obstacle_destroyed') {
+    checkAllowedKeys(tr, new Set(['kind', 'obstacleId']), ['kind', 'obstacleId'], tp, issues);
+    if (typeof tr.obstacleId !== 'string' || !validObstacleIds.has(tr.obstacleId)) {
+      issues.push({ path: joinPointer(tp, 'obstacleId'), code: 'UNKNOWN_OBSTACLE_REF', message: `Unknown trigger obstacleId "${String(tr.obstacleId)}"` });
+    }
+  } else if (k === 'objective_progress') {
+    checkAllowedKeys(tr, new Set(['kind', 'minPct']), ['kind', 'minPct'], tp, issues);
+    checkIntRange(tr.minPct, 1, 100, joinPointer(tp, 'minPct'), issues);
+  } else {
+    issues.push({ path: joinPointer(tp, 'kind'), code: 'INVALID_ENUM', message: `Invalid wave trigger kind "${String(k)}"` });
+  }
 }
 
 export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIssue[] {
@@ -1298,63 +1429,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
       }
 
       if (isLabV6 && unitVal.aiProfile !== undefined) {
-        const ap = joinPointer(up, 'aiProfile');
-        if (!isPlainObject(unitVal.aiProfile)) {
-          issues.push({ path: ap, code: 'INVALID_TYPE', message: 'aiProfile must be an object' });
-        } else {
-          checkAllowedKeys(
-            unitVal.aiProfile,
-            new Set([
-              'behavior',
-              'aggroMode',
-              'preferredRangeMm',
-              'kiteGapMm',
-              'targetUnitId',
-              'targetZoneId',
-              'skillPriority',
-            ]),
-            ['behavior'],
-            ap,
-            issues
-          );
-          if (typeof unitVal.aiProfile.behavior !== 'string' || !VALID_AI_BEHAVIORS.has(unitVal.aiProfile.behavior)) {
-            issues.push({ path: joinPointer(ap, 'behavior'), code: 'INVALID_ENUM', message: 'Invalid aiProfile.behavior' });
-          }
-          if (
-            unitVal.aiProfile.aggroMode !== undefined &&
-            (typeof unitVal.aiProfile.aggroMode !== 'string' || !VALID_AI_AGGRO_MODES.has(unitVal.aiProfile.aggroMode))
-          ) {
-            issues.push({ path: joinPointer(ap, 'aggroMode'), code: 'INVALID_ENUM', message: 'Invalid aiProfile.aggroMode' });
-          }
-          if (unitVal.aiProfile.preferredRangeMm !== undefined) {
-            checkIntRange(unitVal.aiProfile.preferredRangeMm, 0, 50000, joinPointer(ap, 'preferredRangeMm'), issues);
-          }
-          if (unitVal.aiProfile.kiteGapMm !== undefined) {
-            checkIntRange(unitVal.aiProfile.kiteGapMm, 0, 50000, joinPointer(ap, 'kiteGapMm'), issues);
-          }
-          if (
-            unitVal.aiProfile.targetUnitId !== undefined &&
-            (typeof unitVal.aiProfile.targetUnitId !== 'string' || !ID_RE.test(unitVal.aiProfile.targetUnitId))
-          ) {
-            issues.push({ path: joinPointer(ap, 'targetUnitId'), code: 'INVALID_ID', message: 'Invalid aiProfile.targetUnitId' });
-          }
-          if (
-            unitVal.aiProfile.targetZoneId !== undefined &&
-            (typeof unitVal.aiProfile.targetZoneId !== 'string' || !ID_RE.test(unitVal.aiProfile.targetZoneId))
-          ) {
-            issues.push({ path: joinPointer(ap, 'targetZoneId'), code: 'INVALID_ID', message: 'Invalid aiProfile.targetZoneId' });
-          }
-          if (unitVal.aiProfile.skillPriority !== undefined) {
-            if (
-              !Array.isArray(unitVal.aiProfile.skillPriority) ||
-              unitVal.aiProfile.skillPriority.length === 0 ||
-              unitVal.aiProfile.skillPriority.length > 2 ||
-              !unitVal.aiProfile.skillPriority.every((s) => s === 'Q' || s === 'E')
-            ) {
-              issues.push({ path: joinPointer(ap, 'skillPriority'), code: 'INVALID_ENUM', message: 'skillPriority must be an array of Q/E' });
-            }
-          }
-        }
+        validateAiProfileObject(unitVal.aiProfile, joinPointer(up, 'aiProfile'), true, issues);
       }
 
       checkIntRange(unitVal.maxHp, 1, 100000, joinPointer(up, 'maxHp'), issues);
@@ -1654,8 +1729,9 @@ function validateObjectiveObject(
   isLabV6: boolean,
   allyCount: number,
   allUnitIds: ReadonlySet<string>,
-  allZoneIds: ReadonlySet<string>,
-  allObstacleIds: ReadonlySet<string>,
+  validZoneKinds: ReadonlyMap<string, TerrainZoneKind>,
+  validObstaclesById: ReadonlyMap<string, ObstacleState>,
+  captureZoneUncontestedMap: Map<string, { value: boolean; path: string }>,
   depth: number,
   issues: ValidationIssue[]
 ): void {
@@ -1722,7 +1798,7 @@ function validateObjectiveObject(
   } else if (kind === 'captureZone') {
     checkAllowedKeys(
       obj,
-      new Set(['kind', 'zoneIds', 'holdTicks', 'requireUncontested', 'minimumSurvivingAllies']),
+      new Set(['kind', 'zoneIds', 'holdTicks', 'requireUncontested', 'unitIds', 'minimumSurvivingAllies']),
       ['kind', 'zoneIds', 'holdTicks', 'minimumSurvivingAllies'],
       path,
       issues
@@ -1732,17 +1808,52 @@ function validateObjectiveObject(
     if (obj.requireUncontested !== undefined && typeof obj.requireUncontested !== 'boolean') {
       issues.push({ path: joinPointer(path, 'requireUncontested'), code: 'INVALID_TYPE', message: 'requireUncontested must be boolean' });
     }
+    if (obj.unitIds !== undefined) {
+      if (!Array.isArray(obj.unitIds) || obj.unitIds.length === 0) {
+        issues.push({ path: joinPointer(path, 'unitIds'), code: 'INVALID_TYPE', message: 'captureZone unitIds must be a non-empty array' });
+      } else {
+        for (let i = 0; i < obj.unitIds.length; i++) {
+          const uid = obj.unitIds[i];
+          if (typeof uid !== 'string' || !allUnitIds.has(uid)) {
+            issues.push({
+              path: joinPointer(joinPointer(path, 'unitIds'), i),
+              code: 'UNKNOWN_UNIT_REF',
+              message: `Unknown captureZone unitId "${String(uid)}"`,
+            });
+          }
+        }
+      }
+    }
+    const effUncontested = typeof obj.requireUncontested === 'boolean' ? obj.requireUncontested : true;
     if (!Array.isArray(obj.zoneIds) || obj.zoneIds.length === 0) {
       issues.push({ path: joinPointer(path, 'zoneIds'), code: 'INVALID_TYPE', message: 'zoneIds must be a non-empty array' });
     } else {
       for (let i = 0; i < obj.zoneIds.length; i++) {
         const zid = obj.zoneIds[i];
-        if (typeof zid !== 'string' || !allZoneIds.has(zid)) {
+        const zPtr = joinPointer(joinPointer(path, 'zoneIds'), i);
+        if (typeof zid !== 'string' || !validZoneKinds.has(zid)) {
           issues.push({
-            path: joinPointer(joinPointer(path, 'zoneIds'), i),
+            path: zPtr,
             code: 'UNKNOWN_ZONE_REF',
             message: `Unknown capture zone "${String(zid)}"`,
           });
+        } else if (validZoneKinds.get(zid) !== 'capture') {
+          issues.push({
+            path: zPtr,
+            code: 'INVALID_OBJECTIVE_ZONE',
+            message: `Zone "${zid}" has kind "${validZoneKinds.get(zid)}", expected "capture"`,
+          });
+        } else {
+          const prev = captureZoneUncontestedMap.get(zid);
+          if (prev && prev.value !== effUncontested) {
+            issues.push({
+              path: joinPointer(path, 'requireUncontested'),
+              code: 'CONFLICTING_CAPTURE_RULE',
+              message: `Conflicting requireUncontested (${effUncontested} vs ${prev.value} at ${prev.path}) for capture zone "${zid}"`,
+            });
+          } else if (!prev) {
+            captureZoneUncontestedMap.set(zid, { value: effUncontested, path });
+          }
         }
       }
     }
@@ -1780,12 +1891,20 @@ function validateObjectiveObject(
         message: `Unknown defend targetUnitId "${String(obj.targetUnitId)}"`,
       });
     }
-    if (obj.zoneId !== undefined && (typeof obj.zoneId !== 'string' || !allZoneIds.has(obj.zoneId))) {
-      issues.push({
-        path: joinPointer(path, 'zoneId'),
-        code: 'UNKNOWN_ZONE_REF',
-        message: `Unknown defend zoneId "${String(obj.zoneId)}"`,
-      });
+    if (obj.zoneId !== undefined) {
+      if (typeof obj.zoneId !== 'string' || !validZoneKinds.has(obj.zoneId)) {
+        issues.push({
+          path: joinPointer(path, 'zoneId'),
+          code: 'UNKNOWN_ZONE_REF',
+          message: `Unknown defend zoneId "${String(obj.zoneId)}"`,
+        });
+      } else if (validZoneKinds.get(obj.zoneId) !== 'capture') {
+        issues.push({
+          path: joinPointer(path, 'zoneId'),
+          code: 'INVALID_OBJECTIVE_ZONE',
+          message: `Defend zone "${obj.zoneId}" has kind "${validZoneKinds.get(obj.zoneId)}", expected "capture"`,
+        });
+      }
     }
   } else if (kind === 'survive') {
     checkAllowedKeys(
@@ -1811,11 +1930,18 @@ function validateObjectiveObject(
     } else {
       for (let i = 0; i < obj.obstacleIds.length; i++) {
         const oid = obj.obstacleIds[i];
-        if (typeof oid !== 'string' || !allObstacleIds.has(oid)) {
+        const oPtr = joinPointer(joinPointer(path, 'obstacleIds'), i);
+        if (typeof oid !== 'string' || !validObstaclesById.has(oid)) {
           issues.push({
-            path: joinPointer(joinPointer(path, 'obstacleIds'), i),
+            path: oPtr,
             code: 'UNKNOWN_OBSTACLE_REF',
             message: `Unknown obstacle "${String(oid)}"`,
+          });
+        } else if (validObstaclesById.get(oid)!.maxHp <= 0) {
+          issues.push({
+            path: oPtr,
+            code: 'INVALID_OBJECTIVE_OBSTACLE',
+            message: `Obstacle "${oid}" is indestructible (maxHp === 0) and cannot be a destroyObstacles target`,
           });
         }
       }
@@ -1844,8 +1970,9 @@ function validateObjectiveObject(
           isLabV6,
           allyCount,
           allUnitIds,
-          allZoneIds,
-          allObstacleIds,
+          validZoneKinds,
+          validObstaclesById,
+          captureZoneUncontestedMap,
           depth + 1,
           issues
         );
@@ -1936,9 +2063,13 @@ export function validateScenario(
   const globalIds = new Set<string>();
   const validObstacles: ObstacleState[] = [];
   const validObstacleIds = new Set<string>();
+  const validObstaclesById = new Map<string, ObstacleState>();
   const validPlatforms: PlatformConfig[] = [];
   const validRamps: RampConfig[] = [];
   const validZoneIds = new Set<string>();
+  const validZoneKinds = new Map<string, TerrainZoneKind>();
+  const deferredTriggerChecks: Array<{ trigger: Record<string, unknown>; path: string }> = [];
+  const spawnAiProfileChecks: Array<{ path: string; targetZoneId?: string; targetUnitId?: string }> = [];
 
   // Validate obstacles first so spawn & anchor checks can use them
   const maxObstacles = isLabV6 ? 48 : 24;
@@ -2006,6 +2137,7 @@ export function validateScenario(
           }
         }
         validObstacles.push(obsState);
+        validObstaclesById.set(obsState.id, obsState);
       }
     }
   }
@@ -2181,7 +2313,7 @@ export function validateScenario(
               : [];
         const kindOpt =
           kind === 'hazard'
-            ? ['statusId', 'statusDurationTicks', 'statusMagnitudeBps', 'knockbackMm', 'label']
+            ? ['statusId', 'statusDurationTicks', 'statusMagnitudeBps', 'knockbackMm', 'activationTrigger', 'label']
             : ['label'];
         const req = ['id', 'kind', 'shape', ...geomReq, ...kindReq];
         checkAllowedKeys(z, new Set([...req, ...kindOpt]), req, zp, issues);
@@ -2193,6 +2325,7 @@ export function validateScenario(
         } else {
           globalIds.add(z.id);
           validZoneIds.add(z.id);
+          validZoneKinds.set(z.id, kind);
         }
         if (z.label !== undefined && !isValidLabel(z.label)) {
           issues.push({ path: joinPointer(zp, 'label'), code: 'INVALID_LABEL', message: 'Invalid terrain zone label' });
@@ -2239,6 +2372,14 @@ export function validateScenario(
           if (z.knockbackMm !== undefined) {
             checkIntRange(z.knockbackMm, 0, 1500, joinPointer(zp, 'knockbackMm'), issues);
           }
+          if (z.activationTrigger !== undefined) {
+            const atp = joinPointer(zp, 'activationTrigger');
+            if (!isPlainObject(z.activationTrigger)) {
+              issues.push({ path: atp, code: 'INVALID_TYPE', message: 'activationTrigger must be an object' });
+            } else {
+              deferredTriggerChecks.push({ trigger: z.activationTrigger, path: atp });
+            }
+          }
         }
         void (z as unknown as TerrainZoneConfig);
       }
@@ -2255,7 +2396,11 @@ export function validateScenario(
   const enemySpawns: ParsedSpawn[] = [];
   const allUnitIds = new Set<string>();
   const spawnReq = ['id', 'unit', 'x', 'z', 'facing'];
-  const spawnAllowed = new Set([...spawnReq, 'startHp', 'startEnergy', 'startBreak', 'tactic', 'aiControlled']);
+  const spawnAllowed = new Set(
+    isLabV6
+      ? [...spawnReq, 'startHp', 'startEnergy', 'startBreak', 'tactic', 'aiControlled', 'aiProfile']
+      : [...spawnReq, 'startHp', 'startEnergy', 'startBreak', 'tactic', 'aiControlled']
+  );
 
   const validateSingleSpawn = (
     sp: unknown,
@@ -2363,6 +2508,17 @@ export function validateScenario(
           message: 'aiControlled must be a boolean',
         });
       }
+      if (isLabV6 && sp.aiProfile !== undefined) {
+        const ap = joinPointer(spPath, 'aiProfile');
+        validateAiProfileObject(sp.aiProfile, ap, !unitCfg.aiProfile?.behavior, issues);
+        if (isPlainObject(sp.aiProfile)) {
+          spawnAiProfileChecks.push({
+            path: ap,
+            ...(typeof sp.aiProfile.targetZoneId === 'string' ? { targetZoneId: sp.aiProfile.targetZoneId } : {}),
+            ...(typeof sp.aiProfile.targetUnitId === 'string' ? { targetUnitId: sp.aiProfile.targetUnitId } : {}),
+          });
+        }
+      }
     }
 
     if (unitCfg && xOk && zOk && arenaOk) {
@@ -2420,7 +2576,6 @@ export function validateScenario(
   validateSpawnList(raw.enemies, 'enemy', '/enemies', enemySpawns);
 
   // Validate v6 waves (first collect wave spawn IDs so triggers/objectives can reference them)
-  const waveTriggerChecks: Array<{ trigger: Record<string, unknown>; path: string }> = [];
   if (isLabV6 && raw.waves !== undefined) {
     if (!Array.isArray(raw.waves)) {
       issues.push({ path: '/waves', code: 'INVALID_TYPE', message: 'waves must be an array' });
@@ -2455,7 +2610,7 @@ export function validateScenario(
         if (!isPlainObject(w.trigger)) {
           issues.push({ path: tp, code: 'INVALID_TYPE', message: 'Wave trigger must be an object' });
         } else {
-          waveTriggerChecks.push({ trigger: w.trigger, path: tp });
+          deferredTriggerChecks.push({ trigger: w.trigger, path: tp });
         }
         const wsp = joinPointer(wp, 'spawns');
         if (!Array.isArray(w.spawns) || w.spawns.length === 0 || w.spawns.length > 16) {
@@ -2470,56 +2625,60 @@ export function validateScenario(
     }
   }
 
-  // Validate wave trigger references now that all unit/zone/obstacle IDs are registered
-  for (const { trigger: tr, path: tp } of waveTriggerChecks) {
-    const k = tr.kind;
-    if (k === 'tick') {
-      checkAllowedKeys(tr, new Set(['kind', 'atTick']), ['kind', 'atTick'], tp, issues);
-      checkIntRange(tr.atTick, 1, 36000, joinPointer(tp, 'atTick'), issues);
-    } else if (k === 'enemies_remaining') {
-      checkAllowedKeys(tr, new Set(['kind', 'count']), ['kind', 'count'], tp, issues);
-      checkIntRange(tr.count, 0, 24, joinPointer(tp, 'count'), issues);
-    } else if (k === 'unit_dead') {
-      checkAllowedKeys(tr, new Set(['kind', 'unitId']), ['kind', 'unitId'], tp, issues);
-      if (typeof tr.unitId !== 'string' || !allUnitIds.has(tr.unitId)) {
-        issues.push({ path: joinPointer(tp, 'unitId'), code: 'UNKNOWN_UNIT_REF', message: `Unknown trigger unitId "${String(tr.unitId)}"` });
+  // Validate wave & hazard trigger references now that all unit/zone/obstacle IDs are registered
+  for (const { trigger: tr, path: tp } of deferredTriggerChecks) {
+    validateTriggerObject(tr, tp, allUnitIds, validZoneIds, validObstacleIds, issues);
+  }
+
+  // Validate aiProfile.targetZoneId and aiProfile.targetUnitId references (both UnitConfig & SpawnConfig overrides)
+  if (isLabV6) {
+    for (const [unitId, uCfg] of Object.entries(tuning.units)) {
+      if (!uCfg.aiProfile) continue;
+      const ap = joinPointer(joinPointer('/units', unitId), 'aiProfile');
+      if (uCfg.aiProfile.targetZoneId !== undefined && !validZoneIds.has(uCfg.aiProfile.targetZoneId)) {
+        issues.push({
+          path: joinPointer(ap, 'targetZoneId'),
+          code: 'UNKNOWN_ZONE_REF',
+          message: `Unit "${unitId}" aiProfile.targetZoneId "${uCfg.aiProfile.targetZoneId}" does not match any scenario terrainZone`,
+        });
       }
-    } else if (k === 'unit_hp_pct') {
-      checkAllowedKeys(tr, new Set(['kind', 'unitId', 'maxBps']), ['kind', 'unitId', 'maxBps'], tp, issues);
-      if (typeof tr.unitId !== 'string' || !allUnitIds.has(tr.unitId)) {
-        issues.push({ path: joinPointer(tp, 'unitId'), code: 'UNKNOWN_UNIT_REF', message: `Unknown trigger unitId "${String(tr.unitId)}"` });
+      if (uCfg.aiProfile.targetUnitId !== undefined && !allUnitIds.has(uCfg.aiProfile.targetUnitId)) {
+        issues.push({
+          path: joinPointer(ap, 'targetUnitId'),
+          code: 'UNKNOWN_UNIT_REF',
+          message: `Unit "${unitId}" aiProfile.targetUnitId "${uCfg.aiProfile.targetUnitId}" does not match any scenario unit`,
+        });
       }
-      checkIntRange(tr.maxBps, 0, 10000, joinPointer(tp, 'maxBps'), issues);
-    } else if (k === 'zone_entered') {
-      checkAllowedKeys(tr, new Set(['kind', 'zoneId', 'team']), ['kind', 'zoneId', 'team'], tp, issues);
-      if (typeof tr.zoneId !== 'string' || !validZoneIds.has(tr.zoneId)) {
-        issues.push({ path: joinPointer(tp, 'zoneId'), code: 'UNKNOWN_ZONE_REF', message: `Unknown trigger zoneId "${String(tr.zoneId)}"` });
+    }
+    for (const check of spawnAiProfileChecks) {
+      if (check.targetZoneId !== undefined && !validZoneIds.has(check.targetZoneId)) {
+        issues.push({
+          path: joinPointer(check.path, 'targetZoneId'),
+          code: 'UNKNOWN_ZONE_REF',
+          message: `Spawn aiProfile.targetZoneId "${check.targetZoneId}" does not match any scenario terrainZone`,
+        });
       }
-      if (tr.team !== 'ally' && tr.team !== 'enemy') {
-        issues.push({ path: joinPointer(tp, 'team'), code: 'INVALID_ENUM', message: 'trigger team must be ally or enemy' });
+      if (check.targetUnitId !== undefined && !allUnitIds.has(check.targetUnitId)) {
+        issues.push({
+          path: joinPointer(check.path, 'targetUnitId'),
+          code: 'UNKNOWN_UNIT_REF',
+          message: `Spawn aiProfile.targetUnitId "${check.targetUnitId}" does not match any scenario unit`,
+        });
       }
-    } else if (k === 'obstacle_destroyed') {
-      checkAllowedKeys(tr, new Set(['kind', 'obstacleId']), ['kind', 'obstacleId'], tp, issues);
-      if (typeof tr.obstacleId !== 'string' || !validObstacleIds.has(tr.obstacleId)) {
-        issues.push({ path: joinPointer(tp, 'obstacleId'), code: 'UNKNOWN_OBSTACLE_REF', message: `Unknown trigger obstacleId "${String(tr.obstacleId)}"` });
-      }
-    } else if (k === 'objective_progress') {
-      checkAllowedKeys(tr, new Set(['kind', 'minPct']), ['kind', 'minPct'], tp, issues);
-      checkIntRange(tr.minPct, 1, 100, joinPointer(tp, 'minPct'), issues);
-    } else {
-      issues.push({ path: joinPointer(tp, 'kind'), code: 'INVALID_ENUM', message: `Invalid wave trigger kind "${String(k)}"` });
     }
   }
 
   // Validate objective now that all unit/zone/obstacle IDs are known
+  const captureZoneUncontestedMap = new Map<string, { value: boolean; path: string }>();
   validateObjectiveObject(
     raw.objective,
     '/objective',
     isLabV6,
     Array.isArray(raw.allies) ? raw.allies.length : 4,
     allUnitIds,
-    validZoneIds,
-    validObstacleIds,
+    validZoneKinds,
+    validObstaclesById,
+    captureZoneUncontestedMap,
     0,
     issues
   );

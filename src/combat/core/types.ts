@@ -465,11 +465,12 @@ export interface TerrainZoneConfig {
   statusDurationTicks?: number;
   statusMagnitudeBps?: number;
   knockbackMm?: number;
+  activationTrigger?: WaveTriggerConfig;
   label?: string;
 }
 
 export interface TerrainZoneState extends TerrainZoneConfig {
-  phase: 'idle' | 'telegraph' | 'active' | 'cooldown';
+  phase: 'dormant' | 'idle' | 'telegraph' | 'active' | 'cooldown';
   phaseStartedTick: number;
   nextPulseTick: number | null;
   phaseEndsTick: number | null;
@@ -508,6 +509,7 @@ export type ObjectiveConfig =
       zoneIds: string[];
       holdTicks: number;
       requireUncontested?: boolean;
+      unitIds?: string[];
       minimumSurvivingAllies: number;
     }
   | {
@@ -546,7 +548,7 @@ export type WaveTriggerConfig =
   | { kind: 'enemies_remaining'; count: number }
   | { kind: 'unit_dead'; unitId: string }
   | { kind: 'unit_hp_pct'; unitId: string; maxBps: number }
-  | { kind: 'zone_entered'; zoneId: string; team: Team }
+  | { kind: 'zone_entered'; zoneId: string; team: Team; unitIds?: string[] }
   | { kind: 'obstacle_destroyed'; obstacleId: string }
   | { kind: 'objective_progress'; minPct: number };
 
@@ -564,6 +566,9 @@ export interface WaveRuntimeState {
   status: 'pending' | 'telegraphing' | 'spawned';
   triggeredTick: number | null;
   spawnTick: number | null;
+  trigger?: WaveTriggerConfig;
+  telegraphTicks?: number;
+  expectedSpawnTick?: number | null;
   spawnPoints: Array<{ id: string; unit: string; x: number; z: number }>;
 }
 
@@ -589,6 +594,7 @@ export interface SpawnConfig {
   startBreak?: number;
   tactic?: string;
   aiControlled?: boolean;
+  aiProfile?: Partial<UnitAiProfile>;
 }
 
 export interface ScenarioConfig {
@@ -775,6 +781,7 @@ export interface UnitState {
   shieldHp?: number;
   shieldUntilTick?: number;
   elevationMm?: number;
+  aiProfile?: UnitAiProfile;
 }
 
 export interface ObstacleState extends ObstacleConfig {
@@ -1192,6 +1199,22 @@ export interface PreviewResult {
   path: Vec2[];
   pathLength: number | null;
   arrivalTicks: number | null;
+  pathReachable?: boolean;
+  pathReason?: 'DESTINATION_OCCUPIED' | 'BLOCKED_BY_TERRAIN' | 'NO_CURRENT_PATH';
+
+  predictedShield?: Record<string, number>;
+  predictedStatuses?: Record<string, Array<{ id: StatusId; untilTick: number; magnitudeBps: number }>>;
+  predictedPull?: Record<string, { from: Vec2; to: Vec2; distanceMm: number }>;
+  predictedHazard?: {
+    center: Vec2;
+    radius: number;
+    activeTick: number;
+    expireTick: number;
+    damage: number;
+    break: number;
+    affectsTeams: 'enemy' | 'ally' | 'all';
+  };
+  predictedObstacleDamage?: Record<string, number>;
 
   terrain?: PreviewTerrain;
   impacts?: PreviewImpact[];

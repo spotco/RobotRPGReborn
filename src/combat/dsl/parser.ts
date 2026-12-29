@@ -88,6 +88,7 @@ export interface DslContext {
   tuning: Readonly<TuningConfig>;
   scenario: Readonly<ScenarioConfig>;
   selectedActorId: string;
+  getUnitPosition?: (id: string) => Vec2 | null;
 }
 
 const VALID_EVENT_TYPES = new Set<string>([
@@ -779,9 +780,11 @@ function parseActionCommand(
     }
     case 'cast': {
       const slot = cur.expectSlot();
+      const waveSpawns = (cur.ctx.scenario.waves ?? []).flatMap((w) => w.spawns);
       const spawn =
         cur.ctx.scenario.allies.find((a) => a.id === actorId) ??
-        cur.ctx.scenario.enemies.find((e) => e.id === actorId);
+        cur.ctx.scenario.enemies.find((e) => e.id === actorId) ??
+        waveSpawns.find((w) => w.id === actorId);
       const uCfg = spawn ? cur.ctx.tuning.units[spawn.unit] : undefined;
       const skill = uCfg ? cur.ctx.tuning.skills[uCfg.skills[slot]] : undefined;
 
@@ -803,7 +806,39 @@ function parseActionCommand(
         const pos = cur.expectPoint();
         return { kind: 'cast', actorId, slot, target: { kind: 'point', pos } };
       }
-      if (skill && skill.target === 'point') {
+      if (skill && (skill.target === 'point' || skill.target === 'direction')) {
+        // Allow aiming a point/direction skill at a living unit alias (resolves to its current position)
+        const resolvedUnitId = resolveUnitAlias(nextTok, cur.ctx.scenario, cur.ctx.tuning);
+        if (resolvedUnitId && cur.peek(1) === undefined) {
+          if (cur.ctx.getUnitPosition) {
+            const livePos = cur.ctx.getUnitPosition(resolvedUnitId);
+            if (!livePos) {
+              throw new DslParseError(
+                'INVALID_POINT',
+                `Target unit "${nextTok}" (${resolvedUnitId}) is not alive on the battlefield; supply "x z", "@anchor", or a living unit alias`,
+                cur.line
+              );
+            }
+            cur.next();
+            return { kind: 'cast', actorId, slot, target: { kind: 'point', pos: livePos } };
+          }
+          // Static parse fallback when getUnitPosition is unavailable: use spawn coordinates if present
+          const tgtSpawn =
+            cur.ctx.scenario.enemies.find((e) => e.id === resolvedUnitId) ??
+            cur.ctx.scenario.allies.find((a) => a.id === resolvedUnitId) ??
+            waveSpawns.find((w) => w.id === resolvedUnitId);
+          if (tgtSpawn) {
+            cur.next();
+            return { kind: 'cast', actorId, slot, target: { kind: 'point', pos: { x: tgtSpawn.x, z: tgtSpawn.z } } };
+          }
+        }
+        if (parseMetersToMm(nextTok) === null) {
+          throw new DslParseError(
+            'INVALID_POINT',
+            `Invalid point target "${nextTok}"; expected "x z", "@anchor", or a living unit alias`,
+            cur.line
+          );
+        }
         const pos = cur.expectPoint();
         return { kind: 'cast', actorId, slot, target: { kind: 'point', pos } };
       }

@@ -1,5 +1,6 @@
 import { ceilDiv, ceilSqrt, clampInt, distSqBig, roundDiv, roundDivBig, toSafeInt } from './math';
 import {
+  ObstacleConfig,
   PlatformConfig,
   RampConfig,
   TerrainZoneConfig,
@@ -267,6 +268,28 @@ export function collectTerrainWaypoints(
   }
 
   return pts;
+}
+
+export function getObstacleBaseElevation(
+  obs: Pick<ObstacleConfig, 'minX' | 'maxX' | 'minZ' | 'maxZ'>,
+  platforms?: ReadonlyArray<PlatformConfig>,
+  ramps?: ReadonlyArray<RampConfig>
+): number {
+  if ((!platforms || platforms.length === 0) && (!ramps || ramps.length === 0)) {
+    return 0;
+  }
+  return getGroundElevationAt(
+    {
+      x: Math.trunc((obs.minX + obs.maxX) / 2),
+      z: Math.trunc((obs.minZ + obs.maxZ) / 2),
+    },
+    platforms ?? [],
+    ramps ?? []
+  );
+}
+
+export function getMaxMeleeElevationDiffMm(constants: TuningConstants): number {
+  return Math.max(900, (constants.maxStepHeightMm ?? DEFAULT_MAX_STEP_HEIGHT_MM) * 2);
 }
 
 export function getHighGroundBonus(

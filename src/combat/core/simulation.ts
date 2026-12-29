@@ -22,7 +22,7 @@ import {
   pointCloserThanSegment,
   surfaceGap,
 } from './geometry';
-import { asciiCompare, ceilDiv, ceilSqrt, deepFreeze, distSqBig, normalize, roundDiv } from './math';
+import { asciiCompare, ceilDiv, ceilSqrt, clampInt, deepFreeze, distSqBig, normalize, roundDiv } from './math';
 import {
   advanceAlongPath,
   computeDashStep,
@@ -48,6 +48,7 @@ import {
   getLungeLegalGap,
   getSkillAcquisitionRange,
   hasGroundLOSToBox,
+  resolveLineBeamCorridor,
   sampleProjectilePosition,
   solveProjectileChord,
   sortZoneHitIds,
@@ -63,6 +64,7 @@ import {
   buildTargetingEdges,
   checkBasicAttackEligibility,
   getAegisActivationAffectedEnemyIds,
+  getEffectiveUnitAiProfile,
   getIncomingBreakBps,
   getIncomingDamageBps,
   getMoveSpeedStatusBps,
@@ -81,6 +83,7 @@ import {
   diskOverlapsTerrainZone,
   getGroundElevationAt,
   getHighGroundBonus,
+  getMaxMeleeElevationDiffMm,
   getMovementCostBpsAt,
   getTerrainZoneCenter,
   TerrainGeometryContext,
@@ -128,6 +131,7 @@ import {
   TerrainZoneState,
   TrajectoryResult,
   TuningConfig,
+  UnitAiProfile,
   UnitMetrics,
   UnitObservation,
   UnitState,
@@ -135,6 +139,7 @@ import {
   Vec3,
   VerificationResult,
   WaveRuntimeState,
+  WaveTriggerConfig,
 } from './types';
 import { validateContent } from './validation';
 
@@ -259,6 +264,7 @@ function cloneUnitState(u: UnitState): UnitState {
     ...(u.shieldHp !== undefined ? { shieldHp: u.shieldHp } : {}),
     ...(u.shieldUntilTick !== undefined ? { shieldUntilTick: u.shieldUntilTick } : {}),
     ...(u.elevationMm !== undefined ? { elevationMm: u.elevationMm } : {}),
+    ...(u.aiProfile !== undefined ? { aiProfile: { ...u.aiProfile } } : {}),
   };
 }
 
@@ -334,7 +340,13 @@ function cloneCombatState(s: CombatState): CombatState {
       : {}),
     ...(s.nextDynamicHazardId !== undefined ? { nextDynamicHazardId: s.nextDynamicHazardId } : {}),
     ...(s.waves !== undefined
-      ? { waves: s.waves.map((w) => ({ ...w, spawnPoints: w.spawnPoints.map((p) => ({ ...p })) })) }
+      ? {
+          waves: s.waves.map((w) => ({
+            ...w,
+            ...(w.trigger ? { trigger: JSON.parse(JSON.stringify(w.trigger)) as WaveTriggerConfig } : {}),
+            spawnPoints: w.spawnPoints.map((p) => ({ ...p })),
+          })),
+        }
       : {}),
     ...(s.objectiveState !== undefined ? { objectiveState: cloneObjectiveRuntime(s.objectiveState) } : {}),
   };
@@ -350,6 +362,39 @@ function cloneEvent(e: CombatEvent): CombatEvent {
     arcOverWalls: [...e.arcOverWalls],
     relatedIds: [...e.relatedIds],
   };
+}
+
+function findCaptureRulesForZone(
+  objective: ObjectiveConfig,
+  zoneId: string
+): Array<Extract<ObjectiveConfig, { kind: 'captureZone' }>> {
+  if (objective.kind === 'captureZone') {
+    return objective.zoneIds.includes(zoneId) ? [objective] : [];
+  }
+  if (objective.kind === 'compound') {
+    const out: Array<Extract<ObjectiveConfig, { kind: 'captureZone' }>> = [];
+    for (const sub of objective.subObjectives) {
+      for (const r of findCaptureRulesForZone(sub, zoneId)) out.push(r);
+    }
+    return out;
+  }
+  return [];
+}
+
+function findDestroyObstacleIds(objective: ObjectiveConfig): string[] {
+  if (objective.kind === 'destroyObstacles') {
+    return [...objective.obstacleIds];
+  }
+  if (objective.kind === 'compound') {
+    const out: string[] = [];
+    for (const sub of objective.subObjectives) {
+      for (const id of findDestroyObstacleIds(sub)) {
+        if (!out.includes(id)) out.push(id);
+      }
+    }
+    return out;
+  }
+  return [];
 }
 
 function emptyUnitMetrics(isLabV6 = false): UnitMetrics {
@@ -493,13 +538,28 @@ export class CombatSimulation implements CombatEngine {
     this.cachedDeliveries = null;
   }
 
+  private get terrainElevationRefs():
+    | { platforms?: ReadonlyArray<NonNullable<ScenarioConfig['platforms']>[number]>; ramps?: ReadonlyArray<NonNullable<ScenarioConfig['ramps']>[number]> }
+    | undefined {
+    if (!this.isLabV6) return undefined;
+    const platforms = this.scenario.platforms;
+    const ramps = this.scenario.ramps;
+    if ((!platforms || platforms.length === 0) && (!ramps || ramps.length === 0)) return undefined;
+    return { platforms, ramps };
+  }
+
+  private get maxMeleeElevationDiffMm(): number | undefined {
+    return this.isLabV6 ? getMaxMeleeElevationDiffMm(this.tuning.constants) : undefined;
+  }
+
   private getBoardDeliveries(): DeliveryForecast[] {
     if (this.cachedDeliveries === null) {
       this.cachedDeliveries = forecastBoardDeliveries(
         this.state,
         this.tuning,
         this.arena,
-        this.scenarioObstacleOrder
+        this.scenarioObstacleOrder,
+        this.terrainElevationRefs
       );
     }
     return this.cachedDeliveries;
@@ -520,6 +580,13 @@ export class CombatSimulation implements CombatEngine {
           this.scenario.ramps ?? []
         )
       : 0;
+    const mergedAiProfile: UnitAiProfile | undefined =
+      this.isLabV6 && sp.aiProfile
+        ? ({
+            ...(uCfg.aiProfile ?? {}),
+            ...sp.aiProfile,
+          } as UnitAiProfile)
+        : undefined;
     return {
       id: sp.id,
       unit: sp.unit,
@@ -568,6 +635,7 @@ export class CombatSimulation implements CombatEngine {
       threat: Object.assign({}, threat),
       queue: [],
       ...(this.isLabV6 ? { shieldHp: 0, shieldUntilTick: 0, elevationMm: elev } : {}),
+      ...(mergedAiProfile ? { aiProfile: mergedAiProfile } : {}),
     };
   }
 
@@ -594,6 +662,18 @@ export class CombatSimulation implements CombatEngine {
     const terrainZones: TerrainZoneState[] | undefined = this.isLabV6
       ? (this.scenario.terrainZones ?? []).map((z) => {
           if (z.kind === 'hazard') {
+            if (z.activationTrigger) {
+              return {
+                ...z,
+                phase: 'dormant' as const,
+                phaseStartedTick: 0,
+                nextPulseTick: null,
+                phaseEndsTick: null,
+                captureProgressTicks: 0,
+                breachProgressTicks: 0,
+                owner: 'none' as const,
+              };
+            }
             const initDelay = z.initialDelayTicks ?? 0;
             const tele = z.telegraphTicks ?? 0;
             const actDur = z.activeDurationTicks ?? 100;
@@ -652,6 +732,9 @@ export class CombatSimulation implements CombatEngine {
           status: 'pending' as const,
           triggeredTick: null,
           spawnTick: null,
+          trigger: JSON.parse(JSON.stringify(w.trigger)) as WaveTriggerConfig,
+          telegraphTicks: w.telegraphTicks ?? 0,
+          expectedSpawnTick: w.trigger.kind === 'tick' ? w.trigger.atTick + (w.telegraphTicks ?? 0) : null,
           spawnPoints: w.spawns.map((s) => ({ id: s.id, unit: s.unit, x: s.x, z: s.z })),
         }))
       : undefined;
@@ -874,6 +957,13 @@ export class CombatSimulation implements CombatEngine {
       if (!isUnitInRange(actor.body, tgt.body, acqRange)) {
         return { ok: false, code: 'OUT_OF_RANGE', message: `Target "${tgt.id}" is out of range` };
       }
+      if (
+        this.isLabV6 &&
+        (skill.delivery.type === 'lunge' || skill.delivery.type === 'swing') &&
+        Math.abs((actor.elevationMm ?? 0) - (tgt.elevationMm ?? 0)) > this.maxMeleeElevationDiffMm!
+      ) {
+        return { ok: false, code: 'OUT_OF_RANGE', message: `Target "${tgt.id}" elevation exceeds melee reach` };
+      }
       if (skill.delivery.type === 'lunge') {
         if (!hasGroundLOS(actor.body, tgt.body, this.state.obstacles)) {
           return { ok: false, code: 'BLOCKED', message: `Trajectory to "${tgt.id}" is blocked` };
@@ -905,7 +995,12 @@ export class CombatSimulation implements CombatEngine {
             radius: del.radius,
             splashRadius: del.splashRadius,
             canDamageObstacles: del.obstacleDamage > 0,
-            ...(actor.elevationMm ? { elevationMm: actor.elevationMm } : {}),
+            ...(actor.elevationMm || tgt.elevationMm
+              ? { elevationMm: actor.elevationMm ?? 0, aimElevationMm: tgt.elevationMm ?? 0 }
+              : {}),
+            ...(this.terrainElevationRefs
+              ? { platforms: this.terrainElevationRefs.platforms, ramps: this.terrainElevationRefs.ramps }
+              : {}),
           },
           this.arena,
           this.state.obstacles,
@@ -1032,6 +1127,9 @@ export class CombatSimulation implements CombatEngine {
               radius: 0,
               splashRadius: skill.radius ?? 0,
               canDamageObstacles: (skill.obstacleDamage ?? 0) > 0,
+              ...(this.terrainElevationRefs
+                ? { platforms: this.terrainElevationRefs.platforms, ramps: this.terrainElevationRefs.ramps }
+                : {}),
             },
             this.arena,
             this.state.obstacles,
@@ -1278,7 +1376,21 @@ export class CombatSimulation implements CombatEngine {
       case 'damage':
       case 'heal':
       case 'vulnerability':
-        return { kind: 'unit', targetId: targetUnit!.id, range: getSkillAcquisitionRange(skill) };
+        if (targetUnit) {
+          return { kind: 'unit', targetId: targetUnit.id, range: getSkillAcquisitionRange(skill) };
+        }
+        if (targetPos) {
+          return {
+            kind: 'circle',
+            center: { x: targetPos.x, z: targetPos.z },
+            radius:
+              skill.delivery.type === 'direct'
+                ? skill.delivery.splashRadius
+                : (skill.radius ?? 300),
+            originRadius: 0,
+          };
+        }
+        return { kind: 'none' };
       case 'area':
         return {
           kind: 'circle',
@@ -1314,15 +1426,20 @@ export class CombatSimulation implements CombatEngine {
           (targetPos && (targetPos.x !== actor.body.x || targetPos.z !== actor.body.z)
             ? normalize({ x: targetPos.x - actor.body.x, z: targetPos.z - actor.body.z }, actor.heading)
             : actor.heading);
-        const endPt: Vec2 = {
-          x: actor.body.x + roundDiv(heading.x * skill.range, 10000),
-          z: actor.body.z + roundDiv(heading.z * skill.range, 10000),
-        };
+        const halfW = Math.max(50, Math.floor((skill.lineWidthMm ?? 600) / 2));
+        const beam = resolveLineBeamCorridor(
+          actor.body,
+          heading,
+          skill.range,
+          halfW,
+          Boolean(skill.pierceCover),
+          this.state.obstacles
+        );
         return {
           kind: 'capsule',
           from: { x: actor.body.x, z: actor.body.z },
-          to: endPt,
-          radius: Math.max(50, Math.floor((skill.lineWidthMm ?? 600) / 2)),
+          to: beam.to,
+          radius: halfW,
         };
       }
       case 'shield':
@@ -1377,8 +1494,21 @@ export class CombatSimulation implements CombatEngine {
             ? normalize({ x: targetPos.x - actor.body.x, z: targetPos.z - actor.body.z }, actor.heading)
             : actor.heading);
         const affected = isPreview
-          ? getPotentialTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles, heading)
-          : getTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles);
+          ? getPotentialTauntAffectedEnemyIds(
+              actor,
+              this.state.units,
+              skill,
+              this.state.obstacles,
+              heading,
+              this.maxMeleeElevationDiffMm
+            )
+          : getTauntAffectedEnemyIds(
+              actor,
+              this.state.units,
+              skill,
+              this.state.obstacles,
+              this.maxMeleeElevationDiffMm
+            );
         return {
           kind: 'aura',
           center: { x: actor.body.x, z: actor.body.z },
@@ -1507,9 +1637,16 @@ export class CombatSimulation implements CombatEngine {
         actor,
         this.state.units,
         skill,
-        this.state.obstacles
+        this.state.obstacles,
+        this.maxMeleeElevationDiffMm
       );
-      const coneAffected = getTauntAffectedEnemyIds(actor, this.state.units, skill, this.state.obstacles);
+      const coneAffected = getTauntAffectedEnemyIds(
+        actor,
+        this.state.units,
+        skill,
+        this.state.obstacles,
+        this.maxMeleeElevationDiffMm
+      );
       action.footprint = {
         kind: 'aura',
         center: { x: actor.body.x, z: actor.body.z },
@@ -2065,7 +2202,14 @@ export class CombatSimulation implements CombatEngine {
     for (const u of this.state.units) {
       if (u.team !== 'ally' || !u.alive || isUnitBrokenAt(u, n)) continue;
       if (!u.aiControlled && !this.state.teamAutoMode) continue;
-      const aiCmd = decideAlliedAiCommand(u, this.state, this.tuning, this.arena);
+      const aiCmd = decideAlliedAiCommand(
+        u,
+        this.state,
+        this.tuning,
+        this.arena,
+        this.scenario.objective,
+        this.terrainElevationRefs
+      );
       if (aiCmd) {
         this.executeImmediateQueuable(u, aiCmd, n, false, stepEvents);
       }
@@ -2276,7 +2420,9 @@ export class CombatSimulation implements CombatEngine {
         this.tuning,
         this.arena,
         this.state.obstacles,
-        this.state.units
+        this.state.units,
+        undefined,
+        this.terrainElevationRefs
       );
       if (chk.eligible) {
         return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
@@ -2292,7 +2438,9 @@ export class CombatSimulation implements CombatEngine {
         this.arena,
         this.state.obstacles,
         solid,
-        this.state.units
+        this.state.units,
+        undefined,
+        this.terrainElevationRefs
       );
       if (cands.length > 0) {
         const res = findContinuousPath(
@@ -2343,14 +2491,20 @@ export class CombatSimulation implements CombatEngine {
                 this.tuning,
                 this.arena,
                 this.state.obstacles,
-                this.state.units
+                this.state.units,
+                undefined,
+                this.terrainElevationRefs
               ).eligible
             : evaluateTerrainOnlyDirectLOS(
                 actor.body,
                 tgt.body,
                 this.tuning.constants.directGroundHeight,
                 uCfg.auto.delivery.radius,
-                this.state.obstacles
+                this.state.obstacles,
+                actor.elevationMm ?? 0,
+                tgt.elevationMm ?? 0,
+                this.terrainElevationRefs?.platforms,
+                this.terrainElevationRefs?.ramps
               ) !== 'blocked'
           : hasGroundLOS(actor.body, tgt.body, this.state.obstacles);
       if (Math.abs(gap - intent.gap) <= this.tuning.constants.kiteTolerance && kiteLineClear) {
@@ -2366,7 +2520,9 @@ export class CombatSimulation implements CombatEngine {
         this.arena,
         this.state.obstacles,
         solid,
-        this.state.units
+        this.state.units,
+        undefined,
+        this.terrainElevationRefs
       );
       // F-20: Kite fallback moves toward desired ring projection (not toward enemy center!)
       const ringRadius = actor.body.radius + tgt.body.radius + intent.gap;
@@ -2414,9 +2570,10 @@ export class CombatSimulation implements CombatEngine {
 
     // guard
     if (actor.team === 'enemy') {
+      const aiProfile = getEffectiveUnitAiProfile(actor, this.tuning);
       // v6 objective_hunter: march toward targetZoneId when not forced-taunted
-      if (this.isLabV6 && actor.forcedTargetId === null && uCfg.aiProfile?.behavior === 'objective_hunter' && uCfg.aiProfile.targetZoneId) {
-        const zone = (this.state.terrainZones ?? []).find((z) => z.id === uCfg.aiProfile!.targetZoneId);
+      if (this.isLabV6 && actor.forcedTargetId === null && aiProfile?.behavior === 'objective_hunter' && aiProfile.targetZoneId) {
+        const zone = (this.state.terrainZones ?? []).find((z) => z.id === aiProfile.targetZoneId);
         if (zone && !diskOverlapsTerrainZone(actor.body, actor.body.radius, zone)) {
           const zCenter = getTerrainZoneCenter(zone);
           const res = findContinuousPath(
@@ -2446,11 +2603,33 @@ export class CombatSimulation implements CombatEngine {
         return { holding: true, path: null, pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
       }
 
+      const chk = checkBasicAttackEligibility(
+        actor,
+        tgt,
+        uCfg,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        this.state.units,
+        undefined,
+        this.terrainElevationRefs
+      );
+
+      // v6 high-ground discipline: ranged_sniper / artillery holding elevated ground with an eligible shot stay put!
+      if (
+        this.isLabV6 &&
+        (aiProfile?.behavior === 'ranged_sniper' || aiProfile?.behavior === 'artillery') &&
+        (actor.elevationMm ?? 0) > 0 &&
+        chk.eligible
+      ) {
+        return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
+      }
+
       // v6 ranged_sniper / artillery kiting if target gets closer than kiteGapMm
-      if (this.isLabV6 && uCfg.aiProfile?.kiteGapMm && uCfg.aiProfile.kiteGapMm > 0) {
+      if (this.isLabV6 && aiProfile?.kiteGapMm && aiProfile.kiteGapMm > 0) {
         const gap = surfaceGap(actor.body, tgt.body);
-        if (gap < uCfg.aiProfile.kiteGapMm) {
-          const desiredKite = uCfg.aiProfile.preferredRangeMm ?? Math.min(uCfg.auto.range, uCfg.aiProfile.kiteGapMm + 1500);
+        if (gap < aiProfile.kiteGapMm) {
+          const desiredKite = aiProfile.preferredRangeMm ?? Math.min(uCfg.auto.range, aiProfile.kiteGapMm + 1500);
           const cands = generateRingCandidates(
             actor,
             tgt,
@@ -2461,7 +2640,9 @@ export class CombatSimulation implements CombatEngine {
             this.arena,
             this.state.obstacles,
             solid,
-            this.state.units
+            this.state.units,
+            undefined,
+            this.terrainElevationRefs
           );
           if (cands.length > 0) {
             const res = findContinuousPath(
@@ -2489,21 +2670,12 @@ export class CombatSimulation implements CombatEngine {
         }
       }
 
-      const chk = checkBasicAttackEligibility(
-        actor,
-        tgt,
-        uCfg,
-        this.tuning,
-        this.arena,
-        this.state.obstacles,
-        this.state.units
-      );
       if (chk.eligible) {
         return { holding: true, path: [], pathLength: 0, fallbackTarget: null, isFiniteOrder: false, alreadyAtGoal: true };
       }
       const desiredGap =
-        this.isLabV6 && uCfg.aiProfile?.preferredRangeMm !== undefined
-          ? Math.max(50, Math.min(uCfg.auto.range - 150, uCfg.aiProfile.preferredRangeMm))
+        this.isLabV6 && aiProfile?.preferredRangeMm !== undefined
+          ? Math.max(50, Math.min(uCfg.auto.range - 150, aiProfile.preferredRangeMm))
           : Math.max(50, uCfg.auto.range - 150);
       const cands = generateRingCandidates(
         actor,
@@ -2515,7 +2687,9 @@ export class CombatSimulation implements CombatEngine {
         this.arena,
         this.state.obstacles,
         solid,
-        this.state.units
+        this.state.units,
+        undefined,
+        this.terrainElevationRefs
       );
       if (cands.length > 0) {
         const res = findContinuousPath(
@@ -2591,7 +2765,13 @@ export class CombatSimulation implements CombatEngine {
       const skill = this.tuning.skills[aura.skillId];
       if (!skill || skill.kind !== 'aegis') continue;
       const prevSet = new Set(aura.footprint.kind === 'aura' ? aura.footprint.affectedIds : []);
-      const nextAffected = getTauntAffectedEnemyIds(u, this.state.units, skill, this.state.obstacles);
+      const nextAffected = getTauntAffectedEnemyIds(
+        u,
+        this.state.units,
+        skill,
+        this.state.obstacles,
+        this.maxMeleeElevationDiffMm
+      );
       const nextSet = new Set(nextAffected);
 
       for (const eid of prevSet) {
@@ -2675,7 +2855,9 @@ export class CombatSimulation implements CombatEngine {
           this.tuning,
           this.arena,
           this.state.obstacles,
-          this.state.units
+          this.state.units,
+          undefined,
+          this.terrainElevationRefs
         );
         u.basicAction = chk.eligible ? 'attack' : null;
       } else {
@@ -2716,7 +2898,14 @@ export class CombatSimulation implements CombatEngine {
       }
 
       const prevTarget = u.targetId;
-      const sel = selectAllyAutonomousAction(u, this.state.units, this.tuning, this.arena, this.state.obstacles);
+      const sel = selectAllyAutonomousAction(
+        u,
+        this.state.units,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        this.terrainElevationRefs
+      );
       u.targetId = sel.targetId;
       u.basicAction = sel.basicAction;
       if (emitChanges && prevTarget !== u.targetId) {
@@ -2748,7 +2937,8 @@ export class CombatSimulation implements CombatEngine {
       const canAffordReady = (slot: Slot, s: SkillConfig): boolean =>
         n >= enemy.readyTicks[slot] && enemy.resources.energy >= s.energy;
 
-      if (!uCfg.aiProfile && enemy.role === 'sentinel') {
+      const enemyAiProfile = getEffectiveUnitAiProfile(enemy, this.tuning);
+      if (!enemyAiProfile && enemy.role === 'sentinel') {
         if (canAffordReady('E', eSkill)) {
           let victims = 0;
           for (const ally of this.state.units) {
@@ -2801,7 +2991,7 @@ export class CombatSimulation implements CombatEngine {
             continue;
           }
         }
-      } else if (!uCfg.aiProfile && enemy.role === 'mortar') {
+      } else if (!enemyAiProfile && enemy.role === 'mortar') {
         if (canAffordReady('E', eSkill)) {
           const cand = selectMortarGroundCandidate(
             enemy,
@@ -2832,7 +3022,7 @@ export class CombatSimulation implements CombatEngine {
             continue;
           }
         }
-      } else if (!uCfg.aiProfile && enemy.role === 'hound') {
+      } else if (!enemyAiProfile && enemy.role === 'hound') {
         const tgt = enemy.targetId ? this.unitById(enemy.targetId) : undefined;
         if (
           canAffordReady('E', eSkill) &&
@@ -2868,7 +3058,7 @@ export class CombatSimulation implements CombatEngine {
         }
       } else if (this.isLabV6) {
         // Generalized v6 enemy skill dispatcher supporting all 18 skill kinds!
-        const slotOrder: Slot[] = uCfg.aiProfile?.skillPriority ?? ['E', 'Q'];
+        const slotOrder: Slot[] = enemyAiProfile?.skillPriority ?? ['E', 'Q'];
         const tgt = enemy.targetId ? this.unitById(enemy.targetId) : undefined;
         for (const slot of slotOrder) {
           const sid = uCfg.skills[slot];
@@ -2946,6 +3136,12 @@ export class CombatSimulation implements CombatEngine {
       let victims = 0;
       for (const opp of this.state.units) {
         if (opp.team === enemy.team || !opp.alive) continue;
+        if (
+          this.maxMeleeElevationDiffMm !== undefined &&
+          Math.abs((enemy.elevationMm ?? 0) - (opp.elevationMm ?? 0)) > this.maxMeleeElevationDiffMm
+        ) {
+          continue;
+        }
         if (isUnitInRange(enemy.body, opp.body, skill.radius ?? skill.range) && hasGroundLOS(enemy.body, opp.body, this.state.obstacles)) {
           victims++;
         }
@@ -2960,6 +3156,13 @@ export class CombatSimulation implements CombatEngine {
     if (!tgt || !tgt.alive) return false;
 
     if (skill.kind === 'cone' || skill.kind === 'line') {
+      if (
+        skill.kind === 'cone' &&
+        this.maxMeleeElevationDiffMm !== undefined &&
+        Math.abs((enemy.elevationMm ?? 0) - (tgt.elevationMm ?? 0)) > this.maxMeleeElevationDiffMm
+      ) {
+        return false;
+      }
       const checkRange = skill.kind === 'cone' ? Math.max(skill.range, skill.effectRange ?? skill.range) : skill.range;
       if (!isUnitInRange(enemy.body, tgt.body, checkRange)) return false;
       if (!skill.pierceCover && !hasGroundLOS(enemy.body, tgt.body, this.state.obstacles)) return false;
@@ -3008,6 +3211,13 @@ export class CombatSimulation implements CombatEngine {
     // Unit-targeted offensive skills (damage, positionalMelee, interrupt, debuff, vulnerability, pull)
     const acqRange = getSkillAcquisitionRange(skill);
     if (!isUnitInRange(enemy.body, tgt.body, acqRange)) return false;
+    if (
+      (skill.delivery.type === 'lunge' || skill.delivery.type === 'swing') &&
+      this.maxMeleeElevationDiffMm !== undefined &&
+      Math.abs((enemy.elevationMm ?? 0) - (tgt.elevationMm ?? 0)) > this.maxMeleeElevationDiffMm
+    ) {
+      return false;
+    }
     if (skill.delivery.type === 'lunge' || skill.trajectory === 'ground') {
       if (!hasGroundLOS(enemy.body, tgt.body, this.state.obstacles)) return false;
     }
@@ -3352,15 +3562,20 @@ export class CombatSimulation implements CombatEngine {
             degrees: skill.coneDegrees ?? 90,
           };
         } else if (skill.kind === 'line' && fg.lockedHeading) {
-          const endPt: Vec2 = {
-            x: u.body.x + roundDiv(fg.lockedHeading.x * skill.range, 10000),
-            z: u.body.z + roundDiv(fg.lockedHeading.z * skill.range, 10000),
-          };
+          const halfW = Math.max(50, Math.floor((skill.lineWidthMm ?? 600) / 2));
+          const beam = resolveLineBeamCorridor(
+            u.body,
+            fg.lockedHeading,
+            skill.range,
+            halfW,
+            Boolean(skill.pierceCover),
+            this.state.obstacles
+          );
           fg.footprint = {
             kind: 'capsule',
             from: { x: u.body.x, z: u.body.z },
-            to: endPt,
-            radius: Math.max(50, Math.floor((skill.lineWidthMm ?? 600) / 2)),
+            to: beam.to,
+            radius: halfW,
           };
         } else if (skill.kind === 'dash' && fg.targetPos) {
           const solid = getSolidBodiesForActor(u, this.state.units);
@@ -3439,7 +3654,7 @@ export class CombatSimulation implements CombatEngine {
   }
 
   private applyKnockbackAndWallSlam(
-    attacker: UnitState,
+    attacker: UnitState | null,
     victim: UnitState,
     victimBrokenBefore: boolean,
     rawKb: number,
@@ -3500,7 +3715,9 @@ export class CombatSimulation implements CombatEngine {
       victim.body.x = stopPos.x;
       victim.body.z = stopPos.z;
       this.syncUnitElevation(victim);
-      this.state.metrics.units[attacker.id].knockbacksDealt += 1;
+      if (attacker) {
+        this.state.metrics.units[attacker.id].knockbacksDealt += 1;
+      }
 
       // Dynamic telegraph shift for casting Sentinel Slam / Cleave
       const vFg = victim.actions.foreground;
@@ -3530,7 +3747,7 @@ export class CombatSimulation implements CombatEngine {
         tick,
         'knockback',
         {
-          actorId: attacker.id,
+          actorId: attacker ? attacker.id : null,
           targetId: victim.id,
           skillId,
           displayName,
@@ -3548,7 +3765,7 @@ export class CombatSimulation implements CombatEngine {
     }
 
     // Wall-slam bonus: rawKb >= wallSlamMinRawKbMm AND stopped early by >= wallSlamMinStoppedMm against obstacle/boundary
-    if (rawKb >= c.wallSlamMinRawKbMm && effKb - actualMm >= c.wallSlamMinStoppedMm) {
+    if (attacker && rawKb >= c.wallSlamMinRawKbMm && effKb - actualMm >= c.wallSlamMinStoppedMm) {
       const probeDist = Math.max(2, Math.min(25, effKb - actualMm));
       const probe: Vec2 = {
         x: stopPos.x + roundDiv(dir.x * probeDist, 10000),
@@ -4851,6 +5068,94 @@ export class CombatSimulation implements CombatEngine {
       return;
     }
 
+    if (skill.kind === 'line' && (del.type === 'wave' || del.type === 'direct')) {
+      const heading =
+        fg.lockedHeading ??
+        (fg.targetPos && (fg.targetPos.x !== actor.body.x || fg.targetPos.z !== actor.body.z)
+          ? normalize({ x: fg.targetPos.x - actor.body.x, z: fg.targetPos.z - actor.body.z }, actor.heading)
+          : actor.heading);
+      const halfW = Math.max(50, Math.floor((skill.lineWidthMm ?? 600) / 2));
+      const beam = resolveLineBeamCorridor(
+        actor.body,
+        heading,
+        skill.range,
+        halfW,
+        Boolean(skill.pierceCover),
+        this.state.obstacles
+      );
+      const fp: Extract<Footprint, { kind: 'capsule' }> = {
+        kind: 'capsule',
+        from: { x: actor.body.x, z: actor.body.z },
+        to: beam.to,
+        radius: halfW,
+      };
+      const travelTicks =
+        del.type === 'wave'
+          ? del.travelTicks
+          : Math.max(
+              1,
+              Math.min(4, ceilDiv(ceilSqrt(distSqBig(actor.body, beam.to)), Math.max(1, del.speedMmPerTick)))
+            );
+      const activeTicks = del.type === 'wave' ? del.activeTicks : 1;
+      const zoneId = this.state.nextZoneId++;
+      const totalDur = travelTicks + activeTicks;
+      const zone: ActiveZoneState = {
+        id: zoneId,
+        actorId: actor.id,
+        team: actor.team,
+        source: 'skill',
+        skillId: fg.skillId,
+        actionId: fg.instanceId,
+        pulseIndex,
+        targetId: fg.targetId,
+        launchTick: nextTick,
+        footprint: fp,
+        activeTick: nextTick + travelTicks,
+        endTick: nextTick + totalDur,
+        remainingTicks: totalDur,
+        hitIds: [],
+      };
+      this.state.activeZones.push(zone);
+
+      this.emit(
+        nextTick,
+        'skill_pulse',
+        {
+          actorId: actor.id,
+          targetId: fg.targetId,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          zoneId,
+          phase: 'channel',
+          from: unitCenter3(actor),
+          footprint: fp,
+          visual: null,
+        },
+        collector
+      );
+      this.emit(
+        nextTick,
+        'zone_spawn',
+        {
+          actorId: actor.id,
+          targetId: fg.targetId,
+          skillId: fg.skillId,
+          displayName: fg.displayName,
+          actionId: fg.instanceId,
+          pulseIndex,
+          zoneId,
+          from: unitCenter3(actor),
+          footprint: fp,
+          durationTicks: totalDur,
+          visual: null,
+        },
+        collector
+      );
+      return;
+    }
+
     if (del.type === 'wave') {
       let fp: Extract<Footprint, { kind: 'cone' | 'circle' | 'capsule' }>;
       if (skill.kind === 'cone') {
@@ -4861,18 +5166,6 @@ export class CombatSimulation implements CombatEngine {
           range: skill.effectRange!,
           originRadius: actor.body.radius,
           degrees: skill.coneDegrees ?? 90,
-        };
-      } else if (skill.kind === 'line') {
-        const heading = fg.lockedHeading ?? actor.heading;
-        const endPt: Vec2 = {
-          x: actor.body.x + roundDiv(heading.x * skill.range, 10000),
-          z: actor.body.z + roundDiv(heading.z * skill.range, 10000),
-        };
-        fp = {
-          kind: 'capsule',
-          from: { x: actor.body.x, z: actor.body.z },
-          to: endPt,
-          radius: Math.max(50, Math.floor((skill.lineWidthMm ?? 600) / 2)),
         };
       } else if (skill.target === 'point' && fg.targetPos) {
         fp = {
@@ -5119,10 +5412,14 @@ export class CombatSimulation implements CombatEngine {
       );
       const projId = this.state.nextProjectileId++;
       const actorElev = actor.elevationMm ?? 0;
-      const targetElev = tgt ? (tgt.elevationMm ?? 0) : actorElev;
+      const targetElev = tgt
+        ? (tgt.elevationMm ?? 0)
+        : this.isLabV6
+          ? getGroundElevationAt(aim, this.scenario.platforms ?? [], this.scenario.ramps ?? [])
+          : actorElev;
       const aimY =
         this.isLabV6 && targetElev !== actorElev
-          ? targetElev + Math.min(this.tuning.constants.directGroundHeight, 600)
+          ? targetElev + this.tuning.constants.directGroundHeight
           : undefined;
       const proj: ProjectileState = {
         id: projId,
@@ -5305,7 +5602,9 @@ export class CombatSimulation implements CombatEngine {
         this.arena,
         this.state.obstacles,
         this.state.units,
-        this.tuning.constants.directGroundHeight
+        this.tuning.constants.directGroundHeight,
+        this.terrainElevationRefs?.platforms,
+        this.terrainElevationRefs?.ramps
       );
 
       proj.prevPos = segStart;
@@ -5503,7 +5802,13 @@ export class CombatSimulation implements CombatEngine {
               skill.kind === 'cleanse' ||
               skill.kind === 'areaHeal')
           ) {
-            const originXZ: Vec2 = skill.kind === 'pull' ? impactXZ : { x: proj.start.x, z: proj.start.z };
+            const onBodyThresh = BigInt(v.body.radius + 150);
+            const originXZ: Vec2 =
+              skill.kind === 'pull'
+                ? distSqBig(v.body, impactXZ) <= onBodyThresh * onBodyThresh
+                  ? { x: attacker.body.x, z: attacker.body.z }
+                  : impactXZ
+                : { x: proj.start.x, z: proj.start.z };
             const kbDir = normalize({ x: v.body.x - impactXZ.x, z: v.body.z - impactXZ.z }, attacker.heading);
             this.applySkillEffectToRecipient(
               attacker,
@@ -5620,9 +5925,14 @@ export class CombatSimulation implements CombatEngine {
 
       const obsDmg =
         zone.source === 'skill' && skill
-          ? skill.delivery.type === 'lunge' || skill.delivery.type === 'wave' || skill.delivery.type === 'swing'
-            ? skill.delivery.obstacleDamage
-            : 0
+          ? skill.kind === 'line'
+            ? (skill.obstacleDamage ??
+                (skill.delivery.type === 'wave' || skill.delivery.type === 'direct'
+                  ? skill.delivery.obstacleDamage
+                  : 0))
+            : skill.delivery.type === 'lunge' || skill.delivery.type === 'wave' || skill.delivery.type === 'swing'
+              ? skill.delivery.obstacleDamage
+              : 0
           : uCfg.auto.delivery.obstacleDamage;
 
       const isAllyZoneSkill =
@@ -5634,6 +5944,9 @@ export class CombatSimulation implements CombatEngine {
           skill.kind === 'areaHeal' ||
           skill.kind === 'heal');
 
+      const isLineSkill = zone.source === 'skill' && skill?.kind === 'line';
+      const enforceMeleeElev = this.isLabV6 && !isLineSkill;
+
       const recipients = collectZoneSweepRecipients(
         zone.footprint,
         zone.team,
@@ -5644,7 +5957,14 @@ export class CombatSimulation implements CombatEngine {
         this.isLabV6
           ? {
               targetTeam: isAllyZoneSkill ? 'ally' : 'enemy',
-              ignoreLOS: Boolean(skill?.pierceCover),
+              ignoreLOS: isLineSkill ? true : Boolean(skill?.pierceCover),
+              pierceUnits: skill ? skill.pierceUnits !== false : true,
+              ...(enforceMeleeElev
+                ? {
+                    originElevationMm: attacker.elevationMm ?? 0,
+                    maxElevationDiffMm: this.maxMeleeElevationDiffMm,
+                  }
+                : {}),
             }
           : undefined
       );
@@ -5852,7 +6172,14 @@ export class CombatSimulation implements CombatEngine {
 
       const prevTarget = u.targetId;
       if (u.team === 'ally') {
-        const sel = selectAllyAutonomousAction(u, this.state.units, this.tuning, this.arena, this.state.obstacles);
+        const sel = selectAllyAutonomousAction(
+        u,
+        this.state.units,
+        this.tuning,
+        this.arena,
+        this.state.obstacles,
+        this.terrainElevationRefs
+      );
         u.targetId = sel.targetId;
         u.basicAction = sel.basicAction;
         if (prevTarget !== u.targetId) {
@@ -5876,7 +6203,9 @@ export class CombatSimulation implements CombatEngine {
             this.tuning,
             this.arena,
             this.state.obstacles,
-            this.state.units
+            this.state.units,
+            undefined,
+            this.terrainElevationRefs
           ).eligible
             ? 'attack'
             : null;
@@ -5893,7 +6222,187 @@ export class CombatSimulation implements CombatEngine {
         }
       }
 
-      if (!u.targetId || !u.basicAction) continue;
+      if (!u.targetId || !u.basicAction) {
+        // v6 destroyObstacles: allow allies with no living enemy target to basic-attack intact objective obstacles in range
+        if (this.isLabV6 && u.team === 'ally' && uCfg.auto.delivery.obstacleDamage > 0) {
+          const objObsIds = findDestroyObstacleIds(this.scenario.objective);
+          if (objObsIds.length > 0) {
+            const del = uCfg.auto.delivery;
+            if (del.type === 'direct' && (u.velocity.x !== 0 || u.velocity.z !== 0)) continue;
+            let bestObs: ObstacleState | null = null;
+            let bestDistSq = 0n;
+            const maxReachSq = BigInt(u.body.radius + uCfg.auto.range) ** 2n;
+            for (const oid of objObsIds) {
+              const obs = this.state.obstacles.find((o) => o.id === oid && !o.destroyed && o.maxHp > 0);
+              if (!obs) continue;
+              const clamped: Vec2 = {
+                x: clampInt(u.body.x, obs.minX, obs.maxX),
+                z: clampInt(u.body.z, obs.minZ, obs.maxZ),
+              };
+              const dSq = distSqBig(u.body, clamped);
+              if (dSq > maxReachSq) continue;
+              if (!hasGroundLOSToBox(u.body, obs, this.state.obstacles)) continue;
+              if (bestObs === null || dSq < bestDistSq) {
+                bestObs = obs;
+                bestDistSq = dSq;
+              }
+            }
+            if (bestObs) {
+              const obsCenter: Vec2 = {
+                x: Math.trunc((bestObs.minX + bestObs.maxX) / 2),
+                z: Math.trunc((bestObs.minZ + bestObs.maxZ) / 2),
+              };
+              u.nextAutoTick = stepStartTick + uCfg.auto.intervalTicks;
+              const hasLockedAegis = u.actions.aura?.phase === 'channel' && u.actions.aura.lockedHeading !== null;
+              const attackHeading = normalize(
+                { x: obsCenter.x - u.body.x, z: obsCenter.z - u.body.z },
+                u.heading
+              );
+              if (!hasLockedAegis) u.heading = attackHeading;
+              this.state.metrics.units[u.id].autoAttacks += 1;
+
+              if (del.type === 'swing') {
+                const fp: Extract<Footprint, { kind: 'cone' }> = {
+                  kind: 'cone',
+                  origin: { x: u.body.x, z: u.body.z },
+                  heading: { x: attackHeading.x, z: attackHeading.z },
+                  range: uCfg.auto.range,
+                  originRadius: u.body.radius,
+                  degrees: uCfg.auto.coneDegrees ?? 90,
+                };
+                const zoneId = this.state.nextZoneId++;
+                const totalDur = del.travelTicks + del.activeTicks;
+                this.state.activeZones.push({
+                  id: zoneId,
+                  actorId: u.id,
+                  team: u.team,
+                  source: 'auto',
+                  skillId: null,
+                  actionId: null,
+                  pulseIndex: null,
+                  targetId: null,
+                  launchTick: nextTick,
+                  footprint: fp,
+                  activeTick: nextTick + del.travelTicks,
+                  endTick: nextTick + totalDur,
+                  remainingTicks: totalDur,
+                  hitIds: [],
+                });
+                this.emit(
+                  nextTick,
+                  'auto_attack',
+                  {
+                    actorId: u.id,
+                    obstacleId: bestObs.id,
+                    displayName: uCfg.auto.displayName,
+                    zoneId,
+                    from: unitCenter3(u),
+                    to: { x: obsCenter.x, y: 0, z: obsCenter.z },
+                    footprint: fp,
+                    trajectory: 'clear',
+                    visual: null,
+                  },
+                  collector
+                );
+                this.emit(
+                  nextTick,
+                  'zone_spawn',
+                  {
+                    actorId: u.id,
+                    obstacleId: bestObs.id,
+                    displayName: uCfg.auto.displayName,
+                    zoneId,
+                    from: unitCenter3(u),
+                    footprint: fp,
+                    durationTicks: totalDur,
+                    visual: null,
+                  },
+                  collector
+                );
+              } else {
+                const aim = obsCenter;
+                const params = computeDirectFlightParams(
+                  u.body,
+                  aim,
+                  u.body.radius,
+                  uCfg.auto.range,
+                  del.speedMmPerTick,
+                  this.tuning.constants.directGroundHeight,
+                  u.elevationMm ?? 0
+                );
+                const projId = this.state.nextProjectileId++;
+                const uElev = u.elevationMm ?? 0;
+                const obsElev = getGroundElevationAt(aim, this.scenario.platforms ?? [], this.scenario.ramps ?? []);
+                const autoAimY =
+                  obsElev !== uElev
+                    ? obsElev + this.tuning.constants.directGroundHeight
+                    : undefined;
+                this.state.projectiles.push({
+                  id: projId,
+                  actorId: u.id,
+                  team: u.team,
+                  source: 'auto',
+                  skillId: null,
+                  actionId: null,
+                  pulseIndex: null,
+                  targetId: null,
+                  launchTick: nextTick,
+                  type: 'direct',
+                  filter: del.filter,
+                  start: params.start,
+                  aim,
+                  ...(autoAimY !== undefined ? { aimY: autoAimY } : {}),
+                  prevPos: { ...params.start },
+                  pos: { ...params.start },
+                  radius: del.radius,
+                  splashRadius: del.splashRadius,
+                  speedMmPerTick: del.speedMmPerTick,
+                  maxDistance: params.maxDistance,
+                  flightTicks: params.flightTicks,
+                  remainingTicks: params.flightTicks,
+                  coveredBy: [],
+                  arcOverWalls: [],
+                });
+                const intendedTo: Vec3 = {
+                  x: aim.x,
+                  y: autoAimY ?? this.tuning.constants.directGroundHeight,
+                  z: aim.z,
+                };
+                this.emit(
+                  nextTick,
+                  'auto_attack',
+                  {
+                    actorId: u.id,
+                    obstacleId: bestObs.id,
+                    displayName: uCfg.auto.displayName,
+                    projectileId: projId,
+                    from: params.start,
+                    to: intendedTo,
+                    trajectory: 'clear',
+                    visual: null,
+                  },
+                  collector
+                );
+                this.emit(
+                  nextTick,
+                  'projectile_launch',
+                  {
+                    actorId: u.id,
+                    obstacleId: bestObs.id,
+                    displayName: uCfg.auto.displayName,
+                    projectileId: projId,
+                    from: params.start,
+                    to: intendedTo,
+                    visual: null,
+                  },
+                  collector
+                );
+              }
+            }
+          }
+        }
+        continue;
+      }
       const tgt = this.unitById(u.targetId);
       if (!tgt || !tgt.alive) continue;
 
@@ -5987,7 +6496,9 @@ export class CombatSimulation implements CombatEngine {
         this.tuning,
         this.arena,
         this.state.obstacles,
-        this.state.units
+        this.state.units,
+        undefined,
+        this.terrainElevationRefs
       );
       if (!chk.eligible) continue;
 
@@ -6087,7 +6598,7 @@ export class CombatSimulation implements CombatEngine {
         const tElev = tgt.elevationMm ?? 0;
         const autoAimY =
           this.isLabV6 && tElev !== uElev
-            ? tElev + Math.min(this.tuning.constants.directGroundHeight, 600)
+            ? tElev + this.tuning.constants.directGroundHeight
             : undefined;
         const proj: ProjectileState = {
           id: projId,
@@ -6286,6 +6797,12 @@ export class CombatSimulation implements CombatEngine {
           const pulseVictims: UnitState[] = [];
           for (const enemy of this.state.units) {
             if (!enemy.alive || enemy.team === u.team) continue;
+            if (
+              this.maxMeleeElevationDiffMm !== undefined &&
+              Math.abs((u.elevationMm ?? 0) - (enemy.elevationMm ?? 0)) > this.maxMeleeElevationDiffMm
+            ) {
+              continue;
+            }
             if (!diskOverlaps120DegSector(u.body, heading, pulseFullR, enemy.body, enemy.body.radius)) continue;
             if (!hasGroundLOS(u.body, enemy.body, this.state.obstacles)) continue;
             pulseVictims.push(enemy);
@@ -6539,16 +7056,90 @@ export class CombatSimulation implements CombatEngine {
       const dummyCaster = sourceUnit ?? victim;
       this.applyStatusEffect(dummyCaster, victim, statusId, statusMagnitudeBps, statusDurationTicks, null, displayName, null, tick, collector);
     }
-    if (victim.alive && knockbackMm > 0 && sourceUnit) {
+    if (victim.alive && knockbackMm > 0) {
       const kbDir = normalize({ x: victim.body.x - center.x, z: victim.body.z - center.z }, { x: 10000, z: 0 });
-      this.applyKnockbackAndWallSlam(sourceUnit, victim, brokenBefore, knockbackMm, kbDir, null, displayName, null, tick, collector);
+      this.applyKnockbackAndWallSlam(sourceUnit ?? null, victim, brokenBefore, knockbackMm, kbDir, null, displayName, null, tick, collector);
     }
+  }
+
+  private evaluateTrigger(tr: WaveTriggerConfig, nextTick: number, currentObjPct: number): boolean {
+    if (tr.kind === 'tick') {
+      return nextTick >= tr.atTick;
+    }
+    if (tr.kind === 'enemies_remaining') {
+      const aliveEnemies = this.state.units.filter((u) => u.team === 'enemy' && u.alive).length;
+      return aliveEnemies <= tr.count;
+    }
+    if (tr.kind === 'unit_dead') {
+      const u = this.unitById(tr.unitId);
+      return Boolean(u && !u.alive);
+    }
+    if (tr.kind === 'unit_hp_pct') {
+      const u = this.unitById(tr.unitId);
+      return Boolean(
+        u && (!u.alive || BigInt(u.resources.hp) * 10000n <= BigInt(u.resources.maxHp) * BigInt(tr.maxBps))
+      );
+    }
+    if (tr.kind === 'zone_entered') {
+      const z = (this.state.terrainZones ?? []).find((tz) => tz.id === tr.zoneId);
+      if (!z) return false;
+      return this.state.units.some(
+        (u) =>
+          u.alive &&
+          u.team === tr.team &&
+          (!tr.unitIds || tr.unitIds.includes(u.id)) &&
+          diskOverlapsTerrainZone(u.body, u.body.radius, z)
+      );
+    }
+    if (tr.kind === 'obstacle_destroyed') {
+      const obs = this.state.obstacles.find((o) => o.id === tr.obstacleId);
+      return Boolean(obs && obs.destroyed);
+    }
+    if (tr.kind === 'objective_progress') {
+      return currentObjPct >= tr.minPct;
+    }
+    return false;
   }
 
   private tickTerrainZonesAndHazards(nextTick: number, collector: CombatEvent[] | null): void {
     const zones = this.state.terrainZones ?? [];
+    const currentObjPct = this.state.objectiveState?.progressPct ?? 0;
     for (const z of zones) {
       if (z.kind === 'hazard') {
+        if (z.phase === 'dormant' && z.activationTrigger) {
+          if (this.evaluateTrigger(z.activationTrigger, nextTick, currentObjPct)) {
+            const initDelay = z.initialDelayTicks ?? 0;
+            const tele = z.telegraphTicks ?? 0;
+            if (initDelay > 0) {
+              z.phase = 'idle';
+              z.phaseStartedTick = nextTick;
+              z.phaseEndsTick = nextTick + initDelay;
+              z.nextPulseTick = null;
+            } else if (tele > 0) {
+              z.phase = 'telegraph';
+              z.phaseStartedTick = nextTick;
+              z.phaseEndsTick = nextTick + tele;
+              z.nextPulseTick = null;
+              this.emit(
+                nextTick,
+                'hazard_telegraph',
+                {
+                  displayName: z.label ?? z.id,
+                  to: { x: getTerrainZoneCenter(z).x, y: 0, z: getTerrainZoneCenter(z).z },
+                  untilTick: z.phaseEndsTick,
+                  reason: z.id,
+                  visual: 'hazard_pulse',
+                },
+                collector
+              );
+            } else {
+              z.phase = 'active';
+              z.phaseStartedTick = nextTick;
+              z.phaseEndsTick = nextTick + (z.activeDurationTicks ?? 100);
+              z.nextPulseTick = nextTick;
+            }
+          }
+        }
         // Advance hazard state machine
         if (z.phase === 'idle' && z.phaseEndsTick !== null && nextTick >= z.phaseEndsTick) {
           const tele = z.telegraphTicks ?? 0;
@@ -6663,21 +7254,24 @@ export class CombatSimulation implements CombatEngine {
           }
         }
       } else if (z.kind === 'capture') {
+        const rules = findCaptureRulesForZone(this.scenario.objective, z.id);
+        const requireUncontested = rules.length > 0 ? (rules[0].requireUncontested ?? true) : true;
+        const allowedUnitIdSets = rules.filter((r) => r.unitIds && r.unitIds.length > 0).map((r) => new Set(r.unitIds!));
         let alliesIn = 0;
         let enemiesIn = 0;
         for (const u of this.state.units) {
           if (!u.alive) continue;
           if (!diskOverlapsTerrainZone(u.body, u.body.radius, z)) continue;
-          if (u.team === 'ally') alliesIn++;
-          else enemiesIn++;
+          if (u.team === 'ally') {
+            if (allowedUnitIdSets.length === 0 || allowedUnitIdSets.some((set) => set.has(u.id))) {
+              alliesIn++;
+            }
+          } else {
+            enemiesIn++;
+          }
         }
         if (alliesIn > 0 && enemiesIn > 0) {
           z.owner = 'contested';
-          // Contested capture progress increments only if objective doesn't require uncontested
-          const requireUncontested =
-            this.scenario.objective.kind === 'captureZone'
-              ? (this.scenario.objective.requireUncontested ?? true)
-              : true;
           if (!requireUncontested) z.captureProgressTicks += 1;
         } else if (alliesIn > 0) {
           z.owner = 'ally';
@@ -6812,36 +7406,7 @@ export class CombatSimulation implements CombatEngine {
       if (!ws || ws.status === 'spawned') continue;
 
       if (ws.status === 'pending') {
-        let triggered = false;
-        const tr = cfg.trigger;
-        if (tr.kind === 'tick') {
-          triggered = nextTick >= tr.atTick;
-        } else if (tr.kind === 'enemies_remaining') {
-          const aliveEnemies = this.state.units.filter((u) => u.team === 'enemy' && u.alive).length;
-          triggered = aliveEnemies <= tr.count;
-        } else if (tr.kind === 'unit_dead') {
-          const u = this.unitById(tr.unitId);
-          triggered = Boolean(u && !u.alive);
-        } else if (tr.kind === 'unit_hp_pct') {
-          const u = this.unitById(tr.unitId);
-          triggered = Boolean(
-            u &&
-              (!u.alive || BigInt(u.resources.hp) * 10000n <= BigInt(u.resources.maxHp) * BigInt(tr.maxBps))
-          );
-        } else if (tr.kind === 'zone_entered') {
-          const z = (this.state.terrainZones ?? []).find((tz) => tz.id === tr.zoneId);
-          if (z) {
-            triggered = this.state.units.some(
-              (u) => u.alive && u.team === tr.team && diskOverlapsTerrainZone(u.body, u.body.radius, z)
-            );
-          }
-        } else if (tr.kind === 'obstacle_destroyed') {
-          const obs = this.state.obstacles.find((o) => o.id === tr.obstacleId);
-          triggered = Boolean(obs && obs.destroyed);
-        } else if (tr.kind === 'objective_progress') {
-          triggered = currentObjPct >= tr.minPct;
-        }
-
+        const triggered = this.evaluateTrigger(cfg.trigger, nextTick, currentObjPct);
         if (triggered) {
           const tele = cfg.telegraphTicks ?? 0;
           ws.triggeredTick = nextTick;
@@ -7180,7 +7745,7 @@ export class CombatSimulation implements CombatEngine {
       .filter((e) => e.tick >= minEventTick && e.tick <= T)
       .map(cloneEvent);
     const visualEvents = deriveVisualEvents(this.allEvents, T);
-    const targeting = buildTargetingEdges(this.state, this.tuning, this.arena);
+    const targeting = buildTargetingEdges(this.state, this.tuning, this.arena, this.terrainElevationRefs);
     const deliveries = this.getBoardDeliveries();
 
     const units: UnitObservation[] = this.state.units.map((u) => {
@@ -7240,7 +7805,9 @@ export class CombatSimulation implements CombatEngine {
               this.tuning,
               this.arena,
               this.state.obstacles,
-              this.state.units
+              this.state.units,
+              undefined,
+              this.terrainElevationRefs
             ).eligible
           ) {
             attackableIds.push(other.id);
@@ -7249,13 +7816,14 @@ export class CombatSimulation implements CombatEngine {
       }
 
       const threatenedBy = computeThreatenedByFromDeliveries(u, deliveries, this.state.units);
+      const effAiProfile = getEffectiveUnitAiProfile(u, this.tuning);
 
       return {
         ...cloned,
         displayName: uCfg.displayName,
         frame: uCfg.frame,
         ...(uCfg.visual ? { visual: { ...uCfg.visual } } : {}),
-        ...(uCfg.aiProfile ? { aiProfile: { ...uCfg.aiProfile } } : {}),
+        ...(effAiProfile ? { aiProfile: { ...effAiProfile } } : {}),
         auto: { ...uCfg.auto, delivery: { ...uCfg.auto.delivery } },
         autoHeal: uCfg.autoHeal ? { ...uCfg.autoHeal, delivery: { ...uCfg.autoHeal.delivery } } : null,
         autoRemainingTicks: Math.max(0, u.nextAutoTick - T),
@@ -7320,7 +7888,11 @@ export class CombatSimulation implements CombatEngine {
             ramps: (this.scenario.ramps ?? []).map((r) => ({ ...r })),
             terrainZones: (this.state.terrainZones ?? []).map((z) => ({ ...z })),
             dynamicHazards: (this.state.dynamicHazards ?? []).map((h) => ({ ...h, center: { ...h.center } })),
-            waves: (this.state.waves ?? []).map((w) => ({ ...w, spawnPoints: w.spawnPoints.map((p) => ({ ...p })) })),
+            waves: (this.state.waves ?? []).map((w) => ({
+              ...w,
+              ...(w.trigger ? { trigger: JSON.parse(JSON.stringify(w.trigger)) as WaveTriggerConfig } : {}),
+              spawnPoints: w.spawnPoints.map((p) => ({ ...p })),
+            })),
             ...(this.state.objectiveState ? { objectiveState: cloneObjectiveRuntime(this.state.objectiveState) } : {}),
           }
         : {}),
@@ -7412,6 +7984,35 @@ export class CombatSimulation implements CombatEngine {
         return baseFail('INVALID_POINT', actor.id, { targetPos: { x: cmd.pos.x, z: cmd.pos.z } });
       }
       const plan = this.planMovement(actor, { kind: 'move', destination: cmd.pos });
+      let pathExtra: Partial<PreviewResult> = {};
+      if (this.isLabV6) {
+        if (plan.path !== null) {
+          pathExtra = { pathReachable: true };
+        } else {
+          const destOccupied = solid.some((s) => {
+            const minR = BigInt(actor.body.radius + s.radius);
+            return distSqBig(cmd.pos, s) < minR * minR;
+          });
+          let reason: PreviewResult['pathReason'];
+          if (destOccupied) {
+            reason = 'DESTINATION_OCCUPIED';
+          } else {
+            const noBodiesRes = findContinuousPath(
+              { x: actor.body.x, z: actor.body.z },
+              actor.body.radius,
+              [cmd.pos],
+              this.arena,
+              this.state.obstacles,
+              [],
+              clearance,
+              undefined,
+              this.terrainContext
+            );
+            reason = noBodiesRes.reachable ? 'NO_CURRENT_PATH' : 'BLOCKED_BY_TERRAIN';
+          }
+          pathExtra = { pathReachable: false, pathReason: reason };
+        }
+      }
       return {
         ...baseFail('INVALID_POINT'),
         ok: true,
@@ -7421,6 +8022,7 @@ export class CombatSimulation implements CombatEngine {
         path: plan.path ?? [],
         pathLength: plan.pathLength,
         arrivalTicks: plan.pathLength !== null ? ceilDiv(plan.pathLength, uCfg.speed) : null,
+        ...pathExtra,
       };
     }
 
@@ -7500,15 +8102,32 @@ export class CombatSimulation implements CombatEngine {
 
     const evalDiagTerrain = (
       sk: SkillConfig,
-      targetPoint: Vec2 | null
+      targetPoint: Vec2 | null,
+      targetUnit?: UnitState | null
     ): PreviewTerrain => {
       let blockedBy: string | null = null;
       let coveredBy: string[] = [];
       let arcOverWalls: string[] = [];
 
       if (targetPoint !== null) {
-        if (sk.delivery.type === 'direct') {
+        if (sk.kind === 'line') {
+          if (!sk.pierceCover && (targetPoint.x !== actor.body.x || targetPoint.z !== actor.body.z)) {
+            const h = normalize(
+              { x: targetPoint.x - actor.body.x, z: targetPoint.z - actor.body.z },
+              actor.heading
+            );
+            const halfW = Math.max(50, Math.floor((sk.lineWidthMm ?? 600) / 2));
+            const beam = resolveLineBeamCorridor(actor.body, h, sk.range, halfW, false, this.state.obstacles);
+            blockedBy = beam.blockedBy;
+          }
+        } else if (sk.delivery.type === 'direct') {
           const del = sk.delivery;
+          const actorElev = actor.elevationMm ?? 0;
+          const aimElev = targetUnit
+            ? (targetUnit.elevationMm ?? 0)
+            : this.isLabV6
+              ? getGroundElevationAt(targetPoint, this.scenario.platforms ?? [], this.scenario.ramps ?? [])
+              : actorElev;
           const tr = traceProjectileStatic(
             {
               actorId: actor.id,
@@ -7523,13 +8142,17 @@ export class CombatSimulation implements CombatEngine {
               radius: del.radius,
               splashRadius: del.splashRadius,
               canDamageObstacles: del.obstacleDamage > 0,
+              ...(actorElev > 0 || aimElev > 0 ? { elevationMm: actorElev, aimElevationMm: aimElev } : {}),
+              ...(this.terrainElevationRefs
+                ? { platforms: this.terrainElevationRefs.platforms, ramps: this.terrainElevationRefs.ramps }
+                : {}),
             },
             this.arena,
             this.state.obstacles,
             this.state.units,
             this.tuning
           );
-          blockedBy = tr.contact === 'obstacle' ? tr.contactId : null;
+          blockedBy = sk.pierceCover ? null : tr.contact === 'obstacle' ? tr.contactId : null;
           coveredBy = tr.coveredBy;
         } else if (sk.delivery.type === 'arc') {
           const tr = traceProjectileStatic(
@@ -7546,15 +8169,32 @@ export class CombatSimulation implements CombatEngine {
               radius: 0,
               splashRadius: sk.radius ?? 0,
               canDamageObstacles: (sk.obstacleDamage ?? 0) > 0,
+              ...(this.terrainElevationRefs
+                ? { platforms: this.terrainElevationRefs.platforms, ramps: this.terrainElevationRefs.ramps }
+                : {}),
             },
             this.arena,
             this.state.obstacles,
             this.state.units,
             this.tuning
           );
-          blockedBy = tr.contact === 'obstacle' ? tr.contactId : null;
+          const hitObs =
+            tr.contact === 'obstacle' && tr.contactId
+              ? this.state.obstacles.find((o) => o.id === tr.contactId)
+              : undefined;
+          const isBenignArcLowCoverLanding =
+            this.isLabV6 &&
+            hitObs?.kind === 'low' &&
+            (tr.unitIds.length > 0 ||
+              distSqBig(tr.impactPos, targetPoint) <= BigInt(Math.max(1000, sk.radius ?? 0)) ** 2n);
+          blockedBy =
+            sk.pierceCover || isBenignArcLowCoverLanding
+              ? null
+              : tr.contact === 'obstacle'
+                ? tr.contactId
+                : null;
           arcOverWalls = tr.arcOverWalls;
-        } else if (sk.trajectory === 'ground') {
+        } else if (sk.trajectory === 'ground' && !sk.pierceCover) {
           for (const obs of this.state.obstacles) {
             if (obs.destroyed) continue;
             if (!hasGroundLOS(actor.body, targetPoint, [obs])) {
@@ -7621,7 +8261,7 @@ export class CombatSimulation implements CombatEngine {
           diagPosClass = classifyPosition(tgt.body, tgt.heading, actor.body);
         }
         if (skill) {
-          const dt = evalDiagTerrain(skill, diagTargetPos);
+          const dt = evalDiagTerrain(skill, diagTargetPos, tgt);
           diagTraj = dt.blockedBy ? 'blocked' : dt.coveredBy.length > 0 ? 'covered' : 'clear';
         }
       }
@@ -7740,7 +8380,8 @@ export class CombatSimulation implements CombatEngine {
         targetPos: v.targetPos,
         lockedHeading: proposedLockedHeading,
         boardDeliveries,
-      }
+      },
+      this.terrainElevationRefs
     );
 
     // Footprint: whole swept capsule for dash; first predicted delivery footprint otherwise (§9.1)
@@ -7838,6 +8479,19 @@ export class CombatSimulation implements CombatEngine {
       predictedDamage: simOut.predictedDamage,
       predictedBreak: simOut.predictedBreak,
       predictedHealing: simOut.predictedHealing,
+      ...(this.isLabV6 && Object.keys(simOut.predictedShield).length > 0
+        ? { predictedShield: simOut.predictedShield }
+        : {}),
+      ...(this.isLabV6 && Object.keys(simOut.predictedStatuses).length > 0
+        ? { predictedStatuses: simOut.predictedStatuses }
+        : {}),
+      ...(this.isLabV6 && Object.keys(simOut.predictedPull).length > 0
+        ? { predictedPull: simOut.predictedPull }
+        : {}),
+      ...(this.isLabV6 && simOut.predictedHazard !== null ? { predictedHazard: simOut.predictedHazard } : {}),
+      ...(this.isLabV6 && Object.keys(simOut.predictedObstacleDamage).length > 0
+        ? { predictedObstacleDamage: simOut.predictedObstacleDamage }
+        : {}),
       path: skill.delivery.type === 'lunge' ? simOut.lungePath : [],
       pathLength: null,
       arrivalTicks: null,
