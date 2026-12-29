@@ -1,0 +1,533 @@
+{
+  "packageVersion": 1,
+  "id": "assault_iron_causeway",
+  "version": "1.0.0",
+  "displayName": "Iron Causeway Breach",
+  "subtitle": "Shatter the turbine blast gate or storm the elevated catwalk to seize the Citadel Command Deck",
+  "category": "assault",
+  "tags": [
+    "assault",
+    "high_ground",
+    "destructible_cover",
+    "hazards",
+    "compound_objective",
+    "reactive_waves",
+    "boost_slow"
+  ],
+  "author": "Independent Level Designer — Assault",
+  "description": "Crack a three-lane fortified spillway: blow open the Armored Blast Gate with Thermite and Piercing Rail to carve a direct kill-lane through Courtyard Steam Vent, or bypass via the high-speed North Slipstream Catwalk to take High Ground before descending behind the Bastion Commander to seize the Citadel Command Deck.",
+  "designerNotes": "Two distinct winning approaches: Strategy A (Center Blast-Gate Breach, triggering wave_breach_alarm while avoiding wave_catwalk_scramble) and Strategy B (North Slipstream Catwalk Seizure, triggering wave_catwalk_scramble while leaving obs_blast_gate intact).",
+  "sharedAssetsVersion": 1,
+  "tuningFile": "tuning.json",
+  "scenarioFile": "scenario.json",
+  "variants": {
+    "fortified": {
+      "displayName": "Fortified Causeway",
+      "description": "Armored Blast Gate (420 HP), heavy Bastion Commander (1150 HP), faster Courtyard Steam Vent (45t rest), and tighter Citadel Reserve telegraph (25t).",
+      "tuningOverrides": {
+        "units": {
+          "bastion_commander": {
+            "maxHp": 1150
+          }
+        }
+      },
+      "scenarioOverrides": {
+        "obstacles": [
+          {
+            "id": "obs_west_cover_n",
+            "kind": "low",
+            "minX": 4800,
+            "maxX": 5600,
+            "minZ": 5200,
+            "maxZ": 7000,
+            "height": 800,
+            "maxHp": 240
+          },
+          {
+            "id": "obs_west_cover_s",
+            "kind": "low",
+            "minX": 4800,
+            "maxX": 5600,
+            "minZ": 9400,
+            "maxZ": 11200,
+            "height": 800,
+            "maxHp": 240
+          },
+          {
+            "id": "obs_catwalk_cover",
+            "kind": "low",
+            "minX": 12600,
+            "maxX": 13400,
+            "minZ": 2400,
+            "maxZ": 3800,
+            "height": 800,
+            "maxHp": 200
+          },
+          {
+            "id": "obs_wall_north",
+            "kind": "high",
+            "minX": 11200,
+            "maxX": 12400,
+            "minZ": 4200,
+            "maxZ": 6500,
+            "height": 2600,
+            "maxHp": 0
+          },
+          {
+            "id": "obs_blast_gate",
+            "kind": "high",
+            "minX": 11400,
+            "maxX": 12200,
+            "minZ": 6600,
+            "maxZ": 9400,
+            "height": 2200,
+            "maxHp": 420
+          },
+          {
+            "id": "obs_wall_south",
+            "kind": "high",
+            "minX": 11200,
+            "maxX": 12400,
+            "minZ": 9500,
+            "maxZ": 12400,
+            "height": 2600,
+            "maxHp": 0
+          },
+          {
+            "id": "obs_south_bulkhead",
+            "kind": "low",
+            "minX": 11400,
+            "maxX": 12200,
+            "minZ": 12600,
+            "maxZ": 13800,
+            "height": 800,
+            "maxHp": 180
+          },
+          {
+            "id": "obs_court_bunker_n",
+            "kind": "low",
+            "minX": 15600,
+            "maxX": 16400,
+            "minZ": 5000,
+            "maxZ": 6800,
+            "height": 800,
+            "maxHp": 220
+          },
+          {
+            "id": "obs_court_bunker_s",
+            "kind": "low",
+            "minX": 15600,
+            "maxX": 16400,
+            "minZ": 9200,
+            "maxZ": 11000,
+            "height": 800,
+            "maxHp": 220
+          },
+          {
+            "id": "obs_battery_parapet",
+            "kind": "low",
+            "minX": 20600,
+            "maxX": 22600,
+            "minZ": 10600,
+            "maxZ": 11200,
+            "height": 800,
+            "maxHp": 180
+          }
+        ],
+        "terrainZones": [
+          {
+            "id": "zone_north_slipstream",
+            "kind": "boost",
+            "shape": "rect",
+            "minX": 5500,
+            "maxX": 9000,
+            "minZ": 1200,
+            "maxZ": 3400,
+            "moveCostBps": 13500,
+            "label": "North Slipstream"
+          },
+          {
+            "id": "zone_causeway_sludge",
+            "kind": "slow",
+            "shape": "rect",
+            "minX": 8000,
+            "maxX": 11100,
+            "minZ": 6400,
+            "maxZ": 9600,
+            "moveCostBps": 6500,
+            "label": "Coolant Runoff"
+          },
+          {
+            "id": "zone_vent_courtyard",
+            "kind": "hazard",
+            "shape": "circle",
+            "x": 14000,
+            "z": 8000,
+            "radius": 1700,
+            "initialDelayTicks": 40,
+            "telegraphTicks": 30,
+            "activeDurationTicks": 30,
+            "inactiveDurationTicks": 45,
+            "pulseIntervalTicks": 15,
+            "damagePerPulse": 42,
+            "breakPerPulse": 18,
+            "knockbackMm": 180,
+            "statusId": "vulnerable",
+            "statusMagnitudeBps": 12500,
+            "statusDurationTicks": 40,
+            "affectsTeams": "all",
+            "label": "Courtyard Steam Vent"
+          },
+          {
+            "id": "zone_trench_vent",
+            "kind": "hazard",
+            "shape": "circle",
+            "x": 13800,
+            "z": 14400,
+            "radius": 1400,
+            "initialDelayTicks": 90,
+            "telegraphTicks": 30,
+            "activeDurationTicks": 30,
+            "inactiveDurationTicks": 80,
+            "pulseIntervalTicks": 15,
+            "damagePerPulse": 38,
+            "breakPerPulse": 16,
+            "knockbackMm": 150,
+            "statusId": "slow",
+            "statusMagnitudeBps": 6500,
+            "statusDurationTicks": 40,
+            "affectsTeams": "all",
+            "label": "Trench Coolant Vent"
+          },
+          {
+            "id": "zone_command_deck",
+            "kind": "capture",
+            "shape": "rect",
+            "minX": 18200,
+            "maxX": 21600,
+            "minZ": 6000,
+            "maxZ": 9400,
+            "label": "Citadel Command Deck"
+          }
+        ],
+        "waves": [
+          {
+            "id": "wave_breach_alarm",
+            "label": "Blast-Gate Breach Alarm",
+            "trigger": {
+              "kind": "obstacle_destroyed",
+              "obstacleId": "obs_blast_gate"
+            },
+            "telegraphTicks": 30,
+            "spawns": [
+              {
+                "id": "enemy_breach_stalker_1",
+                "unit": "flank_stalker",
+                "x": 19600,
+                "z": 4800,
+                "facing": { "x": -10000, "z": 0 }
+              },
+              {
+                "id": "enemy_breach_hound_1",
+                "unit": "hound",
+                "x": 18000,
+                "z": 10600,
+                "facing": { "x": -10000, "z": 0 }
+              }
+            ]
+          },
+          {
+            "id": "wave_catwalk_scramble",
+            "label": "Catwalk Scramble",
+            "trigger": {
+              "kind": "zone_entered",
+              "zoneId": "zone_north_slipstream",
+              "team": "ally"
+            },
+            "telegraphTicks": 35,
+            "spawns": [
+              {
+                "id": "enemy_catwalk_stalker_1",
+                "unit": "flank_stalker",
+                "x": 19600,
+                "z": 2200,
+                "facing": { "x": -10000, "z": 0 }
+              },
+              {
+                "id": "enemy_catwalk_marksman_2",
+                "unit": "arc_marksman",
+                "x": 22200,
+                "z": 4600,
+                "facing": { "x": -10000, "z": 0 }
+              }
+            ]
+          },
+          {
+            "id": "wave_citadel_reserve",
+            "label": "Citadel Reserve",
+            "trigger": {
+              "kind": "objective_progress",
+              "minPct": 45
+            },
+            "telegraphTicks": 25,
+            "spawns": [
+              {
+                "id": "enemy_reserve_hunter",
+                "unit": "hound",
+                "x": 22800,
+                "z": 6200,
+                "facing": { "x": -10000, "z": 0 },
+                "aiProfile": {
+                  "behavior": "objective_hunter",
+                  "targetZoneId": "zone_command_deck"
+                }
+              },
+              {
+                "id": "enemy_reserve_sapper",
+                "unit": "trench_sapper",
+                "x": 22800,
+                "z": 9200,
+                "facing": { "x": -10000, "z": 0 },
+                "aiProfile": {
+                  "behavior": "objective_hunter",
+                  "targetZoneId": "zone_command_deck",
+                  "preferredRangeMm": 5000
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "rapid_assault": {
+      "displayName": "Rapid Assault",
+      "description": "High-tempo 100.0s breach with boosted North Slipstream (150% speed), lighter Blast Gate (180 HP), and 10.0s Command Deck capture.",
+      "scenarioOverrides": {
+        "timeLimitTicks": 1000,
+        "objective": {
+          "kind": "compound",
+          "mode": "all",
+          "minimumSurvivingAllies": 2,
+          "subObjectives": [
+            {
+              "kind": "defeatTargets",
+              "targetIds": ["enemy_bastion_cmdr"],
+              "minimumSurvivingAllies": 2
+            },
+            {
+              "kind": "captureZone",
+              "zoneIds": ["zone_command_deck"],
+              "holdTicks": 100,
+              "requireUncontested": true,
+              "minimumSurvivingAllies": 2
+            }
+          ]
+        },
+        "obstacles": [
+          {
+            "id": "obs_west_cover_n",
+            "kind": "low",
+            "minX": 4800,
+            "maxX": 5600,
+            "minZ": 5200,
+            "maxZ": 7000,
+            "height": 800,
+            "maxHp": 240
+          },
+          {
+            "id": "obs_west_cover_s",
+            "kind": "low",
+            "minX": 4800,
+            "maxX": 5600,
+            "minZ": 9400,
+            "maxZ": 11200,
+            "height": 800,
+            "maxHp": 240
+          },
+          {
+            "id": "obs_catwalk_cover",
+            "kind": "low",
+            "minX": 12600,
+            "maxX": 13400,
+            "minZ": 2400,
+            "maxZ": 3800,
+            "height": 800,
+            "maxHp": 200
+          },
+          {
+            "id": "obs_wall_north",
+            "kind": "high",
+            "minX": 11200,
+            "maxX": 12400,
+            "minZ": 4200,
+            "maxZ": 6500,
+            "height": 2600,
+            "maxHp": 0
+          },
+          {
+            "id": "obs_blast_gate",
+            "kind": "high",
+            "minX": 11400,
+            "maxX": 12200,
+            "minZ": 6600,
+            "maxZ": 9400,
+            "height": 2200,
+            "maxHp": 180
+          },
+          {
+            "id": "obs_wall_south",
+            "kind": "high",
+            "minX": 11200,
+            "maxX": 12400,
+            "minZ": 9500,
+            "maxZ": 12400,
+            "height": 2600,
+            "maxHp": 0
+          },
+          {
+            "id": "obs_south_bulkhead",
+            "kind": "low",
+            "minX": 11400,
+            "maxX": 12200,
+            "minZ": 12600,
+            "maxZ": 13800,
+            "height": 800,
+            "maxHp": 180
+          },
+          {
+            "id": "obs_court_bunker_n",
+            "kind": "low",
+            "minX": 15600,
+            "maxX": 16400,
+            "minZ": 5000,
+            "maxZ": 6800,
+            "height": 800,
+            "maxHp": 220
+          },
+          {
+            "id": "obs_court_bunker_s",
+            "kind": "low",
+            "minX": 15600,
+            "maxX": 16400,
+            "minZ": 9200,
+            "maxZ": 11000,
+            "height": 800,
+            "maxHp": 220
+          },
+          {
+            "id": "obs_battery_parapet",
+            "kind": "low",
+            "minX": 20600,
+            "maxX": 22600,
+            "minZ": 10600,
+            "maxZ": 11200,
+            "height": 800,
+            "maxHp": 180
+          }
+        ],
+        "terrainZones": [
+          {
+            "id": "zone_north_slipstream",
+            "kind": "boost",
+            "shape": "rect",
+            "minX": 5500,
+            "maxX": 9000,
+            "minZ": 1200,
+            "maxZ": 3400,
+            "moveCostBps": 15000,
+            "label": "North Slipstream"
+          },
+          {
+            "id": "zone_causeway_sludge",
+            "kind": "slow",
+            "shape": "rect",
+            "minX": 8000,
+            "maxX": 11100,
+            "minZ": 6400,
+            "maxZ": 9600,
+            "moveCostBps": 6500,
+            "label": "Coolant Runoff"
+          },
+          {
+            "id": "zone_vent_courtyard",
+            "kind": "hazard",
+            "shape": "circle",
+            "x": 14000,
+            "z": 8000,
+            "radius": 1700,
+            "initialDelayTicks": 40,
+            "telegraphTicks": 30,
+            "activeDurationTicks": 30,
+            "inactiveDurationTicks": 70,
+            "pulseIntervalTicks": 15,
+            "damagePerPulse": 42,
+            "breakPerPulse": 18,
+            "knockbackMm": 180,
+            "statusId": "vulnerable",
+            "statusMagnitudeBps": 12500,
+            "statusDurationTicks": 40,
+            "affectsTeams": "all",
+            "label": "Courtyard Steam Vent"
+          },
+          {
+            "id": "zone_trench_vent",
+            "kind": "hazard",
+            "shape": "circle",
+            "x": 13800,
+            "z": 14400,
+            "radius": 1400,
+            "initialDelayTicks": 90,
+            "telegraphTicks": 30,
+            "activeDurationTicks": 30,
+            "inactiveDurationTicks": 80,
+            "pulseIntervalTicks": 15,
+            "damagePerPulse": 38,
+            "breakPerPulse": 16,
+            "knockbackMm": 150,
+            "statusId": "slow",
+            "statusMagnitudeBps": 6500,
+            "statusDurationTicks": 40,
+            "affectsTeams": "all",
+            "label": "Trench Coolant Vent"
+          },
+          {
+            "id": "zone_command_deck",
+            "kind": "capture",
+            "shape": "rect",
+            "minX": 18200,
+            "maxX": 21600,
+            "minZ": 6000,
+            "maxZ": 9400,
+            "label": "Citadel Command Deck"
+          }
+        ]
+      }
+    }
+  },
+  "replays": [
+    {
+      "id": "strat_a_breach",
+      "label": "Strategy A — Center Blast-Gate Breach (DSL)",
+      "path": "content/levels/assault_iron_causeway/replays/strat_a_breach.dsl",
+      "kind": "dsl"
+    },
+    {
+      "id": "strat_a_breach_replay",
+      "label": "Strategy A — Center Blast-Gate Breach (Replay)",
+      "path": "content/levels/assault_iron_causeway/replays/strat_a_breach.replay.json",
+      "kind": "replay"
+    },
+    {
+      "id": "strat_b_catwalk",
+      "label": "Strategy B — North Slipstream Catwalk Seizure (DSL)",
+      "path": "content/levels/assault_iron_causeway/replays/strat_b_catwalk.dsl",
+      "kind": "dsl"
+    },
+    {
+      "id": "strat_b_catwalk_replay",
+      "label": "Strategy B — North Slipstream Catwalk Seizure (Replay)",
+      "path": "content/levels/assault_iron_causeway/replays/strat_b_catwalk.replay.json",
+      "kind": "replay"
+    }
+  ]
+}
