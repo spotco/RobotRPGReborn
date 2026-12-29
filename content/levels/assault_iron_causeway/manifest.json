@@ -508,25 +508,25 @@
     {
       "id": "strat_a_breach",
       "label": "Strategy A — Center Blast-Gate Breach (DSL)",
-      "path": "content/levels/assault_iron_causeway/replays/strat_a_breach.dsl",
+      "path": "replays/strat_a_breach.dsl",
       "kind": "dsl"
     },
     {
       "id": "strat_a_breach_replay",
       "label": "Strategy A — Center Blast-Gate Breach (Replay)",
-      "path": "content/levels/assault_iron_causeway/replays/strat_a_breach.replay.json",
+      "path": "replays/strat_a_breach.replay.json",
       "kind": "replay"
     },
     {
       "id": "strat_b_catwalk",
       "label": "Strategy B — North Slipstream Catwalk Seizure (DSL)",
-      "path": "content/levels/assault_iron_causeway/replays/strat_b_catwalk.dsl",
+      "path": "replays/strat_b_catwalk.dsl",
       "kind": "dsl"
     },
     {
       "id": "strat_b_catwalk_replay",
       "label": "Strategy B — North Slipstream Catwalk Seizure (Replay)",
-      "path": "content/levels/assault_iron_causeway/replays/strat_b_catwalk.replay.json",
+      "path": "replays/strat_b_catwalk.replay.json",
       "kind": "replay"
     }
   ]
