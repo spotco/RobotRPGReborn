@@ -375,23 +375,40 @@ export function formatAsciiMap(obs: Observation, resolutionMm = 500): { ok: true
 function formatObjectiveTreeLines(
   cfg: Readonly<ObjectiveConfig>,
   obs: Observation,
-  indent = '    '
+  indent = '    ',
+  stateNode?: Observation['objectiveState']
 ): string[] {
   const outLines: string[] = [];
-  const oState = obs.objectiveState;
+  const oState = stateNode ?? obs.objectiveState;
   const zones = obs.terrainZones ?? [];
   const waves = obs.waves ?? [];
+  const aliveAllies = obs.units.filter((u) => u.team === 'ally' && u.alive).length;
   const aliveEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive).length;
   const pendingEnemyWaves = waves.filter(
     (w) => w.status !== 'spawned' && w.spawnPoints.length > 0
   ).length;
+  const minAllies = cfg.minimumSurvivingAllies ?? 1;
+  const resolveStatus = (localDone: boolean, localFailed = false): 'FAILED' | 'DONE' | 'ACTIVE' => {
+    const failed = Boolean(stateNode?.failed) || localFailed || aliveAllies < minAllies;
+    if (failed) return 'FAILED';
+    const done = stateNode ? stateNode.completed : localDone;
+    return done ? 'DONE' : 'ACTIVE';
+  };
 
   switch (cfg.kind) {
     case 'compound': {
       const mode = cfg.mode ?? 'all';
-      outLines.push(`${indent}- compound (mode=${mode}, minAllies=${cfg.minimumSurvivingAllies ?? 1}):`);
-      for (const sub of cfg.subObjectives ?? []) {
-        outLines.push(...formatObjectiveTreeLines(sub, obs, indent + '  '));
+      const statusTag = stateNode
+        ? stateNode.failed
+          ? ' [FAILED]'
+          : stateNode.completed
+            ? ' [DONE]'
+            : ' [ACTIVE]'
+        : '';
+      outLines.push(`${indent}- compound${statusTag} (mode=${mode}, minAllies=${minAllies}):`);
+      const subs = cfg.subObjectives ?? [];
+      for (let i = 0; i < subs.length; i++) {
+        outLines.push(...formatObjectiveTreeLines(subs[i], obs, indent + '  ', stateNode?.subObjectives?.[i]));
       }
       break;
     }
@@ -406,8 +423,9 @@ function formatObjectiveTreeLines(
         return `${zid}=${p}/${hold}t`;
       });
       const done = zIds.length > 0 && zIds.every((zid) => (zones.find((x) => x.id === zid)?.captureProgressTicks ?? 0) >= hold);
+      const st = resolveStatus(done);
       outLines.push(
-        `${indent}- captureZone [${done ? 'DONE' : 'ACTIVE'}] zones=[${zParts.join(', ')}] requireUncontested=${reqUnc}${unitFilter}`
+        `${indent}- captureZone [${st}] zones=[${zParts.join(', ')}] requireUncontested=${reqUnc}${unitFilter} minAllies=${minAllies}`
       );
       break;
     }
@@ -418,8 +436,9 @@ function formatObjectiveTreeLines(
         return Boolean(u && !u.alive);
       }).length;
       const done = tIds.length > 0 && deadCount === tIds.length;
+      const st = resolveStatus(done);
       outLines.push(
-        `${indent}- defeatTargets [${done ? 'DONE' : 'ACTIVE'}] targets=[${tIds.join(', ')}] (${deadCount}/${tIds.length})`
+        `${indent}- defeatTargets [${st}] targets=[${tIds.join(', ')}] (${deadCount}/${tIds.length}) minAllies=${minAllies}`
       );
       break;
     }
@@ -427,8 +446,9 @@ function formatObjectiveTreeLines(
       const oIds = cfg.obstacleIds ?? [];
       const destCount = oIds.filter((id) => Boolean(obs.obstacles.find((x) => x.id === id)?.destroyed)).length;
       const done = oIds.length > 0 && destCount === oIds.length;
+      const st = resolveStatus(done);
       outLines.push(
-        `${indent}- destroyObstacles [${done ? 'DONE' : 'ACTIVE'}] obstacles=[${oIds.join(', ')}] (${destCount}/${oIds.length})`
+        `${indent}- destroyObstacles [${st}] obstacles=[${oIds.join(', ')}] (${destCount}/${oIds.length}) minAllies=${minAllies}`
       );
       break;
     }
@@ -439,30 +459,32 @@ function formatObjectiveTreeLines(
       const z = cfg.zoneId ? zones.find((x) => x.id === cfg.zoneId) : null;
       const vipDead = Boolean(cfg.targetUnitId && vip && !vip.alive);
       const breached = Boolean(cfg.zoneId && (z?.breachProgressTicks ?? 0) >= breachLim);
-      const failed = vipDead || breached;
       const clearOk = cfg.requireClearWaves ? aliveEnemies === 0 && pendingEnemyWaves === 0 : true;
-      const done = !failed && obs.tick >= targetTicks && clearOk;
-      const status = failed ? 'FAIL' : done ? 'DONE' : 'ACTIVE';
+      const done = !vipDead && !breached && obs.tick >= targetTicks && clearOk;
+      const st = resolveStatus(done, vipDead || breached);
       const bits: string[] = [`survive=${Math.min(obs.tick, targetTicks)}/${targetTicks}t`];
       if (cfg.targetUnitId) bits.push(`vip=${cfg.targetUnitId}(${vip && !vip.alive ? 'DEAD' : `${vip?.resources.hp ?? '?'}hp`})`);
       if (cfg.zoneId) bits.push(`zone=${cfg.zoneId}(breach=${z?.breachProgressTicks ?? 0}/${breachLim}t)`);
       if (cfg.requireClearWaves) bits.push(`requireClearWaves=true`);
-      outLines.push(`${indent}- defendTarget [${status}] ${bits.join(' ')}`);
+      bits.push(`minAllies=${minAllies}`);
+      outLines.push(`${indent}- defendTarget [${st}] ${bits.join(' ')}`);
       break;
     }
     case 'survive': {
       const targetTicks = cfg.surviveTicks ?? obs.timeLimitTicks;
       const done = obs.tick >= targetTicks;
+      const st = resolveStatus(done);
       outLines.push(
-        `${indent}- survive [${done ? 'DONE' : 'ACTIVE'}] ${Math.min(obs.tick, targetTicks)}/${targetTicks}t`
+        `${indent}- survive [${st}] ${Math.min(obs.tick, targetTicks)}/${targetTicks}t minAllies=${minAllies}`
       );
       break;
     }
     case 'eliminateAll': {
       const reqWaves = cfg.requireClearWaves !== false;
       const done = aliveEnemies === 0 && (!reqWaves || pendingEnemyWaves === 0);
+      const st = resolveStatus(done);
       outLines.push(
-        `${indent}- eliminateAll [${done ? 'DONE' : 'ACTIVE'}] aliveEnemies=${aliveEnemies} requireClearWaves=${reqWaves}`
+        `${indent}- eliminateAll [${st}] aliveEnemies=${aliveEnemies} requireClearWaves=${reqWaves} minAllies=${minAllies}`
       );
       break;
     }
@@ -507,7 +529,7 @@ export function formatObjectives(obs: Observation, objCfg?: Readonly<ObjectiveCo
   }
   if (objCfg) {
     lines.push('  Tree:');
-    lines.push(...formatObjectiveTreeLines(objCfg, obs, '    '));
+    lines.push(...formatObjectiveTreeLines(objCfg, obs, '    ', o));
   }
   return lines.join('\n');
 }

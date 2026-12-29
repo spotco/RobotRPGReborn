@@ -1731,7 +1731,7 @@ function validateObjectiveObject(
   allUnitIds: ReadonlySet<string>,
   validZoneKinds: ReadonlyMap<string, TerrainZoneKind>,
   validObstaclesById: ReadonlyMap<string, ObstacleState>,
-  captureZoneUncontestedMap: Map<string, { value: boolean; path: string }>,
+  captureZoneUncontestedMap: Map<string, { value: boolean; unitIdsKey: string; path: string }>,
   depth: number,
   issues: ValidationIssue[]
 ): void {
@@ -1825,6 +1825,10 @@ function validateObjectiveObject(
       }
     }
     const effUncontested = typeof obj.requireUncontested === 'boolean' ? obj.requireUncontested : true;
+    const effUnitIdsKey =
+      Array.isArray(obj.unitIds) && obj.unitIds.length > 0
+        ? Array.from(new Set(obj.unitIds.filter((u): u is string => typeof u === 'string'))).sort(asciiCompare).join(',')
+        : '*';
     if (!Array.isArray(obj.zoneIds) || obj.zoneIds.length === 0) {
       issues.push({ path: joinPointer(path, 'zoneIds'), code: 'INVALID_TYPE', message: 'zoneIds must be a non-empty array' });
     } else {
@@ -1845,14 +1849,23 @@ function validateObjectiveObject(
           });
         } else {
           const prev = captureZoneUncontestedMap.get(zid);
-          if (prev && prev.value !== effUncontested) {
-            issues.push({
-              path: joinPointer(path, 'requireUncontested'),
-              code: 'CONFLICTING_CAPTURE_RULE',
-              message: `Conflicting requireUncontested (${effUncontested} vs ${prev.value} at ${prev.path}) for capture zone "${zid}"`,
-            });
-          } else if (!prev) {
-            captureZoneUncontestedMap.set(zid, { value: effUncontested, path });
+          if (prev) {
+            if (prev.value !== effUncontested) {
+              issues.push({
+                path: joinPointer(path, 'requireUncontested'),
+                code: 'CONFLICTING_CAPTURE_RULE',
+                message: `Conflicting requireUncontested (${effUncontested} vs ${prev.value} at ${prev.path}) for capture zone "${zid}"`,
+              });
+            }
+            if (prev.unitIdsKey !== effUnitIdsKey) {
+              issues.push({
+                path: joinPointer(path, 'unitIds'),
+                code: 'CONFLICTING_CAPTURE_RULE',
+                message: `Conflicting unitIds whitelist ([${effUnitIdsKey}] vs [${prev.unitIdsKey}] at ${prev.path}) for capture zone "${zid}"`,
+              });
+            }
+          } else {
+            captureZoneUncontestedMap.set(zid, { value: effUncontested, unitIdsKey: effUnitIdsKey, path });
           }
         }
       }
@@ -2669,7 +2682,7 @@ export function validateScenario(
   }
 
   // Validate objective now that all unit/zone/obstacle IDs are known
-  const captureZoneUncontestedMap = new Map<string, { value: boolean; path: string }>();
+  const captureZoneUncontestedMap = new Map<string, { value: boolean; unitIdsKey: string; path: string }>();
   validateObjectiveObject(
     raw.objective,
     '/objective',

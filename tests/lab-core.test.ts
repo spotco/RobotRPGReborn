@@ -1605,7 +1605,7 @@ test('LAB-15 — Observability & ergonomics: compact columns, waves/objectives/t
 
   // compound objectives tree
   const objOut = ctrl.exec('objectives').output;
-  assert.match(objOut, /compound \(mode=all/);
+  assert.match(objOut, /compound \[ACTIVE\] \(mode=all/);
   assert.match(objOut, /captureZone .*requireUncontested=false/);
   assert.match(objOut, /destroyObstacles .*obstacles=\[box_1\]/);
 
@@ -1647,4 +1647,55 @@ test('LAB-15 — Observability & ergonomics: compact columns, waves/objectives/t
     const glyphs = coordLines.map((l) => l.match(/\[([^\]]+)\]/)?.[1]);
     assert.equal(new Set(glyphs).size, 3, `Expected 3 distinct enemy glyphs, got ${JSON.stringify(glyphs)}`);
   }
+});
+
+test('LAB-16 — Conflicting compound capture unitIds rejected (R2-B1) & failed child renders [FAILED] + minAllies (R2-I2)', () => {
+  const tuning = makeLabTuning();
+  const scenario = makeLabScenario((s) => {
+    s.terrainZones = [
+      { id: 'zone_cap', kind: 'capture', shape: 'circle', x: 10000, z: 7000, radius: 1800 },
+    ];
+    s.objective = {
+      kind: 'compound',
+      mode: 'all',
+      minimumSurvivingAllies: 1,
+      subObjectives: [
+        { kind: 'captureZone', zoneIds: ['zone_cap'], holdTicks: 10, requireUncontested: false, unitIds: ['ally_warden'], minimumSurvivingAllies: 1 },
+        { kind: 'captureZone', zoneIds: ['zone_cap'], holdTicks: 10, requireUncontested: false, unitIds: ['ally_sniper'], minimumSurvivingAllies: 1 },
+      ],
+    };
+  });
+  const badCheck = validateContent(tuning, scenario);
+  assert.equal(badCheck.ok, false, 'Conflicting unitIds whitelists on same capture zone must fail validation');
+  assert.ok(
+    badCheck.scenarioIssues.some((i) => i.code === 'CONFLICTING_CAPTURE_RULE' && /unitIds/i.test(i.message)),
+    `Expected CONFLICTING_CAPTURE_RULE for unitIds, got ${JSON.stringify(badCheck.scenarioIssues)}`
+  );
+
+  // R2-I2: Failed child due to minimumSurvivingAllies renders [FAILED] and minAllies=4
+  const t2 = makeLabTuning();
+  const s2 = makeLabScenario((s) => {
+    s.terrainZones = [
+      { id: 'zone_cap', kind: 'capture', shape: 'circle', x: 10000, z: 7000, radius: 1800 },
+    ];
+    s.allies[0].x = 10000;
+    s.allies[0].z = 7000;
+    s.allies[0].startHp = 1;
+    s.enemies = [{ id: 'enemy_killer', unit: 'sentinel', x: 11800, z: 7000, facing: { x: -10000, z: 0 } }];
+    s.objective = {
+      kind: 'compound',
+      mode: 'all',
+      minimumSurvivingAllies: 1,
+      subObjectives: [
+        { kind: 'captureZone', zoneIds: ['zone_cap'], holdTicks: 100, requireUncontested: false, minimumSurvivingAllies: 1 },
+        { kind: 'survive', surviveTicks: 100, minimumSurvivingAllies: 4 },
+      ],
+    };
+  });
+  const eng = createCombat(t2, s2);
+  const ctrl = new DslController(eng);
+  ctrl.exec('advance 60');
+  assert.equal(eng.getState().result, 'defeat');
+  const objOut = ctrl.exec('objectives').output;
+  assert.match(objOut, /survive \[FAILED\].*minAllies=4/, `Expected failed child to render [FAILED] and minAllies=4, got:\n${objOut}`);
 });
