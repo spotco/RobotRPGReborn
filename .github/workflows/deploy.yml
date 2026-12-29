@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: ['master']
+    branches: ['dev', 'master']
   workflow_dispatch:
 
 permissions:
@@ -35,8 +35,8 @@ jobs:
           npm run test:unit
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - name: 3D Acceptance & Visual Layout Gates
-        run: npx playwright test tests/three-combat.spec.ts --workers=1
+      - name: 3D Acceptance, Visual Layout & 3-Stage Lab Gates
+        run: npx playwright test tests/three-combat.spec.ts tests/lab-browser.spec.ts --workers=1
 
   build:
     runs-on: ubuntu-latest
@@ -56,8 +56,13 @@ jobs:
       - name: Build
         run: |
           npm run build
-          mkdir -p dist/content/combat
-          cp content/combat/tuning.json content/combat/scenario.json dist/content/combat/
+          test -f dist/content/levels/index.json
+          test -f dist/content/shared/assets.json
+          test -f dist/content/levels/first-breach/manifest.json
+          test -f dist/content/levels/assault_iron_causeway/manifest.json
+          test -f dist/content/levels/defense_bastion_causeway/manifest.json
+          test -f dist/content/combat/tuning.json
+          test -f dist/content/combat/scenario.json
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact
