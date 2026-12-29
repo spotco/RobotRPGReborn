@@ -1,0 +1,165 @@
+{
+  "schemaVersion": 5,
+  "ruleset": "tactical-v5",
+  "id": "first_breach_v5",
+  "displayName": "First Breach",
+  "arena": {
+    "width": 24000,
+    "depth": 16000
+  },
+  "timeLimitTicks": 1800,
+  "objective": {
+    "kind": "eliminateAll",
+    "minimumSurvivingAllies": 1
+  },
+  "allies": [
+    {
+      "id": "ally_ren",
+      "unit": "ren",
+      "x": 4300,
+      "z": 6100,
+      "facing": {
+        "x": 10000,
+        "z": 0
+      }
+    },
+    {
+      "id": "ally_kurumi",
+      "unit": "kurumi",
+      "x": 6000,
+      "z": 8000,
+      "facing": {
+        "x": 10000,
+        "z": 0
+      }
+    },
+    {
+      "id": "ally_manami",
+      "unit": "manami",
+      "x": 3300,
+      "z": 9300,
+      "facing": {
+        "x": 10000,
+        "z": 0
+      }
+    },
+    {
+      "id": "ally_simone",
+      "unit": "simone",
+      "x": 3300,
+      "z": 6900,
+      "facing": {
+        "x": 10000,
+        "z": 0
+      }
+    }
+  ],
+  "enemies": [
+    {
+      "id": "enemy_sentinel",
+      "unit": "sentinel",
+      "x": 11600,
+      "z": 8000,
+      "facing": {
+        "x": -10000,
+        "z": 0
+      }
+    },
+    {
+      "id": "enemy_mortar",
+      "unit": "mortar",
+      "x": 17800,
+      "z": 8000,
+      "facing": {
+        "x": -10000,
+        "z": 0
+      }
+    },
+    {
+      "id": "enemy_hound",
+      "unit": "hound",
+      "x": 13000,
+      "z": 4800,
+      "facing": {
+        "x": -10000,
+        "z": 0
+      }
+    }
+  ],
+  "obstacles": [
+    {
+      "id": "wall_north",
+      "kind": "high",
+      "minX": 9200,
+      "maxX": 10500,
+      "minZ": 1600,
+      "maxZ": 3900,
+      "height": 2600,
+      "maxHp": 0
+    },
+    {
+      "id": "wall_south",
+      "kind": "high",
+      "minX": 9200,
+      "maxX": 10500,
+      "minZ": 9650,
+      "maxZ": 11950,
+      "height": 2600,
+      "maxHp": 0
+    },
+    {
+      "id": "cover_north",
+      "kind": "low",
+      "minX": 14500,
+      "maxX": 16400,
+      "minZ": 8100,
+      "maxZ": 9000,
+      "height": 800,
+      "maxHp": 105
+    },
+    {
+      "id": "cover_south",
+      "kind": "low",
+      "minX": 12600,
+      "maxX": 14400,
+      "minZ": 9600,
+      "maxZ": 10500,
+      "height": 800,
+      "maxHp": 105
+    }
+  ],
+  "anchors": {
+    "start": {
+      "x": 4300,
+      "z": 8000
+    },
+    "front": {
+      "x": 8700,
+      "z": 8000
+    },
+    "north_route": {
+      "x": 10900,
+      "z": 5000
+    },
+    "south_route": {
+      "x": 11500,
+      "z": 11000
+    },
+    "firing_position": {
+      "x": 8000,
+      "z": 10200
+    },
+    "support_position": {
+      "x": 6100,
+      "z": 6400
+    },
+    "rear_approach": {
+      "x": 13100,
+      "z": 8000
+    },
+    "mortar_approach": {
+      "x": 16200,
+      "z": 8000
+    }
+  }
+}

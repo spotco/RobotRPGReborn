@@ -375,4 +375,109 @@ test.describe('Level Design Lab — Browser Gallery, Dynamic Non-Canonical Squad
 
     expect(errors).toEqual([]);
   });
+
+  test('3. First Breach isolated reference package parity: Lab launch, 3D/2D parity, Tactical E victory @ T=880 (4/4, 1105 HP) & outcome modal', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?level=first_breach&view=3d');
+    await waitForBootAndModels(page);
+
+    // 1. Verify ?level=first_breach boots the registered isolated reference package with high_tempo variant
+    const bootMeta = await page.evaluate(() => {
+      const api = (window as any).__ROBOT_RPG__;
+      return {
+        level: api.getCurrentLevel(),
+        variants: api.getVariants(),
+        obs: api.observe(),
+      };
+    });
+    expect(bootMeta.level).toEqual({
+      id: 'first_breach',
+      version: '5.0.0',
+      displayName: 'First Breach',
+      variantId: null,
+      schemaVersion: 5,
+      ruleset: 'tactical-v5',
+    });
+    expect(bootMeta.variants.some((v: { id: string }) => v.id === 'high_tempo')).toBe(true);
+    expect(bootMeta.obs.scenarioId).toBe('first_breach_v5');
+
+    // 2. Open Lab Menu, verify NO duplicate First Breach card, then launch via launch-level-first_breach
+    await page.getByTestId('lab-menu-btn').click();
+    const modal = page.getByTestId('lab-menu-modal');
+    await expect(modal).toBeVisible();
+    await expect(page.getByTestId('level-card-first_breach')).toHaveCount(1);
+    await page.getByTestId('launch-level-first_breach').click();
+    await expect(modal).toBeHidden();
+    await waitForBootAndModels(page);
+
+    // 3. Verify 3D & 2D both load First Breach cleanly (7 GLB models in 3D, clean 2D switch & back)
+    const snap3d = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__());
+    expect(snap3d.viewMode).toBe('3d');
+    expect(snap3d.modelStatus).toHaveLength(7);
+    for (const m of snap3d.modelStatus) {
+      expect(m.loaded, `First Breach GLB failed to load for ${m.unitId}`).toBe(true);
+    }
+
+    await page.getByTestId('view-2d').click();
+    const snap2d = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__());
+    expect(snap2d.viewMode).toBe('2d');
+    expect(snap2d.viewport.width).toBe(1280);
+    await page.getByTestId('view-3d').click();
+    await waitForBootAndModels(page);
+
+    // 4. Fetch & execute bundled tactical-e-auto-assist.dsl via window.__ROBOT_RPG__.exec(...)
+    const parity = await page.evaluate(async () => {
+      const api = (window as any).__ROBOT_RPG__;
+      const res = await fetch('./content/levels/first-breach/replays/tactical-e-auto-assist.dsl', {
+        cache: 'no-store',
+      });
+      if (!res.ok) throw new Error(`Failed to fetch tactical-e-auto-assist.dsl (${res.status})`);
+      const dslSource = await res.text();
+      const execRes = api.exec(dslSource);
+      const obs = api.observe();
+      const exported = api.exportReplay();
+      const ver = api.verifyReplay(exported);
+      const allies = obs.units.filter((u: any) => u.team === 'ally');
+      const survivingAllies = allies.filter((u: any) => u.alive).length;
+      const remainingAllyHp = allies.reduce((s: number, u: any) => s + (u.alive ? u.resources.hp : 0), 0);
+      return {
+        execOk: execRes.ok,
+        result: obs.result,
+        tick: obs.tick,
+        survivingAllies,
+        totalAllies: allies.length,
+        remainingAllyHp,
+        replayOk: ver.ok,
+        replayEndTick: exported.endTick,
+      };
+    });
+
+    expect(parity).toEqual({
+      execOk: true,
+      result: 'victory',
+      tick: 880,
+      survivingAllies: 4,
+      totalAllies: 4,
+      remainingAllyHp: 1105,
+      replayOk: true,
+      replayEndTick: 880,
+    });
+
+    // 5. Verify Outcome Modal appears cleanly with Victory summary
+    const outcomeModal = page.locator('#outcome-modal');
+    await expect(outcomeModal).toBeVisible();
+    await expect(page.locator('#outcome-title')).toContainText('VICTORY');
+    await expect(page.locator('#outcome-summary')).toContainText('4/4 pilots standing');
+
+    expect(errors).toEqual([]);
+  });
 });

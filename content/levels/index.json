@@ -1,4 +1,20 @@
 {
   "catalogVersion": 1,
-  "levels": []
+  "levels": [
+    {
+      "id": "first_breach",
+      "manifestPath": "content/levels/first-breach/manifest.json",
+      "displayName": "First Breach",
+      "category": "reference",
+      "version": "5.0.0",
+      "tags": [
+        "reference",
+        "tactical-v5",
+        "tokyo",
+        "aegis",
+        "destructible-cover"
+      ],
+      "summary": "Reference v5 4-pilot daytime Tokyo tactical breach against Sentinel, Mortar, and Hound (pinned to ec367195)."
+    }
+  ]
 }

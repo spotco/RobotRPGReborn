@@ -6,6 +6,7 @@ import { defineConfig, type Plugin } from 'vite';
 const CONTENT_MIME: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
+  '.dsl': 'text/plain; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
 };
 
