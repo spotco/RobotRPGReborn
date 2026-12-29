@@ -5,14 +5,15 @@ import {
   isSweptMoveLegal,
   isUnitInRange,
 } from './geometry';
-import { ceilDiv, ceilSqrt, distSqBig, normalize, roundDiv } from './math';
+import { ceilDist, ceilDiv, clampInt, distSqBig, normalize, roundDiv } from './math';
 import { evaluateTerrainOnlyDirectLOS } from './projectiles';
 import { checkBasicAttackEligibility } from './targeting';
 import {
   collectTerrainWaypoints,
-  computeSegmentTraversalCost,
+  computeSegmentTraversalCostFast,
   getGroundElevationAt,
   isSegmentElevationLegal,
+  prepareCostModZones,
   TerrainGeometryContext,
 } from './terrain';
 import {
@@ -216,8 +217,15 @@ export function findContinuousPath(
   const inLeash = (pt: Vec2): boolean =>
     !leash || leashSq === null || distSqBig(leash.post, pt) <= leashSq;
 
-  const hasCostModZones =
-    terrain !== undefined && terrain.terrainZones.some((z) => z.kind === 'slow' || z.kind === 'boost');
+  const modZones = terrain ? prepareCostModZones(terrain.terrainZones) : [];
+  const hasCostModZones = modZones.length > 0;
+  let maxCombinedBoostBps = 10000;
+  for (let i = 0; i < modZones.length; i++) {
+    if (modZones[i].moveCostBps > 10000) {
+      maxCombinedBoostBps = clampInt(roundDiv(maxCombinedBoostBps * modZones[i].moveCostBps, 10000), 10000, 25000);
+    }
+  }
+  const intactObstacles = obstacles.some((o) => o.destroyed) ? obstacles.filter((o) => !o.destroyed) : obstacles;
 
   // Fast path for single destination with direct unobstructed segment (optimal by triangle inequality when uniform cost)
   if (destinations.length === 1 && !hasCostModZones) {
@@ -227,8 +235,8 @@ export function findContinuousPath(
     }
     if (
       inLeash(d0) &&
-      isPositionLegal(d0, movingRadius, arena, obstacles, solidBodies) &&
-      isSweptMoveLegalTerrain(start, d0, movingRadius, arena, obstacles, solidBodies, terrain)
+      isPositionLegal(d0, movingRadius, arena, intactObstacles, solidBodies) &&
+      isSweptMoveLegalTerrain(start, d0, movingRadius, arena, intactObstacles, solidBodies, terrain)
     ) {
       return {
         reachable: true,
@@ -236,7 +244,7 @@ export function findContinuousPath(
           { x: start.x, z: start.z },
           { x: d0.x, z: d0.z },
         ],
-        length: ceilSqrt(distSqBig(start, d0)),
+        length: ceilDist(start, d0),
         destinationIndex: 0,
       };
     }
@@ -359,13 +367,23 @@ export function findContinuousPath(
     for (let v = 0; v < N; v++) {
       if (visited[v] || v === u) continue;
       const nv = nodes[v];
-      const w = hasCostModZones
-        ? computeSegmentTraversalCost(nu, nv, terrain!.terrainZones)
-        : ceilSqrt(distSqBig(nu, nv));
+      const len = ceilDist(nu, nv);
+      let w: number;
+      if (hasCostModZones) {
+        // Sound mathematical lower-bound prune BEFORE computeSegmentTraversalCostFast & collision checks
+        const lb =
+          maxCombinedBoostBps <= 10000
+            ? len
+            : Math.floor((len * 10000) / maxCombinedBoostBps) - 16;
+        if (bestD + lb > dist[v]) continue;
+        w = computeSegmentTraversalCostFast(nu, nv, len, modZones);
+      } else {
+        w = len;
+      }
       const alt = bestD + w;
       if (alt > dist[v]) continue;
       if (alt === dist[v] && pred[v] !== -1 && u >= pred[v]) continue;
-      if (!isSweptMoveLegalTerrain(nu, nv, movingRadius, arena, obstacles, solidBodies, terrain)) continue;
+      if (!isSweptMoveLegalTerrain(nu, nv, movingRadius, arena, intactObstacles, solidBodies, terrain)) continue;
       dist[v] = alt;
       pred[v] = u;
     }
@@ -432,7 +450,7 @@ export function advanceAlongPath(
   for (let i = 1; i < path.length; i++) {
     const wp = path[i];
     if (wp.x === cur.x && wp.z === cur.z) continue;
-    const segLen = ceilSqrt(distSqBig(cur, wp));
+    const segLen = ceilDist(cur, wp);
     if (segLen <= rem && isSweptMoveLegalTerrain(cur, wp, movingRadius, arena, obstacles, solidBodies, terrain)) {
       cur = { x: wp.x, z: wp.z };
       distanceMoved += segLen;
@@ -441,7 +459,7 @@ export function advanceAlongPath(
     } else {
       const next = stepTowardPoint(cur, wp, rem, movingRadius, arena, obstacles, solidBodies, terrain);
       if (next.x !== cur.x || next.z !== cur.z) {
-        distanceMoved += ceilSqrt(distSqBig(cur, next));
+        distanceMoved += ceilDist(cur, next);
         cur = next;
       }
       break;

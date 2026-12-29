@@ -1,4 +1,4 @@
-import { ceilDiv, ceilSqrt, clampInt, distSqBig, roundDiv, roundDivBig, toSafeInt } from './math';
+import { ceilDist, ceilDiv, clampInt, distSqBig, roundDiv } from './math';
 import {
   ObstacleConfig,
   PlatformConfig,
@@ -69,6 +69,88 @@ export function getTerrainZoneCenter(zone: TerrainZoneConfig): Vec2 {
   };
 }
 
+export interface PreparedModZone {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  moveCostBps: number;
+  isCircle: boolean;
+  cx: number;
+  cz: number;
+  radius: number;
+  rSq: number;
+}
+
+export function prepareCostModZones(
+  terrainZones: ReadonlyArray<TerrainZoneConfig>
+): PreparedModZone[] {
+  const out: PreparedModZone[] = [];
+  for (const z of terrainZones) {
+    if ((z.kind !== 'slow' && z.kind !== 'boost') || z.moveCostBps === undefined) continue;
+    if (z.shape === 'circle') {
+      const cx = z.x ?? 0;
+      const cz = z.z ?? 0;
+      const radius = z.radius ?? 0;
+      out.push({
+        minX: cx - radius,
+        maxX: cx + radius,
+        minZ: cz - radius,
+        maxZ: cz + radius,
+        moveCostBps: z.moveCostBps,
+        isCircle: true,
+        cx,
+        cz,
+        radius,
+        rSq: radius <= 45_000_000 ? radius * radius : -1,
+      });
+    } else {
+      out.push({
+        minX: z.minX ?? 0,
+        maxX: z.maxX ?? 0,
+        minZ: z.minZ ?? 0,
+        maxZ: z.maxZ ?? 0,
+        moveCostBps: z.moveCostBps,
+        isCircle: false,
+        cx: 0,
+        cz: 0,
+        radius: 0,
+        rSq: 0,
+      });
+    }
+  }
+  return out;
+}
+
+export function getGroundElevationAtXY(
+  px: number,
+  pz: number,
+  platforms: ReadonlyArray<PlatformConfig>,
+  ramps: ReadonlyArray<RampConfig>
+): number {
+  if (ramps.length > 0) {
+    for (let i = 0; i < ramps.length; i++) {
+      const ramp = ramps[i];
+      if (px < ramp.minX || px > ramp.maxX || pz < ramp.minZ || pz > ramp.maxZ) continue;
+      const span = ramp.axis === 'x' ? ramp.maxX - ramp.minX : ramp.maxZ - ramp.minZ;
+      if (span <= 0) return ramp.fromElevationMm;
+      const pos = ramp.axis === 'x' ? px - ramp.minX : pz - ramp.minZ;
+      const tNum = ramp.ascendingDir === 1 ? pos : span - pos;
+      const delta = ramp.toElevationMm - ramp.fromElevationMm;
+      return ramp.fromElevationMm + roundDiv(delta * tNum, span);
+    }
+  }
+  if (platforms.length > 0) {
+    for (let i = 0; i < platforms.length; i++) {
+      const plat = platforms[i];
+      if (px >= plat.minX && px <= plat.maxX && pz >= plat.minZ && pz <= plat.maxZ) {
+        return plat.elevationMm;
+      }
+    }
+  }
+  return 0;
+}
+
 /**
  * Deterministic integer millimeter elevation sampling.
  * Ramps linearly interpolate along their axis; platforms return flat elevationMm; default ground is 0.
@@ -78,25 +160,7 @@ export function getGroundElevationAt(
   platforms: ReadonlyArray<PlatformConfig>,
   ramps: ReadonlyArray<RampConfig>
 ): number {
-  if (ramps.length > 0) {
-    for (const ramp of ramps) {
-      if (!pointInRectInclusive(pt, ramp.minX, ramp.maxX, ramp.minZ, ramp.maxZ)) continue;
-      const span = ramp.axis === 'x' ? ramp.maxX - ramp.minX : ramp.maxZ - ramp.minZ;
-      if (span <= 0) return ramp.fromElevationMm;
-      const pos = ramp.axis === 'x' ? pt.x - ramp.minX : pt.z - ramp.minZ;
-      const tNum = ramp.ascendingDir === 1 ? pos : span - pos;
-      const delta = ramp.toElevationMm - ramp.fromElevationMm;
-      return ramp.fromElevationMm + toSafeInt(roundDivBig(BigInt(delta) * BigInt(tNum), BigInt(span)));
-    }
-  }
-  if (platforms.length > 0) {
-    for (const plat of platforms) {
-      if (pointInRectInclusive(pt, plat.minX, plat.maxX, plat.minZ, plat.maxZ)) {
-        return plat.elevationMm;
-      }
-    }
-  }
-  return 0;
+  return getGroundElevationAtXY(pt.x, pt.z, platforms, ramps);
 }
 
 /**
@@ -132,23 +196,158 @@ export function isSegmentElevationLegal(
   if (platforms.length === 0 && ramps.length === 0) return true;
   if (a.x === b.x && a.z === b.z) return true;
 
-  const dist = ceilSqrt(distSqBig(a, b));
+  const segMinX = a.x < b.x ? a.x : b.x;
+  const segMaxX = a.x > b.x ? a.x : b.x;
+  const segMinZ = a.z < b.z ? a.z : b.z;
+  const segMaxZ = a.z > b.z ? a.z : b.z;
+
+  // Exact O(1) AABB reject: if segment bbox touches no platform or ramp, elevation is identically 0 everywhere
+  let anyRamp = false;
+  for (let i = 0; i < ramps.length; i++) {
+    const r = ramps[i];
+    if (segMaxX >= r.minX && segMinX <= r.maxX && segMaxZ >= r.minZ && segMinZ <= r.maxZ) {
+      anyRamp = true;
+      break;
+    }
+  }
+  let anyPlat = false;
+  let allInsideSamePlat = false;
+  for (let i = 0; i < platforms.length; i++) {
+    const p = platforms[i];
+    if (segMaxX >= p.minX && segMinX <= p.maxX && segMaxZ >= p.minZ && segMinZ <= p.maxZ) {
+      anyPlat = true;
+      if (
+        !anyRamp &&
+        a.x >= p.minX &&
+        a.x <= p.maxX &&
+        a.z >= p.minZ &&
+        a.z <= p.maxZ &&
+        b.x >= p.minX &&
+        b.x <= p.maxX &&
+        b.z >= p.minZ &&
+        b.z <= p.maxZ
+      ) {
+        allInsideSamePlat = true;
+      }
+    }
+  }
+  if (!anyRamp && !anyPlat) return true;
+  if (!anyRamp && allInsideSamePlat) return true;
+
+  const dist = ceilDist(a, b);
   // Fine integer sampling (~150mm steps) ensures no thin cliff or ramp edge is skipped
   const steps = Math.max(2, ceilDiv(dist, 150));
   const dx = b.x - a.x;
   const dz = b.z - a.z;
 
-  let prevElev = getGroundElevationAt(a, platforms, ramps);
+  let prevElev = getGroundElevationAtXY(a.x, a.z, platforms, ramps);
   for (let i = 1; i <= steps; i++) {
     const px = a.x + roundDiv(dx * i, steps);
     const pz = a.z + roundDiv(dz * i, steps);
-    const curElev = getGroundElevationAt({ x: px, z: pz }, platforms, ramps);
-    if (Math.abs(curElev - prevElev) > maxStepHeightMm) {
+    const curElev = getGroundElevationAtXY(px, pz, platforms, ramps);
+    const diff = curElev - prevElev;
+    if (diff > maxStepHeightMm || diff < -maxStepHeightMm) {
       return false;
     }
     prevElev = curElev;
   }
   return true;
+}
+
+/**
+ * Exact bit-identical fast path for computeSegmentTraversalCost using pre-extracted slow/boost zones.
+ */
+export function computeSegmentTraversalCostFast(
+  a: Vec2,
+  b: Vec2,
+  len: number,
+  modZones: ReadonlyArray<PreparedModZone>
+): number {
+  if (len === 0 || modZones.length === 0) return len;
+
+  const samples = Math.max(1, Math.min(16, ceilDiv(len, 500)));
+  const segLen = ceilDiv(len, samples);
+
+  const segMinX = a.x < b.x ? a.x : b.x;
+  const segMaxX = a.x > b.x ? a.x : b.x;
+  const segMinZ = a.z < b.z ? a.z : b.z;
+  const segMaxZ = a.z > b.z ? a.z : b.z;
+
+  // Check if any slow/boost zone AABB overlaps the segment AABB
+  let overlapCount = 0;
+  let singleZone: PreparedModZone | null = null;
+  for (let i = 0; i < modZones.length; i++) {
+    const z = modZones[i];
+    if (segMaxX >= z.minX && segMinX <= z.maxX && segMaxZ >= z.minZ && segMinZ <= z.maxZ) {
+      overlapCount++;
+      singleZone = z;
+    }
+  }
+
+  // Exact O(1) fast path: when no slow/boost zone AABB overlaps, every sample has bps = 10000
+  // -> each iteration adds Math.max(1, roundDiv(segLen * 10000, 10000)) = Math.max(1, segLen) = segLen
+  if (overlapCount === 0) {
+    return samples * segLen;
+  }
+
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const den = 2 * samples;
+  let totalCost = 0;
+
+  if (overlapCount === 1 && singleZone !== null) {
+    const z = singleZone;
+    const zBps = clampInt(z.moveCostBps, 2000, 25000);
+    const modSegCost = Math.max(1, roundDiv(segLen * 10000, zBps));
+    for (let i = 0; i < samples; i++) {
+      const num = 2 * i + 1;
+      const px = a.x + roundDiv(dx * num, den);
+      const pz = a.z + roundDiv(dz * num, den);
+      let hit = false;
+      if (px >= z.minX && px <= z.maxX && pz >= z.minZ && pz <= z.maxZ) {
+        if (z.isCircle) {
+          const cdx = px - z.cx;
+          const cdz = pz - z.cz;
+          if (z.rSq >= 0 && Math.abs(cdx) <= 45_000_000 && Math.abs(cdz) <= 45_000_000) {
+            hit = cdx * cdx + cdz * cdz <= z.rSq;
+          } else {
+            const r = BigInt(z.radius);
+            hit = BigInt(cdx) * BigInt(cdx) + BigInt(cdz) * BigInt(cdz) <= r * r;
+          }
+        } else {
+          hit = true;
+        }
+      }
+      totalCost += hit ? modSegCost : segLen;
+    }
+    return totalCost;
+  }
+
+  // General case: 2+ overlapping slow/boost zones
+  for (let i = 0; i < samples; i++) {
+    const num = 2 * i + 1;
+    const px = a.x + roundDiv(dx * num, den);
+    const pz = a.z + roundDiv(dz * num, den);
+    let bps = 10000;
+    for (let j = 0; j < modZones.length; j++) {
+      const z = modZones[j];
+      if (px < z.minX || px > z.maxX || pz < z.minZ || pz > z.maxZ) continue;
+      if (z.isCircle) {
+        const cdx = px - z.cx;
+        const cdz = pz - z.cz;
+        if (z.rSq >= 0 && Math.abs(cdx) <= 45_000_000 && Math.abs(cdz) <= 45_000_000) {
+          if (cdx * cdx + cdz * cdz > z.rSq) continue;
+        } else {
+          const r = BigInt(z.radius);
+          if (BigInt(cdx) * BigInt(cdx) + BigInt(cdz) * BigInt(cdz) > r * r) continue;
+        }
+      }
+      bps = roundDiv(bps * z.moveCostBps, 10000);
+    }
+    bps = clampInt(bps, 2000, 25000);
+    totalCost += bps === 10000 ? segLen : Math.max(1, roundDiv(segLen * 10000, bps));
+  }
+  return totalCost;
 }
 
 /**
@@ -160,35 +359,11 @@ export function computeSegmentTraversalCost(
   b: Vec2,
   terrainZones: ReadonlyArray<TerrainZoneConfig>
 ): number {
-  const len = ceilSqrt(distSqBig(a, b));
+  const len = ceilDist(a, b);
   if (len === 0 || terrainZones.length === 0) return len;
-
-  let hasMod = false;
-  for (const z of terrainZones) {
-    if (z.kind === 'slow' || z.kind === 'boost') {
-      hasMod = true;
-      break;
-    }
-  }
-  if (!hasMod) return len;
-
-  const samples = Math.max(1, Math.min(16, ceilDiv(len, 500)));
-  const dx = b.x - a.x;
-  const dz = b.z - a.z;
-  let totalCost = 0;
-  const segLen = ceilDiv(len, samples);
-  for (let i = 0; i < samples; i++) {
-    // Sample midpoint of each sub-segment: (2*i + 1) / (2*samples)
-    const num = 2 * i + 1;
-    const den = 2 * samples;
-    const pt: Vec2 = {
-      x: a.x + roundDiv(dx * num, den),
-      z: a.z + roundDiv(dz * num, den),
-    };
-    const bps = getMovementCostBpsAt(pt, terrainZones);
-    totalCost += Math.max(1, roundDiv(segLen * 10000, bps));
-  }
-  return totalCost;
+  const modZones = prepareCostModZones(terrainZones);
+  if (modZones.length === 0) return len;
+  return computeSegmentTraversalCostFast(a, b, len, modZones);
 }
 
 /**

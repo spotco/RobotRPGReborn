@@ -322,7 +322,7 @@ export class DslController {
 
     // Check explicit until predicate immediately before the first step (§21.3)
     if (until) {
-      const obs0 = this.engine.observe();
+      const obs0 = this.engine.observe({ includePaths: false });
       if (evaluatePredicate(until, obs0, this.lastStepEvents, directGroundHeight, arcHeight)) {
         return {
           startTick,
@@ -335,6 +335,7 @@ export class DslController {
       }
     }
 
+    const needsObservePerTick = this.triggers.length > 0 || until !== null;
     let advanced = 0;
     for (let i = 0; i < ticks; i++) {
       const stepRes = this.engine.step();
@@ -342,7 +343,21 @@ export class DslController {
       this.lastStepEvents = stepRes.events;
       for (const e of stepRes.events) collected.push(e);
 
-      const obs = this.engine.observe();
+      if (!needsObservePerTick) {
+        if (stepRes.result !== 'running') {
+          return {
+            startTick,
+            endTick: stepRes.tick,
+            advancedTicks: advanced,
+            reason: 'terminal',
+            triggerIds: [],
+            events: collected,
+          };
+        }
+        continue;
+      }
+
+      const obs = this.engine.observe({ includePaths: false });
 
       // Update autopause trigger states & detect fired triggers
       const firedTriggerIds: number[] = [];

@@ -39,15 +39,62 @@ export function roundDivBig(a: bigint, b: bigint): bigint {
   return -((neg + b / 2n) / b);
 }
 
+const SAFE_INT_DIV_MAX = 4_503_599_627_370_495; // 2^52 - 1 (exact safe integer math)
+const SAFE_COORD_SQ_MAX = 45_000_000; // dx^2 + dz^2 <= 4.05e15 < SAFE_INT_DIV_MAX
+
 export function floorDiv(a: number, b: number): number {
+  if (
+    b > 0 &&
+    b <= SAFE_INT_DIV_MAX &&
+    a >= -SAFE_INT_DIV_MAX &&
+    a <= SAFE_INT_DIV_MAX &&
+    Number.isInteger(a) &&
+    Number.isInteger(b)
+  ) {
+    const rem = a % b;
+    const q = (a - rem) / b;
+    const res = rem < 0 ? q - 1 : q;
+    return res === 0 ? 0 : res;
+  }
   return toSafeInt(floorDivBig(BigInt(a), BigInt(b)));
 }
 
 export function ceilDiv(a: number, b: number): number {
+  if (
+    b > 0 &&
+    b <= SAFE_INT_DIV_MAX &&
+    a >= -SAFE_INT_DIV_MAX &&
+    a <= SAFE_INT_DIV_MAX &&
+    Number.isInteger(a) &&
+    Number.isInteger(b)
+  ) {
+    const rem = a % b;
+    const q = (a - rem) / b;
+    const res = rem > 0 ? q + 1 : q;
+    return res === 0 ? 0 : res;
+  }
   return toSafeInt(ceilDivBig(BigInt(a), BigInt(b)));
 }
 
 export function roundDiv(a: number, b: number): number {
+  if (
+    b > 0 &&
+    b <= SAFE_INT_DIV_MAX &&
+    a >= -SAFE_INT_DIV_MAX &&
+    a <= SAFE_INT_DIV_MAX &&
+    Number.isInteger(a) &&
+    Number.isInteger(b)
+  ) {
+    const half = (b - (b % 2)) / 2;
+    if (a >= 0) {
+      const num = a + half;
+      const q = (num - (num % b)) / b;
+      return q === 0 ? 0 : q;
+    }
+    const num = -a + half;
+    const q = (num - (num % b)) / b;
+    return q === 0 ? 0 : -q;
+  }
   return toSafeInt(roundDivBig(BigInt(a), BigInt(b)));
 }
 
@@ -135,11 +182,39 @@ export function roundDivSqrtBig(n: bigint, q: bigint): bigint {
 }
 
 export function isqrt(n: number | bigint): number {
+  if (typeof n === 'number' && n >= 0 && n <= SAFE_INT_DIV_MAX && Number.isInteger(n)) {
+    if (n < 2) return n === 0 ? 0 : 1;
+    let r = Math.floor(Math.sqrt(n));
+    while ((r + 1) * (r + 1) <= n) r++;
+    while (r * r > n) r--;
+    return r;
+  }
   return toSafeInt(isqrtBig(typeof n === 'bigint' ? n : BigInt(n)));
 }
 
 export function ceilSqrt(n: number | bigint): number {
+  if (typeof n === 'number' && n >= 0 && n <= SAFE_INT_DIV_MAX && Number.isInteger(n)) {
+    if (n < 2) return n === 0 ? 0 : 1;
+    let r = Math.floor(Math.sqrt(n));
+    while ((r + 1) * (r + 1) <= n) r++;
+    while (r * r > n) r--;
+    return r * r === n ? r : r + 1;
+  }
   return toSafeInt(ceilSqrtBig(typeof n === 'bigint' ? n : BigInt(n)));
+}
+
+export function ceilDist(a: Vec2, b: Vec2): number {
+  const dx = a.x - b.x;
+  const dz = a.z - b.z;
+  if (
+    dx >= -SAFE_COORD_SQ_MAX &&
+    dx <= SAFE_COORD_SQ_MAX &&
+    dz >= -SAFE_COORD_SQ_MAX &&
+    dz <= SAFE_COORD_SQ_MAX
+  ) {
+    return ceilSqrt(dx * dx + dz * dz);
+  }
+  return ceilSqrt(distSqBig(a, b));
 }
 
 export function dotBig(a: Vec2, b: Vec2): bigint {

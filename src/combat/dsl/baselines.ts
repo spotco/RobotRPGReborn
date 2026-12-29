@@ -275,7 +275,7 @@ export function runPolicyOnEngine(
           currentCommonTargetId !== null && aliveEnemies.some((e) => e.id === currentCommonTargetId);
 
         if (!targetStillAlive) {
-          const obs = engine.observe();
+          const obs = engine.observe({ includePaths: false });
           const obsEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive);
           const obsAllies = obs.units.filter((u) => u.team === 'ally' && u.alive);
           const kurumi = obsAllies.find((a) => a.id === 'ally_kurumi');
@@ -300,7 +300,7 @@ export function runPolicyOnEngine(
   // policy === 'spam'
   while (engine.getState().result === 'running') {
     if (engine.getState().tick % 5 === 0) {
-      const obs = engine.observe();
+      const obs = engine.observe({ includePaths: false });
       const allies = obs.units.filter((u) => u.team === 'ally' && u.alive);
       const enemies = obs.units.filter((u) => u.team === 'enemy' && u.alive);
 

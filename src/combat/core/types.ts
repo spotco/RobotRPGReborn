@@ -1306,6 +1306,10 @@ export interface CombatSession {
   };
 }
 
+export interface ObserveOptions {
+  includePaths?: boolean;
+}
+
 export interface CombatEngine {
   readonly tuning: Readonly<TuningConfig>;
   readonly scenario: Readonly<ScenarioConfig>;
@@ -1317,7 +1321,7 @@ export interface CombatEngine {
   step(): StepResult;
   advance(ticks: number): AdvanceResult;
 
-  observe(): Observation;
+  observe(options?: ObserveOptions): Observation;
   preview(command: CombatCommand): PreviewResult;
 
   exportReplay(): CombatReplay;

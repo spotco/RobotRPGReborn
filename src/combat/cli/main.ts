@@ -1210,30 +1210,19 @@ function main(): void {
             const eng = createCombat(res.tuning, res.scenario, simOpts);
             eng.advance(res.scenario.timeLimitTicks);
             rows.push(summarizeEngine('idle', vName, eng));
-          } else if (pol === 'rush') {
-            const rr = runBaselineRush(res.tuning, res.scenario, simOpts);
-            const pb = runAndVerifyReplay(rr.replay);
-            if (!pb.verification.ok || !pb.engine) {
+          } else if (pol === 'rush' || pol === 'spam') {
+            const eng = createCombat(res.tuning, res.scenario, simOpts);
+            runPolicyOnEngine(eng, pol, { skillsDisabled: opts.disableSkills });
+            const ver = verifyReplay(eng.exportReplay());
+            if (!ver.ok) {
               errOut(
-                pb.verification,
-                `Compare replay verification failed for rush (${vName}) at ${pb.verification.mismatchPath ?? ''}`,
+                ver,
+                `Compare replay verification failed for ${pol} (${vName}) at ${ver.mismatchPath ?? ''}`,
                 opts.json
               );
               process.exit(EXIT_REPLAY_MISMATCH);
             }
-            rows.push(summarizeEngine('rush', vName, pb.engine));
-          } else if (pol === 'spam') {
-            const rr = runBaselineSpam(res.tuning, res.scenario, simOpts);
-            const pb = runAndVerifyReplay(rr.replay);
-            if (!pb.verification.ok || !pb.engine) {
-              errOut(
-                pb.verification,
-                `Compare replay verification failed for spam (${vName}) at ${pb.verification.mismatchPath ?? ''}`,
-                opts.json
-              );
-              process.exit(EXIT_REPLAY_MISMATCH);
-            }
-            rows.push(summarizeEngine('spam', vName, pb.engine));
+            rows.push(summarizeEngine(pol, vName, eng));
           } else if (pol === 'team-auto') {
             const eng = createCombat(res.tuning, res.scenario, { ...simOpts, teamAutoMode: true });
             eng.advance(res.scenario.timeLimitTicks);

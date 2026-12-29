@@ -110,6 +110,7 @@ import {
   ObjectiveConfig,
   ObjectiveRuntimeState,
   Observation,
+  ObserveOptions,
   ObstacleState,
   PositionClass,
   PreviewImpact,
@@ -7779,7 +7780,8 @@ export class CombatSimulation implements CombatEngine {
     return [];
   }
 
-  observe(): Observation {
+  observe(options?: ObserveOptions): Observation {
+    const includePaths = options?.includePaths !== false;
     const T = this.state.tick;
     const minEventTick = Math.max(0, T - 9);
     const recentEvents = this.allEvents
@@ -7872,7 +7874,7 @@ export class CombatSimulation implements CombatEngine {
           Q: makeSkillObs('Q'),
           E: makeSkillObs('E'),
         },
-        currentPath: this.computeCurrentPathForObservation(u),
+        currentPath: includePaths ? this.computeCurrentPathForObservation(u) : [],
         attackableIds,
         threatenedBy,
         positionClasses: toPlainRecord(posMap),

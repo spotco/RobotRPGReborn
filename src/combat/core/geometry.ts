@@ -48,14 +48,28 @@ export function isPointInArena(pos: Vec2, arena: ArenaDims): boolean {
   return pos.x >= 0 && pos.x <= arena.width && pos.z >= 0 && pos.z <= arena.depth;
 }
 
+const SAFE_GEOM_COORD = 45_000_000;
+
 export function bodyPenetratesObstacle(pos: Vec2, radius: number, obs: ObstacleState): boolean {
   if (obs.destroyed) return false;
   const qx = clampInt(pos.x, obs.minX, obs.maxX);
   const qz = clampInt(pos.z, obs.minZ, obs.maxZ);
-  const dx = BigInt(pos.x - qx);
-  const dz = BigInt(pos.z - qz);
+  const dx = pos.x - qx;
+  const dz = pos.z - qz;
+  if (
+    dx >= -SAFE_GEOM_COORD &&
+    dx <= SAFE_GEOM_COORD &&
+    dz >= -SAFE_GEOM_COORD &&
+    dz <= SAFE_GEOM_COORD &&
+    radius >= -SAFE_GEOM_COORD &&
+    radius <= SAFE_GEOM_COORD
+  ) {
+    return dx * dx + dz * dz < radius * radius;
+  }
+  const bdx = BigInt(dx);
+  const bdz = BigInt(dz);
   const r = BigInt(radius);
-  return dx * dx + dz * dz < r * r;
+  return bdx * bdx + bdz * bdz < r * r;
 }
 
 export function pointInObstacleXZ(pos: Vec2, obs: ObstacleState): boolean {
@@ -67,10 +81,22 @@ export function circleIntersectsObstacleXZ(center: Vec2, radius: number, obs: Ob
   if (obs.destroyed) return false;
   const qx = clampInt(center.x, obs.minX, obs.maxX);
   const qz = clampInt(center.z, obs.minZ, obs.maxZ);
-  const dx = BigInt(center.x - qx);
-  const dz = BigInt(center.z - qz);
+  const dx = center.x - qx;
+  const dz = center.z - qz;
+  if (
+    dx >= -SAFE_GEOM_COORD &&
+    dx <= SAFE_GEOM_COORD &&
+    dz >= -SAFE_GEOM_COORD &&
+    dz <= SAFE_GEOM_COORD &&
+    radius >= -SAFE_GEOM_COORD &&
+    radius <= SAFE_GEOM_COORD
+  ) {
+    return dx * dx + dz * dz <= radius * radius;
+  }
+  const bdx = BigInt(dx);
+  const bdz = BigInt(dz);
   const r = BigInt(radius);
-  return dx * dx + dz * dz <= r * r;
+  return bdx * bdx + bdz * bdz <= r * r;
 }
 
 export function classifyPosition(
@@ -897,6 +923,56 @@ export function segmentIntersectsRectXZ(
 ): boolean {
   if ((a.x < minX && b.x < minX) || (a.x > maxX && b.x > maxX)) return false;
   if ((a.z < minZ && b.z < minZ) || (a.z > maxZ && b.z > maxZ)) return false;
+
+  const dx = b.x - a.x;
+  const dz = b.z - a.z;
+  const adx = dx < 0 ? -dx : dx;
+  const adz = dz < 0 ? -dz : dz;
+  if (
+    adx <= 60_000_000 &&
+    adz <= 60_000_000 &&
+    Math.abs(minX - a.x) <= 60_000_000 &&
+    Math.abs(maxX - a.x) <= 60_000_000 &&
+    Math.abs(minZ - a.z) <= 60_000_000 &&
+    Math.abs(maxZ - a.z) <= 60_000_000
+  ) {
+    let tMinNum = 0;
+    let tMinDen = 1;
+    let tMaxNum = 1;
+    let tMaxDen = 1;
+    if (dx === 0) {
+      if (a.x < minX || a.x > maxX) return false;
+    } else {
+      const n1 = dx > 0 ? minX - a.x : a.x - maxX;
+      const n2 = dx > 0 ? maxX - a.x : a.x - minX;
+      if (n1 * tMinDen > tMinNum * adx) {
+        tMinNum = n1;
+        tMinDen = adx;
+      }
+      if (n2 * tMaxDen < tMaxNum * adx) {
+        tMaxNum = n2;
+        tMaxDen = adx;
+      }
+      if (tMinNum * tMaxDen > tMaxNum * tMinDen) return false;
+    }
+    if (dz === 0) {
+      if (a.z < minZ || a.z > maxZ) return false;
+    } else {
+      const n1 = dz > 0 ? minZ - a.z : a.z - maxZ;
+      const n2 = dz > 0 ? maxZ - a.z : a.z - minZ;
+      if (n1 * tMinDen > tMinNum * adz) {
+        tMinNum = n1;
+        tMinDen = adz;
+      }
+      if (n2 * tMaxDen < tMaxNum * adz) {
+        tMaxNum = n2;
+        tMaxDen = adz;
+      }
+      if (tMinNum * tMaxDen > tMaxNum * tMinDen) return false;
+    }
+    return true;
+  }
+
   return segmentIntersectsAABB3DBig(
     BigInt(a.x),
     0n,
@@ -934,25 +1010,26 @@ export interface TrajectoryEvidence {
  * Exact swept point-to-segment squared distance test:
  * returns true if minDist(C, seg(A, B)) < radius (strict) or <= radius (inclusive).
  */
-export function pointCloserThanSegment(
+export function pointCloserThanSegmentXY(
   a: Vec2,
   b: Vec2,
-  c: Vec2,
+  cx: number,
+  cz: number,
   radius: number,
   inclusive: boolean
 ): boolean {
   // Exact bounding-box reject (zero BigInt allocations when clearly outside)
   const minX = a.x < b.x ? a.x : b.x;
   const maxX = a.x > b.x ? a.x : b.x;
-  if (c.x < minX - radius || c.x > maxX + radius) return false;
+  if (cx < minX - radius || cx > maxX + radius) return false;
   const minZ = a.z < b.z ? a.z : b.z;
   const maxZ = a.z > b.z ? a.z : b.z;
-  if (c.z < minZ - radius || c.z > maxZ + radius) return false;
+  if (cz < minZ - radius || cz > maxZ + radius) return false;
 
   const dx = b.x - a.x;
   const dz = b.z - a.z;
-  const vx = c.x - a.x;
-  const vz = c.z - a.z;
+  const vx = cx - a.x;
+  const vz = cz - a.z;
   const q = dx * dx + dz * dz;
   const r2 = radius * radius;
 
@@ -966,15 +1043,36 @@ export function pointCloserThanSegment(
     return inclusive ? d2 <= r2 : d2 < r2;
   }
   if (p >= q) {
-    const ex = c.x - b.x;
-    const ez = c.z - b.z;
+    const ex = cx - b.x;
+    const ez = cz - b.z;
     const d2 = ex * ex + ez * ez;
     return inclusive ? d2 <= r2 : d2 < r2;
+  }
+  // Safe exact integer fast-path when cr^2 and r2*q are guaranteed < MAX_SAFE_INTEGER
+  const adx = dx < 0 ? -dx : dx;
+  const adz = dz < 0 ? -dz : dz;
+  const avx = vx < 0 ? -vx : vx;
+  const avz = vz < 0 ? -vz : vz;
+  if (adx <= 4000 && adz <= 4000 && avx <= 4000 && avz <= 4000 && radius <= 4000) {
+    const cr = dx * vz - dz * vx;
+    const lhs = cr * cr;
+    const rhs = r2 * q;
+    return inclusive ? lhs <= rhs : lhs < rhs;
   }
   const cr = BigInt(dx) * BigInt(vz) - BigInt(dz) * BigInt(vx);
   const lhs = cr * cr;
   const rhs = BigInt(r2) * BigInt(q);
   return inclusive ? lhs <= rhs : lhs < rhs;
+}
+
+export function pointCloserThanSegment(
+  a: Vec2,
+  b: Vec2,
+  c: Vec2,
+  radius: number,
+  inclusive: boolean
+): boolean {
+  return pointCloserThanSegmentXY(a, b, c.x, c.z, radius, inclusive);
 }
 
 /**
@@ -1081,11 +1179,11 @@ export function sweptSegmentPenetratesObstacle(
   // Check both endpoints against rectangle
   if (bodyPenetratesObstacle(a, radius, obs)) return true;
   if (bodyPenetratesObstacle(b, radius, obs)) return true;
-  // Check all 4 rectangle corners against movement segment
-  if (pointCloserThanSegment(a, b, { x: obs.minX, z: obs.minZ }, radius, false)) return true;
-  if (pointCloserThanSegment(a, b, { x: obs.maxX, z: obs.minZ }, radius, false)) return true;
-  if (pointCloserThanSegment(a, b, { x: obs.maxX, z: obs.maxZ }, radius, false)) return true;
-  if (pointCloserThanSegment(a, b, { x: obs.minX, z: obs.maxZ }, radius, false)) return true;
+  // Check all 4 rectangle corners against movement segment (zero object allocations)
+  if (pointCloserThanSegmentXY(a, b, obs.minX, obs.minZ, radius, false)) return true;
+  if (pointCloserThanSegmentXY(a, b, obs.maxX, obs.minZ, radius, false)) return true;
+  if (pointCloserThanSegmentXY(a, b, obs.maxX, obs.maxZ, radius, false)) return true;
+  if (pointCloserThanSegmentXY(a, b, obs.minX, obs.maxZ, radius, false)) return true;
   return false;
 }
 
@@ -1106,10 +1204,10 @@ export function capsuleIntersectsObstacleXZ(
   if (segmentIntersectsRectXZ(a, b, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) return true;
   if (circleIntersectsObstacleXZ(a, radius, obs)) return true;
   if (circleIntersectsObstacleXZ(b, radius, obs)) return true;
-  if (pointCloserThanSegment(a, b, { x: obs.minX, z: obs.minZ }, radius, true)) return true;
-  if (pointCloserThanSegment(a, b, { x: obs.maxX, z: obs.minZ }, radius, true)) return true;
-  if (pointCloserThanSegment(a, b, { x: obs.maxX, z: obs.maxZ }, radius, true)) return true;
-  if (pointCloserThanSegment(a, b, { x: obs.minX, z: obs.maxZ }, radius, true)) return true;
+  if (pointCloserThanSegmentXY(a, b, obs.minX, obs.minZ, radius, true)) return true;
+  if (pointCloserThanSegmentXY(a, b, obs.maxX, obs.minZ, radius, true)) return true;
+  if (pointCloserThanSegmentXY(a, b, obs.maxX, obs.maxZ, radius, true)) return true;
+  if (pointCloserThanSegmentXY(a, b, obs.minX, obs.maxZ, radius, true)) return true;
   return false;
 }
 
@@ -1155,8 +1253,21 @@ export function isPositionLegal(
 ): boolean {
   if (!isPositionStaticLegal(pos, radius, arena, obstacles)) return false;
   for (const other of solidBodies) {
-    const r = BigInt(radius + other.radius);
-    if (distSqBig(pos, other) < r * r) return false;
+    const dx = pos.x - other.x;
+    const dz = pos.z - other.z;
+    const sumR = radius + other.radius;
+    if (
+      dx >= -SAFE_GEOM_COORD &&
+      dx <= SAFE_GEOM_COORD &&
+      dz >= -SAFE_GEOM_COORD &&
+      dz <= SAFE_GEOM_COORD &&
+      sumR <= SAFE_GEOM_COORD
+    ) {
+      if (dx * dx + dz * dz < sumR * sumR) return false;
+    } else {
+      const r = BigInt(sumR);
+      if (distSqBig(pos, other) < r * r) return false;
+    }
   }
   return true;
 }
