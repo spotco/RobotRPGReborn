@@ -1,6 +1,10 @@
+export type SchemaVersion = 5 | 6;
+
+export type RulesetId = 'tactical-v5' | 'tactical-lab-v6';
+
 export type Team = 'ally' | 'enemy';
 
-export type Role =
+export type CanonicalRole =
   | 'attacker'
   | 'defender'
   | 'ranged'
@@ -8,6 +12,8 @@ export type Role =
   | 'sentinel'
   | 'mortar'
   | 'hound';
+
+export type Role = string;
 
 export type Slot = 'Q' | 'E';
 
@@ -27,11 +33,27 @@ export type SkillKind =
   | 'heal'
   | 'vulnerability'
   | 'cone'
-  | 'selfArea';
+  | 'selfArea'
+  | 'shield'
+  | 'buff'
+  | 'debuff'
+  | 'pull'
+  | 'line'
+  | 'placeHazard'
+  | 'cleanse'
+  | 'areaHeal';
 
 export type ActionPhase = 'cast' | 'channel' | 'recover';
 
-export type StatusId = 'broken' | 'vulnerable';
+export type StatusId =
+  | 'broken'
+  | 'vulnerable'
+  | 'haste'
+  | 'fortify'
+  | 'empower'
+  | 'slow'
+  | 'weaken'
+  | 'marked';
 
 export type PositionClass = 'front' | 'flank' | 'rear';
 
@@ -84,7 +106,8 @@ export type DeliveryConfig =
     }
   | { type: 'arc'; speedMmPerTick: number }
   | { type: 'dash' }
-  | { type: 'aegis' };
+  | { type: 'aegis' }
+  | { type: 'instant' };
 
 export type ContactKind = 'unit' | 'obstacle' | 'shield' | 'ground' | 'boundary' | 'range';
 
@@ -105,6 +128,7 @@ export interface ProjectileState extends DeliveryOrigin {
   filter: DeliveryFilter;
   start: Vec3;
   aim: Vec2;
+  aimY?: number;
   prevPos: Vec3;
   pos: Vec3;
   radius: number;
@@ -119,7 +143,7 @@ export interface ProjectileState extends DeliveryOrigin {
 
 export interface ActiveZoneState extends DeliveryOrigin {
   id: number;
-  footprint: Extract<Footprint, { kind: 'cone' | 'circle' }>;
+  footprint: Extract<Footprint, { kind: 'cone' | 'circle' | 'capsule' }>;
   activeTick: number;
   endTick: number;
   remainingTicks: number;
@@ -190,7 +214,8 @@ export type TacticPositionMode =
   | 'flank_sides'
   | 'ranged_line'
   | 'follow_frontline'
-  | 'hold_ground';
+  | 'hold_ground'
+  | 'objective';
 
 export interface TacticProfile {
   displayName: string;
@@ -208,12 +233,50 @@ export interface TacticProfile {
   dodgeTelegraphs: boolean;
 }
 
+export interface UnitVisualConfig {
+  model?: string;
+  portrait?: string;
+  accentColor?: string;
+  roleIcon?: string;
+}
+
+export type EnemyAiBehavior =
+  | 'melee_bruiser'
+  | 'flanker'
+  | 'ranged_sniper'
+  | 'artillery'
+  | 'warden'
+  | 'objective_hunter'
+  | 'boss'
+  | 'sentinel'
+  | 'mortar'
+  | 'hound';
+
+export type EnemyAggroMode =
+  | 'threat'
+  | 'nearest'
+  | 'lowest_hp'
+  | 'backline'
+  | 'vip_target';
+
+export interface UnitAiProfile {
+  behavior: EnemyAiBehavior;
+  aggroMode?: EnemyAggroMode;
+  preferredRangeMm?: number;
+  kiteGapMm?: number;
+  targetUnitId?: string;
+  targetZoneId?: string;
+  skillPriority?: Slot[];
+}
+
 export interface UnitConfig {
   displayName: string;
   frame: string;
   team: Team;
   role: Role;
   defaultTactic?: string;
+  visual?: UnitVisualConfig;
+  aiProfile?: UnitAiProfile;
   maxHp: number;
   maxEnergy: number;
   maxBreak: number;
@@ -285,9 +348,22 @@ export interface SkillConfig {
   blockReduceECooldownTicks?: number;
   maxAegisCharges?: number;
 
-  coneDegrees?: 90 | 120;
+  coneDegrees?: 90 | 120 | 150;
   effectRange?: number;
   minVictims?: number;
+
+  // v6 composable skill primitive fields
+  shieldAmount?: number;
+  statusId?: StatusId;
+  pullMm?: number;
+  lineWidthMm?: number;
+  pierceCover?: boolean;
+  pierceUnits?: boolean;
+  telegraphTicks?: number;
+  statusDurationTicks?: number;
+  statusMagnitudeBps?: number;
+  affectsTeams?: 'enemy' | 'ally' | 'all';
+  breakCleanse?: number;
 
   delivery: DeliveryConfig;
 }
@@ -323,15 +399,172 @@ export interface TuningConstants {
   relentlessAdvanceTicks: number;
   relentlessAdvanceSpeedBps: number;
   relentlessAdvanceKbBps: number;
+  // v6 optional terrain & elevation combat constants
+  maxStepHeightMm?: number;
+  highGroundThresholdMm?: number;
+  highGroundDamageBps?: number;
+  highGroundRangeBonusMm?: number;
 }
 
 export interface TuningConfig {
-  schemaVersion: 5;
-  ruleset: 'tactical-v5';
+  schemaVersion: SchemaVersion;
+  ruleset: RulesetId;
   constants: TuningConstants;
   tactics: Record<string, TacticProfile>;
   units: Record<string, UnitConfig>;
   skills: Record<string, SkillConfig>;
+}
+
+export interface PlatformConfig {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  elevationMm: number;
+  label?: string;
+}
+
+export interface RampConfig {
+  id: string;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  fromElevationMm: number;
+  toElevationMm: number;
+  axis: 'x' | 'z';
+  ascendingDir: 1 | -1;
+  label?: string;
+}
+
+export type TerrainZoneKind = 'slow' | 'boost' | 'hazard' | 'capture';
+export type TerrainZoneShape = 'rect' | 'circle';
+
+export interface TerrainZoneConfig {
+  id: string;
+  kind: TerrainZoneKind;
+  shape: TerrainZoneShape;
+  minX?: number;
+  maxX?: number;
+  minZ?: number;
+  maxZ?: number;
+  x?: number;
+  z?: number;
+  radius?: number;
+  moveCostBps?: number;
+  damagePerPulse?: number;
+  breakPerPulse?: number;
+  pulseIntervalTicks?: number;
+  initialDelayTicks?: number;
+  activeDurationTicks?: number;
+  inactiveDurationTicks?: number;
+  telegraphTicks?: number;
+  affectsTeams?: 'all' | 'ally' | 'enemy';
+  statusId?: StatusId;
+  statusDurationTicks?: number;
+  statusMagnitudeBps?: number;
+  knockbackMm?: number;
+  label?: string;
+}
+
+export interface TerrainZoneState extends TerrainZoneConfig {
+  phase: 'idle' | 'telegraph' | 'active' | 'cooldown';
+  phaseStartedTick: number;
+  nextPulseTick: number | null;
+  phaseEndsTick: number | null;
+  captureProgressTicks: number;
+  breachProgressTicks: number;
+  owner: 'none' | 'ally' | 'enemy' | 'contested';
+}
+
+export interface DynamicHazardState {
+  id: number;
+  actorId: string;
+  team: Team;
+  skillId: string;
+  displayName: string;
+  center: Vec2;
+  radius: number;
+  createdTick: number;
+  activeTick: number;
+  expireTick: number;
+  pulseIntervalTicks: number;
+  nextPulseTick: number;
+  damage: number;
+  break: number;
+  affectsTeams: 'enemy' | 'ally' | 'all';
+  statusId: StatusId | null;
+  statusDurationTicks: number;
+  statusMagnitudeBps: number;
+  knockbackMm: number;
+}
+
+export type ObjectiveConfig =
+  | { kind: 'eliminateAll'; minimumSurvivingAllies: number; requireClearWaves?: boolean }
+  | { kind: 'defeatTargets'; targetIds: string[]; minimumSurvivingAllies: number }
+  | {
+      kind: 'captureZone';
+      zoneIds: string[];
+      holdTicks: number;
+      requireUncontested?: boolean;
+      minimumSurvivingAllies: number;
+    }
+  | {
+      kind: 'defendTarget';
+      targetUnitId?: string;
+      zoneId?: string;
+      surviveTicks: number;
+      breachTicks?: number;
+      requireClearWaves?: boolean;
+      minimumSurvivingAllies: number;
+    }
+  | { kind: 'survive'; surviveTicks: number; minimumSurvivingAllies: number }
+  | { kind: 'destroyObstacles'; obstacleIds: string[]; minimumSurvivingAllies: number }
+  | { kind: 'compound'; mode: 'all' | 'any'; subObjectives: ObjectiveConfig[]; minimumSurvivingAllies: number };
+
+export interface ObjectiveRuntimeState {
+  kind: ObjectiveConfig['kind'];
+  summary: string;
+  progressPct: number;
+  completed: boolean;
+  failed: boolean;
+  surviveTicksElapsed: number;
+  surviveTicksTarget: number;
+  zoneProgressTicks: Record<string, number>;
+  zoneTargetTicks: number;
+  zoneBreachTicks: Record<string, number>;
+  remainingTargetIds: string[];
+  remainingObstacleIds: string[];
+  wavesSpawned: number;
+  wavesTotal: number;
+  subObjectives?: ObjectiveRuntimeState[];
+}
+
+export type WaveTriggerConfig =
+  | { kind: 'tick'; atTick: number }
+  | { kind: 'enemies_remaining'; count: number }
+  | { kind: 'unit_dead'; unitId: string }
+  | { kind: 'unit_hp_pct'; unitId: string; maxBps: number }
+  | { kind: 'zone_entered'; zoneId: string; team: Team }
+  | { kind: 'obstacle_destroyed'; obstacleId: string }
+  | { kind: 'objective_progress'; minPct: number };
+
+export interface WaveConfig {
+  id: string;
+  label?: string;
+  trigger: WaveTriggerConfig;
+  telegraphTicks?: number;
+  spawns: SpawnConfig[];
+}
+
+export interface WaveRuntimeState {
+  id: string;
+  label: string;
+  status: 'pending' | 'telegraphing' | 'spawned';
+  triggeredTick: number | null;
+  spawnTick: number | null;
+  spawnPoints: Array<{ id: string; unit: string; x: number; z: number }>;
 }
 
 export interface ObstacleConfig {
@@ -359,8 +592,8 @@ export interface SpawnConfig {
 }
 
 export interface ScenarioConfig {
-  schemaVersion: 5;
-  ruleset: 'tactical-v5';
+  schemaVersion: SchemaVersion;
+  ruleset: RulesetId;
   id: string;
   displayName: string;
   arena: {
@@ -368,14 +601,16 @@ export interface ScenarioConfig {
     depth: number;
   };
   timeLimitTicks: number;
-  objective: {
-    kind: 'eliminateAll';
-    minimumSurvivingAllies: number;
-  };
+  objective: ObjectiveConfig;
   allies: SpawnConfig[];
   enemies: SpawnConfig[];
   obstacles: ObstacleConfig[];
   anchors: Record<string, Vec2>;
+  // v6 optional greybox terrain & waves
+  platforms?: PlatformConfig[];
+  ramps?: RampConfig[];
+  terrainZones?: TerrainZoneConfig[];
+  waves?: WaveConfig[];
 }
 
 export interface ValidationIssue {
@@ -535,6 +770,11 @@ export interface UnitState {
 
   threat: Record<string, number>;
   queue: CombatCommand[];
+
+  // v6-only optional fields (strictly omitted / undefined on v5)
+  shieldHp?: number;
+  shieldUntilTick?: number;
+  elevationMm?: number;
 }
 
 export interface ObstacleState extends ObstacleConfig {
@@ -571,6 +811,10 @@ export interface UnitMetrics {
 
   energySpent: number;
   deaths: number;
+
+  // v6-only optional metrics (strictly omitted on v5)
+  shieldAbsorbed?: number;
+  hazardHitsTaken?: number;
 }
 
 export interface CombatMetrics {
@@ -579,6 +823,10 @@ export interface CombatMetrics {
   manualMovementCommands: number;
   manualSkillCommands: number;
   obstaclesDestroyed: number;
+
+  // v6-only optional metrics (strictly omitted on v5)
+  hazardHits?: number;
+  wavesSpawned?: number;
 }
 
 export interface CombatState extends DeliveryState {
@@ -595,6 +843,13 @@ export interface CombatState extends DeliveryState {
 
   options: SimulationOptions;
   metrics: CombatMetrics;
+
+  // v6-only optional runtime fields (strictly omitted on v5)
+  terrainZones?: TerrainZoneState[];
+  dynamicHazards?: DynamicHazardState[];
+  nextDynamicHazardId?: number;
+  waves?: WaveRuntimeState[];
+  objectiveState?: ObjectiveRuntimeState;
 }
 
 export type TargetingKind =
@@ -628,7 +883,11 @@ export type VisualKind =
   | 'break_flash'
   | 'death_burst'
   | 'taunt_ring'
-  | 'interrupt_flash';
+  | 'interrupt_flash'
+  | 'shield_flash'
+  | 'buff_pulse'
+  | 'hazard_pulse'
+  | 'wave_spawn';
 
 export type CombatEventType =
   | 'command'
@@ -676,7 +935,20 @@ export type CombatEventType =
   | 'obstacle_damage'
   | 'obstacle_destroyed'
   | 'death'
-  | 'battle_end';
+  | 'battle_end'
+  | 'shield_applied'
+  | 'shield_absorbed'
+  | 'shield_expired'
+  | 'pull'
+  | 'cleanse'
+  | 'hazard_telegraph'
+  | 'hazard_pulse'
+  | 'hazard_hit'
+  | 'dynamic_hazard_spawn'
+  | 'dynamic_hazard_expire'
+  | 'wave_telegraph'
+  | 'wave_spawn'
+  | 'objective_progress';
 
 export interface CombatEvent {
   id: number;
@@ -769,6 +1041,8 @@ export interface SkillObservation {
 export interface UnitObservation extends UnitState {
   displayName: string;
   frame: string;
+  visual?: UnitVisualConfig;
+  aiProfile?: UnitAiProfile;
   auto: AutoAttackConfig;
   autoHeal: AutoHealConfig | null;
 
@@ -782,8 +1056,8 @@ export interface UnitObservation extends UnitState {
 }
 
 export interface Observation extends DeliveryState {
-  schemaVersion: 5;
-  ruleset: 'tactical-v5';
+  schemaVersion: SchemaVersion;
+  ruleset: RulesetId;
   teamAutoMode: boolean;
 
   scenarioId: string;
@@ -811,6 +1085,14 @@ export interface Observation extends DeliveryState {
 
   metrics: CombatMetrics;
   options: SimulationOptions;
+
+  // v6-only optional fields (strictly omitted on v5)
+  platforms?: PlatformConfig[];
+  ramps?: RampConfig[];
+  terrainZones?: TerrainZoneState[];
+  dynamicHazards?: DynamicHazardState[];
+  waves?: WaveRuntimeState[];
+  objectiveState?: ObjectiveRuntimeState;
 }
 
 export interface CommandResult {
@@ -928,8 +1210,8 @@ export interface ReplayCommand {
 }
 
 export interface CombatReplay {
-  schemaVersion: 5;
-  ruleset: 'tactical-v5';
+  schemaVersion: SchemaVersion;
+  ruleset: RulesetId;
   replayVersion: 2;
 
   tuning: TuningConfig;
@@ -988,7 +1270,7 @@ export interface BaselineReport {
 }
 
 export interface CombatSession {
-  version: 5;
+  version: SchemaVersion;
   replay: CombatReplay;
   controller: {
     selectedActorId: string;

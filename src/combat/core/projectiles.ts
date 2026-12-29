@@ -3,6 +3,7 @@ import {
   boxOverlaps120DegSector,
   boxOverlaps150DegSector,
   boxOverlaps90DegSector,
+  capsuleIntersectsObstacleXZ,
   circleIntersectsObstacleXZ,
   classifyPosition,
   compareRadical,
@@ -14,6 +15,7 @@ import {
   isInCircleEffect,
   makeRadical,
   makeRational,
+  pointCloserThanSegment,
   roundInterpolatedCoord,
   segmentEntersRectStrictInteriorXZ,
   segmentIntersectsAABB3D,
@@ -87,9 +89,10 @@ export function computeDirectFlightParams(
   actorRadius: number,
   range: number,
   speedMmPerTick: number,
-  directGroundHeight: number
+  directGroundHeight: number,
+  elevationMm = 0
 ): { start: Vec3; maxDistance: number; flightTicks: number } {
-  const start: Vec3 = { x: startXZ.x, y: directGroundHeight, z: startXZ.z };
+  const start: Vec3 = { x: startXZ.x, y: elevationMm + directGroundHeight, z: startXZ.z };
   if (aim.x === startXZ.x && aim.z === startXZ.z) {
     return { start, maxDistance: 0, flightTicks: 1 };
   }
@@ -103,7 +106,8 @@ export function sampleDirectPosition(
   aim: Vec2,
   speedMmPerTick: number,
   maxDistance: number,
-  k: number
+  k: number,
+  aimY?: number
 ): Vec3 {
   if (k <= 0) return { x: start.x, y: start.y, z: start.z };
   const dx = BigInt(aim.x - start.x);
@@ -116,7 +120,12 @@ export function sampleDirectPosition(
   const s = BigInt(Math.min(maxDistance, k * speedMmPerTick));
   const x = start.x + toSafeInt(roundDivSqrtBig(dx * s, d2));
   const z = start.z + toSafeInt(roundDivSqrtBig(dz * s, d2));
-  return { x, y: start.y, z };
+  let y = start.y;
+  if (aimY !== undefined && aimY !== start.y) {
+    const dy = BigInt(aimY - start.y);
+    y = start.y + toSafeInt(roundDivSqrtBig(dy * s, d2));
+  }
+  return { x, y, z };
 }
 
 export function computeArcFlightParams(
@@ -156,12 +165,12 @@ export function sampleArcPosition(
 }
 
 export function sampleProjectilePosition(
-  proj: Pick<ProjectileState, 'type' | 'start' | 'aim' | 'speedMmPerTick' | 'maxDistance' | 'flightTicks'>,
+  proj: Pick<ProjectileState, 'type' | 'start' | 'aim' | 'aimY' | 'speedMmPerTick' | 'maxDistance' | 'flightTicks'>,
   arcHeight: number,
   k: number
 ): Vec3 {
   if (proj.type === 'direct') {
-    return sampleDirectPosition(proj.start, proj.aim, proj.speedMmPerTick, proj.maxDistance, k);
+    return sampleDirectPosition(proj.start, proj.aim, proj.speedMmPerTick, proj.maxDistance, k, proj.aimY);
   }
   return sampleArcPosition(proj.start, proj.aim, arcHeight, proj.flightTicks, k);
 }
@@ -243,11 +252,12 @@ function cylinderEntryTime(
   centerX: number,
   centerZ: number,
   cylRadius: number,
-  cylHeight: number
+  cylHeight: number,
+  baseY = 0
 ): ExactRadical | null {
   const r = projRadius;
-  const yMinBound = -r;
-  const yMaxBound = cylHeight + r;
+  const yMinBound = baseY - r;
+  const yMaxBound = baseY + cylHeight + r;
   if ((a.y < yMinBound && b.y < yMinBound) || (a.y > yMaxBound && b.y > yMaxBound)) {
     return null;
   }
@@ -302,7 +312,16 @@ function unitCylinderEntryTime(
   projRadius: number,
   unit: UnitState
 ): ExactRadical | null {
-  return cylinderEntryTime(a, b, projRadius, unit.body.x, unit.body.z, unit.body.radius, unit.body.height);
+  return cylinderEntryTime(
+    a,
+    b,
+    projRadius,
+    unit.body.x,
+    unit.body.z,
+    unit.body.radius,
+    unit.body.height,
+    unit.elevationMm ?? 0
+  );
 }
 
 function arenaBoundaryExitTime(a: Vec3, b: Vec3, arena: ArenaDims): ExactRadical | null {
@@ -699,22 +718,34 @@ export function hasGroundLOSToBox(
  * §5.2 Collect newly affected units & destructible obstacles for one active zone sweep.
  */
 export function collectZoneSweepRecipients(
-  footprint: Extract<Footprint, { kind: 'cone' | 'circle' }>,
+  footprint: Extract<Footprint, { kind: 'cone' | 'circle' | 'capsule' }>,
   shooterTeam: Team,
   canDamageObstacles: boolean,
   existingHitIds: ReadonlyArray<string>,
   units: ReadonlyArray<UnitState>,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  options?: { targetTeam?: 'enemy' | 'ally' | 'all'; ignoreLOS?: boolean }
 ): { units: UnitState[]; obstacles: ObstacleState[] } {
-  const origin: Vec2 = footprint.kind === 'cone' ? footprint.origin : footprint.center;
+  const targetTeam = options?.targetTeam ?? 'enemy';
+  const ignoreLOS = Boolean(options?.ignoreLOS);
+  const origin: Vec2 =
+    footprint.kind === 'cone'
+      ? footprint.origin
+      : footprint.kind === 'capsule'
+        ? footprint.from
+        : footprint.center;
   const fullRadius =
     footprint.kind === 'cone'
       ? footprint.originRadius + footprint.range
-      : footprint.originRadius + footprint.radius;
+      : footprint.kind === 'capsule'
+        ? footprint.radius
+        : footprint.originRadius + footprint.radius;
 
   const hitUnits: UnitState[] = [];
   for (const u of units) {
-    if (!u.alive || u.team === shooterTeam) continue;
+    if (!u.alive) continue;
+    if (targetTeam === 'enemy' && u.team === shooterTeam) continue;
+    if (targetTeam === 'ally' && u.team !== shooterTeam) continue;
     if (existingHitIds.includes(`u:${u.id}`)) continue;
     const overlaps =
       footprint.kind === 'cone'
@@ -723,9 +754,11 @@ export function collectZoneSweepRecipients(
           : footprint.degrees === 120
             ? diskOverlaps120DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
             : diskOverlaps90DegSector(origin, footprint.heading, fullRadius, u.body, u.body.radius)
-        : isInCircleEffect(origin, fullRadius, u.body);
+        : footprint.kind === 'capsule'
+          ? pointCloserThanSegment(footprint.from, footprint.to, u.body, footprint.radius + u.body.radius, true)
+          : isInCircleEffect(origin, fullRadius, u.body);
     if (!overlaps) continue;
-    if (!hasGroundLOS(origin, u.body, obstacles)) continue;
+    if (!ignoreLOS && !hasGroundLOS(origin, u.body, obstacles)) continue;
     hitUnits.push(u);
   }
 
@@ -741,9 +774,11 @@ export function collectZoneSweepRecipients(
             : footprint.degrees === 120
               ? boxOverlaps120DegSector(origin, footprint.heading, fullRadius, obs)
               : boxOverlaps90DegSector(origin, footprint.heading, fullRadius, obs)
-          : circleIntersectsObstacleXZ(origin, fullRadius, obs);
+          : footprint.kind === 'capsule'
+            ? capsuleIntersectsObstacleXZ(footprint.from, footprint.to, footprint.radius, obs)
+            : circleIntersectsObstacleXZ(origin, fullRadius, obs);
       if (!overlaps) continue;
-      if (!hasGroundLOSToBox(origin, obs, obstacles)) continue;
+      if (!ignoreLOS && !hasGroundLOSToBox(origin, obs, obstacles)) continue;
       hitObstacles.push(obs);
     }
   }
@@ -789,6 +824,8 @@ export interface StaticTraceSpec {
   radius: number;
   splashRadius: number;
   canDamageObstacles: boolean;
+  elevationMm?: number;
+  aimElevationMm?: number;
 }
 
 export interface StaticTraceResult {
@@ -823,7 +860,8 @@ export function traceProjectileStatic(
           spec.actorRadius,
           spec.range,
           spec.speedMmPerTick,
-          tuning.constants.directGroundHeight
+          tuning.constants.directGroundHeight,
+          spec.elevationMm ?? 0
         )
       : computeArcFlightParams(
           spec.startXZ,
@@ -863,12 +901,20 @@ export function traceProjectileStatic(
   let contactId: string | null = null;
   let flightIntervals = params.flightTicks;
 
+  const startElev = spec.elevationMm ?? 0;
+  const aimElev = spec.aimElevationMm ?? startElev;
+  const aimY =
+    spec.type === 'direct' && aimElev !== startElev
+      ? aimElev + Math.min(tuning.constants.directGroundHeight, 600)
+      : undefined;
+
   for (let k = 1; k <= params.flightTicks; k++) {
     const nextSample = sampleProjectilePosition(
       {
         type: spec.type,
         start: params.start,
         aim: proj.aim,
+        aimY,
         speedMmPerTick: spec.speedMmPerTick,
         maxDistance: params.maxDistance,
         flightTicks: params.flightTicks,

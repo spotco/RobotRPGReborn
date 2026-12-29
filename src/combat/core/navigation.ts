@@ -9,6 +9,12 @@ import { ceilDiv, ceilSqrt, distSqBig, normalize, roundDiv } from './math';
 import { evaluateTerrainOnlyDirectLOS } from './projectiles';
 import { checkBasicAttackEligibility } from './targeting';
 import {
+  collectTerrainWaypoints,
+  computeSegmentTraversalCost,
+  isSegmentElevationLegal,
+  TerrainGeometryContext,
+} from './terrain';
+import {
   Body,
   Heading,
   ObstacleState,
@@ -58,6 +64,24 @@ export function getSolidBodiesForActor(
   return solid;
 }
 
+function isSweptMoveLegalTerrain(
+  a: Vec2,
+  b: Vec2,
+  movingRadius: number,
+  arena: ArenaDims,
+  obstacles: ReadonlyArray<ObstacleState>,
+  solidBodies: ReadonlyArray<Body>,
+  terrain?: TerrainGeometryContext
+): boolean {
+  if (!isSweptMoveLegal(a, b, movingRadius, arena, obstacles, solidBodies)) return false;
+  if (terrain && (terrain.platforms.length > 0 || terrain.ramps.length > 0)) {
+    if (!isSegmentElevationLegal(a, b, terrain.platforms, terrain.ramps, terrain.maxStepHeightMm)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 /**
  * §6.4 Exact integer movement toward a point with descending k search.
  */
@@ -68,7 +92,8 @@ export function stepTowardPoint(
   movingRadius: number,
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
-  solidBodies: ReadonlyArray<Body>
+  solidBodies: ReadonlyArray<Body>,
+  terrain?: TerrainGeometryContext
 ): Vec2 {
   if (movementBudget <= 0) return { x: current.x, z: current.z };
   const dx = destination.x - current.x;
@@ -78,7 +103,7 @@ export function stepTowardPoint(
   const budgetSq = BigInt(movementBudget) * BigInt(movementBudget);
   if (
     distSqBig(current, destination) <= budgetSq &&
-    isSweptMoveLegal(current, destination, movingRadius, arena, obstacles, solidBodies)
+    isSweptMoveLegalTerrain(current, destination, movingRadius, arena, obstacles, solidBodies, terrain)
   ) {
     return { x: destination.x, z: destination.z };
   }
@@ -92,7 +117,7 @@ export function stepTowardPoint(
     if (offX === 0 && offZ === 0) continue;
     if (offX * offX + offZ * offZ > budgetSqNum) continue;
     const cand: Vec2 = { x: current.x + offX, z: current.z + offZ };
-    if (isSweptMoveLegal(current, cand, movingRadius, arena, obstacles, solidBodies)) {
+    if (isSweptMoveLegalTerrain(current, cand, movingRadius, arena, obstacles, solidBodies, terrain)) {
       return cand;
     }
   }
@@ -154,10 +179,11 @@ export function computeDashStep(
   movingRadius: number,
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
-  solidBodies: ReadonlyArray<Body>
+  solidBodies: ReadonlyArray<Body>,
+  terrain?: TerrainGeometryContext
 ): { next: Vec2; obstructed: boolean } {
   const ideal = computeIdealStepTowardPoint(current, targetPos, dashStep);
-  const legal = stepTowardPoint(current, targetPos, dashStep, movingRadius, arena, obstacles, solidBodies);
+  const legal = stepTowardPoint(current, targetPos, dashStep, movingRadius, arena, obstacles, solidBodies, terrain);
   return {
     next: legal,
     obstructed: legal.x !== ideal.x || legal.z !== ideal.z,
@@ -176,7 +202,8 @@ export function findContinuousPath(
   obstacles: ReadonlyArray<ObstacleState>,
   solidBodies: ReadonlyArray<Body>,
   clearance: number,
-  leash?: { post: Vec2; radius: number }
+  leash?: { post: Vec2; radius: number },
+  terrain?: TerrainGeometryContext
 ): PathResult {
   if (destinations.length === 0) {
     return { reachable: false, path: [start], length: 0, destinationIndex: -1 };
@@ -186,8 +213,11 @@ export function findContinuousPath(
   const inLeash = (pt: Vec2): boolean =>
     !leash || leashSq === null || distSqBig(leash.post, pt) <= leashSq;
 
-  // Fast path for single destination with direct unobstructed segment (optimal by triangle inequality)
-  if (destinations.length === 1) {
+  const hasCostModZones =
+    terrain !== undefined && terrain.terrainZones.some((z) => z.kind === 'slow' || z.kind === 'boost');
+
+  // Fast path for single destination with direct unobstructed segment (optimal by triangle inequality when uniform cost)
+  if (destinations.length === 1 && !hasCostModZones) {
     const d0 = destinations[0];
     if (d0.x === start.x && d0.z === start.z) {
       return { reachable: true, path: [{ x: start.x, z: start.z }], length: 0, destinationIndex: 0 };
@@ -195,7 +225,7 @@ export function findContinuousPath(
     if (
       inLeash(d0) &&
       isPositionLegal(d0, movingRadius, arena, obstacles, solidBodies) &&
-      isSweptMoveLegal(start, d0, movingRadius, arena, obstacles, solidBodies)
+      isSweptMoveLegalTerrain(start, d0, movingRadius, arena, obstacles, solidBodies, terrain)
     ) {
       return {
         reachable: true,
@@ -274,6 +304,22 @@ export function findContinuousPath(
     addNode({ x: body.x + b, z: body.z - b });
   }
 
+  // 5. v6 terrain waypoints (ramp entries/exits, platform corners, slow-zone corners)
+  if (
+    terrain &&
+    (terrain.platforms.length > 0 || terrain.ramps.length > 0 || terrain.terrainZones.length > 0)
+  ) {
+    for (const wp of collectTerrainWaypoints(
+      terrain.platforms,
+      terrain.ramps,
+      terrain.terrainZones,
+      movingRadius,
+      clearance
+    )) {
+      addNode(wp);
+    }
+  }
+
   const N = nodes.length;
   const INF = Number.MAX_SAFE_INTEGER;
   const dist = new Array<number>(N).fill(INF);
@@ -310,11 +356,13 @@ export function findContinuousPath(
     for (let v = 0; v < N; v++) {
       if (visited[v] || v === u) continue;
       const nv = nodes[v];
-      const w = ceilSqrt(distSqBig(nu, nv));
+      const w = hasCostModZones
+        ? computeSegmentTraversalCost(nu, nv, terrain!.terrainZones)
+        : ceilSqrt(distSqBig(nu, nv));
       const alt = bestD + w;
       if (alt > dist[v]) continue;
       if (alt === dist[v] && pred[v] !== -1 && u >= pred[v]) continue;
-      if (!isSweptMoveLegal(nu, nv, movingRadius, arena, obstacles, solidBodies)) continue;
+      if (!isSweptMoveLegalTerrain(nu, nv, movingRadius, arena, obstacles, solidBodies, terrain)) continue;
       dist[v] = alt;
       pred[v] = u;
     }
@@ -367,7 +415,8 @@ export function advanceAlongPath(
   movingRadius: number,
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
-  solidBodies: ReadonlyArray<Body>
+  solidBodies: ReadonlyArray<Body>,
+  terrain?: TerrainGeometryContext
 ): MoveAdvanceResult {
   let cur: Vec2 = { x: start.x, z: start.z };
   let rem = movementBudget;
@@ -381,13 +430,13 @@ export function advanceAlongPath(
     const wp = path[i];
     if (wp.x === cur.x && wp.z === cur.z) continue;
     const segLen = ceilSqrt(distSqBig(cur, wp));
-    if (segLen <= rem && isSweptMoveLegal(cur, wp, movingRadius, arena, obstacles, solidBodies)) {
+    if (segLen <= rem && isSweptMoveLegalTerrain(cur, wp, movingRadius, arena, obstacles, solidBodies, terrain)) {
       cur = { x: wp.x, z: wp.z };
       distanceMoved += segLen;
       rem -= segLen;
       if (rem === 0) break;
     } else {
-      const next = stepTowardPoint(cur, wp, rem, movingRadius, arena, obstacles, solidBodies);
+      const next = stepTowardPoint(cur, wp, rem, movingRadius, arena, obstacles, solidBodies, terrain);
       if (next.x !== cur.x || next.z !== cur.z) {
         distanceMoved += ceilSqrt(distSqBig(cur, next));
         cur = next;
@@ -410,7 +459,8 @@ export function computeFlankDestination(
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
   solidBodies: ReadonlyArray<Body>,
-  clearance: number
+  clearance: number,
+  terrain?: TerrainGeometryContext
 ): { destination: Vec2; path: Vec2[]; length: number } | null {
   const distance = actor.body.radius + target.body.radius + 300;
   const h = target.heading;
@@ -430,7 +480,9 @@ export function computeFlankDestination(
       arena,
       obstacles,
       solidBodies,
-      clearance
+      clearance,
+      undefined,
+      terrain
     );
     if (res.reachable) {
       return { destination: dest, path: res.path, length: res.length };

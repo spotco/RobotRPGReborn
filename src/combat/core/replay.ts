@@ -345,12 +345,13 @@ export function executeAndVerifyReplay(
     'expectedEvents',
   ];
   // Reject legacy v3/v4 replays BEFORE simulation in schemaVersion -> ruleset -> replayVersion order
-  if (rawReplay.schemaVersion !== 5) {
+  if (rawReplay.schemaVersion !== 5 && rawReplay.schemaVersion !== 6) {
     return { verification: fail(0, '/schemaVersion', 5, rawReplay.schemaVersion), engine: null, lastStepEvents: [] };
   }
-  if (rawReplay.ruleset !== 'tactical-v5') {
+  const expectedRuleset = rawReplay.schemaVersion === 6 ? 'tactical-lab-v6' : 'tactical-v5';
+  if (rawReplay.ruleset !== expectedRuleset) {
     return {
-      verification: fail(0, '/ruleset', 'tactical-v5', rawReplay.ruleset),
+      verification: fail(0, '/ruleset', expectedRuleset, rawReplay.ruleset),
       engine: null,
       lastStepEvents: [],
     };
@@ -439,6 +440,13 @@ export function executeAndVerifyReplay(
 
   const tuning = rawReplay.tuning as TuningConfig;
   const scenario = rawReplay.scenario as ScenarioConfig;
+  if (tuning.schemaVersion !== rawReplay.schemaVersion || scenario.schemaVersion !== rawReplay.schemaVersion) {
+    return {
+      verification: fail(0, '/tuning/schemaVersion', rawReplay.schemaVersion, tuning.schemaVersion),
+      engine: null,
+      lastStepEvents: [],
+    };
+  }
   const options = rawReplay.options as SimulationOptions;
   const endTick = rawReplay.endTick;
 

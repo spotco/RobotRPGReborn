@@ -262,6 +262,27 @@ export function runBaselineSpam(
               target: { kind: 'unit', id: nearest.id },
             });
           }
+        } else if (tuning.schemaVersion === 6) {
+          // Generic v6 skill spam for custom non-canonical ally roles
+          const uCfg = tuning.units[ally.unit];
+          for (const slot of ['Q', 'E'] as const) {
+            const sk = tuning.skills[uCfg.skills[slot]];
+            if (!sk) continue;
+            let res;
+            if (sk.target === 'self') {
+              res = engine.issue({ kind: 'cast', actorId: ally.id, slot, target: { kind: 'self' } });
+            } else if (sk.target === 'ally') {
+              res = engine.issue({ kind: 'cast', actorId: ally.id, slot, target: { kind: 'unit', id: ally.id } });
+            } else if (sk.target === 'point' || sk.target === 'direction') {
+              const isSupport =
+                sk.kind === 'shield' || sk.kind === 'buff' || sk.kind === 'cleanse' || sk.kind === 'areaHeal';
+              const pos = isSupport ? { x: ally.body.x, z: ally.body.z } : { x: nearest.body.x, z: nearest.body.z };
+              res = engine.issue({ kind: 'cast', actorId: ally.id, slot, target: { kind: 'point', pos } });
+            } else {
+              res = engine.issue({ kind: 'cast', actorId: ally.id, slot, target: { kind: 'unit', id: nearest.id } });
+            }
+            if (res.ok) break;
+          }
         }
       }
     }

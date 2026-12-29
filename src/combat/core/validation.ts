@@ -5,6 +5,8 @@ import {
   DeliveryFilter,
   ObstacleConfig,
   ObstacleState,
+  PlatformConfig,
+  RampConfig,
   Role,
   SkillConfig,
   SkillKind,
@@ -12,6 +14,7 @@ import {
   SpawnConfig,
   TargetMode,
   Team,
+  TerrainZoneConfig,
   TuningConfig,
   UnitConfig,
   ValidationIssue,
@@ -127,7 +130,8 @@ const SKILL_COMMON_FIELDS = [
   'delivery',
 ] as const;
 
-const VALID_DELIVERY_TYPES = new Set<string>(['swing', 'lunge', 'wave', 'direct', 'arc', 'dash', 'aegis']);
+const VALID_DELIVERY_TYPES_V5 = new Set<string>(['swing', 'lunge', 'wave', 'direct', 'arc', 'dash', 'aegis']);
+const VALID_DELIVERY_TYPES_V6 = new Set<string>(['swing', 'lunge', 'wave', 'direct', 'arc', 'dash', 'aegis', 'instant']);
 const VALID_DELIVERY_FILTERS = new Set<string>(['all_bodies', 'ally_only', 'enemy_only']);
 const VALID_TACTIC_PRIORITIES = new Set<string>([
   'nearest',
@@ -136,13 +140,37 @@ const VALID_TACTIC_PRIORITIES = new Set<string>([
   'backline_first',
   'threat_to_allies',
 ]);
-const VALID_TACTIC_POSITIONS = new Set<string>([
+const VALID_TACTIC_POSITIONS_V5 = new Set<string>([
   'advance_front',
   'flank_sides',
   'ranged_line',
   'follow_frontline',
   'hold_ground',
 ]);
+const VALID_TACTIC_POSITIONS_V6 = new Set<string>([
+  'advance_front',
+  'flank_sides',
+  'ranged_line',
+  'follow_frontline',
+  'hold_ground',
+  'objective',
+]);
+
+const VALID_BUFF_STATUSES = new Set<string>(['haste', 'fortify', 'empower']);
+const VALID_DEBUFF_STATUSES = new Set<string>(['slow', 'weaken', 'vulnerable', 'marked']);
+const VALID_AI_BEHAVIORS = new Set<string>([
+  'melee_bruiser',
+  'flanker',
+  'ranged_sniper',
+  'artillery',
+  'warden',
+  'objective_hunter',
+  'boss',
+  'sentinel',
+  'mortar',
+  'hound',
+]);
+const VALID_AI_AGGRO_MODES = new Set<string>(['threat', 'nearest', 'lowest_hp', 'backline', 'vip_target']);
 
 const SKILL_KIND_EXTRA_FIELDS: Record<SkillKind, readonly string[]> = {
   positionalMelee: ['damage', 'break', 'flankDamage', 'flankBreak', 'rearDamage', 'rearBreak'],
@@ -173,14 +201,43 @@ const SKILL_KIND_EXTRA_FIELDS: Record<SkillKind, readonly string[]> = {
   vulnerability: ['durationTicks', 'magnitudeBps'],
   cone: ['damage', 'break', 'coneDegrees', 'effectRange'],
   selfArea: ['damage', 'break', 'radius', 'minVictims'],
+  // v6 composable primitives
+  shield: ['shieldAmount', 'durationTicks'],
+  buff: ['statusId', 'magnitudeBps', 'durationTicks'],
+  debuff: ['statusId', 'magnitudeBps', 'durationTicks'],
+  pull: ['pullMm'],
+  line: ['lineWidthMm', 'damage', 'break'],
+  placeHazard: ['radius', 'durationTicks', 'pulseIntervalTicks', 'damage', 'break'],
+  cleanse: [],
+  areaHeal: ['radius', 'heal'],
 };
 
 const SKILL_KIND_OPTIONAL_FIELDS: Partial<Record<SkillKind, readonly string[]>> = {
   positionalMelee: ['rearKnockbackMm', 'rearCastPushbackTicks'],
   interrupt: ['chargeBonusDamage', 'chargeBonusBreak', 'chargeBonusKnockbackMm'],
+  shield: ['radius'],
+  buff: ['radius'],
+  debuff: ['damage', 'break', 'radius', 'obstacleDamage'],
+  pull: ['damage', 'break', 'radius'],
+  line: ['obstacleDamage', 'pierceCover', 'pierceUnits'],
+  placeHazard: ['telegraphTicks', 'statusId', 'statusDurationTicks', 'statusMagnitudeBps', 'affectsTeams'],
+  cleanse: ['breakCleanse', 'heal', 'radius'],
+  areaHeal: ['shieldAmount', 'durationTicks'],
 };
 
-const VALID_SKILL_KINDS = new Set<string>(Object.keys(SKILL_KIND_EXTRA_FIELDS));
+const VALID_SKILL_KINDS_V5 = new Set<string>([
+  'positionalMelee',
+  'dash',
+  'aegis',
+  'interrupt',
+  'damage',
+  'area',
+  'heal',
+  'vulnerability',
+  'cone',
+  'selfArea',
+]);
+const VALID_SKILL_KINDS_V6 = new Set<string>(Object.keys(SKILL_KIND_EXTRA_FIELDS));
 const VALID_TARGET_MODES = new Set<string>(['enemy', 'ally', 'point', 'direction', 'self']);
 const VALID_TRAJECTORIES = new Set<string>(['ground', 'direct', 'arc', 'none']);
 
@@ -486,6 +543,7 @@ function validateDeliveryObject(
   path: string,
   directGroundHeight: number | null,
   isSupport: boolean,
+  isLabV6: boolean,
   issues: ValidationIssue[]
 ): DeliveryConfig | null {
   if (!isPlainObject(val)) {
@@ -493,7 +551,8 @@ function validateDeliveryObject(
     return null;
   }
   const type = val.type;
-  if (typeof type !== 'string' || !VALID_DELIVERY_TYPES.has(type)) {
+  const allowedTypes = isLabV6 ? VALID_DELIVERY_TYPES_V6 : VALID_DELIVERY_TYPES_V5;
+  if (typeof type !== 'string' || !allowedTypes.has(type)) {
     issues.push({ path: joinPointer(path, 'type'), code: 'INVALID_ENUM', message: 'Invalid delivery type' });
     return null;
   }
@@ -510,7 +569,7 @@ function validateDeliveryObject(
         message: 'travelTicks + activeTicks must be <= 5',
       });
     }
-    checkIntRange(val.obstacleDamage, 1, 1000, joinPointer(path, 'obstacleDamage'), issues);
+    checkIntRange(val.obstacleDamage, isLabV6 && isSupport ? 0 : 1, 1000, joinPointer(path, 'obstacleDamage'), issues);
   } else if (type === 'lunge') {
     const req = ['type', 'stepMm', 'travelTicks', 'activeTicks', 'obstacleDamage'];
     checkAllowedKeys(val, new Set(req), req, path, issues);
@@ -549,15 +608,15 @@ function validateDeliveryObject(
       });
     }
     if (isSupport) {
-      checkIntRange(val.obstacleDamage, 0, 0, joinPointer(path, 'obstacleDamage'), issues);
+      checkIntRange(val.obstacleDamage, 0, isLabV6 ? 1000 : 0, joinPointer(path, 'obstacleDamage'), issues);
     } else {
-      checkIntRange(val.obstacleDamage, 1, 1000, joinPointer(path, 'obstacleDamage'), issues);
+      checkIntRange(val.obstacleDamage, isLabV6 ? 0 : 1, 1000, joinPointer(path, 'obstacleDamage'), issues);
     }
   } else if (type === 'arc') {
     const req = ['type', 'speedMmPerTick'];
     checkAllowedKeys(val, new Set(req), req, path, issues);
     checkIntRange(val.speedMmPerTick, 1, 10000, joinPointer(path, 'speedMmPerTick'), issues);
-  } else if (type === 'dash' || type === 'aegis') {
+  } else if (type === 'dash' || type === 'aegis' || type === 'instant') {
     const req = ['type'];
     checkAllowedKeys(val, new Set(req), req, path, issues);
   }
@@ -578,11 +637,13 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
   const rootRequired = ['schemaVersion', 'ruleset', 'constants', 'tactics', 'units', 'skills'];
   checkAllowedKeys(raw, new Set(rootRequired), rootRequired, '', issues);
 
-  if (raw.schemaVersion !== 5) {
-    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 5' });
+  const isLabV6 = raw.schemaVersion === 6;
+  if (raw.schemaVersion !== 5 && raw.schemaVersion !== 6) {
+    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 5 or 6' });
   }
-  if (raw.ruleset !== 'tactical-v5') {
-    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v5"' });
+  const expectedRuleset = isLabV6 ? 'tactical-lab-v6' : 'tactical-v5';
+  if (raw.ruleset !== expectedRuleset) {
+    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: `ruleset must be "${expectedRuleset}"` });
   }
 
   // Validate constants
@@ -618,12 +679,19 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     'relentlessAdvanceSpeedBps',
     'relentlessAdvanceKbBps',
   ];
+  const constOptionalV6 = [
+    'maxStepHeightMm',
+    'highGroundThresholdMm',
+    'highGroundDamageBps',
+    'highGroundRangeBonusMm',
+  ];
+  const allowedConstKeys = isLabV6 ? new Set([...constKeys, ...constOptionalV6]) : new Set(constKeys);
   let directGroundHeight: number | null = null;
   if (!isPlainObject(raw.constants)) {
     issues.push({ path: '/constants', code: 'INVALID_TYPE', message: 'constants must be an object' });
   } else {
     const c = raw.constants;
-    checkAllowedKeys(c, new Set(constKeys), constKeys, '/constants', issues);
+    checkAllowedKeys(c, allowedConstKeys, constKeys, '/constants', issues);
     if (c.tickHz !== 10) {
       issues.push({ path: '/constants/tickHz', code: 'INVALID_CONSTANT', message: 'tickHz must be 10' });
     }
@@ -664,6 +732,20 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     checkIntRange(c.relentlessAdvanceTicks, 1, 600, '/constants/relentlessAdvanceTicks', issues);
     checkIntRange(c.relentlessAdvanceSpeedBps, 10000, 30000, '/constants/relentlessAdvanceSpeedBps', issues);
     checkIntRange(c.relentlessAdvanceKbBps, 0, 10000, '/constants/relentlessAdvanceKbBps', issues);
+    if (isLabV6) {
+      if (c.maxStepHeightMm !== undefined) {
+        checkIntRange(c.maxStepHeightMm, 100, 2000, '/constants/maxStepHeightMm', issues);
+      }
+      if (c.highGroundThresholdMm !== undefined) {
+        checkIntRange(c.highGroundThresholdMm, 100, 6000, '/constants/highGroundThresholdMm', issues);
+      }
+      if (c.highGroundDamageBps !== undefined) {
+        checkIntRange(c.highGroundDamageBps, 10000, 25000, '/constants/highGroundDamageBps', issues);
+      }
+      if (c.highGroundRangeBonusMm !== undefined) {
+        checkIntRange(c.highGroundRangeBonusMm, 0, 10000, '/constants/highGroundRangeBonusMm', issues);
+      }
+    }
   }
 
   // Validate tactics
@@ -683,6 +765,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     'interruptOnlyOnCast',
     'dodgeTelegraphs',
   ];
+  const validTacticPositions = isLabV6 ? VALID_TACTIC_POSITIONS_V6 : VALID_TACTIC_POSITIONS_V5;
   if (!isPlainObject(raw.tactics)) {
     issues.push({ path: '/tactics', code: 'INVALID_TYPE', message: 'tactics must be an object' });
   } else {
@@ -707,7 +790,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         issues.push({ path: joinPointer(tp, 'description'), code: 'INVALID_LABEL', message: 'Invalid tactic description' });
       }
       checkIntRange(tVal.decisionIntervalTicks, 5, 40, joinPointer(tp, 'decisionIntervalTicks'), issues);
-      if (typeof tVal.positionMode !== 'string' || !VALID_TACTIC_POSITIONS.has(tVal.positionMode)) {
+      if (typeof tVal.positionMode !== 'string' || !validTacticPositions.has(tVal.positionMode)) {
         issues.push({ path: joinPointer(tp, 'positionMode'), code: 'INVALID_ENUM', message: 'Invalid positionMode' });
       }
       checkIntRange(tVal.preferredGapMm, 0, 12000, joinPointer(tp, 'preferredGapMm'), issues);
@@ -727,6 +810,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
   }
 
   // Validate skills first so unit cross-checks have typed skill metadata
+  const validSkillKinds = isLabV6 ? VALID_SKILL_KINDS_V6 : VALID_SKILL_KINDS_V5;
   const validSkills = new Map<string, SkillConfig>();
   if (!isPlainObject(raw.skills)) {
     issues.push({ path: '/skills', code: 'INVALID_TYPE', message: 'skills must be an object' });
@@ -741,7 +825,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         continue;
       }
       const kind = skillVal.kind;
-      if (typeof kind !== 'string' || !VALID_SKILL_KINDS.has(kind)) {
+      if (typeof kind !== 'string' || !validSkillKinds.has(kind)) {
         issues.push({ path: joinPointer(sp, 'kind'), code: 'INVALID_ENUM', message: `Invalid skill kind` });
         continue;
       }
@@ -938,11 +1022,12 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
       } else if (skillKind === 'cone') {
         checkIntRange(skillVal.damage, 1, 100000, joinPointer(sp, 'damage'), issues);
         checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
-        if (skillVal.coneDegrees !== 90) {
+        const validAngles = isLabV6 ? [90, 120, 150] : [90];
+        if (typeof skillVal.coneDegrees !== 'number' || !validAngles.includes(skillVal.coneDegrees)) {
           issues.push({
             path: joinPointer(sp, 'coneDegrees'),
             code: 'INVALID_CONE_ANGLE',
-            message: 'coneDegrees must be 90',
+            message: isLabV6 ? 'coneDegrees must be 90, 120, or 150' : 'coneDegrees must be 90',
           });
         }
         checkIntRange(skillVal.effectRange, 0, 100000, joinPointer(sp, 'effectRange'), issues);
@@ -951,24 +1036,173 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
         checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
         checkIntRange(skillVal.radius, 0, 100000, joinPointer(sp, 'radius'), issues);
         checkIntRange(skillVal.minVictims, 1, 12, joinPointer(sp, 'minVictims'), issues);
+      } else if (skillKind === 'shield') {
+        checkIntRange(skillVal.shieldAmount, 1, 100000, joinPointer(sp, 'shieldAmount'), issues);
+        checkIntRange(skillVal.durationTicks, 1, 6000, joinPointer(sp, 'durationTicks'), issues);
+        if (skillVal.radius !== undefined) {
+          checkIntRange(skillVal.radius, 0, 100000, joinPointer(sp, 'radius'), issues);
+        }
+        if (skillVal.target !== 'self' && skillVal.target !== 'ally' && skillVal.target !== 'point') {
+          issues.push({ path: joinPointer(sp, 'target'), code: 'INVALID_ENUM', message: 'shield target must be self, ally, or point' });
+        }
+      } else if (skillKind === 'buff') {
+        if (typeof skillVal.statusId !== 'string' || !VALID_BUFF_STATUSES.has(skillVal.statusId)) {
+          issues.push({ path: joinPointer(sp, 'statusId'), code: 'INVALID_ENUM', message: 'buff statusId must be haste, fortify, or empower' });
+        }
+        checkIntRange(skillVal.magnitudeBps, 1000, 50000, joinPointer(sp, 'magnitudeBps'), issues);
+        checkIntRange(skillVal.durationTicks, 1, 6000, joinPointer(sp, 'durationTicks'), issues);
+        if (skillVal.radius !== undefined) {
+          checkIntRange(skillVal.radius, 0, 100000, joinPointer(sp, 'radius'), issues);
+        }
+        if (skillVal.target !== 'self' && skillVal.target !== 'ally' && skillVal.target !== 'point') {
+          issues.push({ path: joinPointer(sp, 'target'), code: 'INVALID_ENUM', message: 'buff target must be self, ally, or point' });
+        }
+      } else if (skillKind === 'debuff') {
+        if (typeof skillVal.statusId !== 'string' || !VALID_DEBUFF_STATUSES.has(skillVal.statusId)) {
+          issues.push({ path: joinPointer(sp, 'statusId'), code: 'INVALID_ENUM', message: 'debuff statusId must be slow, weaken, vulnerable, or marked' });
+        }
+        checkIntRange(skillVal.magnitudeBps, 1000, 50000, joinPointer(sp, 'magnitudeBps'), issues);
+        checkIntRange(skillVal.durationTicks, 1, 6000, joinPointer(sp, 'durationTicks'), issues);
+        if (skillVal.damage !== undefined) {
+          checkIntRange(skillVal.damage, 0, 100000, joinPointer(sp, 'damage'), issues);
+        }
+        if (skillVal.break !== undefined) {
+          checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
+        }
+        if (skillVal.radius !== undefined) {
+          checkIntRange(skillVal.radius, 0, 100000, joinPointer(sp, 'radius'), issues);
+        }
+        if (skillVal.obstacleDamage !== undefined) {
+          checkIntRange(skillVal.obstacleDamage, 0, 100000, joinPointer(sp, 'obstacleDamage'), issues);
+        }
+        if (skillVal.target !== 'enemy' && skillVal.target !== 'point') {
+          issues.push({ path: joinPointer(sp, 'target'), code: 'INVALID_ENUM', message: 'debuff target must be enemy or point' });
+        }
+      } else if (skillKind === 'pull') {
+        checkIntRange(skillVal.pullMm, 100, 10000, joinPointer(sp, 'pullMm'), issues);
+        if (skillVal.damage !== undefined) {
+          checkIntRange(skillVal.damage, 0, 100000, joinPointer(sp, 'damage'), issues);
+        }
+        if (skillVal.break !== undefined) {
+          checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
+        }
+        if (skillVal.radius !== undefined) {
+          checkIntRange(skillVal.radius, 0, 100000, joinPointer(sp, 'radius'), issues);
+        }
+        if (skillVal.target !== 'enemy' && skillVal.target !== 'point' && skillVal.target !== 'self') {
+          issues.push({ path: joinPointer(sp, 'target'), code: 'INVALID_ENUM', message: 'pull target must be enemy, point, or self' });
+        }
+      } else if (skillKind === 'line') {
+        checkIntRange(skillVal.lineWidthMm, 100, 6000, joinPointer(sp, 'lineWidthMm'), issues);
+        checkIntRange(skillVal.damage, 1, 100000, joinPointer(sp, 'damage'), issues);
+        checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
+        if (skillVal.obstacleDamage !== undefined) {
+          checkIntRange(skillVal.obstacleDamage, 0, 100000, joinPointer(sp, 'obstacleDamage'), issues);
+        }
+        if (skillVal.pierceCover !== undefined && typeof skillVal.pierceCover !== 'boolean') {
+          issues.push({ path: joinPointer(sp, 'pierceCover'), code: 'INVALID_TYPE', message: 'pierceCover must be a boolean' });
+        }
+        if (skillVal.pierceUnits !== undefined && typeof skillVal.pierceUnits !== 'boolean') {
+          issues.push({ path: joinPointer(sp, 'pierceUnits'), code: 'INVALID_TYPE', message: 'pierceUnits must be a boolean' });
+        }
+        if (skillVal.target !== 'direction' && skillVal.target !== 'point' && skillVal.target !== 'enemy') {
+          issues.push({ path: joinPointer(sp, 'target'), code: 'INVALID_ENUM', message: 'line target must be direction, point, or enemy' });
+        }
+      } else if (skillKind === 'placeHazard') {
+        checkIntRange(skillVal.radius, 200, 10000, joinPointer(sp, 'radius'), issues);
+        checkIntRange(skillVal.durationTicks, 10, 6000, joinPointer(sp, 'durationTicks'), issues);
+        checkIntRange(skillVal.pulseIntervalTicks, 1, 600, joinPointer(sp, 'pulseIntervalTicks'), issues);
+        checkIntRange(skillVal.damage, 0, 100000, joinPointer(sp, 'damage'), issues);
+        checkIntRange(skillVal.break, 0, 100000, joinPointer(sp, 'break'), issues);
+        if (skillVal.telegraphTicks !== undefined) {
+          checkIntRange(skillVal.telegraphTicks, 0, 600, joinPointer(sp, 'telegraphTicks'), issues);
+        }
+        if (skillVal.statusId !== undefined) {
+          if (typeof skillVal.statusId !== 'string' || !VALID_DEBUFF_STATUSES.has(skillVal.statusId)) {
+            issues.push({ path: joinPointer(sp, 'statusId'), code: 'INVALID_ENUM', message: 'placeHazard statusId must be slow, weaken, vulnerable, or marked' });
+          }
+          checkIntRange(skillVal.statusDurationTicks, 1, 6000, joinPointer(sp, 'statusDurationTicks'), issues);
+          checkIntRange(skillVal.statusMagnitudeBps, 1000, 50000, joinPointer(sp, 'statusMagnitudeBps'), issues);
+        }
+        if (
+          skillVal.affectsTeams !== undefined &&
+          skillVal.affectsTeams !== 'enemy' &&
+          skillVal.affectsTeams !== 'all' &&
+          skillVal.affectsTeams !== 'ally'
+        ) {
+          issues.push({ path: joinPointer(sp, 'affectsTeams'), code: 'INVALID_ENUM', message: 'affectsTeams must be enemy, ally, or all' });
+        }
+        if (skillVal.target !== 'point' && skillVal.target !== 'self') {
+          issues.push({ path: joinPointer(sp, 'target'), code: 'INVALID_ENUM', message: 'placeHazard target must be point or self' });
+        }
+      } else if (skillKind === 'cleanse') {
+        if (skillVal.breakCleanse !== undefined) {
+          checkIntRange(skillVal.breakCleanse, 0, 100000, joinPointer(sp, 'breakCleanse'), issues);
+        }
+        if (skillVal.heal !== undefined) {
+          checkIntRange(skillVal.heal, 0, 100000, joinPointer(sp, 'heal'), issues);
+        }
+        if (skillVal.radius !== undefined) {
+          checkIntRange(skillVal.radius, 0, 100000, joinPointer(sp, 'radius'), issues);
+        }
+        if (skillVal.target !== 'self' && skillVal.target !== 'ally' && skillVal.target !== 'point') {
+          issues.push({ path: joinPointer(sp, 'target'), code: 'INVALID_ENUM', message: 'cleanse target must be self, ally, or point' });
+        }
+      } else if (skillKind === 'areaHeal') {
+        checkIntRange(skillVal.radius, 100, 10000, joinPointer(sp, 'radius'), issues);
+        checkIntRange(skillVal.heal, 1, 100000, joinPointer(sp, 'heal'), issues);
+        if (skillVal.shieldAmount !== undefined) {
+          checkIntRange(skillVal.shieldAmount, 0, 100000, joinPointer(sp, 'shieldAmount'), issues);
+        }
+        if (skillVal.durationTicks !== undefined) {
+          checkIntRange(skillVal.durationTicks, 1, 6000, joinPointer(sp, 'durationTicks'), issues);
+        }
+        if (skillVal.target !== 'point' && skillVal.target !== 'self') {
+          issues.push({ path: joinPointer(sp, 'target'), code: 'INVALID_ENUM', message: 'areaHeal target must be point or self' });
+        }
       }
 
-      const isSupportSkill = skillKind === 'heal' || skillKind === 'vulnerability';
+      const isSupportSkill =
+        skillKind === 'heal' ||
+        skillKind === 'vulnerability' ||
+        skillKind === 'shield' ||
+        skillKind === 'buff' ||
+        skillKind === 'cleanse' ||
+        skillKind === 'areaHeal' ||
+        skillKind === 'placeHazard' ||
+        skillKind === 'debuff' ||
+        skillKind === 'pull';
       const del = validateDeliveryObject(
         skillVal.delivery,
         joinPointer(sp, 'delivery'),
         directGroundHeight,
         isSupportSkill,
+        isLabV6,
         issues
       );
       if (del && del.type === 'lunge') {
-        if (!Array.isArray(skillVal.pulseTicks) || skillVal.pulseTicks.length !== 1 || skillVal.pulseTicks[0] !== 4) {
+        if (!isLabV6) {
+          if (!Array.isArray(skillVal.pulseTicks) || skillVal.pulseTicks.length !== 1 || skillVal.pulseTicks[0] !== 4) {
+            issues.push({
+              path: joinPointer(sp, 'pulseTicks'),
+              code: 'INVALID_LUNGE_PULSE',
+              message: 'Lunge skills require pulseTicks to be [4]',
+            });
+          }
+        } else if (!Array.isArray(skillVal.pulseTicks) || skillVal.pulseTicks.length !== 1) {
           issues.push({
             path: joinPointer(sp, 'pulseTicks'),
             code: 'INVALID_LUNGE_PULSE',
-            message: 'Lunge skills require pulseTicks to be [4]',
+            message: 'Lunge skills require exactly one pulse tick',
           });
         }
+      }
+      if (del && skillKind === 'line' && del.type !== 'wave' && del.type !== 'direct') {
+        issues.push({
+          path: joinPointer(joinPointer(sp, 'delivery'), 'type'),
+          code: 'INVALID_DELIVERY_FOR_KIND',
+          message: 'line skills require delivery.type "wave" or "direct"',
+        });
       }
 
       validSkills.set(skillId, skillVal as unknown as SkillConfig);
@@ -994,7 +1228,11 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
     'auto',
     'skills',
   ];
-  const unitAllowed = new Set([...unitRequired, 'autoHeal', 'defaultTactic']);
+  const unitAllowed = new Set(
+    isLabV6
+      ? [...unitRequired, 'autoHeal', 'defaultTactic', 'visual', 'aiProfile']
+      : [...unitRequired, 'autoHeal', 'defaultTactic']
+  );
 
   if (!isPlainObject(raw.units)) {
     issues.push({ path: '/units', code: 'INVALID_TYPE', message: 'units must be an object' });
@@ -1022,14 +1260,101 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
       if (team !== 'ally' && team !== 'enemy') {
         issues.push({ path: joinPointer(up, 'team'), code: 'INVALID_ENUM', message: 'team must be ally or enemy' });
       }
-      if (!ALLY_ROLES.has(role) && !ENEMY_ROLES.has(role)) {
-        issues.push({ path: joinPointer(up, 'role'), code: 'INVALID_ENUM', message: 'Invalid unit role' });
-      } else if ((team === 'ally' && !ALLY_ROLES.has(role)) || (team === 'enemy' && !ENEMY_ROLES.has(role))) {
-        issues.push({
-          path: joinPointer(up, 'role'),
-          code: 'ROLE_TEAM_MISMATCH',
-          message: `Role "${role}" does not match team "${team}"`,
-        });
+      if (isLabV6) {
+        if (typeof role !== 'string' || !ID_RE.test(role)) {
+          issues.push({ path: joinPointer(up, 'role'), code: 'INVALID_ID', message: 'Invalid unit role id' });
+        }
+      } else {
+        if (!ALLY_ROLES.has(role) && !ENEMY_ROLES.has(role)) {
+          issues.push({ path: joinPointer(up, 'role'), code: 'INVALID_ENUM', message: 'Invalid unit role' });
+        } else if ((team === 'ally' && !ALLY_ROLES.has(role)) || (team === 'enemy' && !ENEMY_ROLES.has(role))) {
+          issues.push({
+            path: joinPointer(up, 'role'),
+            code: 'ROLE_TEAM_MISMATCH',
+            message: `Role "${role}" does not match team "${team}"`,
+          });
+        }
+      }
+
+      if (isLabV6 && unitVal.visual !== undefined) {
+        const vp = joinPointer(up, 'visual');
+        if (!isPlainObject(unitVal.visual)) {
+          issues.push({ path: vp, code: 'INVALID_TYPE', message: 'visual must be an object' });
+        } else {
+          checkAllowedKeys(
+            unitVal.visual,
+            new Set(['model', 'portrait', 'accentColor', 'roleIcon']),
+            [],
+            vp,
+            issues
+          );
+          for (const vk of ['model', 'portrait', 'accentColor', 'roleIcon'] as const) {
+            const v = unitVal.visual[vk];
+            if (v !== undefined && (typeof v !== 'string' || v.length === 0 || v.length > 160)) {
+              issues.push({ path: joinPointer(vp, vk), code: 'INVALID_LABEL', message: `Invalid visual.${vk}` });
+            }
+          }
+        }
+      }
+
+      if (isLabV6 && unitVal.aiProfile !== undefined) {
+        const ap = joinPointer(up, 'aiProfile');
+        if (!isPlainObject(unitVal.aiProfile)) {
+          issues.push({ path: ap, code: 'INVALID_TYPE', message: 'aiProfile must be an object' });
+        } else {
+          checkAllowedKeys(
+            unitVal.aiProfile,
+            new Set([
+              'behavior',
+              'aggroMode',
+              'preferredRangeMm',
+              'kiteGapMm',
+              'targetUnitId',
+              'targetZoneId',
+              'skillPriority',
+            ]),
+            ['behavior'],
+            ap,
+            issues
+          );
+          if (typeof unitVal.aiProfile.behavior !== 'string' || !VALID_AI_BEHAVIORS.has(unitVal.aiProfile.behavior)) {
+            issues.push({ path: joinPointer(ap, 'behavior'), code: 'INVALID_ENUM', message: 'Invalid aiProfile.behavior' });
+          }
+          if (
+            unitVal.aiProfile.aggroMode !== undefined &&
+            (typeof unitVal.aiProfile.aggroMode !== 'string' || !VALID_AI_AGGRO_MODES.has(unitVal.aiProfile.aggroMode))
+          ) {
+            issues.push({ path: joinPointer(ap, 'aggroMode'), code: 'INVALID_ENUM', message: 'Invalid aiProfile.aggroMode' });
+          }
+          if (unitVal.aiProfile.preferredRangeMm !== undefined) {
+            checkIntRange(unitVal.aiProfile.preferredRangeMm, 0, 50000, joinPointer(ap, 'preferredRangeMm'), issues);
+          }
+          if (unitVal.aiProfile.kiteGapMm !== undefined) {
+            checkIntRange(unitVal.aiProfile.kiteGapMm, 0, 50000, joinPointer(ap, 'kiteGapMm'), issues);
+          }
+          if (
+            unitVal.aiProfile.targetUnitId !== undefined &&
+            (typeof unitVal.aiProfile.targetUnitId !== 'string' || !ID_RE.test(unitVal.aiProfile.targetUnitId))
+          ) {
+            issues.push({ path: joinPointer(ap, 'targetUnitId'), code: 'INVALID_ID', message: 'Invalid aiProfile.targetUnitId' });
+          }
+          if (
+            unitVal.aiProfile.targetZoneId !== undefined &&
+            (typeof unitVal.aiProfile.targetZoneId !== 'string' || !ID_RE.test(unitVal.aiProfile.targetZoneId))
+          ) {
+            issues.push({ path: joinPointer(ap, 'targetZoneId'), code: 'INVALID_ID', message: 'Invalid aiProfile.targetZoneId' });
+          }
+          if (unitVal.aiProfile.skillPriority !== undefined) {
+            if (
+              !Array.isArray(unitVal.aiProfile.skillPriority) ||
+              unitVal.aiProfile.skillPriority.length === 0 ||
+              unitVal.aiProfile.skillPriority.length > 2 ||
+              !unitVal.aiProfile.skillPriority.every((s) => s === 'Q' || s === 'E')
+            ) {
+              issues.push({ path: joinPointer(ap, 'skillPriority'), code: 'INVALID_ENUM', message: 'skillPriority must be an array of Q/E' });
+            }
+          }
+        }
       }
 
       checkIntRange(unitVal.maxHp, 1, 100000, joinPointer(up, 'maxHp'), issues);
@@ -1109,47 +1434,56 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
           joinPointer(autoPath, 'delivery'),
           directGroundHeight,
           false,
+          isLabV6,
           issues
         );
-        const autoContract = ROLE_AUTO_CONTRACT[role];
-        if (autoContract) {
-          if (unitVal.auto.visual !== autoContract.visual) {
-            issues.push({
-              path: joinPointer(autoPath, 'visual'),
-              code: 'ROLE_AUTO_MISMATCH',
-              message: `Role "${role}" requires auto.visual="${autoContract.visual}"`,
-            });
-          }
-          if (unitVal.auto.trajectory !== autoContract.trajectory) {
-            issues.push({
-              path: joinPointer(autoPath, 'trajectory'),
-              code: 'ROLE_AUTO_MISMATCH',
-              message: `Role "${role}" requires auto.trajectory="${autoContract.trajectory}"`,
-            });
-          }
-          if (autoDelivery) {
-            if (autoDelivery.type !== autoContract.delivery.type) {
+        if (!isLabV6) {
+          const autoContract = ROLE_AUTO_CONTRACT[role];
+          if (autoContract) {
+            if (unitVal.auto.visual !== autoContract.visual) {
               issues.push({
-                path: joinPointer(joinPointer(autoPath, 'delivery'), 'type'),
-                code: 'ROLE_DELIVERY_MISMATCH',
-                message: `Role "${role}" requires auto.delivery.type="${autoContract.delivery.type}"`,
-              });
-            } else if (
-              autoContract.delivery.filter &&
-              autoDelivery.type === 'direct' &&
-              autoDelivery.filter !== autoContract.delivery.filter
-            ) {
-              issues.push({
-                path: joinPointer(joinPointer(autoPath, 'delivery'), 'filter'),
-                code: 'ROLE_DELIVERY_MISMATCH',
-                message: `Role "${role}" requires auto.delivery.filter="${autoContract.delivery.filter}"`,
+                path: joinPointer(autoPath, 'visual'),
+                code: 'ROLE_AUTO_MISMATCH',
+                message: `Role "${role}" requires auto.visual="${autoContract.visual}"`,
               });
             }
+            if (unitVal.auto.trajectory !== autoContract.trajectory) {
+              issues.push({
+                path: joinPointer(autoPath, 'trajectory'),
+                code: 'ROLE_AUTO_MISMATCH',
+                message: `Role "${role}" requires auto.trajectory="${autoContract.trajectory}"`,
+              });
+            }
+            if (autoDelivery) {
+              if (autoDelivery.type !== autoContract.delivery.type) {
+                issues.push({
+                  path: joinPointer(joinPointer(autoPath, 'delivery'), 'type'),
+                  code: 'ROLE_DELIVERY_MISMATCH',
+                  message: `Role "${role}" requires auto.delivery.type="${autoContract.delivery.type}"`,
+                });
+              } else if (
+                autoContract.delivery.filter &&
+                autoDelivery.type === 'direct' &&
+                autoDelivery.filter !== autoContract.delivery.filter
+              ) {
+                issues.push({
+                  path: joinPointer(joinPointer(autoPath, 'delivery'), 'filter'),
+                  code: 'ROLE_DELIVERY_MISMATCH',
+                  message: `Role "${role}" requires auto.delivery.filter="${autoContract.delivery.filter}"`,
+                });
+              }
+            }
           }
+        } else if (autoDelivery && autoDelivery.type !== 'swing' && autoDelivery.type !== 'direct') {
+          issues.push({
+            path: joinPointer(joinPointer(autoPath, 'delivery'), 'type'),
+            code: 'ROLE_DELIVERY_MISMATCH',
+            message: 'auto.delivery.type must be "swing" or "direct"',
+          });
         }
         checkIntRange(unitVal.auto.range, 0, 100000, joinPointer(autoPath, 'range'), issues);
         checkIntRange(unitVal.auto.intervalTicks, 1, 6000, joinPointer(autoPath, 'intervalTicks'), issues);
-        checkIntRange(unitVal.auto.damage, 1, 100000, joinPointer(autoPath, 'damage'), issues);
+        checkIntRange(unitVal.auto.damage, isLabV6 ? 0 : 1, 100000, joinPointer(autoPath, 'damage'), issues);
         checkIntRange(unitVal.auto.break, 0, 100000, joinPointer(autoPath, 'break'), issues);
         checkIntRange(unitVal.auto.knockbackMm, 0, 1500, joinPointer(autoPath, 'knockbackMm'), issues);
         checkIntRange(unitVal.auto.castPushbackTicks, 0, 30, joinPointer(autoPath, 'castPushbackTicks'), issues);
@@ -1158,7 +1492,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
       // autoHeal
       if (unitVal.autoHeal !== undefined) {
         const ahPath = joinPointer(up, 'autoHeal');
-        if (role !== 'support') {
+        if (!isLabV6 && role !== 'support') {
           issues.push({
             path: ahPath,
             code: 'INVALID_AUTO_HEAL',
@@ -1180,6 +1514,7 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
             joinPointer(ahPath, 'delivery'),
             directGroundHeight,
             true,
+            isLabV6,
             issues
           );
           if (ahDel) {
@@ -1235,68 +1570,70 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
               message: `Skill "${sid}" cost (${sCfg.energy}) exceeds unit maxEnergy (${unitVal.maxEnergy})`,
             });
           }
-          const contract = ROLE_SKILL_CONTRACT[role]?.[slot];
-          if (contract) {
-            if (
-              sCfg.kind !== contract.kind ||
-              sCfg.target !== contract.target ||
-              sCfg.trajectory !== contract.trajectory
-            ) {
-              issues.push({
-                path: slotPtr,
-                code: 'ROLE_SKILL_MISMATCH',
-                message: `Role "${role}" slot ${slot} requires kind="${contract.kind}" target="${contract.target}" trajectory="${contract.trajectory}"`,
-              });
-            }
-            const sDel = sCfg.delivery;
-            if (sDel) {
-              const skillDelPath = joinPointer(joinPointer('/skills', sid), 'delivery');
-              if (sDel.type !== contract.delivery.type) {
-                issues.push({
-                  path: joinPointer(skillDelPath, 'type'),
-                  code: 'ROLE_DELIVERY_MISMATCH',
-                  message: `Role "${role}" slot ${slot} requires delivery.type="${contract.delivery.type}"`,
-                });
-              } else if (
-                contract.delivery.filter &&
-                sDel.type === 'direct' &&
-                sDel.filter !== contract.delivery.filter
+          if (!isLabV6) {
+            const contract = ROLE_SKILL_CONTRACT[role]?.[slot];
+            if (contract) {
+              if (
+                sCfg.kind !== contract.kind ||
+                sCfg.target !== contract.target ||
+                sCfg.trajectory !== contract.trajectory
               ) {
                 issues.push({
-                  path: joinPointer(skillDelPath, 'filter'),
-                  code: 'ROLE_DELIVERY_MISMATCH',
-                  message: `Role "${role}" slot ${slot} requires delivery.filter="${contract.delivery.filter}"`,
+                  path: slotPtr,
+                  code: 'ROLE_SKILL_MISMATCH',
+                  message: `Role "${role}" slot ${slot} requires kind="${contract.kind}" target="${contract.target}" trajectory="${contract.trajectory}"`,
+                });
+              }
+              const sDel = sCfg.delivery;
+              if (sDel) {
+                const skillDelPath = joinPointer(joinPointer('/skills', sid), 'delivery');
+                if (sDel.type !== contract.delivery.type) {
+                  issues.push({
+                    path: joinPointer(skillDelPath, 'type'),
+                    code: 'ROLE_DELIVERY_MISMATCH',
+                    message: `Role "${role}" slot ${slot} requires delivery.type="${contract.delivery.type}"`,
+                  });
+                } else if (
+                  contract.delivery.filter &&
+                  sDel.type === 'direct' &&
+                  sDel.filter !== contract.delivery.filter
+                ) {
+                  issues.push({
+                    path: joinPointer(skillDelPath, 'filter'),
+                    code: 'ROLE_DELIVERY_MISMATCH',
+                    message: `Role "${role}" slot ${slot} requires delivery.filter="${contract.delivery.filter}"`,
+                  });
+                }
+              }
+            }
+            if (Object.hasOwn(CANONICAL_SKILL_OWNERSHIP, sid)) {
+              const owner = CANONICAL_SKILL_OWNERSHIP[sid];
+              if (owner.role !== role || owner.slot !== slot) {
+                issues.push({
+                  path: slotPtr,
+                  code: 'SKILL_OWNERSHIP_MISMATCH',
+                  message: `Canonical skill "${sid}" belongs to role="${owner.role}" slot="${owner.slot}"`,
                 });
               }
             }
-          }
-          if (Object.hasOwn(CANONICAL_SKILL_OWNERSHIP, sid)) {
-            const owner = CANONICAL_SKILL_OWNERSHIP[sid];
-            if (owner.role !== role || owner.slot !== slot) {
+            const prevRole = skillOwnerRole.get(sid);
+            if (prevRole !== undefined && prevRole !== role) {
               issues.push({
                 path: slotPtr,
                 code: 'SKILL_OWNERSHIP_MISMATCH',
-                message: `Canonical skill "${sid}" belongs to role="${owner.role}" slot="${owner.slot}"`,
+                message: `Skill "${sid}" cannot be shared across roles "${prevRole}" and "${role}"`,
               });
+            } else {
+              skillOwnerRole.set(sid, role);
             }
-          }
-          const prevRole = skillOwnerRole.get(sid);
-          if (prevRole !== undefined && prevRole !== role) {
-            issues.push({
-              path: slotPtr,
-              code: 'SKILL_OWNERSHIP_MISMATCH',
-              message: `Skill "${sid}" cannot be shared across roles "${prevRole}" and "${role}"`,
-            });
-          } else {
-            skillOwnerRole.set(sid, role);
           }
         }
       }
     }
   }
 
-  // Reject unreferenced skills
-  if (isPlainObject(raw.skills)) {
+  // Reject unreferenced skills in strict v5 mode
+  if (!isLabV6 && isPlainObject(raw.skills)) {
     for (const skillId of Object.keys(raw.skills)) {
       if (!referencedSkills.has(skillId)) {
         issues.push({
@@ -1309,6 +1646,214 @@ export function validateTuning(raw: unknown, rawJsonText?: string): ValidationIs
   }
 
   return sortIssues(issues);
+}
+
+function validateObjectiveObject(
+  obj: unknown,
+  path: string,
+  isLabV6: boolean,
+  allyCount: number,
+  allUnitIds: ReadonlySet<string>,
+  allZoneIds: ReadonlySet<string>,
+  allObstacleIds: ReadonlySet<string>,
+  depth: number,
+  issues: ValidationIssue[]
+): void {
+  if (!isPlainObject(obj)) {
+    issues.push({ path, code: 'INVALID_TYPE', message: 'objective must be an object' });
+    return;
+  }
+  const minAllyMax = Math.max(1, isLabV6 ? allyCount : 4);
+  if (!isLabV6) {
+    checkAllowedKeys(
+      obj,
+      new Set(['kind', 'minimumSurvivingAllies']),
+      ['kind', 'minimumSurvivingAllies'],
+      path,
+      issues
+    );
+    if (obj.kind !== 'eliminateAll') {
+      issues.push({
+        path: joinPointer(path, 'kind'),
+        code: 'INVALID_ENUM',
+        message: 'objective.kind must be "eliminateAll"',
+      });
+    }
+    checkIntRange(obj.minimumSurvivingAllies, 1, 4, joinPointer(path, 'minimumSurvivingAllies'), issues);
+    return;
+  }
+
+  const kind = obj.kind;
+  if (kind === 'eliminateAll') {
+    checkAllowedKeys(
+      obj,
+      new Set(['kind', 'minimumSurvivingAllies', 'requireClearWaves']),
+      ['kind', 'minimumSurvivingAllies'],
+      path,
+      issues
+    );
+    checkIntRange(obj.minimumSurvivingAllies, 1, minAllyMax, joinPointer(path, 'minimumSurvivingAllies'), issues);
+    if (obj.requireClearWaves !== undefined && typeof obj.requireClearWaves !== 'boolean') {
+      issues.push({ path: joinPointer(path, 'requireClearWaves'), code: 'INVALID_TYPE', message: 'requireClearWaves must be boolean' });
+    }
+  } else if (kind === 'defeatTargets') {
+    checkAllowedKeys(
+      obj,
+      new Set(['kind', 'targetIds', 'minimumSurvivingAllies']),
+      ['kind', 'targetIds', 'minimumSurvivingAllies'],
+      path,
+      issues
+    );
+    checkIntRange(obj.minimumSurvivingAllies, 1, minAllyMax, joinPointer(path, 'minimumSurvivingAllies'), issues);
+    if (!Array.isArray(obj.targetIds) || obj.targetIds.length === 0) {
+      issues.push({ path: joinPointer(path, 'targetIds'), code: 'INVALID_TYPE', message: 'targetIds must be a non-empty array' });
+    } else {
+      for (let i = 0; i < obj.targetIds.length; i++) {
+        const tid = obj.targetIds[i];
+        if (typeof tid !== 'string' || !allUnitIds.has(tid)) {
+          issues.push({
+            path: joinPointer(joinPointer(path, 'targetIds'), i),
+            code: 'UNKNOWN_UNIT_REF',
+            message: `Unknown target unit "${String(tid)}"`,
+          });
+        }
+      }
+    }
+  } else if (kind === 'captureZone') {
+    checkAllowedKeys(
+      obj,
+      new Set(['kind', 'zoneIds', 'holdTicks', 'requireUncontested', 'minimumSurvivingAllies']),
+      ['kind', 'zoneIds', 'holdTicks', 'minimumSurvivingAllies'],
+      path,
+      issues
+    );
+    checkIntRange(obj.minimumSurvivingAllies, 1, minAllyMax, joinPointer(path, 'minimumSurvivingAllies'), issues);
+    checkIntRange(obj.holdTicks, 1, 36000, joinPointer(path, 'holdTicks'), issues);
+    if (obj.requireUncontested !== undefined && typeof obj.requireUncontested !== 'boolean') {
+      issues.push({ path: joinPointer(path, 'requireUncontested'), code: 'INVALID_TYPE', message: 'requireUncontested must be boolean' });
+    }
+    if (!Array.isArray(obj.zoneIds) || obj.zoneIds.length === 0) {
+      issues.push({ path: joinPointer(path, 'zoneIds'), code: 'INVALID_TYPE', message: 'zoneIds must be a non-empty array' });
+    } else {
+      for (let i = 0; i < obj.zoneIds.length; i++) {
+        const zid = obj.zoneIds[i];
+        if (typeof zid !== 'string' || !allZoneIds.has(zid)) {
+          issues.push({
+            path: joinPointer(joinPointer(path, 'zoneIds'), i),
+            code: 'UNKNOWN_ZONE_REF',
+            message: `Unknown capture zone "${String(zid)}"`,
+          });
+        }
+      }
+    }
+  } else if (kind === 'defendTarget') {
+    checkAllowedKeys(
+      obj,
+      new Set([
+        'kind',
+        'targetUnitId',
+        'zoneId',
+        'surviveTicks',
+        'breachTicks',
+        'requireClearWaves',
+        'minimumSurvivingAllies',
+      ]),
+      ['kind', 'surviveTicks', 'minimumSurvivingAllies'],
+      path,
+      issues
+    );
+    checkIntRange(obj.minimumSurvivingAllies, 1, minAllyMax, joinPointer(path, 'minimumSurvivingAllies'), issues);
+    checkIntRange(obj.surviveTicks, 1, 36000, joinPointer(path, 'surviveTicks'), issues);
+    if (obj.breachTicks !== undefined) {
+      checkIntRange(obj.breachTicks, 1, 36000, joinPointer(path, 'breachTicks'), issues);
+    }
+    if (obj.requireClearWaves !== undefined && typeof obj.requireClearWaves !== 'boolean') {
+      issues.push({ path: joinPointer(path, 'requireClearWaves'), code: 'INVALID_TYPE', message: 'requireClearWaves must be boolean' });
+    }
+    if (obj.targetUnitId === undefined && obj.zoneId === undefined) {
+      issues.push({ path, code: 'MISSING_FIELD', message: 'defendTarget requires targetUnitId or zoneId' });
+    }
+    if (obj.targetUnitId !== undefined && (typeof obj.targetUnitId !== 'string' || !allUnitIds.has(obj.targetUnitId))) {
+      issues.push({
+        path: joinPointer(path, 'targetUnitId'),
+        code: 'UNKNOWN_UNIT_REF',
+        message: `Unknown defend targetUnitId "${String(obj.targetUnitId)}"`,
+      });
+    }
+    if (obj.zoneId !== undefined && (typeof obj.zoneId !== 'string' || !allZoneIds.has(obj.zoneId))) {
+      issues.push({
+        path: joinPointer(path, 'zoneId'),
+        code: 'UNKNOWN_ZONE_REF',
+        message: `Unknown defend zoneId "${String(obj.zoneId)}"`,
+      });
+    }
+  } else if (kind === 'survive') {
+    checkAllowedKeys(
+      obj,
+      new Set(['kind', 'surviveTicks', 'minimumSurvivingAllies']),
+      ['kind', 'surviveTicks', 'minimumSurvivingAllies'],
+      path,
+      issues
+    );
+    checkIntRange(obj.minimumSurvivingAllies, 1, minAllyMax, joinPointer(path, 'minimumSurvivingAllies'), issues);
+    checkIntRange(obj.surviveTicks, 1, 36000, joinPointer(path, 'surviveTicks'), issues);
+  } else if (kind === 'destroyObstacles') {
+    checkAllowedKeys(
+      obj,
+      new Set(['kind', 'obstacleIds', 'minimumSurvivingAllies']),
+      ['kind', 'obstacleIds', 'minimumSurvivingAllies'],
+      path,
+      issues
+    );
+    checkIntRange(obj.minimumSurvivingAllies, 1, minAllyMax, joinPointer(path, 'minimumSurvivingAllies'), issues);
+    if (!Array.isArray(obj.obstacleIds) || obj.obstacleIds.length === 0) {
+      issues.push({ path: joinPointer(path, 'obstacleIds'), code: 'INVALID_TYPE', message: 'obstacleIds must be a non-empty array' });
+    } else {
+      for (let i = 0; i < obj.obstacleIds.length; i++) {
+        const oid = obj.obstacleIds[i];
+        if (typeof oid !== 'string' || !allObstacleIds.has(oid)) {
+          issues.push({
+            path: joinPointer(joinPointer(path, 'obstacleIds'), i),
+            code: 'UNKNOWN_OBSTACLE_REF',
+            message: `Unknown obstacle "${String(oid)}"`,
+          });
+        }
+      }
+    }
+  } else if (kind === 'compound') {
+    checkAllowedKeys(
+      obj,
+      new Set(['kind', 'mode', 'subObjectives', 'minimumSurvivingAllies']),
+      ['kind', 'mode', 'subObjectives', 'minimumSurvivingAllies'],
+      path,
+      issues
+    );
+    checkIntRange(obj.minimumSurvivingAllies, 1, minAllyMax, joinPointer(path, 'minimumSurvivingAllies'), issues);
+    if (obj.mode !== 'all' && obj.mode !== 'any') {
+      issues.push({ path: joinPointer(path, 'mode'), code: 'INVALID_ENUM', message: 'compound mode must be all or any' });
+    }
+    if (depth >= 2) {
+      issues.push({ path, code: 'MAX_DEPTH_EXCEEDED', message: 'compound objective nesting exceeds maximum depth 2' });
+    } else if (!Array.isArray(obj.subObjectives) || obj.subObjectives.length === 0) {
+      issues.push({ path: joinPointer(path, 'subObjectives'), code: 'INVALID_TYPE', message: 'subObjectives must be a non-empty array' });
+    } else {
+      for (let i = 0; i < obj.subObjectives.length; i++) {
+        validateObjectiveObject(
+          obj.subObjectives[i],
+          joinPointer(joinPointer(path, 'subObjectives'), i),
+          isLabV6,
+          allyCount,
+          allUnitIds,
+          allZoneIds,
+          allObstacleIds,
+          depth + 1,
+          issues
+        );
+      }
+    }
+  } else {
+    issues.push({ path: joinPointer(path, 'kind'), code: 'INVALID_ENUM', message: `Invalid objective kind "${String(kind)}"` });
+  }
 }
 
 export function validateScenario(
@@ -1325,6 +1870,7 @@ export function validateScenario(
     return [{ path: '', code: 'INVALID_TYPE', message: 'Scenario root must be an object' }];
   }
 
+  const isLabV6 = tuning.schemaVersion === 6;
   const rootReq = [
     'schemaVersion',
     'ruleset',
@@ -1338,13 +1884,24 @@ export function validateScenario(
     'obstacles',
     'anchors',
   ];
-  checkAllowedKeys(raw, new Set(rootReq), rootReq, '', issues);
+  const rootAllowed = isLabV6
+    ? new Set([...rootReq, 'platforms', 'ramps', 'terrainZones', 'waves'])
+    : new Set(rootReq);
+  checkAllowedKeys(raw, rootAllowed, rootReq, '', issues);
 
-  if (raw.schemaVersion !== 5) {
-    issues.push({ path: '/schemaVersion', code: 'INVALID_VERSION', message: 'schemaVersion must be 5' });
+  if (raw.schemaVersion !== tuning.schemaVersion) {
+    issues.push({
+      path: '/schemaVersion',
+      code: 'INVALID_VERSION',
+      message: `schemaVersion must be ${tuning.schemaVersion}`,
+    });
   }
-  if (raw.ruleset !== 'tactical-v5') {
-    issues.push({ path: '/ruleset', code: 'INVALID_RULESET', message: 'ruleset must be "tactical-v5"' });
+  if (raw.ruleset !== tuning.ruleset) {
+    issues.push({
+      path: '/ruleset',
+      code: 'INVALID_RULESET',
+      message: `ruleset must be "${tuning.ruleset}"`,
+    });
   }
   if (typeof raw.id !== 'string' || !ID_RE.test(raw.id)) {
     issues.push({ path: '/id', code: 'INVALID_ID', message: 'Invalid scenario id' });
@@ -1371,32 +1928,6 @@ export function validateScenario(
 
   checkIntRange(raw.timeLimitTicks, 10, 36000, '/timeLimitTicks', issues);
 
-  if (!isPlainObject(raw.objective)) {
-    issues.push({ path: '/objective', code: 'INVALID_TYPE', message: 'objective must be an object' });
-  } else {
-    checkAllowedKeys(
-      raw.objective,
-      new Set(['kind', 'minimumSurvivingAllies']),
-      ['kind', 'minimumSurvivingAllies'],
-      '/objective',
-      issues
-    );
-    if (raw.objective.kind !== 'eliminateAll') {
-      issues.push({
-        path: '/objective/kind',
-        code: 'INVALID_ENUM',
-        message: 'objective.kind must be "eliminateAll"',
-      });
-    }
-    checkIntRange(
-      raw.objective.minimumSurvivingAllies,
-      1,
-      4,
-      '/objective/minimumSurvivingAllies',
-      issues
-    );
-  }
-
   let maxUnitRadius = 200;
   for (const u of Object.values(tuning.units)) {
     if (u.radius > maxUnitRadius) maxUnitRadius = u.radius;
@@ -1404,13 +1935,22 @@ export function validateScenario(
 
   const globalIds = new Set<string>();
   const validObstacles: ObstacleState[] = [];
+  const validObstacleIds = new Set<string>();
+  const validPlatforms: PlatformConfig[] = [];
+  const validRamps: RampConfig[] = [];
+  const validZoneIds = new Set<string>();
 
   // Validate obstacles first so spawn & anchor checks can use them
+  const maxObstacles = isLabV6 ? 48 : 24;
   if (!Array.isArray(raw.obstacles)) {
     issues.push({ path: '/obstacles', code: 'INVALID_TYPE', message: 'obstacles must be an array' });
   } else {
-    if (raw.obstacles.length > 24) {
-      issues.push({ path: '/obstacles', code: 'TOO_MANY_OBSTACLES', message: 'At most 24 obstacles allowed' });
+    if (raw.obstacles.length > maxObstacles) {
+      issues.push({
+        path: '/obstacles',
+        code: 'TOO_MANY_OBSTACLES',
+        message: `At most ${maxObstacles} obstacles allowed`,
+      });
     }
     const obsReq = ['id', 'kind', 'minX', 'maxX', 'minZ', 'maxZ', 'height', 'maxHp'];
     for (let idx = 0; idx < raw.obstacles.length; idx++) {
@@ -1427,6 +1967,7 @@ export function validateScenario(
         issues.push({ path: joinPointer(op, 'id'), code: 'DUPLICATE_ID', message: `Duplicate id "${obs.id}"` });
       } else {
         globalIds.add(obs.id);
+        validObstacleIds.add(obs.id);
       }
       if (obs.kind !== 'low' && obs.kind !== 'high') {
         issues.push({ path: joinPointer(op, 'kind'), code: 'INVALID_ENUM', message: 'kind must be low or high' });
@@ -1450,7 +1991,6 @@ export function validateScenario(
           hp: obs.maxHp as number,
           destroyed: false,
         };
-        // Check disjoint interiors with prior obstacles
         for (const prev of validObstacles) {
           if (
             obsState.minX < prev.maxX &&
@@ -1470,6 +2010,241 @@ export function validateScenario(
     }
   }
 
+  // Validate v6 greybox platforms, ramps, and terrainZones
+  if (isLabV6 && raw.platforms !== undefined) {
+    if (!Array.isArray(raw.platforms)) {
+      issues.push({ path: '/platforms', code: 'INVALID_TYPE', message: 'platforms must be an array' });
+    } else {
+      if (raw.platforms.length > 32) {
+        issues.push({ path: '/platforms', code: 'TOO_MANY_PLATFORMS', message: 'At most 32 platforms allowed' });
+      }
+      const pReq = ['id', 'minX', 'maxX', 'minZ', 'maxZ', 'elevationMm'];
+      const pAllowed = new Set([...pReq, 'label']);
+      for (let i = 0; i < raw.platforms.length; i++) {
+        const p = raw.platforms[i];
+        const pp = joinPointer('/platforms', i);
+        if (!isPlainObject(p)) {
+          issues.push({ path: pp, code: 'INVALID_TYPE', message: 'Platform must be an object' });
+          continue;
+        }
+        checkAllowedKeys(p, pAllowed, pReq, pp, issues);
+        if (typeof p.id !== 'string' || !ID_RE.test(p.id)) {
+          issues.push({ path: joinPointer(pp, 'id'), code: 'INVALID_ID', message: 'Invalid platform id' });
+        } else if (globalIds.has(p.id)) {
+          issues.push({ path: joinPointer(pp, 'id'), code: 'DUPLICATE_ID', message: `Duplicate id "${p.id}"` });
+        } else {
+          globalIds.add(p.id);
+        }
+        if (p.label !== undefined && !isValidLabel(p.label)) {
+          issues.push({ path: joinPointer(pp, 'label'), code: 'INVALID_LABEL', message: 'Invalid platform label' });
+        }
+        const minXOk = checkIntRange(p.minX, 0, arenaOk ? arenaWidth : 100000, joinPointer(pp, 'minX'), issues);
+        const maxXOk = checkIntRange(p.maxX, 0, arenaOk ? arenaWidth : 100000, joinPointer(pp, 'maxX'), issues);
+        const minZOk = checkIntRange(p.minZ, 0, arenaOk ? arenaDepth : 100000, joinPointer(pp, 'minZ'), issues);
+        const maxZOk = checkIntRange(p.maxZ, 0, arenaOk ? arenaDepth : 100000, joinPointer(pp, 'maxZ'), issues);
+        const elOk = checkIntRange(p.elevationMm, 200, 6000, joinPointer(pp, 'elevationMm'), issues);
+        if (minXOk && maxXOk && (p.minX as number) >= (p.maxX as number)) {
+          issues.push({ path: joinPointer(pp, 'maxX'), code: 'INVALID_BOUNDS', message: 'maxX must be > minX' });
+        }
+        if (minZOk && maxZOk && (p.minZ as number) >= (p.maxZ as number)) {
+          issues.push({ path: joinPointer(pp, 'maxZ'), code: 'INVALID_BOUNDS', message: 'maxZ must be > minZ' });
+        }
+        if (minXOk && maxXOk && minZOk && maxZOk && elOk && typeof p.id === 'string') {
+          const pc = p as unknown as PlatformConfig;
+          for (const prev of validPlatforms) {
+            if (pc.minX < prev.maxX && prev.minX < pc.maxX && pc.minZ < prev.maxZ && prev.minZ < pc.maxZ) {
+              issues.push({
+                path: pp,
+                code: 'OVERLAPPING_PLATFORM',
+                message: `Platform "${pc.id}" overlaps platform "${prev.id}"`,
+              });
+            }
+          }
+          validPlatforms.push(pc);
+        }
+      }
+    }
+  }
+
+  if (isLabV6 && raw.ramps !== undefined) {
+    if (!Array.isArray(raw.ramps)) {
+      issues.push({ path: '/ramps', code: 'INVALID_TYPE', message: 'ramps must be an array' });
+    } else {
+      if (raw.ramps.length > 32) {
+        issues.push({ path: '/ramps', code: 'TOO_MANY_RAMPS', message: 'At most 32 ramps allowed' });
+      }
+      const rReq = ['id', 'minX', 'maxX', 'minZ', 'maxZ', 'fromElevationMm', 'toElevationMm', 'axis', 'ascendingDir'];
+      const rAllowed = new Set([...rReq, 'label']);
+      for (let i = 0; i < raw.ramps.length; i++) {
+        const r = raw.ramps[i];
+        const rp = joinPointer('/ramps', i);
+        if (!isPlainObject(r)) {
+          issues.push({ path: rp, code: 'INVALID_TYPE', message: 'Ramp must be an object' });
+          continue;
+        }
+        checkAllowedKeys(r, rAllowed, rReq, rp, issues);
+        if (typeof r.id !== 'string' || !ID_RE.test(r.id)) {
+          issues.push({ path: joinPointer(rp, 'id'), code: 'INVALID_ID', message: 'Invalid ramp id' });
+        } else if (globalIds.has(r.id)) {
+          issues.push({ path: joinPointer(rp, 'id'), code: 'DUPLICATE_ID', message: `Duplicate id "${r.id}"` });
+        } else {
+          globalIds.add(r.id);
+        }
+        if (r.label !== undefined && !isValidLabel(r.label)) {
+          issues.push({ path: joinPointer(rp, 'label'), code: 'INVALID_LABEL', message: 'Invalid ramp label' });
+        }
+        const minXOk = checkIntRange(r.minX, 0, arenaOk ? arenaWidth : 100000, joinPointer(rp, 'minX'), issues);
+        const maxXOk = checkIntRange(r.maxX, 0, arenaOk ? arenaWidth : 100000, joinPointer(rp, 'maxX'), issues);
+        const minZOk = checkIntRange(r.minZ, 0, arenaOk ? arenaDepth : 100000, joinPointer(rp, 'minZ'), issues);
+        const maxZOk = checkIntRange(r.maxZ, 0, arenaOk ? arenaDepth : 100000, joinPointer(rp, 'maxZ'), issues);
+        const fOk = checkIntRange(r.fromElevationMm, 0, 6000, joinPointer(rp, 'fromElevationMm'), issues);
+        const tOk = checkIntRange(r.toElevationMm, 0, 6000, joinPointer(rp, 'toElevationMm'), issues);
+        if (fOk && tOk && r.fromElevationMm === r.toElevationMm) {
+          issues.push({
+            path: joinPointer(rp, 'toElevationMm'),
+            code: 'INVALID_RAMP_ELEVATION',
+            message: 'Ramp fromElevationMm and toElevationMm must differ',
+          });
+        }
+        if (r.axis !== 'x' && r.axis !== 'z') {
+          issues.push({ path: joinPointer(rp, 'axis'), code: 'INVALID_ENUM', message: 'Ramp axis must be x or z' });
+        }
+        if (r.ascendingDir !== 1 && r.ascendingDir !== -1) {
+          issues.push({
+            path: joinPointer(rp, 'ascendingDir'),
+            code: 'INVALID_ENUM',
+            message: 'Ramp ascendingDir must be 1 or -1',
+          });
+        }
+        if (minXOk && maxXOk && (r.minX as number) >= (r.maxX as number)) {
+          issues.push({ path: joinPointer(rp, 'maxX'), code: 'INVALID_BOUNDS', message: 'maxX must be > minX' });
+        }
+        if (minZOk && maxZOk && (r.minZ as number) >= (r.maxZ as number)) {
+          issues.push({ path: joinPointer(rp, 'maxZ'), code: 'INVALID_BOUNDS', message: 'maxZ must be > minZ' });
+        }
+        if (minXOk && maxXOk && minZOk && maxZOk && typeof r.id === 'string') {
+          const rc = r as unknown as RampConfig;
+          for (const prev of validRamps) {
+            if (rc.minX < prev.maxX && prev.minX < rc.maxX && rc.minZ < prev.maxZ && prev.minZ < rc.maxZ) {
+              issues.push({
+                path: rp,
+                code: 'OVERLAPPING_RAMP',
+                message: `Ramp "${rc.id}" overlaps ramp "${prev.id}"`,
+              });
+            }
+          }
+          validRamps.push(rc);
+        }
+      }
+    }
+  }
+
+  if (isLabV6 && raw.terrainZones !== undefined) {
+    if (!Array.isArray(raw.terrainZones)) {
+      issues.push({ path: '/terrainZones', code: 'INVALID_TYPE', message: 'terrainZones must be an array' });
+    } else {
+      if (raw.terrainZones.length > 48) {
+        issues.push({ path: '/terrainZones', code: 'TOO_MANY_ZONES', message: 'At most 48 terrainZones allowed' });
+      }
+      for (let i = 0; i < raw.terrainZones.length; i++) {
+        const z = raw.terrainZones[i];
+        const zp = joinPointer('/terrainZones', i);
+        if (!isPlainObject(z)) {
+          issues.push({ path: zp, code: 'INVALID_TYPE', message: 'Terrain zone must be an object' });
+          continue;
+        }
+        const kind = z.kind;
+        const shape = z.shape;
+        if (kind !== 'slow' && kind !== 'boost' && kind !== 'hazard' && kind !== 'capture') {
+          issues.push({ path: joinPointer(zp, 'kind'), code: 'INVALID_ENUM', message: 'Invalid terrain zone kind' });
+          continue;
+        }
+        if (shape !== 'rect' && shape !== 'circle') {
+          issues.push({ path: joinPointer(zp, 'shape'), code: 'INVALID_ENUM', message: 'Invalid terrain zone shape' });
+          continue;
+        }
+        const geomReq = shape === 'rect' ? ['minX', 'maxX', 'minZ', 'maxZ'] : ['x', 'z', 'radius'];
+        const kindReq =
+          kind === 'slow' || kind === 'boost'
+            ? ['moveCostBps']
+            : kind === 'hazard'
+              ? [
+                  'damagePerPulse',
+                  'breakPerPulse',
+                  'pulseIntervalTicks',
+                  'initialDelayTicks',
+                  'activeDurationTicks',
+                  'inactiveDurationTicks',
+                  'telegraphTicks',
+                  'affectsTeams',
+                ]
+              : [];
+        const kindOpt =
+          kind === 'hazard'
+            ? ['statusId', 'statusDurationTicks', 'statusMagnitudeBps', 'knockbackMm', 'label']
+            : ['label'];
+        const req = ['id', 'kind', 'shape', ...geomReq, ...kindReq];
+        checkAllowedKeys(z, new Set([...req, ...kindOpt]), req, zp, issues);
+
+        if (typeof z.id !== 'string' || !ID_RE.test(z.id)) {
+          issues.push({ path: joinPointer(zp, 'id'), code: 'INVALID_ID', message: 'Invalid terrain zone id' });
+        } else if (globalIds.has(z.id)) {
+          issues.push({ path: joinPointer(zp, 'id'), code: 'DUPLICATE_ID', message: `Duplicate id "${z.id}"` });
+        } else {
+          globalIds.add(z.id);
+          validZoneIds.add(z.id);
+        }
+        if (z.label !== undefined && !isValidLabel(z.label)) {
+          issues.push({ path: joinPointer(zp, 'label'), code: 'INVALID_LABEL', message: 'Invalid terrain zone label' });
+        }
+        if (shape === 'rect') {
+          const minXOk = checkIntRange(z.minX, 0, arenaOk ? arenaWidth : 100000, joinPointer(zp, 'minX'), issues);
+          const maxXOk = checkIntRange(z.maxX, 0, arenaOk ? arenaWidth : 100000, joinPointer(zp, 'maxX'), issues);
+          const minZOk = checkIntRange(z.minZ, 0, arenaOk ? arenaDepth : 100000, joinPointer(zp, 'minZ'), issues);
+          const maxZOk = checkIntRange(z.maxZ, 0, arenaOk ? arenaDepth : 100000, joinPointer(zp, 'maxZ'), issues);
+          if (minXOk && maxXOk && (z.minX as number) >= (z.maxX as number)) {
+            issues.push({ path: joinPointer(zp, 'maxX'), code: 'INVALID_BOUNDS', message: 'maxX must be > minX' });
+          }
+          if (minZOk && maxZOk && (z.minZ as number) >= (z.maxZ as number)) {
+            issues.push({ path: joinPointer(zp, 'maxZ'), code: 'INVALID_BOUNDS', message: 'maxZ must be > minZ' });
+          }
+        } else {
+          checkIntRange(z.x, 0, arenaOk ? arenaWidth : 100000, joinPointer(zp, 'x'), issues);
+          checkIntRange(z.z, 0, arenaOk ? arenaDepth : 100000, joinPointer(zp, 'z'), issues);
+          checkIntRange(z.radius, 200, 30000, joinPointer(zp, 'radius'), issues);
+        }
+
+        if (kind === 'slow') {
+          checkIntRange(z.moveCostBps, 2000, 9999, joinPointer(zp, 'moveCostBps'), issues);
+        } else if (kind === 'boost') {
+          checkIntRange(z.moveCostBps, 10001, 25000, joinPointer(zp, 'moveCostBps'), issues);
+        } else if (kind === 'hazard') {
+          checkIntRange(z.damagePerPulse, 0, 100000, joinPointer(zp, 'damagePerPulse'), issues);
+          checkIntRange(z.breakPerPulse, 0, 100000, joinPointer(zp, 'breakPerPulse'), issues);
+          checkIntRange(z.pulseIntervalTicks, 1, 600, joinPointer(zp, 'pulseIntervalTicks'), issues);
+          checkIntRange(z.initialDelayTicks, 0, 6000, joinPointer(zp, 'initialDelayTicks'), issues);
+          checkIntRange(z.activeDurationTicks, 1, 6000, joinPointer(zp, 'activeDurationTicks'), issues);
+          checkIntRange(z.inactiveDurationTicks, 0, 6000, joinPointer(zp, 'inactiveDurationTicks'), issues);
+          checkIntRange(z.telegraphTicks, 0, 600, joinPointer(zp, 'telegraphTicks'), issues);
+          if (z.affectsTeams !== 'all' && z.affectsTeams !== 'ally' && z.affectsTeams !== 'enemy') {
+            issues.push({ path: joinPointer(zp, 'affectsTeams'), code: 'INVALID_ENUM', message: 'affectsTeams must be all, ally, or enemy' });
+          }
+          if (z.statusId !== undefined) {
+            if (typeof z.statusId !== 'string' || !VALID_DEBUFF_STATUSES.has(z.statusId)) {
+              issues.push({ path: joinPointer(zp, 'statusId'), code: 'INVALID_ENUM', message: 'Invalid hazard statusId' });
+            }
+            checkIntRange(z.statusDurationTicks, 1, 6000, joinPointer(zp, 'statusDurationTicks'), issues);
+            checkIntRange(z.statusMagnitudeBps, 1000, 50000, joinPointer(zp, 'statusMagnitudeBps'), issues);
+          }
+          if (z.knockbackMm !== undefined) {
+            checkIntRange(z.knockbackMm, 0, 1500, joinPointer(zp, 'knockbackMm'), issues);
+          }
+        }
+        void (z as unknown as TerrainZoneConfig);
+      }
+    }
+  }
+
   // Validate spawns
   interface ParsedSpawn {
     path: string;
@@ -1478,8 +2253,139 @@ export function validateScenario(
   }
   const allySpawns: ParsedSpawn[] = [];
   const enemySpawns: ParsedSpawn[] = [];
+  const allUnitIds = new Set<string>();
   const spawnReq = ['id', 'unit', 'x', 'z', 'facing'];
   const spawnAllowed = new Set([...spawnReq, 'startHp', 'startEnergy', 'startBreak', 'tactic', 'aiControlled']);
+
+  const validateSingleSpawn = (
+    sp: unknown,
+    spPath: string,
+    expectedTeam: Team | null,
+    idx: number,
+    out: ParsedSpawn[]
+  ): void => {
+    if (!isPlainObject(sp)) {
+      issues.push({ path: spPath, code: 'INVALID_TYPE', message: 'Spawn must be an object' });
+      return;
+    }
+    checkAllowedKeys(sp, spawnAllowed, spawnReq, spPath, issues);
+    if (typeof sp.id !== 'string' || !ID_RE.test(sp.id)) {
+      issues.push({ path: joinPointer(spPath, 'id'), code: 'INVALID_ID', message: 'Invalid spawn id' });
+    } else {
+      if (globalIds.has(sp.id)) {
+        issues.push({ path: joinPointer(spPath, 'id'), code: 'DUPLICATE_ID', message: `Duplicate id "${sp.id}"` });
+      } else {
+        globalIds.add(sp.id);
+        allUnitIds.add(sp.id);
+      }
+      if (!isLabV6 && expectedTeam === 'ally' && idx < CANONICAL_ALLY_IDS.length) {
+        if (sp.id !== CANONICAL_ALLY_IDS[idx]) {
+          issues.push({
+            path: joinPointer(spPath, 'id'),
+            code: 'INVALID_ALLY_ORDER',
+            message: `Ally at index ${idx} must have id "${CANONICAL_ALLY_IDS[idx]}"`,
+          });
+        }
+      }
+    }
+
+    const unitCfg =
+      typeof sp.unit === 'string' && Object.hasOwn(tuning.units, sp.unit)
+        ? tuning.units[sp.unit]
+        : undefined;
+    if (!unitCfg) {
+      issues.push({
+        path: joinPointer(spPath, 'unit'),
+        code: 'UNKNOWN_UNIT_REF',
+        message: `Unknown unit "${String(sp.unit)}"`,
+      });
+    } else {
+      if (expectedTeam !== null && unitCfg.team !== expectedTeam) {
+        issues.push({
+          path: joinPointer(spPath, 'unit'),
+          code: 'TEAM_MISMATCH',
+          message: `Unit "${sp.unit}" belongs to team "${unitCfg.team}", expected "${expectedTeam}"`,
+        });
+      }
+      if (
+        !isLabV6 &&
+        expectedTeam === 'ally' &&
+        typeof sp.id === 'string' &&
+        sp.id in CANONICAL_ALLY_ROLES &&
+        unitCfg.role !== CANONICAL_ALLY_ROLES[sp.id as (typeof CANONICAL_ALLY_IDS)[number]]
+      ) {
+        issues.push({
+          path: joinPointer(spPath, 'unit'),
+          code: 'ROLE_ORDER_MISMATCH',
+          message: `Ally "${sp.id}" must reference role "${CANONICAL_ALLY_ROLES[sp.id as (typeof CANONICAL_ALLY_IDS)[number]]}"`,
+        });
+      }
+    }
+
+    const xOk = checkIntRange(sp.x, 0, arenaOk ? arenaWidth : 100000, joinPointer(spPath, 'x'), issues);
+    const zOk = checkIntRange(sp.z, 0, arenaOk ? arenaDepth : 100000, joinPointer(spPath, 'z'), issues);
+
+    const facePath = joinPointer(spPath, 'facing');
+    if (!isPlainObject(sp.facing)) {
+      issues.push({ path: facePath, code: 'INVALID_TYPE', message: 'facing must be an object' });
+    } else {
+      checkAllowedKeys(sp.facing, new Set(['x', 'z']), ['x', 'z'], facePath, issues);
+      const fxOk = checkIntRange(sp.facing.x, -10000, 10000, joinPointer(facePath, 'x'), issues);
+      const fzOk = checkIntRange(sp.facing.z, -10000, 10000, joinPointer(facePath, 'z'), issues);
+      if (fxOk && fzOk && sp.facing.x === 0 && sp.facing.z === 0) {
+        issues.push({ path: facePath, code: 'ZERO_HEADING', message: 'facing vector must be nonzero' });
+      }
+    }
+
+    if (unitCfg) {
+      if (sp.startHp !== undefined) {
+        checkIntRange(sp.startHp, 1, unitCfg.maxHp, joinPointer(spPath, 'startHp'), issues);
+      }
+      if (sp.startEnergy !== undefined) {
+        checkIntRange(sp.startEnergy, 0, unitCfg.maxEnergy, joinPointer(spPath, 'startEnergy'), issues);
+      }
+      if (sp.startBreak !== undefined) {
+        checkIntRange(sp.startBreak, 0, unitCfg.maxBreak - 1, joinPointer(spPath, 'startBreak'), issues);
+      }
+      if (sp.tactic !== undefined) {
+        if (typeof sp.tactic !== 'string' || !Object.hasOwn(tuning.tactics, sp.tactic)) {
+          issues.push({
+            path: joinPointer(spPath, 'tactic'),
+            code: 'UNKNOWN_TACTIC_REF',
+            message: `Unknown tactic "${String(sp.tactic)}"`,
+          });
+        }
+      }
+      if (sp.aiControlled !== undefined && typeof sp.aiControlled !== 'boolean') {
+        issues.push({
+          path: joinPointer(spPath, 'aiControlled'),
+          code: 'INVALID_TYPE',
+          message: 'aiControlled must be a boolean',
+        });
+      }
+    }
+
+    if (unitCfg && xOk && zOk && arenaOk) {
+      const pos = { x: sp.x as number, z: sp.z as number };
+      if (!isBodyInArena(pos, unitCfg.radius, { width: arenaWidth, depth: arenaDepth })) {
+        issues.push({
+          path: spPath,
+          code: 'OUT_OF_ARENA_BOUNDS',
+          message: `Spawn "${String(sp.id)}" body extends outside arena bounds`,
+        });
+      }
+      for (const obs of validObstacles) {
+        if (bodyPenetratesObstacle(pos, unitCfg.radius, obs)) {
+          issues.push({
+            path: spPath,
+            code: 'SPAWN_IN_OBSTACLE',
+            message: `Spawn "${String(sp.id)}" penetrates obstacle "${obs.id}"`,
+          });
+        }
+      }
+      out.push({ path: spPath, spawn: sp as unknown as SpawnConfig, unitCfg });
+    }
+  };
 
   const validateSpawnList = (
     list: unknown,
@@ -1491,139 +2397,132 @@ export function validateScenario(
       issues.push({ path: basePath, code: 'INVALID_TYPE', message: `${basePath} must be an array` });
       return;
     }
-    if (expectedTeam === 'ally' && list.length !== 4) {
-      issues.push({ path: basePath, code: 'INVALID_ALLY_COUNT', message: 'Scenario must define exactly 4 allies' });
+    if (expectedTeam === 'ally') {
+      if (!isLabV6 && list.length !== 4) {
+        issues.push({ path: basePath, code: 'INVALID_ALLY_COUNT', message: 'Scenario must define exactly 4 allies' });
+      } else if (isLabV6 && (list.length < 1 || list.length > 12)) {
+        issues.push({ path: basePath, code: 'INVALID_ALLY_COUNT', message: 'Scenario must define 1..12 allies' });
+      }
     }
-    if (expectedTeam === 'enemy' && (list.length < 1 || list.length > 12)) {
-      issues.push({ path: basePath, code: 'INVALID_ENEMY_COUNT', message: 'Scenario must define 1..12 enemies' });
+    if (expectedTeam === 'enemy') {
+      if (!isLabV6 && (list.length < 1 || list.length > 12)) {
+        issues.push({ path: basePath, code: 'INVALID_ENEMY_COUNT', message: 'Scenario must define 1..12 enemies' });
+      } else if (isLabV6 && list.length > 24) {
+        issues.push({ path: basePath, code: 'INVALID_ENEMY_COUNT', message: 'Scenario must define at most 24 initial enemies' });
+      }
     }
     for (let idx = 0; idx < list.length; idx++) {
-      const sp = list[idx];
-      const spPath = joinPointer(basePath, idx);
-      if (!isPlainObject(sp)) {
-        issues.push({ path: spPath, code: 'INVALID_TYPE', message: 'Spawn must be an object' });
-        continue;
-      }
-      checkAllowedKeys(sp, spawnAllowed, spawnReq, spPath, issues);
-      if (typeof sp.id !== 'string' || !ID_RE.test(sp.id)) {
-        issues.push({ path: joinPointer(spPath, 'id'), code: 'INVALID_ID', message: 'Invalid spawn id' });
-      } else {
-        if (globalIds.has(sp.id)) {
-          issues.push({ path: joinPointer(spPath, 'id'), code: 'DUPLICATE_ID', message: `Duplicate id "${sp.id}"` });
-        } else {
-          globalIds.add(sp.id);
-        }
-        if (expectedTeam === 'ally' && idx < CANONICAL_ALLY_IDS.length) {
-          if (sp.id !== CANONICAL_ALLY_IDS[idx]) {
-            issues.push({
-              path: joinPointer(spPath, 'id'),
-              code: 'INVALID_ALLY_ORDER',
-              message: `Ally at index ${idx} must have id "${CANONICAL_ALLY_IDS[idx]}"`,
-            });
-          }
-        }
-      }
-
-      const unitCfg =
-        typeof sp.unit === 'string' && Object.hasOwn(tuning.units, sp.unit)
-          ? tuning.units[sp.unit]
-          : undefined;
-      if (!unitCfg) {
-        issues.push({
-          path: joinPointer(spPath, 'unit'),
-          code: 'UNKNOWN_UNIT_REF',
-          message: `Unknown unit "${String(sp.unit)}"`,
-        });
-      } else {
-        if (unitCfg.team !== expectedTeam) {
-          issues.push({
-            path: joinPointer(spPath, 'unit'),
-            code: 'TEAM_MISMATCH',
-            message: `Unit "${sp.unit}" belongs to team "${unitCfg.team}", expected "${expectedTeam}"`,
-          });
-        }
-        if (
-          expectedTeam === 'ally' &&
-          typeof sp.id === 'string' &&
-          sp.id in CANONICAL_ALLY_ROLES &&
-          unitCfg.role !== CANONICAL_ALLY_ROLES[sp.id as (typeof CANONICAL_ALLY_IDS)[number]]
-        ) {
-          issues.push({
-            path: joinPointer(spPath, 'unit'),
-            code: 'ROLE_ORDER_MISMATCH',
-            message: `Ally "${sp.id}" must reference role "${CANONICAL_ALLY_ROLES[sp.id as (typeof CANONICAL_ALLY_IDS)[number]]}"`,
-          });
-        }
-      }
-
-      const xOk = checkIntRange(sp.x, 0, arenaOk ? arenaWidth : 100000, joinPointer(spPath, 'x'), issues);
-      const zOk = checkIntRange(sp.z, 0, arenaOk ? arenaDepth : 100000, joinPointer(spPath, 'z'), issues);
-
-      const facePath = joinPointer(spPath, 'facing');
-      if (!isPlainObject(sp.facing)) {
-        issues.push({ path: facePath, code: 'INVALID_TYPE', message: 'facing must be an object' });
-      } else {
-        checkAllowedKeys(sp.facing, new Set(['x', 'z']), ['x', 'z'], facePath, issues);
-        const fxOk = checkIntRange(sp.facing.x, -10000, 10000, joinPointer(facePath, 'x'), issues);
-        const fzOk = checkIntRange(sp.facing.z, -10000, 10000, joinPointer(facePath, 'z'), issues);
-        if (fxOk && fzOk && sp.facing.x === 0 && sp.facing.z === 0) {
-          issues.push({ path: facePath, code: 'ZERO_HEADING', message: 'facing vector must be nonzero' });
-        }
-      }
-
-      if (unitCfg) {
-        if (sp.startHp !== undefined) {
-          checkIntRange(sp.startHp, 1, unitCfg.maxHp, joinPointer(spPath, 'startHp'), issues);
-        }
-        if (sp.startEnergy !== undefined) {
-          checkIntRange(sp.startEnergy, 0, unitCfg.maxEnergy, joinPointer(spPath, 'startEnergy'), issues);
-        }
-        if (sp.startBreak !== undefined) {
-          checkIntRange(sp.startBreak, 0, unitCfg.maxBreak - 1, joinPointer(spPath, 'startBreak'), issues);
-        }
-        if (sp.tactic !== undefined) {
-          if (typeof sp.tactic !== 'string' || !Object.hasOwn(tuning.tactics, sp.tactic)) {
-            issues.push({
-              path: joinPointer(spPath, 'tactic'),
-              code: 'UNKNOWN_TACTIC_REF',
-              message: `Unknown tactic "${String(sp.tactic)}"`,
-            });
-          }
-        }
-        if (sp.aiControlled !== undefined && typeof sp.aiControlled !== 'boolean') {
-          issues.push({
-            path: joinPointer(spPath, 'aiControlled'),
-            code: 'INVALID_TYPE',
-            message: 'aiControlled must be a boolean',
-          });
-        }
-      }
-
-      if (unitCfg && xOk && zOk && arenaOk) {
-        const pos = { x: sp.x as number, z: sp.z as number };
-        if (!isBodyInArena(pos, unitCfg.radius, { width: arenaWidth, depth: arenaDepth })) {
-          issues.push({
-            path: spPath,
-            code: 'OUT_OF_ARENA_BOUNDS',
-            message: `Spawn "${String(sp.id)}" body extends outside arena bounds`,
-          });
-        }
-        for (const obs of validObstacles) {
-          if (bodyPenetratesObstacle(pos, unitCfg.radius, obs)) {
-            issues.push({
-              path: spPath,
-              code: 'SPAWN_IN_OBSTACLE',
-              message: `Spawn "${String(sp.id)}" penetrates obstacle "${obs.id}"`,
-            });
-          }
-        }
-        out.push({ path: spPath, spawn: sp as unknown as SpawnConfig, unitCfg });
-      }
+      validateSingleSpawn(list[idx], joinPointer(basePath, idx), expectedTeam, idx, out);
     }
   };
 
   validateSpawnList(raw.allies, 'ally', '/allies', allySpawns);
   validateSpawnList(raw.enemies, 'enemy', '/enemies', enemySpawns);
+
+  // Validate v6 waves (first collect wave spawn IDs so triggers/objectives can reference them)
+  const waveTriggerChecks: Array<{ trigger: Record<string, unknown>; path: string }> = [];
+  if (isLabV6 && raw.waves !== undefined) {
+    if (!Array.isArray(raw.waves)) {
+      issues.push({ path: '/waves', code: 'INVALID_TYPE', message: 'waves must be an array' });
+    } else {
+      if (raw.waves.length > 32) {
+        issues.push({ path: '/waves', code: 'TOO_MANY_WAVES', message: 'At most 32 waves allowed' });
+      }
+      const wReq = ['id', 'trigger', 'spawns'];
+      const wAllowed = new Set([...wReq, 'label', 'telegraphTicks']);
+      for (let wi = 0; wi < raw.waves.length; wi++) {
+        const w = raw.waves[wi];
+        const wp = joinPointer('/waves', wi);
+        if (!isPlainObject(w)) {
+          issues.push({ path: wp, code: 'INVALID_TYPE', message: 'Wave must be an object' });
+          continue;
+        }
+        checkAllowedKeys(w, wAllowed, wReq, wp, issues);
+        if (typeof w.id !== 'string' || !ID_RE.test(w.id)) {
+          issues.push({ path: joinPointer(wp, 'id'), code: 'INVALID_ID', message: 'Invalid wave id' });
+        } else if (globalIds.has(w.id)) {
+          issues.push({ path: joinPointer(wp, 'id'), code: 'DUPLICATE_ID', message: `Duplicate id "${w.id}"` });
+        } else {
+          globalIds.add(w.id);
+        }
+        if (w.label !== undefined && !isValidLabel(w.label)) {
+          issues.push({ path: joinPointer(wp, 'label'), code: 'INVALID_LABEL', message: 'Invalid wave label' });
+        }
+        if (w.telegraphTicks !== undefined) {
+          checkIntRange(w.telegraphTicks, 0, 600, joinPointer(wp, 'telegraphTicks'), issues);
+        }
+        const tp = joinPointer(wp, 'trigger');
+        if (!isPlainObject(w.trigger)) {
+          issues.push({ path: tp, code: 'INVALID_TYPE', message: 'Wave trigger must be an object' });
+        } else {
+          waveTriggerChecks.push({ trigger: w.trigger, path: tp });
+        }
+        const wsp = joinPointer(wp, 'spawns');
+        if (!Array.isArray(w.spawns) || w.spawns.length === 0 || w.spawns.length > 16) {
+          issues.push({ path: wsp, code: 'INVALID_WAVE_SPAWNS', message: 'Wave spawns must contain 1..16 entries' });
+        } else {
+          const waveParsed: ParsedSpawn[] = [];
+          for (let si = 0; si < w.spawns.length; si++) {
+            validateSingleSpawn(w.spawns[si], joinPointer(wsp, si), null, si, waveParsed);
+          }
+        }
+      }
+    }
+  }
+
+  // Validate wave trigger references now that all unit/zone/obstacle IDs are registered
+  for (const { trigger: tr, path: tp } of waveTriggerChecks) {
+    const k = tr.kind;
+    if (k === 'tick') {
+      checkAllowedKeys(tr, new Set(['kind', 'atTick']), ['kind', 'atTick'], tp, issues);
+      checkIntRange(tr.atTick, 1, 36000, joinPointer(tp, 'atTick'), issues);
+    } else if (k === 'enemies_remaining') {
+      checkAllowedKeys(tr, new Set(['kind', 'count']), ['kind', 'count'], tp, issues);
+      checkIntRange(tr.count, 0, 24, joinPointer(tp, 'count'), issues);
+    } else if (k === 'unit_dead') {
+      checkAllowedKeys(tr, new Set(['kind', 'unitId']), ['kind', 'unitId'], tp, issues);
+      if (typeof tr.unitId !== 'string' || !allUnitIds.has(tr.unitId)) {
+        issues.push({ path: joinPointer(tp, 'unitId'), code: 'UNKNOWN_UNIT_REF', message: `Unknown trigger unitId "${String(tr.unitId)}"` });
+      }
+    } else if (k === 'unit_hp_pct') {
+      checkAllowedKeys(tr, new Set(['kind', 'unitId', 'maxBps']), ['kind', 'unitId', 'maxBps'], tp, issues);
+      if (typeof tr.unitId !== 'string' || !allUnitIds.has(tr.unitId)) {
+        issues.push({ path: joinPointer(tp, 'unitId'), code: 'UNKNOWN_UNIT_REF', message: `Unknown trigger unitId "${String(tr.unitId)}"` });
+      }
+      checkIntRange(tr.maxBps, 0, 10000, joinPointer(tp, 'maxBps'), issues);
+    } else if (k === 'zone_entered') {
+      checkAllowedKeys(tr, new Set(['kind', 'zoneId', 'team']), ['kind', 'zoneId', 'team'], tp, issues);
+      if (typeof tr.zoneId !== 'string' || !validZoneIds.has(tr.zoneId)) {
+        issues.push({ path: joinPointer(tp, 'zoneId'), code: 'UNKNOWN_ZONE_REF', message: `Unknown trigger zoneId "${String(tr.zoneId)}"` });
+      }
+      if (tr.team !== 'ally' && tr.team !== 'enemy') {
+        issues.push({ path: joinPointer(tp, 'team'), code: 'INVALID_ENUM', message: 'trigger team must be ally or enemy' });
+      }
+    } else if (k === 'obstacle_destroyed') {
+      checkAllowedKeys(tr, new Set(['kind', 'obstacleId']), ['kind', 'obstacleId'], tp, issues);
+      if (typeof tr.obstacleId !== 'string' || !validObstacleIds.has(tr.obstacleId)) {
+        issues.push({ path: joinPointer(tp, 'obstacleId'), code: 'UNKNOWN_OBSTACLE_REF', message: `Unknown trigger obstacleId "${String(tr.obstacleId)}"` });
+      }
+    } else if (k === 'objective_progress') {
+      checkAllowedKeys(tr, new Set(['kind', 'minPct']), ['kind', 'minPct'], tp, issues);
+      checkIntRange(tr.minPct, 1, 100, joinPointer(tp, 'minPct'), issues);
+    } else {
+      issues.push({ path: joinPointer(tp, 'kind'), code: 'INVALID_ENUM', message: `Invalid wave trigger kind "${String(k)}"` });
+    }
+  }
+
+  // Validate objective now that all unit/zone/obstacle IDs are known
+  validateObjectiveObject(
+    raw.objective,
+    '/objective',
+    isLabV6,
+    Array.isArray(raw.allies) ? raw.allies.length : 4,
+    allUnitIds,
+    validZoneIds,
+    validObstacleIds,
+    0,
+    issues
+  );
 
   // Check spawn overlaps: enemy-enemy and enemy-ally illegal; ally-ally legal
   for (let i = 0; i < enemySpawns.length; i++) {

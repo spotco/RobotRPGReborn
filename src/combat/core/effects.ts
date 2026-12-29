@@ -29,24 +29,37 @@ export const VISUAL_DURATIONS: Readonly<Record<VisualKind, number>> = Object.fre
   death_burst: 5,
   taunt_ring: 4,
   interrupt_flash: 4,
+  shield_flash: 4,
+  buff_pulse: 4,
+  hazard_pulse: 4,
+  wave_spawn: 5,
 });
 
 /**
  * §8.1 Exact BigInt damage calculation.
+ * Optional v6 extraMultiplierBps (empower, weaken, fortify, high ground) is ONLY applied when !== 10000,
+ * preserving 100% exact v5 BigInt division semantics when omitted or 10000.
  */
 export function calculateDamage(
   baseDamage: number,
   isCovered: boolean,
   isBroken: boolean,
   vulnerabilityBps: number,
-  constants: TuningConstants
+  constants: TuningConstants,
+  extraMultiplierBps = 10000
 ): number {
   if (baseDamage <= 0) return 0;
   const coverBps = isCovered ? BigInt(constants.coverDamageBps) : 10000n;
   const brokenBps = isBroken ? BigInt(constants.brokenDamageBps) : 10000n;
   const vulnBps = BigInt(vulnerabilityBps);
-  const denom = 10000n * 10000n * 10000n;
-  const num = BigInt(baseDamage) * coverBps * brokenBps * vulnBps;
+  if (extraMultiplierBps === 10000) {
+    const denom = 10000n * 10000n * 10000n;
+    const num = BigInt(baseDamage) * coverBps * brokenBps * vulnBps;
+    const res = floorDivBig(num, denom);
+    return res < 1n ? 1 : toSafeInt(res);
+  }
+  const denom = 10000n * 10000n * 10000n * 10000n;
+  const num = BigInt(baseDamage) * coverBps * brokenBps * vulnBps * BigInt(extraMultiplierBps);
   const res = floorDivBig(num, denom);
   return res < 1n ? 1 : toSafeInt(res);
 }

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -19,6 +20,7 @@ import {
   DslController,
   formatCompact,
   formatFull,
+  formatLevelInspection,
   parsePredicate,
   runBaselineIdle,
   runBaselineRush,
@@ -26,6 +28,8 @@ import {
   runBaselineSpam,
   runBaselineTeamAuto,
 } from '../dsl';
+import { LevelPackageError, LevelPackageManifest } from '../levels';
+import { listLevelPackages, loadLevelPackage } from '../levels/node-loader';
 
 // Exit codes (§23.6)
 const EXIT_OK = 0;
@@ -39,12 +43,18 @@ const EXIT_SESSION_FS = 6;
 interface GlobalOpts {
   tuningPath: string;
   scenarioPath: string;
+  levelRef: string | null;
+  variantId: string | null;
+  variantsList: string[];
+  policiesList: string[];
+  fromStatePath: string | null;
   statePath: string;
   json: boolean;
   disableSkills: boolean;
   continueOnError: boolean;
   resume: boolean;
   scriptPath: string | null;
+  scripts: Array<{ label: string; path: string }>;
   replayOutPath: string | null;
   port: number;
   host: string;
@@ -54,12 +64,18 @@ function parseCliArgs(argv: string[]): { subcommand: string | null; positionals:
   const opts: GlobalOpts = {
     tuningPath: 'content/combat/tuning.json',
     scenarioPath: 'content/combat/scenario.json',
+    levelRef: null,
+    variantId: null,
+    variantsList: [],
+    policiesList: [],
+    fromStatePath: null,
     statePath: '.combat/session-v5.json',
     json: false,
     disableSkills: false,
     continueOnError: false,
     resume: false,
     scriptPath: null,
+    scripts: [],
     replayOutPath: null,
     port: 4173,
     host: '127.0.0.1',
@@ -72,6 +88,16 @@ function parseCliArgs(argv: string[]): { subcommand: string | null; positionals:
       opts.tuningPath = argv[++i];
     } else if (a === '--scenario' && i + 1 < argv.length) {
       opts.scenarioPath = argv[++i];
+    } else if (a === '--level' && i + 1 < argv.length) {
+      opts.levelRef = argv[++i];
+    } else if (a === '--variant' && i + 1 < argv.length) {
+      opts.variantId = argv[++i];
+    } else if (a === '--variants' && i + 1 < argv.length) {
+      opts.variantsList.push(...argv[++i].split(',').map((s) => s.trim()).filter(Boolean));
+    } else if (a === '--policy' && i + 1 < argv.length) {
+      opts.policiesList.push(...argv[++i].split(',').map((s) => s.trim()).filter(Boolean));
+    } else if (a === '--from-state' && i + 1 < argv.length) {
+      opts.fromStatePath = argv[++i];
     } else if (a === '--state' && i + 1 < argv.length) {
       opts.statePath = argv[++i];
     } else if (a === '--json') {
@@ -83,7 +109,15 @@ function parseCliArgs(argv: string[]): { subcommand: string | null; positionals:
     } else if (a === '--resume') {
       opts.resume = true;
     } else if (a === '--script' && i + 1 < argv.length) {
-      opts.scriptPath = argv[++i];
+      const raw = argv[++i];
+      opts.scriptPath = raw;
+      const colonIdx = raw.indexOf(':');
+      const isWinDrive = colonIdx === 1 && /^[A-Za-z]$/.test(raw[0]);
+      if (colonIdx > 0 && !isWinDrive) {
+        opts.scripts.push({ label: raw.slice(0, colonIdx), path: raw.slice(colonIdx + 1) });
+      } else {
+        opts.scripts.push({ label: path.basename(raw), path: raw });
+      }
     } else if (a === '--replay-out' && i + 1 < argv.length) {
       opts.replayOutPath = argv[++i];
     } else if (a === '--port' && i + 1 < argv.length) {
@@ -114,10 +148,45 @@ function writeAtomic(filePath: string, content: string): void {
 
 function loadAndValidateContent(
   tuningPath: string,
-  scenarioPath: string
+  scenarioPath: string,
+  levelRef: string | null = null,
+  variantId: string | null = null
 ):
-  | { ok: true; tuning: TuningConfig; scenario: ScenarioConfig }
+  | {
+      ok: true;
+      tuning: TuningConfig;
+      scenario: ScenarioConfig;
+      manifest: Readonly<LevelPackageManifest> | null;
+      variantId: string | null;
+    }
   | { ok: false; code: number; payload: unknown } {
+  if (levelRef !== null) {
+    try {
+      const pkg = loadLevelPackage(levelRef, { variantId });
+      return {
+        ok: true,
+        tuning: pkg.tuning as TuningConfig,
+        scenario: pkg.scenario as ScenarioConfig,
+        manifest: pkg.manifest,
+        variantId: pkg.variantId,
+      };
+    } catch (err) {
+      if (err instanceof LevelPackageError) {
+        const code = err.code === 'FS_READ_ERROR' || err.code === 'LEVEL_NOT_FOUND' ? EXIT_SESSION_FS : EXIT_VALIDATION;
+        return {
+          ok: false,
+          code,
+          payload: { ok: false, code: err.code, error: err.message, issues: err.issues },
+        };
+      }
+      return {
+        ok: false,
+        code: EXIT_VALIDATION,
+        payload: { ok: false, error: String(err) },
+      };
+    }
+  }
+
   let rawTuning: string;
   let rawScenario: string;
   try {
@@ -165,13 +234,14 @@ function loadAndValidateContent(
     };
   }
 
-  return { ok: true, tuning: parsedT.value, scenario: parsedS.value };
+  return { ok: true, tuning: parsedT.value, scenario: parsedS.value, manifest: null, variantId: null };
 }
 
 function saveSession(statePath: string, controller: DslController): void {
+  const replay = controller.engine.exportReplay();
   const session: CombatSession = {
-    version: 5,
-    replay: controller.engine.exportReplay(),
+    version: replay.schemaVersion,
+    replay,
     controller: controller.exportState(),
   };
   writeAtomic(statePath, canonicalStringify(session));
@@ -266,11 +336,11 @@ function loadSession(
       return { ok: false, code: EXIT_SESSION_FS, message: `Unknown session field "${k}"` };
     }
   }
-  if (obj.version !== 5) {
+  if (obj.version !== 5 && obj.version !== 6) {
     return {
       ok: false,
       code: EXIT_SESSION_FS,
-      message: `Invalid session schema at /version (expected 5, got ${JSON.stringify(obj.version)})`,
+      message: `Invalid session schema at /version (expected 5 or 6, got ${JSON.stringify(obj.version)})`,
     };
   }
   if (!obj.replay) {
@@ -440,31 +510,125 @@ function main(): void {
   const { subcommand, positionals, opts } = parsed;
   if (!subcommand) {
     const help =
-      'Usage: node dist/combat-cli.mjs <validate|init|observe|exec|advance|reset|run|export-replay|verify|baseline|serve> [args] [options]';
+      'Usage: node dist/combat-cli.mjs <levels|inspect|validate|init|observe|exec|advance|reset|branch|run|export-replay|verify|baseline|compare|serve> [args] [options]';
     errOut({ ok: false, error: help }, help, opts.json);
     process.exit(EXIT_SYNTAX);
   }
 
+  if (subcommand === 'levels') {
+    try {
+      const levels = listLevelPackages();
+      const lines =
+        levels.length === 0
+          ? ['LEVEL CATALOG (0 levels registered)']
+          : [
+              `LEVEL CATALOG (${levels.length}):`,
+              ...levels.map(
+                (l) =>
+                  `  ${l.id} [v${l.version} / ${l.category}] ${l.displayName} — ${l.summary} (${l.manifestPath})`
+              ),
+            ];
+      out({ ok: true, levels }, lines.join('\n'), opts.json);
+      process.exit(EXIT_OK);
+    } catch (err) {
+      errOut({ ok: false, error: String(err) }, String(err), opts.json);
+      process.exit(EXIT_VALIDATION);
+    }
+  }
+
+  if (subcommand === 'inspect') {
+    const levelArg = opts.levelRef ?? (positionals[0] ?? null);
+    const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath, levelArg, opts.variantId);
+    if (!res.ok) {
+      errOut(res.payload, JSON.stringify(res.payload, null, 2), opts.json);
+      process.exit(res.code);
+    }
+    const engine = createCombat(res.tuning, res.scenario, { disableSkills: opts.disableSkills });
+    const obs = engine.observe();
+    const meta = res.manifest
+      ? {
+          id: res.manifest.id,
+          displayName: res.manifest.displayName,
+          version: res.manifest.version,
+          subtitle: res.manifest.subtitle,
+          category: res.manifest.category,
+          tags: res.manifest.tags,
+          author: res.manifest.author,
+          description: res.manifest.description,
+          designerNotes: res.manifest.designerNotes,
+          variantId: res.variantId,
+          variants: res.manifest.variants,
+        }
+      : undefined;
+    const text = formatLevelInspection(res.tuning, res.scenario, obs, meta);
+    out(
+      {
+        ok: true,
+        manifest: res.manifest,
+        variantId: res.variantId,
+        schemaVersion: res.tuning.schemaVersion,
+        ruleset: res.tuning.ruleset,
+        scenarioId: res.scenario.id,
+        observation: obs,
+      },
+      text,
+      opts.json
+    );
+    process.exit(EXIT_OK);
+  }
+
+  if (subcommand === 'branch') {
+    const srcPath = positionals[0];
+    const dstPath = positionals[1];
+    if (!srcPath || !dstPath) {
+      errOut(
+        { ok: false, error: 'Usage: branch <srcStatePath> <dstStatePath>' },
+        'Usage: branch <srcStatePath> <dstStatePath>',
+        opts.json
+      );
+      process.exit(EXIT_SYNTAX);
+    }
+    const loaded = loadSession(srcPath);
+    if (!loaded.ok) {
+      errOut({ ok: false, error: loaded.message }, loaded.message, opts.json);
+      process.exit(loaded.code);
+    }
+    try {
+      saveSession(dstPath, loaded.controller);
+    } catch (err) {
+      errOut({ ok: false, error: String(err) }, String(err), opts.json);
+      process.exit(EXIT_SESSION_FS);
+    }
+    const tick = loaded.controller.engine.getState().tick;
+    out(
+      { ok: true, source: srcPath, destination: dstPath, tick },
+      `Branched verified session from ${srcPath} to ${dstPath} at tick ${tick}`,
+      opts.json
+    );
+    process.exit(EXIT_OK);
+  }
+
   if (subcommand === 'validate') {
-    const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath);
+    const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath, opts.levelRef, opts.variantId);
     if (!res.ok) {
       errOut(res.payload, JSON.stringify(res.payload, null, 2), opts.json);
       process.exit(res.code);
     }
     const okPayload = {
       ok: true,
-      schemaVersion: 5,
-      ruleset: 'tactical-v5',
+      schemaVersion: res.tuning.schemaVersion,
+      ruleset: res.tuning.ruleset,
       scenarioId: res.scenario.id,
+      ...(res.variantId ? { variantId: res.variantId } : {}),
       tuningIssues: [],
       scenarioIssues: [],
     };
-    out(okPayload, `VALID: tuning + scenario (${res.scenario.id})`, opts.json);
+    out(okPayload, `VALID: tuning + scenario (${res.scenario.id}, v${res.tuning.schemaVersion})`, opts.json);
     process.exit(EXIT_OK);
   }
 
   if (subcommand === 'init') {
-    const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath);
+    const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath, opts.levelRef, opts.variantId);
     if (!res.ok) {
       errOut(res.payload, JSON.stringify(res.payload, null, 2), opts.json);
       process.exit(res.code);
@@ -611,7 +775,7 @@ function main(): void {
       }
       controller = loaded.controller;
     } else {
-      const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath);
+      const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath, opts.levelRef, opts.variantId);
       if (!res.ok) {
         errOut(res.payload, JSON.stringify(res.payload, null, 2), opts.json);
         process.exit(res.code);
@@ -713,7 +877,7 @@ function main(): void {
       );
       process.exit(EXIT_SYNTAX);
     }
-    const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath);
+    const res = loadAndValidateContent(opts.tuningPath, opts.scenarioPath, opts.levelRef, opts.variantId);
     if (!res.ok) {
       errOut(res.payload, JSON.stringify(res.payload, null, 2), opts.json);
       process.exit(res.code);
@@ -795,6 +959,208 @@ function main(): void {
     }
 
     out(r, summary, opts.json);
+    process.exit(EXIT_OK);
+  }
+
+  if (subcommand === 'compare') {
+    interface CompareRow {
+      label: string;
+      variant: string;
+      result: string;
+      endTick: number;
+      objectivePct: number;
+      survivingAllies: number;
+      totalAllies: number;
+      allyHp: number;
+      enemyHp: number;
+      autoDamage: number;
+      skillDamage: number;
+      healing: number;
+      breaks: number;
+      interrupts: number;
+      obstaclesDestroyed: number;
+      hazardHits: number;
+      commands: number;
+      stateHash: string;
+    }
+
+    const summarizeEngine = (label: string, variant: string, engine: ReturnType<typeof createCombat>): CompareRow => {
+      const obs = engine.observe();
+      const allies = obs.units.filter((u) => u.team === 'ally');
+      const enemies = obs.units.filter((u) => u.team === 'enemy');
+      let autoDamage = 0;
+      let skillDamage = 0;
+      let healing = 0;
+      let breaks = 0;
+      let interrupts = 0;
+      for (const a of allies) {
+        const m = obs.metrics.units[a.id];
+        if (!m) continue;
+        autoDamage += m.autoDamage;
+        skillDamage += m.skillDamage;
+        healing += m.healingDone;
+        breaks += m.breaksCaused;
+        interrupts += m.interrupts;
+      }
+      const stateHash = crypto
+        .createHash('sha256')
+        .update(canonicalStringify(engine.getState()))
+        .digest('hex')
+        .slice(0, 12);
+      return {
+        label,
+        variant,
+        result: obs.result,
+        endTick: obs.tick,
+        objectivePct: obs.objectiveState?.progressPct ?? (obs.result === 'victory' ? 100 : 0),
+        survivingAllies: allies.filter((u) => u.alive).length,
+        totalAllies: allies.length,
+        allyHp: allies.reduce((s, u) => s + (u.alive ? u.resources.hp : 0), 0),
+        enemyHp: enemies.reduce((s, u) => s + (u.alive ? u.resources.hp : 0), 0),
+        autoDamage,
+        skillDamage,
+        healing,
+        breaks,
+        interrupts,
+        obstaclesDestroyed: obs.metrics.obstaclesDestroyed,
+        hazardHits: obs.metrics.hazardHits ?? 0,
+        commands: obs.metrics.acceptedCommands,
+        stateHash,
+      };
+    };
+
+    const rows: CompareRow[] = [];
+    const policies =
+      opts.policiesList.length > 0
+        ? opts.policiesList
+        : opts.scripts.length === 0
+          ? ['idle', 'rush', 'spam', 'team-auto']
+          : [];
+    const variants = opts.variantsList.length > 0 ? opts.variantsList : [opts.variantId ?? 'default'];
+
+    if (opts.fromStatePath) {
+      for (const scr of opts.scripts) {
+        const loaded = loadSession(opts.fromStatePath);
+        if (!loaded.ok) {
+          errOut({ ok: false, error: loaded.message }, loaded.message, opts.json);
+          process.exit(loaded.code);
+        }
+        let src: string;
+        try {
+          src = fs.readFileSync(scr.path, 'utf8');
+        } catch (err) {
+          errOut({ ok: false, error: String(err) }, String(err), opts.json);
+          process.exit(EXIT_SESSION_FS);
+        }
+        const execRes = loaded.controller.exec(src);
+        if (!execRes.ok) {
+          errOut(execRes, `Script "${scr.label}" failed: ${execRes.error?.message ?? 'Error'}`, opts.json);
+          process.exit(errorCodeToExitCode(execRes.error?.code));
+        }
+        if (loaded.controller.engine.getState().result === 'running') {
+          const rem = loaded.controller.engine.scenario.timeLimitTicks - loaded.controller.engine.getState().tick;
+          loaded.controller.engine.advance(rem);
+        }
+        rows.push(summarizeEngine(scr.label, 'from-state', loaded.controller.engine));
+      }
+      for (const pol of policies) {
+        const loaded = loadSession(opts.fromStatePath);
+        if (!loaded.ok) {
+          errOut({ ok: false, error: loaded.message }, loaded.message, opts.json);
+          process.exit(loaded.code);
+        }
+        if (pol === 'team-auto') {
+          loaded.controller.engine.issue({ kind: 'set_team_auto', enabled: true });
+        }
+        const rem = loaded.controller.engine.scenario.timeLimitTicks - loaded.controller.engine.getState().tick;
+        loaded.controller.engine.advance(rem);
+        rows.push(summarizeEngine(pol, 'from-state', loaded.controller.engine));
+      }
+    } else {
+      for (const vName of variants) {
+        const res = loadAndValidateContent(
+          opts.tuningPath,
+          opts.scenarioPath,
+          opts.levelRef,
+          vName === 'default' ? null : vName
+        );
+        if (!res.ok) {
+          errOut(res.payload, JSON.stringify(res.payload, null, 2), opts.json);
+          process.exit(res.code);
+        }
+        const simOpts = { disableSkills: opts.disableSkills };
+
+        for (const pol of policies) {
+          if (pol === 'idle') {
+            const eng = createCombat(res.tuning, res.scenario, simOpts);
+            eng.advance(res.scenario.timeLimitTicks);
+            rows.push(summarizeEngine('idle', vName, eng));
+          } else if (pol === 'rush') {
+            const rr = runBaselineRush(res.tuning, res.scenario, simOpts);
+            const pb = runAndVerifyReplay(rr.replay);
+            rows.push(summarizeEngine('rush', vName, pb.engine!));
+          } else if (pol === 'spam') {
+            const rr = runBaselineSpam(res.tuning, res.scenario, simOpts);
+            const pb = runAndVerifyReplay(rr.replay);
+            rows.push(summarizeEngine('spam', vName, pb.engine!));
+          } else if (pol === 'team-auto') {
+            const eng = createCombat(res.tuning, res.scenario, { ...simOpts, teamAutoMode: true });
+            eng.advance(res.scenario.timeLimitTicks);
+            rows.push(summarizeEngine('team-auto', vName, eng));
+          } else {
+            errOut({ ok: false, error: `Unknown compare policy "${pol}"` }, `Unknown compare policy "${pol}"`, opts.json);
+            process.exit(EXIT_SYNTAX);
+          }
+        }
+
+        for (const scr of opts.scripts) {
+          let src: string;
+          try {
+            src = fs.readFileSync(scr.path, 'utf8');
+          } catch (err) {
+            errOut({ ok: false, error: String(err) }, String(err), opts.json);
+            process.exit(EXIT_SESSION_FS);
+          }
+          const eng = createCombat(res.tuning, res.scenario, simOpts);
+          const ctrl = new DslController(eng);
+          const execRes = ctrl.exec(src);
+          if (!execRes.ok) {
+            errOut(execRes, `Script "${scr.label}" failed: ${execRes.error?.message ?? 'Error'}`, opts.json);
+            process.exit(errorCodeToExitCode(execRes.error?.code));
+          }
+          if (eng.getState().result === 'running') {
+            eng.advance(res.scenario.timeLimitTicks - eng.getState().tick);
+          }
+          rows.push(summarizeEngine(scr.label, vName, eng));
+        }
+      }
+    }
+
+    const padCol = (s: string, w: number) => (s.length >= w ? s : s + ' '.repeat(w - s.length));
+    const tableLines = [
+      `COMPARE (${rows.length} runs):`,
+      `${padCol('LABEL', 16)}${padCol('VARIANT', 12)}${padCol('RESULT', 10)}${padCol('TICK', 7)}${padCol('OBJ%', 6)}${padCol('SURV', 6)}${padCol('ALLY_HP', 9)}${padCol('EN_HP', 8)}${padCol('DMG(A/S)', 12)}${padCol('HEAL', 7)}${padCol('BRK/INT', 9)}${padCol('OBS/HAZ', 9)}${padCol('CMD', 5)}HASH`,
+      ...rows.map((r) =>
+        [
+          padCol(r.label.slice(0, 15), 16),
+          padCol(r.variant.slice(0, 11), 12),
+          padCol(r.result.toUpperCase(), 10),
+          padCol(String(r.endTick), 7),
+          padCol(`${r.objectivePct}%`, 6),
+          padCol(`${r.survivingAllies}/${r.totalAllies}`, 6),
+          padCol(String(r.allyHp), 9),
+          padCol(String(r.enemyHp), 8),
+          padCol(`${r.autoDamage}/${r.skillDamage}`, 12),
+          padCol(String(r.healing), 7),
+          padCol(`${r.breaks}/${r.interrupts}`, 9),
+          padCol(`${r.obstaclesDestroyed}/${r.hazardHits}`, 9),
+          padCol(String(r.commands), 5),
+          r.stateHash,
+        ].join('')
+      ),
+    ];
+
+    out({ ok: true, runs: rows }, tableLines.join('\n'), opts.json);
     process.exit(EXIT_OK);
   }
 

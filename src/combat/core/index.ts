@@ -1,6 +1,7 @@
 export * from './types';
 export * from './math';
 export * from './geometry';
+export * from './terrain';
 export * from './projectiles';
 export * from './validation';
 export * from './navigation';

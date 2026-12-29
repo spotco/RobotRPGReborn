@@ -9,6 +9,7 @@ import {
 import { clampInt, distSqBig, normalize } from './math';
 import { getSkillAcquisitionRange, traceProjectileStatic } from './projectiles';
 import { checkBasicAttackEligibility, isUnitBroken, isUnitBrokenAt } from './targeting';
+import { getTerrainZoneCenter } from './terrain';
 import {
   CombatState,
   Heading,
@@ -136,8 +137,6 @@ export function decideAlliedAiCommand(
   if (n % tactic.decisionIntervalTicks !== 0) return null;
 
   const rankedEnemies = rankEnemiesForTactic(actor, state.units, tactic);
-  if (rankedEnemies.length === 0) return null;
-  const primary = rankedEnemies[0];
 
   const canTrySkill = (slot: Slot): SkillConfig | null => {
     if (state.options.disableSkills) return null;
@@ -157,8 +156,25 @@ export function decideAlliedAiCommand(
     return sCfg;
   };
 
-  // ==================== 1. SKILL SELECTION (BY ROLE / TACTIC) ====================
-  if (actor.role === 'defender') {
+  // ==================== 1. SKILL SELECTION ====================
+  if (tuning.schemaVersion === 6) {
+    const v6Cmd = decideLabV6Skill(actor, state, tuning, arena, tactic, rankedEnemies, canTrySkill);
+    if (v6Cmd) return v6Cmd;
+    // Objective-aware movement for v6 when tactic.positionMode === 'objective' or no enemies currently on board
+    if (tactic.positionMode === 'objective' || rankedEnemies.length === 0) {
+      const objPos = findObjectiveFocusPoint(actor, state, arena);
+      if (objPos && distSqBig(actor.body, objPos) > 500n * 500n) {
+        return { kind: 'move', actorId: actor.id, pos: objPos };
+      }
+      if (rankedEnemies.length === 0) return null;
+    }
+  }
+
+  if (rankedEnemies.length === 0) return null;
+  const primary = rankedEnemies[0];
+
+  // v5 exact role-based skill selection (preserved byte-for-byte on v5!)
+  if (tuning.schemaVersion === 5 && actor.role === 'defender') {
     // Check E (Counter-Bash) first if an enemy is casting or Kurumi has >= 2 charges (or !interruptOnlyOnCast)
     const eSkill = canTrySkill('E');
     if (eSkill) {
@@ -195,7 +211,7 @@ export function decideAlliedAiCommand(
         return { kind: 'cast', actorId: actor.id, slot: 'Q', target: { kind: 'point', pos: aimPt } };
       }
     }
-  } else if (actor.role === 'attacker') {
+  } else if (tuning.schemaVersion === 5 && actor.role === 'attacker') {
     const qSkill = canTrySkill('Q');
     if (qSkill) {
       const qRange = getSkillAcquisitionRange(qSkill);
@@ -232,7 +248,7 @@ export function decideAlliedAiCommand(
         }
       }
     }
-  } else if (actor.role === 'ranged') {
+  } else if (tuning.schemaVersion === 5 && actor.role === 'ranged') {
     const eSkill = canTrySkill('E');
     if (eSkill && isPointInRange(actor.body, primary.body, eSkill.range)) {
       return {
@@ -273,7 +289,7 @@ export function decideAlliedAiCommand(
         return { kind: 'cast', actorId: actor.id, slot: 'Q', target: { kind: 'unit', id: qTarget.id } };
       }
     }
-  } else if (actor.role === 'support') {
+  } else if (tuning.schemaVersion === 5 && actor.role === 'support') {
     const qSkill = canTrySkill('Q');
     if (qSkill && qSkill.delivery.type === 'direct') {
       const thresh = BigInt(tactic.healHpThresholdBps);
@@ -447,5 +463,256 @@ export function decideAlliedAiCommand(
     return null;
   }
 
+  return null;
+}
+
+function findObjectiveFocusPoint(
+  actor: UnitState,
+  state: CombatState,
+  arena: ArenaDims
+): Vec2 | null {
+  const zones = state.terrainZones ?? [];
+  const captureZones = zones.filter((z) => z.kind === 'capture');
+  if (captureZones.length > 0) {
+    const targetZone = captureZones.find((z) => z.owner !== 'ally') ?? captureZones[0];
+    const center = getTerrainZoneCenter(targetZone);
+    return findNearestLegalPoint(center, actor.body.radius, arena, state.obstacles);
+  }
+  return null;
+}
+
+function decideLabV6Skill(
+  actor: UnitState,
+  state: CombatState,
+  tuning: Readonly<TuningConfig>,
+  arena: ArenaDims,
+  tactic: TacticProfile,
+  rankedEnemies: ReadonlyArray<UnitState>,
+  canTrySkill: (slot: Slot) => SkillConfig | null
+): QueuableCommand | null {
+  const livingAllies = state.units.filter((u) => u.team === 'ally' && u.alive);
+  const primary = rankedEnemies[0] ?? null;
+
+  const trySlot = (slot: Slot): QueuableCommand | null => {
+    const sCfg = canTrySkill(slot);
+    if (!sCfg) return null;
+
+    if (sCfg.kind === 'heal' || sCfg.kind === 'areaHeal') {
+      const thresh = BigInt(tactic.healHpThresholdBps);
+      const injured = livingAllies
+        .filter(
+          (u) =>
+            u.resources.hp < u.resources.maxHp &&
+            BigInt(u.resources.hp) * 10000n <= BigInt(u.resources.maxHp) * thresh &&
+            isUnitInRange(actor.body, u.body, sCfg.range)
+        )
+        .sort((a, b) => {
+          const lhs = BigInt(a.resources.hp) * BigInt(b.resources.maxHp);
+          const rhs = BigInt(b.resources.hp) * BigInt(a.resources.maxHp);
+          return lhs < rhs ? -1 : lhs > rhs ? 1 : 0;
+        });
+      if (injured.length === 0) return null;
+      if (sCfg.target === 'ally') {
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'unit', id: injured[0].id } };
+      }
+      if (sCfg.target === 'self') {
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'self' } };
+      }
+      return {
+        kind: 'cast',
+        actorId: actor.id,
+        slot,
+        target: { kind: 'point', pos: { x: injured[0].body.x, z: injured[0].body.z } },
+      };
+    }
+
+    if (sCfg.kind === 'cleanse') {
+      const debuffed = livingAllies.find(
+        (u) =>
+          isUnitInRange(actor.body, u.body, sCfg.range) &&
+          (u.statuses.some(
+            (st) => st.id === 'vulnerable' || st.id === 'slow' || st.id === 'weaken' || st.id === 'marked'
+          ) ||
+            u.resources.break * 2 >= u.resources.maxBreak)
+      );
+      if (!debuffed) return null;
+      if (sCfg.target === 'self') return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'self' } };
+      if (sCfg.target === 'ally') return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'unit', id: debuffed.id } };
+      return {
+        kind: 'cast',
+        actorId: actor.id,
+        slot,
+        target: { kind: 'point', pos: { x: debuffed.body.x, z: debuffed.body.z } },
+      };
+    }
+
+    if (sCfg.kind === 'shield' || sCfg.kind === 'buff') {
+      if (!primary) return null;
+      const cand = livingAllies.find(
+        (u) =>
+          isUnitInRange(actor.body, u.body, sCfg.range) &&
+          (sCfg.kind === 'shield' ? (u.shieldHp ?? 0) === 0 : !u.statuses.some((st) => st.id === sCfg.statusId))
+      );
+      if (!cand) return null;
+      if (sCfg.target === 'self') {
+        if (sCfg.kind === 'shield' && (actor.shieldHp ?? 0) > 0) return null;
+        if (sCfg.kind === 'buff' && actor.statuses.some((st) => st.id === sCfg.statusId)) return null;
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'self' } };
+      }
+      if (sCfg.target === 'ally') {
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'unit', id: cand.id } };
+      }
+      return {
+        kind: 'cast',
+        actorId: actor.id,
+        slot,
+        target: { kind: 'point', pos: { x: cand.body.x, z: cand.body.z } },
+      };
+    }
+
+    if (!primary) return null;
+
+    if (sCfg.kind === 'aegis') {
+      if (surfaceGap(actor.body, primary.body) <= Math.max(5000, sCfg.range)) {
+        const aimPt: Vec2 = { x: primary.body.x, z: primary.body.z };
+        if (!actor.actions.aura) {
+          return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'point', pos: aimPt } };
+        }
+        const curH = actor.actions.aura.lockedHeading ?? actor.heading;
+        const wantH = normalize({ x: aimPt.x - actor.body.x, z: aimPt.z - actor.body.z }, curH);
+        if (headingDiffExceeds45Deg(curH, wantH)) {
+          return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'point', pos: aimPt } };
+        }
+      }
+      return null;
+    }
+
+    if (sCfg.kind === 'interrupt') {
+      const eRange = getSkillAcquisitionRange(sCfg);
+      const castTarget = rankedEnemies.find(
+        (e) =>
+          (e.actions.foreground?.phase === 'cast' || e.actions.foreground?.phase === 'channel') &&
+          isUnitInRange(actor.body, e.body, eRange) &&
+          hasGroundLOS(actor.body, e.body, state.obstacles)
+      );
+      if (castTarget) {
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'unit', id: castTarget.id } };
+      }
+      if (!tactic.interruptOnlyOnCast || actor.aegisCharges >= 2) {
+        const bashTarget = rankedEnemies.find(
+          (e) => isUnitInRange(actor.body, e.body, eRange) && hasGroundLOS(actor.body, e.body, state.obstacles)
+        );
+        if (bashTarget) {
+          return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'unit', id: bashTarget.id } };
+        }
+      }
+      return null;
+    }
+
+    if (sCfg.kind === 'dash') {
+      const gap = surfaceGap(actor.body, primary.body);
+      const maxDisp = sCfg.maxDisplacement ?? sCfg.range;
+      if (gap >= Math.max(1200, sCfg.minGap ?? 0) && gap <= maxDisp) {
+        const dSq = distSqBig(actor.body, primary.body);
+        const dest: Vec2 =
+          dSq <= BigInt(maxDisp) * BigInt(maxDisp)
+            ? { x: primary.body.x, z: primary.body.z }
+            : {
+                x: clampInt(
+                  actor.body.x + Math.trunc(((primary.body.x - actor.body.x) * (maxDisp - 100)) / (gap + actor.body.radius + primary.body.radius)),
+                  0,
+                  arena.width
+                ),
+                z: clampInt(
+                  actor.body.z + Math.trunc(((primary.body.z - actor.body.z) * (maxDisp - 100)) / (gap + actor.body.radius + primary.body.radius)),
+                  0,
+                  arena.depth
+                ),
+              };
+        if (dest.x !== actor.body.x || dest.z !== actor.body.z) {
+          return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'point', pos: dest } };
+        }
+      }
+      return null;
+    }
+
+    if (sCfg.kind === 'selfArea') {
+      const inRange = rankedEnemies.filter(
+        (e) => isUnitInRange(actor.body, e.body, sCfg.radius ?? sCfg.range) && hasGroundLOS(actor.body, e.body, state.obstacles)
+      );
+      if (inRange.length >= (sCfg.minVictims ?? 1)) {
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'self' } };
+      }
+      return null;
+    }
+
+    if (sCfg.target === 'self') {
+      if (isUnitInRange(actor.body, primary.body, sCfg.radius ?? sCfg.range)) {
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'self' } };
+      }
+      return null;
+    }
+
+    if (sCfg.target === 'point' || sCfg.target === 'direction') {
+      const tgt = rankedEnemies.find((e) => isPointInRange(actor.body, e.body, sCfg.range));
+      if (tgt) {
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'point', pos: { x: tgt.body.x, z: tgt.body.z } } };
+      }
+      return null;
+    }
+
+    if (sCfg.target === 'enemy') {
+      const acqRange = getSkillAcquisitionRange(sCfg);
+      const tgt = rankedEnemies.find((e) => {
+        if (!isUnitInRange(actor.body, e.body, acqRange)) return false;
+        if (sCfg.delivery.type === 'direct') {
+          const del = sCfg.delivery;
+          const tr = traceProjectileStatic(
+            {
+              actorId: actor.id,
+              team: actor.team,
+              type: 'direct',
+              filter: del.filter,
+              startXZ: { x: actor.body.x, z: actor.body.z },
+              aim: { x: e.body.x, z: e.body.z },
+              actorRadius: actor.body.radius,
+              range: sCfg.range,
+              speedMmPerTick: del.speedMmPerTick,
+              radius: del.radius,
+              splashRadius: del.splashRadius,
+              canDamageObstacles: del.obstacleDamage > 0,
+              ...(actor.elevationMm ? { elevationMm: actor.elevationMm } : {}),
+            },
+            arena,
+            state.obstacles,
+            state.units,
+            tuning
+          );
+          return tr.unitIds.length > 0 && tr.contact !== 'obstacle';
+        }
+        return hasGroundLOS(actor.body, e.body, state.obstacles);
+      });
+      if (tgt) {
+        return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'unit', id: tgt.id } };
+      }
+    }
+
+    return null;
+  };
+
+  // Prefer support/interrupt/defensive E or Q first
+  const qCfg = tuning.skills[tuning.units[actor.unit].skills.Q];
+  const eCfg = tuning.skills[tuning.units[actor.unit].skills.E];
+  const order: Slot[] =
+    eCfg?.kind === 'interrupt' || eCfg?.kind === 'area' || eCfg?.kind === 'heal'
+      ? ['E', 'Q']
+      : qCfg?.kind === 'heal' || qCfg?.kind === 'cleanse' || qCfg?.kind === 'shield'
+        ? ['Q', 'E']
+        : ['Q', 'E'];
+
+  for (const slot of order) {
+    const cmd = trySlot(slot);
+    if (cmd) return cmd;
+  }
   return null;
 }

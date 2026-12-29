@@ -1089,6 +1089,30 @@ export function sweptSegmentPenetratesObstacle(
   return false;
 }
 
+export function capsuleIntersectsObstacleXZ(
+  a: Vec2,
+  b: Vec2,
+  radius: number,
+  obs: ObstacleState
+): boolean {
+  if (obs.destroyed) return false;
+  const minX = a.x < b.x ? a.x : b.x;
+  const maxX = a.x > b.x ? a.x : b.x;
+  if (maxX + radius < obs.minX || minX - radius > obs.maxX) return false;
+  const minZ = a.z < b.z ? a.z : b.z;
+  const maxZ = a.z > b.z ? a.z : b.z;
+  if (maxZ + radius < obs.minZ || minZ - radius > obs.maxZ) return false;
+
+  if (segmentIntersectsRectXZ(a, b, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) return true;
+  if (circleIntersectsObstacleXZ(a, radius, obs)) return true;
+  if (circleIntersectsObstacleXZ(b, radius, obs)) return true;
+  if (pointCloserThanSegment(a, b, { x: obs.minX, z: obs.minZ }, radius, true)) return true;
+  if (pointCloserThanSegment(a, b, { x: obs.maxX, z: obs.minZ }, radius, true)) return true;
+  if (pointCloserThanSegment(a, b, { x: obs.maxX, z: obs.maxZ }, radius, true)) return true;
+  if (pointCloserThanSegment(a, b, { x: obs.minX, z: obs.maxZ }, radius, true)) return true;
+  return false;
+}
+
 export function isSweptMoveLegal(
   a: Vec2,
   b: Vec2,

@@ -3144,3 +3144,4 @@ test('V3.1-11 — v4 Aim tooltip delivery fields, lunge tiers, intercept labels 
 
 import './combat-v4.test';
 import './combat-v5.test';
+import './lab-core.test';

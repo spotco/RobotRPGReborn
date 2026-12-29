@@ -6,14 +6,16 @@ import {
   isPointInRange,
   isUnitInRange,
 } from './geometry';
-import { asciiCompare, distSqBig } from './math';
+import { asciiCompare, distSqBig, roundDiv } from './math';
 import { getSkillAcquisitionRange, traceProjectileStatic } from './projectiles';
+import { getHighGroundBonus } from './terrain';
 import {
   Body,
   CombatState,
   Heading,
   ObstacleState,
   SkillConfig,
+  StatusId,
   TargetingEdge,
   TrajectoryResult,
   TuningConfig,
@@ -34,14 +36,44 @@ export function isUnitBrokenAt(unit: UnitState, tick: number): boolean {
   return unit.statuses.some((s) => s.id === 'broken' && isStatusActiveAt(s, tick));
 }
 
-export function getVulnerabilityBps(unit: UnitState): number {
-  const s = unit.statuses.find((st) => st.id === 'vulnerable');
+export function getStatusBps(unit: UnitState, statusId: StatusId): number {
+  const s = unit.statuses.find((st) => st.id === statusId);
   return s ? s.magnitudeBps : 10000;
 }
 
-export function getVulnerabilityBpsAt(unit: UnitState, tick: number): number {
-  const s = unit.statuses.find((st) => st.id === 'vulnerable' && isStatusActiveAt(st, tick));
+export function getStatusBpsAt(unit: UnitState, statusId: StatusId, tick: number): number {
+  const s = unit.statuses.find((st) => st.id === statusId && isStatusActiveAt(st, tick));
   return s ? s.magnitudeBps : 10000;
+}
+
+export function getVulnerabilityBps(unit: UnitState): number {
+  return getStatusBps(unit, 'vulnerable');
+}
+
+export function getVulnerabilityBpsAt(unit: UnitState, tick: number): number {
+  return getStatusBpsAt(unit, 'vulnerable', tick);
+}
+
+export function getMoveSpeedStatusBps(unit: UnitState, tick?: number): number {
+  const haste = tick !== undefined ? getStatusBpsAt(unit, 'haste', tick) : getStatusBps(unit, 'haste');
+  const slow = tick !== undefined ? getStatusBpsAt(unit, 'slow', tick) : getStatusBps(unit, 'slow');
+  if (haste === 10000 && slow === 10000) return 10000;
+  return Math.max(2000, roundDiv(haste * slow, 10000));
+}
+
+export function getOutgoingDamageBps(unit: UnitState, tick?: number): number {
+  const emp = tick !== undefined ? getStatusBpsAt(unit, 'empower', tick) : getStatusBps(unit, 'empower');
+  const weak = tick !== undefined ? getStatusBpsAt(unit, 'weaken', tick) : getStatusBps(unit, 'weaken');
+  if (emp === 10000 && weak === 10000) return 10000;
+  return Math.max(1000, roundDiv(emp * weak, 10000));
+}
+
+export function getIncomingDamageBps(unit: UnitState, tick?: number): number {
+  return tick !== undefined ? getStatusBpsAt(unit, 'fortify', tick) : getStatusBps(unit, 'fortify');
+}
+
+export function getIncomingBreakBps(unit: UnitState, tick?: number): number {
+  return tick !== undefined ? getStatusBpsAt(unit, 'marked', tick) : getStatusBps(unit, 'marked');
 }
 
 /**
@@ -167,8 +199,15 @@ export function checkBasicAttackEligibility(
     return { eligible: false, inRange: false, trajectory: 'blocked' };
   }
   const actorBody = overrideBody ?? attacker.body;
-  const inRange = isUnitInRange(actorBody, target.body, unitCfg.auto.range);
   const del = unitCfg.auto.delivery;
+  const attackerElev = attacker.elevationMm ?? 0;
+  const targetElev = target.elevationMm ?? 0;
+  const rangeBonus =
+    tuning.schemaVersion === 6 && del.type === 'direct'
+      ? getHighGroundBonus(attackerElev, targetElev, tuning.constants).rangeBonusMm
+      : 0;
+  const effectiveRange = unitCfg.auto.range + rangeBonus;
+  const inRange = isUnitInRange(actorBody, target.body, effectiveRange);
 
   if (del.type === 'swing') {
     const los = hasGroundLOS(actorBody, target.body, obstacles);
@@ -189,11 +228,12 @@ export function checkBasicAttackEligibility(
       startXZ: { x: actorBody.x, z: actorBody.z },
       aim: { x: target.body.x, z: target.body.z },
       actorRadius: actorBody.radius,
-      range: unitCfg.auto.range,
+      range: effectiveRange,
       speedMmPerTick: del.speedMmPerTick,
       radius: del.radius,
       splashRadius: del.splashRadius,
       canDamageObstacles: del.obstacleDamage > 0,
+      ...(attackerElev > 0 || targetElev > 0 ? { elevationMm: attackerElev, aimElevationMm: targetElev } : {}),
     },
     arena,
     obstacles,
@@ -210,6 +250,7 @@ export function checkBasicAttackEligibility(
 
 /**
  * §9.3 & §9.4 Enemy aggro resolution (forced taunt overrides ordinary threat).
+ * In v6, respects optional UnitConfig.aiProfile.aggroMode when present.
  */
 export function selectEnemyAggroTarget(
   enemy: UnitState,
@@ -228,13 +269,68 @@ export function selectEnemyAggroTarget(
     }
   }
 
+  const aiProfile = tuning.schemaVersion === 6 ? tuning.units[enemy.unit]?.aiProfile : undefined;
+  const aggroMode = aiProfile?.aggroMode ?? 'threat';
+
+  if (aggroMode === 'vip_target' && aiProfile?.targetUnitId) {
+    const vip = units.find((u) => u.id === aiProfile.targetUnitId && u.alive && u.team === 'ally');
+    if (vip) return { targetId: vip.id, forcedTargetId: null };
+  }
+
+  const allies = units.filter((u) => u.team === 'ally' && u.alive);
+  if (allies.length === 0) return { targetId: null, forcedTargetId: null };
+
+  if (aggroMode === 'nearest') {
+    let best = allies[0];
+    let bestD = distSqBig(enemy.body, best.body);
+    for (let i = 1; i < allies.length; i++) {
+      const d = distSqBig(enemy.body, allies[i].body);
+      if (d < bestD) {
+        best = allies[i];
+        bestD = d;
+      }
+    }
+    return { targetId: best.id, forcedTargetId: null };
+  }
+
+  if (aggroMode === 'lowest_hp') {
+    let best = allies[0];
+    for (let i = 1; i < allies.length; i++) {
+      const cur = allies[i];
+      const lhs = BigInt(cur.resources.hp) * BigInt(best.resources.maxHp);
+      const rhs = BigInt(best.resources.hp) * BigInt(cur.resources.maxHp);
+      if (lhs < rhs || (lhs === rhs && distSqBig(enemy.body, cur.body) < distSqBig(enemy.body, best.body))) {
+        best = cur;
+      }
+    }
+    return { targetId: best.id, forcedTargetId: null };
+  }
+
+  if (aggroMode === 'backline') {
+    const rank = (u: UnitState): number => {
+      const cfg = tuning.units[u.unit];
+      if (u.role === 'support' || cfg?.autoHeal) return 0;
+      if (u.role === 'ranged' || cfg?.auto.delivery.type === 'direct') return 1;
+      return 2;
+    };
+    let best = allies[0];
+    for (let i = 1; i < allies.length; i++) {
+      const cur = allies[i];
+      const rCur = rank(cur);
+      const rBest = rank(best);
+      if (rCur < rBest || (rCur === rBest && distSqBig(enemy.body, cur.body) < distSqBig(enemy.body, best.body))) {
+        best = cur;
+      }
+    }
+    return { targetId: best.id, forcedTargetId: null };
+  }
+
   // Ordinary enemy selection: 1) highest threat, 2) lowest distSq, 3) earliest ally declaration order
   let bestAlly: UnitState | null = null;
   let bestThreat = -1;
   let bestDistSq = 0n;
 
-  for (const ally of units) {
-    if (ally.team !== 'ally' || !ally.alive) continue;
+  for (const ally of allies) {
     const th = enemy.threat[ally.id] ?? 0;
     const d2 = distSqBig(enemy.body, ally.body);
     if (
@@ -353,8 +449,8 @@ export function selectAllyAutonomousAction(
   }
   const attackableIds = attackable.map((u) => u.id);
 
-  // Simone auto-heal triage takes priority for her basic action (§11.4)
-  if (unitCfg.role === 'support' && unitCfg.autoHeal) {
+  // Support auto-heal triage takes priority for basic action (§11.4; any role in v6 with autoHeal)
+  if ((unitCfg.role === 'support' || tuning.schemaVersion === 6) && unitCfg.autoHeal) {
     const healTarget = selectSimoneAutoHealTarget(ally, units, unitCfg, tuning, arena, obstacles);
     if (healTarget) {
       return { targetId: healTarget.id, basicAction: 'heal', attackableIds };
