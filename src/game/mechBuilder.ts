@@ -55,14 +55,17 @@ export function isMortarUnitId(id: string): boolean {
   return id === 'enemy_mortar' || id === 'enemy_weaver_mortar' || id.includes('mortar');
 }
 
-export function modelFileNameForUnit(unit: Pick<UnitState, 'id' | 'role'>): string {
+export function modelFileNameForUnit(unit: Pick<UnitState, 'id' | 'role' | 'modelFileName'>): string {
+  if (unit.modelFileName && unit.modelFileName.endsWith('.glb')) {
+    return unit.modelFileName;
+  }
   if (unit.role === 'weaver') {
     return isMortarUnitId(unit.id) ? 'weaver_mortar.glb' : 'weaver_sniper.glb';
   }
   return `${MODEL_BY_ROLE[unit.role]}.glb`;
 }
 
-export function modelUrlForUnit(unit: Pick<UnitState, 'id' | 'role'>): string {
+export function modelUrlForUnit(unit: Pick<UnitState, 'id' | 'role' | 'modelFileName'>): string {
   return `${import.meta.env.BASE_URL}assets/models/${modelFileNameForUnit(unit)}`;
 }
 

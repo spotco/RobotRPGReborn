@@ -261,14 +261,31 @@ function firstSegmentObstacleCrossing(a: Vec2, b: Vec2, obs: ObstacleState): Vec
   };
 }
 
-function unitGlyph(u: UnitObservation): string {
-  if (u.id === 'ally_ren') return '1';
-  if (u.id === 'ally_kurumi') return '2';
-  if (u.id === 'ally_manami') return '3';
-  if (u.id === 'ally_simone') return '4';
-  if (u.role === 'sentinel') return 'S';
-  if (u.role === 'mortar') return 'M';
-  return 'H';
+function unitGlyph(u: UnitObservation, allies?: ReadonlyArray<UnitObservation>): string {
+  if (u.team === 'ally') {
+    if (allies) {
+      const idx = allies.findIndex((a) => a.id === u.id);
+      if (idx >= 0) return String(idx + 1);
+    }
+    if (u.id === 'ally_ren') return '1';
+    if (u.id === 'ally_kurumi') return '2';
+    if (u.id === 'ally_manami') return '3';
+    if (u.id === 'ally_simone') return '4';
+    return 'A';
+  }
+  const ch = u.displayName.trim().charAt(0).toUpperCase();
+  return ch || 'E';
+}
+
+function normalizeRoleForIcon(role: string): string {
+  const r = role.toLowerCase();
+  if (r === 'defender' || r.includes('warden') || r.includes('tank')) return 'defender';
+  if (r === 'attacker' || r.includes('striker') || r.includes('bruiser')) return 'attacker';
+  if (r === 'ranged' || r.includes('sniper') || r.includes('marksman')) return 'ranged';
+  if (r === 'support' || r.includes('engineer') || r.includes('vip') || r.includes('healer')) return 'support';
+  if (r === 'sentinel' || r.includes('boss') || r.includes('juggernaut')) return 'sentinel';
+  if (r === 'hound' || r.includes('stalker') || r.includes('flank')) return 'hound';
+  return 'mortar';
 }
 
 export function drawRoleIcon(
@@ -287,7 +304,7 @@ export function drawRoleIcon(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  switch (role) {
+  switch (normalizeRoleForIcon(role)) {
     case 'defender': {
       // Heater Shield
       ctx.beginPath();
@@ -1023,6 +1040,20 @@ export class TopDownCombatView implements ICombatView {
     ctx.strokeRect(tl.x, tl.y, arenaW, arenaH);
 
     // =========================================================================
+    // LAYER 1.5: v6 Greybox Terrain (Platforms, Ramps, Terrain Zones, Dynamic Hazards, Waves)
+    // =========================================================================
+    const alliesList = obs.units.filter((u) => u.team === 'ally');
+    if (
+      obs.schemaVersion === 6 ||
+      (obs.platforms && obs.platforms.length > 0) ||
+      (obs.ramps && obs.ramps.length > 0) ||
+      (obs.terrainZones && obs.terrainZones.length > 0) ||
+      (obs.dynamicHazards && obs.dynamicHazards.length > 0)
+    ) {
+      this.drawGreyboxTerrain2D(ctx, obs, displayTime);
+    }
+
+    // =========================================================================
     // LAYER 2: Obstacles & destructible cover (reserve intersected in Aiming)
     // =========================================================================
     const aimTerrain = mode === 'aiming' ? state.targetingMode?.preview?.terrain : undefined;
@@ -1075,13 +1106,14 @@ export class TopDownCombatView implements ICombatView {
       const cx = p0.x + w / 2;
       const cy = p0.y + h / 2;
       if (o.maxHp > 0) {
-        const bw = Math.max(26, Math.min(w - 6, 52));
+        const hpRatio = Math.max(0, Math.min(1, o.hp / o.maxHp));
+        const bw = Math.max(26, Math.min(w - 6, 54));
         const bx = cx - bw / 2;
-        const by = cy - 2;
-        ctx.fillStyle = 'rgba(0,0,0,0.6)';
-        ctx.fillRect(bx, by, bw, 5);
-        ctx.fillStyle = '#f0c96e';
-        ctx.fillRect(bx, by, bw * (o.hp / o.maxHp), 5);
+        const by = cy - 3;
+        ctx.fillStyle = 'rgba(0,0,0,0.72)';
+        ctx.fillRect(bx - 1, by - 1, bw + 2, 7);
+        ctx.fillStyle = hpRatio > 0.6 ? '#f0c96e' : hpRatio > 0.3 ? '#ff944d' : '#ff4b55';
+        ctx.fillRect(bx, by, Math.round(bw * hpRatio), 5);
       }
       if (o.kind === 'high' && w >= 36 && h >= 28) {
         ctx.fillStyle = '#e8f1fa';
@@ -1168,7 +1200,7 @@ export class TopDownCombatView implements ICombatView {
               dest = { x: tgt.body.x, z: tgt.body.z };
               isUnitOrSelf = true;
               targetBodyR = Math.max(8, tgt.body.radius * this.camera.pxPerMm);
-              linkedGlyph = unitGlyph(tgt);
+              linkedGlyph = unitGlyph(tgt, alliesList);
               summaryAction = `${raw.kind.toUpperCase()} ${tgt.displayName}`;
             }
             color = COLORS.playerAttack;
@@ -1183,7 +1215,7 @@ export class TopDownCombatView implements ICombatView {
                 dest = { x: tgt.body.x, z: tgt.body.z };
                 isUnitOrSelf = true;
                 targetBodyR = Math.max(8, tgt.body.radius * this.camera.pxPerMm);
-                linkedGlyph = unitGlyph(tgt);
+                linkedGlyph = unitGlyph(tgt, alliesList);
                 summaryAction = `CAST ${raw.slot} ${tgt.displayName}`;
               }
             } else {
@@ -1226,7 +1258,7 @@ export class TopDownCombatView implements ICombatView {
             anchorRadius: isUnitOrSelf ? targetBodyR + 10 : 6,
             color,
             label,
-            summary: `${unitGlyph(u)} #${qIdx + 1}: ${summaryAction}`,
+            summary: `${unitGlyph(u, alliesList)} #${qIdx + 1}: ${summaryAction}`,
             w: bw,
             h: bh,
           });
@@ -1606,19 +1638,20 @@ export class TopDownCombatView implements ICombatView {
           endAngle: baseAngle + half,
         });
       } else if (fp.kind === 'capsule') {
+        const fill = isEnemy
+          ? `rgba(255, 75, 85, ${Math.max(0.16, fadeAlpha).toFixed(3)})`
+          : `rgba(85, 223, 255, ${Math.max(0.16, fadeAlpha).toFixed(3)})`;
+        this.drawCapsule(ctx, fp.from, fp.to, fp.radius, fill, stroke);
         const a = this.worldToScreen(fp.from.x, fp.from.z);
         const b = this.worldToScreen(fp.to.x, fp.to.z);
-        const rPx = fp.radius * this.camera.pxPerMm;
-        ctx.save();
-        ctx.strokeStyle = stroke;
-        ctx.lineCap = 'round';
-        ctx.lineWidth = Math.max(2, rPx * 2);
-        ctx.globalAlpha = Math.max(0.15, fadeAlpha);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.restore();
+        dangerContours.push({
+          kind: 'capsule',
+          ax: a.x,
+          ay: a.y,
+          bx: b.x,
+          by: b.y,
+          r: fp.radius * this.camera.pxPerMm,
+        });
       } else {
         const c = this.worldToScreen(fp.center.x, fp.center.z);
         const fullR = (fp.radius + fp.originRadius) * this.camera.pxPerMm;
@@ -2031,6 +2064,7 @@ export class TopDownCombatView implements ICombatView {
       state.targetingMode &&
       !state.targetingMode.preview &&
       state.targetingMode.targetMode !== 'point' &&
+      state.targetingMode.targetMode !== 'direction' &&
       state.targetingMode.hoverWorld
     ) {
       aimInvalidTarget = true;
@@ -2720,7 +2754,7 @@ export class TopDownCombatView implements ICombatView {
     // =========================================================================
     for (const u of living) {
       const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
-      this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
+      this.drawProtectedIdentityAndFacing(ctx, u, dimmed, alliesList);
     }
 
     // =========================================================================
@@ -2916,7 +2950,7 @@ export class TopDownCombatView implements ICombatView {
     // right before the aim tooltip box so NO badge, leader, ring, or line can obscure IDs/headings!
     for (const u of living) {
       const dimmed = mode === 'aiming' && aimRelevant !== null && !aimRelevant.has(u.id);
-      this.drawProtectedIdentityAndFacing(ctx, u, dimmed);
+      this.drawProtectedIdentityAndFacing(ctx, u, dimmed, alliesList);
     }
 
     // Unified Frameless Medallions (drawn above 2D unit circles, below aim tooltips — matches 3D Z-order!)
@@ -3187,7 +3221,7 @@ export class TopDownCombatView implements ICombatView {
       const dx = sp.x - ac.x;
       const dy = sp.y - ac.y;
       const dist = Math.hypot(dx, dy);
-      if (tm.targetMode !== 'point' && dist > rStart + 10) {
+      if (tm.targetMode !== 'point' && tm.targetMode !== 'direction' && dist > rStart + 10) {
         ctx.strokeStyle = COLORS.danger;
         ctx.lineWidth = 1.8;
         ctx.setLineDash([4, 4]);
@@ -3201,7 +3235,7 @@ export class TopDownCombatView implements ICombatView {
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y, tm.targetMode !== 'point' ? 11 : 8, 0, Math.PI * 2);
+      ctx.arc(sp.x, sp.y, tm.targetMode !== 'point' && tm.targetMode !== 'direction' ? 11 : 8, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.beginPath();
@@ -3675,6 +3709,336 @@ export class TopDownCombatView implements ICombatView {
     ctx.restore();
   }
 
+  private drawGreyboxTerrain2D(
+    ctx: CanvasRenderingContext2D,
+    obs: Observation,
+    displayTime: number
+  ): void {
+    const pulse = 0.5 + 0.5 * Math.sin(displayTime * 1.1);
+
+    // 1. Elevated Platforms (greybox slabs with drop shadow, bevel rim & +X.Xm badge)
+    for (const p of obs.platforms ?? []) {
+      const p0 = this.worldToScreen(p.minX, p.minZ);
+      const p1 = this.worldToScreen(p.maxX, p.maxZ);
+      const w = p1.x - p0.x;
+      const h = p1.y - p0.y;
+      ctx.save();
+      // Drop shadow for crisp height reading
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+      ctx.fillRect(p0.x + 5, p0.y + 5, w, h);
+      // Platform surface
+      ctx.fillStyle = '#203246';
+      ctx.fillRect(p0.x, p0.y, w, h);
+      // Inner top bevel highlight
+      ctx.strokeStyle = 'rgba(160, 220, 255, 0.35)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(p0.x + 2, p0.y + 2, Math.max(1, w - 4), Math.max(1, h - 4));
+      // Outer crisp steel-cyan rim
+      ctx.strokeStyle = '#7fd4ff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p0.x, p0.y, w, h);
+
+      // Height badge (+1.0m) & optional label
+      const elevTxt = `+${(p.elevationMm / 1000).toFixed(1)}m${p.label ? ` · ${p.label}` : ''}`;
+      ctx.font = `700 9px ${FONT_MONO}`;
+      const tw = ctx.measureText(elevTxt).width + 8;
+      if (w >= 40 && h >= 20) {
+        ctx.fillStyle = 'rgba(10, 22, 36, 0.85)';
+        ctx.fillRect(p0.x + 4, p0.y + 4, Math.min(tw, w - 8), 14);
+        ctx.fillStyle = '#a8e6ff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(elevTxt, p0.x + 8, p0.y + 11.5);
+      }
+      ctx.restore();
+    }
+
+    // 2. Ramps (sloped strip with directional ascending chevrons)
+    for (const r of obs.ramps ?? []) {
+      const p0 = this.worldToScreen(r.minX, r.minZ);
+      const p1 = this.worldToScreen(r.maxX, r.maxZ);
+      const w = p1.x - p0.x;
+      const h = p1.y - p0.y;
+      ctx.save();
+      const grad =
+        r.axis === 'x'
+          ? ctx.createLinearGradient(r.ascendingDir === 1 ? p0.x : p1.x, p0.y, r.ascendingDir === 1 ? p1.x : p0.x, p0.y)
+          : ctx.createLinearGradient(p0.x, r.ascendingDir === 1 ? p0.y : p1.y, p0.x, r.ascendingDir === 1 ? p1.y : p0.y);
+      grad.addColorStop(0, '#162434');
+      grad.addColorStop(1, '#263c54');
+      ctx.fillStyle = grad;
+      ctx.fillRect(p0.x, p0.y, w, h);
+      ctx.strokeStyle = '#6eb8e8';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(p0.x, p0.y, w, h);
+
+      // Ascending directional chevrons
+      ctx.strokeStyle = '#a8e6ff';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const chevCount = Math.max(2, Math.min(5, Math.floor((r.axis === 'x' ? w : h) / 22)));
+      const cxMid = p0.x + w / 2;
+      const cyMid = p0.y + h / 2;
+      for (let i = 0; i < chevCount; i++) {
+        const frac = (i + 0.5) / chevCount;
+        ctx.beginPath();
+        if (r.axis === 'x') {
+          const x = p0.x + w * frac;
+          const dir = r.ascendingDir;
+          const sz = Math.min(7, h * 0.28);
+          ctx.moveTo(x - dir * sz * 0.7, cyMid - sz);
+          ctx.lineTo(x + dir * sz * 0.7, cyMid);
+          ctx.lineTo(x - dir * sz * 0.7, cyMid + sz);
+        } else {
+          const y = p0.y + h * frac;
+          const dir = r.ascendingDir;
+          const sz = Math.min(7, w * 0.28);
+          ctx.moveTo(cxMid - sz, y - dir * sz * 0.7);
+          ctx.lineTo(cxMid, y + dir * sz * 0.7);
+          ctx.lineTo(cxMid + sz, y - dir * sz * 0.7);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Helper for clipping & diagonal hatching
+    const drawHatchedZone = (
+      shape: 'rect' | 'circle',
+      x0: number,
+      y0: number,
+      w: number,
+      h: number,
+      cx: number,
+      cy: number,
+      rad: number,
+      fillCol: string,
+      hatchCol: string,
+      strokeCol: string,
+      dashed: boolean
+    ) => {
+      ctx.save();
+      ctx.beginPath();
+      if (shape === 'circle') ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+      else ctx.rect(x0, y0, w, h);
+      ctx.fillStyle = fillCol;
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      ctx.strokeStyle = hatchCol;
+      ctx.lineWidth = 1.3;
+      const bx0 = shape === 'circle' ? cx - rad : x0;
+      const by0 = shape === 'circle' ? cy - rad : y0;
+      const bw = shape === 'circle' ? rad * 2 : w;
+      const bh = shape === 'circle' ? rad * 2 : h;
+      for (let s = -bh; s < bw + bh; s += 11) {
+        ctx.beginPath();
+        ctx.moveTo(bx0 + s, by0 + bh);
+        ctx.lineTo(bx0 + s + bh, by0);
+        ctx.stroke();
+      }
+      ctx.restore();
+      ctx.strokeStyle = strokeCol;
+      ctx.lineWidth = 1.8;
+      if (dashed) ctx.setLineDash([6, 4]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    };
+
+    // 3. Terrain Zones (slow, boost, hazard, capture)
+    for (const z of obs.terrainZones ?? []) {
+      const isCircle = z.shape === 'circle';
+      let x0 = 0, y0 = 0, w = 0, h = 0, cx = 0, cy = 0, rad = 0;
+      if (isCircle) {
+        const c = this.worldToScreen(z.x ?? 0, z.z ?? 0);
+        cx = c.x;
+        cy = c.y;
+        rad = Math.max(8, (z.radius ?? 500) * this.camera.pxPerMm);
+      } else {
+        const p0 = this.worldToScreen(z.minX ?? 0, z.minZ ?? 0);
+        const p1 = this.worldToScreen(z.maxX ?? 0, z.maxZ ?? 0);
+        x0 = p0.x;
+        y0 = p0.y;
+        w = p1.x - p0.x;
+        h = p1.y - p0.y;
+        cx = x0 + w / 2;
+        cy = y0 + h / 2;
+        rad = Math.min(w, h) * 0.45;
+      }
+
+      if (z.kind === 'slow') {
+        drawHatchedZone(
+          z.shape, x0, y0, w, h, cx, cy, rad,
+          'rgba(196, 132, 52, 0.22)',
+          'rgba(240, 173, 78, 0.26)',
+          '#e09f42',
+          false
+        );
+        this.drawZoneTag2D(ctx, cx, cy, z.label ? `SLOW · ${z.label}` : 'SLOW', '#ffd08a');
+      } else if (z.kind === 'boost') {
+        drawHatchedZone(
+          z.shape, x0, y0, w, h, cx, cy, rad,
+          'rgba(45, 224, 198, 0.16)',
+          'rgba(98, 245, 223, 0.24)',
+          '#3ef0c8',
+          false
+        );
+        this.drawZoneTag2D(ctx, cx, cy, z.label ? `BOOST · ${z.label}` : 'BOOST', '#8bffea');
+      } else if (z.kind === 'hazard') {
+        if (z.phase === 'active') {
+          drawHatchedZone(
+            z.shape, x0, y0, w, h, cx, cy, rad,
+            `rgba(255, 66, 41, ${(0.28 + pulse * 0.12).toFixed(3)})`,
+            'rgba(255, 168, 120, 0.42)',
+            '#ff4b36',
+            false
+          );
+          const rem = z.phaseEndsTick !== null ? Math.max(0, z.phaseEndsTick - obs.tick) : null;
+          this.drawZoneTag2D(ctx, cx, cy, rem !== null ? `☢ ACTIVE ${formatSimSeconds(rem)}` : '☢ HAZARD', '#ffd6cc');
+        } else if (z.phase === 'telegraph') {
+          drawHatchedZone(
+            z.shape, x0, y0, w, h, cx, cy, rad,
+            `rgba(255, 184, 77, ${(0.12 + pulse * 0.1).toFixed(3)})`,
+            'rgba(255, 210, 102, 0.28)',
+            '#ffd166',
+            true
+          );
+          const rem = z.phaseEndsTick !== null ? Math.max(0, z.phaseEndsTick - obs.tick) : null;
+          this.drawZoneTag2D(ctx, cx, cy, rem !== null ? `⚠ HAZARD ${formatSimSeconds(rem)}` : '⚠ HAZARD', '#ffe49e');
+        } else {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(180, 110, 110, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([4, 4]);
+          ctx.beginPath();
+          if (isCircle) ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+          else ctx.rect(x0, y0, w, h);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+          this.drawZoneTag2D(ctx, cx, cy, z.label ?? 'HAZARD', 'rgba(210, 160, 160, 0.72)');
+        }
+      } else if (z.kind === 'capture') {
+        const col =
+          z.owner === 'ally'
+            ? '#3ef0c8'
+            : z.owner === 'enemy'
+              ? '#ff5852'
+              : z.owner === 'contested'
+                ? '#ffd56a'
+                : '#55dfff';
+        ctx.save();
+        ctx.fillStyle =
+          z.owner === 'ally'
+            ? 'rgba(62, 240, 200, 0.14)'
+            : z.owner === 'enemy'
+              ? 'rgba(255, 88, 82, 0.14)'
+              : z.owner === 'contested'
+                ? 'rgba(255, 213, 106, 0.16)'
+                : 'rgba(85, 223, 255, 0.12)';
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        if (isCircle) ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+        else ctx.rect(x0, y0, w, h);
+        ctx.fill();
+        ctx.stroke();
+
+        // Live capture progress arc / bar from obs.objectiveState
+        const targetTicks = obs.objectiveState?.zoneTargetTicks ?? 0;
+        const progTicks = obs.objectiveState?.zoneProgressTicks?.[z.id] ?? z.captureProgressTicks;
+        const frac = targetTicks > 0 ? Math.max(0, Math.min(1, progTicks / targetTicks)) : 0;
+        if (isCircle) {
+          ctx.strokeStyle = '#68efad';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.arc(cx, cy, Math.max(6, rad - 4), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac);
+          ctx.stroke();
+        } else {
+          const bw = Math.max(24, w - 12);
+          const bx = x0 + (w - bw) / 2;
+          const by = y0 + h - 10;
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+          ctx.fillRect(bx, by, bw, 5);
+          ctx.fillStyle = '#68efad';
+          ctx.fillRect(bx, by, Math.round(bw * frac), 5);
+        }
+        ctx.restore();
+        const pct = Math.round(frac * 100);
+        const capTxt = `${z.label ?? 'OBJ'}${targetTicks > 0 ? ` ${pct}%` : ''}`;
+        this.drawZoneTag2D(ctx, cx, cy, capTxt, col);
+      }
+    }
+
+    // 4. Dynamic Hazards placed by skills
+    for (const h of obs.dynamicHazards ?? []) {
+      const c = this.worldToScreen(h.center.x, h.center.z);
+      const rad = Math.max(8, h.radius * this.camera.pxPerMm);
+      const isActive = obs.tick >= h.activeTick;
+      if (isActive) {
+        drawHatchedZone(
+          'circle', 0, 0, 0, 0, c.x, c.y, rad,
+          `rgba(255, 66, 41, ${(0.28 + pulse * 0.1).toFixed(3)})`,
+          'rgba(255, 160, 120, 0.42)',
+          '#ff4b36',
+          false
+        );
+        const rem = Math.max(0, h.expireTick - obs.tick);
+        this.drawZoneTag2D(ctx, c.x, c.y, `☢ ${formatSimSeconds(rem)}`, '#ffd6cc');
+      } else {
+        drawHatchedZone(
+          'circle', 0, 0, 0, 0, c.x, c.y, rad,
+          `rgba(255, 184, 77, ${(0.14 + pulse * 0.1).toFixed(3)})`,
+          'rgba(255, 210, 102, 0.3)',
+          '#ffd166',
+          true
+        );
+        const rem = Math.max(0, h.activeTick - obs.tick);
+        this.drawZoneTag2D(ctx, c.x, c.y, `⚠ ${formatSimSeconds(rem)}`, '#ffe49e');
+      }
+    }
+
+    // 5. Telegraphing Wave spawn markers
+    for (const w of obs.waves ?? []) {
+      if (w.status !== 'telegraphing') continue;
+      const rem = w.spawnTick !== null ? Math.max(0, w.spawnTick - obs.tick) : 0;
+      for (const sp of w.spawnPoints) {
+        const c = this.worldToScreen(sp.x, sp.z);
+        ctx.save();
+        ctx.strokeStyle = '#ffb84d';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 14 + pulse * 5, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+        this.drawZoneTag2D(ctx, c.x, c.y, `⚠ WAVE ${formatSimSeconds(rem)}`, '#ffd166');
+      }
+    }
+  }
+
+  private drawZoneTag2D(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    text: string,
+    color: string
+  ): void {
+    ctx.save();
+    ctx.font = `700 8.5px ${FONT_MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(text).width + 8;
+    ctx.fillStyle = 'rgba(8, 16, 26, 0.78)';
+    ctx.fillRect(cx - tw / 2, cy - 7, tw, 14);
+    ctx.fillStyle = color;
+    ctx.fillText(text, cx, cy + 0.5);
+    ctx.restore();
+  }
+
   private drawUnitBody(
     ctx: CanvasRenderingContext2D,
     u: UnitObservation,
@@ -3689,6 +4053,8 @@ export class TopDownCombatView implements ICombatView {
     const isBroken = u.statuses.some((s) => s.id === 'broken');
     const isVuln = u.statuses.some((s) => s.id === 'vulnerable');
     const isThreatened = u.threatenedBy.length > 0;
+    const shieldHp = u.shieldHp ?? 0;
+    const elevMm = u.elevationMm ?? 0;
     const baseColor = isAlly ? COLORS.ally : COLORS.enemy;
 
     ctx.save();
@@ -3704,12 +4070,46 @@ export class TopDownCombatView implements ICombatView {
       ctx.setLineDash([]);
     }
 
+    if (shieldHp > 0) {
+      // Luminous cyan barrier ring proportional to shieldHp / maxHp
+      const shFrac = Math.max(0.25, Math.min(1, shieldHp / Math.max(1, u.resources.maxHp)));
+      ctx.strokeStyle = '#38e6d0';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, r + 4.5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * shFrac);
+      ctx.stroke();
+    }
+
     if (isVuln) {
       ctx.strokeStyle = COLORS.vulnerable;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.arc(c.x, c.y, r + 4, 0, Math.PI * 2);
       ctx.stroke();
+    }
+
+    // v6 status indicator dots around outer perimeter (haste, fortify, empower, slow, weaken, marked)
+    const statusColors: Record<string, string> = {
+      haste: '#3ef0c8',
+      fortify: '#60a5ff',
+      empower: '#ffd56a',
+      slow: '#e09f42',
+      weaken: '#c084fc',
+      marked: '#ff588c',
+    };
+    let stIdx = 0;
+    for (const st of u.statuses) {
+      const col = statusColors[st.id];
+      if (!col) continue;
+      const a = Math.PI * 0.75 - stIdx * 0.36;
+      ctx.fillStyle = col;
+      ctx.strokeStyle = '#081018';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(c.x + Math.cos(a) * (r + 5), c.y + Math.sin(a) * (r + 5), 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      stIdx++;
     }
 
     // 120° forward facing arc (§27.4)
@@ -3753,6 +4153,23 @@ export class TopDownCombatView implements ICombatView {
       ctx.setLineDash([]);
     }
 
+    if (elevMm > 0) {
+      const txt = `+${(elevMm / 1000).toFixed(1)}m`;
+      ctx.font = `800 8px ${FONT_MONO}`;
+      const tw = ctx.measureText(txt).width + 6;
+      const ex = c.x + r * 0.5;
+      const ey = c.y + r * 0.65;
+      ctx.fillStyle = 'rgba(12, 42, 68, 0.92)';
+      ctx.strokeStyle = '#7fd4ff';
+      ctx.lineWidth = 1;
+      ctx.fillRect(ex, ey, tw, 12);
+      ctx.strokeRect(ex, ey, tw, 12);
+      ctx.fillStyle = '#d6f5ff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(txt, ex + 3, ey + 6.5);
+    }
+
     ctx.restore();
   }
 
@@ -3763,7 +4180,8 @@ export class TopDownCombatView implements ICombatView {
   private drawProtectedIdentityAndFacing(
     ctx: CanvasRenderingContext2D,
     u: UnitObservation,
-    dimmed: boolean
+    dimmed: boolean,
+    allies?: ReadonlyArray<UnitObservation>
   ): void {
     const c = this.worldToScreen(u.body.x, u.body.z);
     const r = Math.max(8, u.body.radius * this.camera.pxPerMm);
@@ -3829,7 +4247,7 @@ export class TopDownCombatView implements ICombatView {
       ctx.font = `800 8px ${FONT_MONO}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(unitGlyph(u), px, py + 0.5);
+      ctx.fillText(unitGlyph(u, allies), px, py + 0.5);
     }
 
     ctx.restore();
@@ -4211,16 +4629,31 @@ export class TopDownCombatView implements ICombatView {
         ctx.arc(c.x, c.y, expand, 0, Math.PI * 2);
         ctx.stroke();
       } else if (
-        (v.kind === 'break_flash' || v.kind === 'interrupt_flash' || v.kind === 'death_burst') &&
-        v.to
+        (v.kind === 'break_flash' ||
+          v.kind === 'interrupt_flash' ||
+          v.kind === 'death_burst' ||
+          v.kind === 'shield_flash' ||
+          v.kind === 'buff_pulse' ||
+          v.kind === 'hazard_pulse' ||
+          v.kind === 'wave_spawn') &&
+        (v.to || v.from)
       ) {
-        const c = this.worldToScreen(v.to.x, v.to.z);
+        const pt = v.to ?? v.from!;
+        const c = this.worldToScreen(pt.x, pt.z);
         ctx.strokeStyle =
           v.kind === 'break_flash'
             ? COLORS.broken
             : v.kind === 'interrupt_flash'
               ? COLORS.allyArea
-              : COLORS.danger;
+              : v.kind === 'shield_flash'
+                ? '#38e6d0'
+                : v.kind === 'buff_pulse'
+                  ? COLORS.heal
+                  : v.kind === 'wave_spawn'
+                    ? '#ffb84d'
+                    : v.kind === 'hazard_pulse'
+                      ? '#ff5238'
+                      : COLORS.danger;
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.arc(c.x, c.y, 18 + (1 - frac) * 20, 0, Math.PI * 2);

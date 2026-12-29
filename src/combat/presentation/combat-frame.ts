@@ -60,6 +60,10 @@ export function buildInterpolatedObservation(
 
     const x = p.body.x + (u.body.x - p.body.x) * alpha;
     const z = p.body.z + (u.body.z - p.body.z) * alpha;
+    const elev =
+      u.elevationMm !== undefined
+        ? Math.round((p.elevationMm ?? u.elevationMm) + (u.elevationMm - (p.elevationMm ?? u.elevationMm)) * alpha)
+        : undefined;
 
     const prevAng = Math.atan2(p.heading.z, p.heading.x);
     const currAng = Math.atan2(u.heading.z, u.heading.x);
@@ -88,6 +92,7 @@ export function buildInterpolatedObservation(
     return {
       ...u,
       body: { ...u.body, x, z },
+      ...(elev !== undefined ? { elevationMm: elev } : {}),
       heading,
       currentPath,
       actions: aura !== u.actions.aura ? { ...u.actions, aura } : u.actions,

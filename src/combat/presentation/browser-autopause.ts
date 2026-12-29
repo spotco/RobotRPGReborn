@@ -78,7 +78,7 @@ export function isCriticalHp(hp: number, maxHp: number): boolean {
   return BigInt(hp) * 100n <= BigInt(maxHp) * BigInt(CRITICAL_HP_THRESHOLD_PCT);
 }
 
-export function dangerousCastCue(skillId: string): string {
+export function dangerousCastCue(skillId: string, skillKind?: string): string {
   switch (skillId) {
     case 'hound_dash':
       return 'Step off lane';
@@ -90,7 +90,21 @@ export function dangerousCastCue(skillId: string): string {
     case 'mortar_triple':
       return 'Move out of marked ground';
     default:
-      return 'Threatening cast started';
+      switch (skillKind) {
+        case 'dash':
+        case 'line':
+          return 'Step off line';
+        case 'area':
+        case 'selfArea':
+        case 'placeHazard':
+          return 'Move out of marked area';
+        case 'cone':
+          return 'Leave cone or interrupt';
+        case 'pull':
+          return 'Watch pull telegraph';
+        default:
+          return 'Threatening cast started';
+      }
   }
 }
 
@@ -275,7 +289,21 @@ export class BrowserAutopauseEvaluator {
 
       const actor = unitById.get(ev.actorId);
       if (!actor || !actor.alive || actor.team !== 'enemy') continue;
-      if (!DANGEROUS_ENEMY_SKILLS.has(ev.skillId)) continue;
+      const skillCfg = tuning.skills[ev.skillId];
+      const isDangerous =
+        obs.schemaVersion === 5
+          ? DANGEROUS_ENEMY_SKILLS.has(ev.skillId)
+          : DANGEROUS_ENEMY_SKILLS.has(ev.skillId) ||
+            (skillCfg !== undefined &&
+              (skillCfg.castTicks >= 20 ||
+                skillCfg.kind === 'area' ||
+                skillCfg.kind === 'line' ||
+                skillCfg.kind === 'dash' ||
+                skillCfg.kind === 'cone' ||
+                skillCfg.kind === 'selfArea' ||
+                skillCfg.kind === 'placeHazard' ||
+                (skillCfg.damage ?? 0) >= 40));
+      if (!isDangerous) continue;
 
       const fg = actor.actions.foreground;
       if (!fg || fg.instanceId !== ev.actionId) continue;
@@ -294,7 +322,7 @@ export class BrowserAutopauseEvaluator {
           eventTick: ev.tick,
           triggerId: null,
           thresholdPct: null,
-          cue: dangerousCastCue(ev.skillId),
+          cue: dangerousCastCue(ev.skillId, skillCfg?.kind),
         });
       }
     }

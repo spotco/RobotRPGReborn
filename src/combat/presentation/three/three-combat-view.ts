@@ -244,6 +244,7 @@ export class ThreeCombatView implements ICombatView {
     this.units.sync(
       frame.displayed,
       state.obs,
+      state.tuning,
       frame.displayTick,
       state.selectedActorId,
       state.inspectedUnitId,

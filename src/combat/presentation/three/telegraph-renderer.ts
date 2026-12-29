@@ -3,6 +3,7 @@ import {
   ActiveZoneState,
   CombatEvent,
   Footprint,
+  getGroundElevationAt,
   Heading,
   Observation,
   TuningConfig,
@@ -439,6 +440,10 @@ export class TelegraphRenderer {
       width: displayedObs.arena.width,
       depth: displayedObs.arena.depth,
     };
+    const plats = displayedObs.platforms ?? [];
+    const ramps = displayedObs.ramps ?? [];
+    const elevAtM = (pt: Vec2): number =>
+      plats.length > 0 || ramps.length > 0 ? getGroundElevationAt(pt, plats, ramps) / 1000 : 0;
     const byId = new Map(displayedObs.units.map((u) => [u.id, u]));
 
     // Track recent Aegis events for crisp reactive feedback
@@ -466,6 +471,7 @@ export class TelegraphRenderer {
       const isInspected = u.id === inspectedUnitId;
 
       // Subtle directional ground chevron pointing in heading direction
+      const uElevM = (u.elevationMm ?? 0) / 1000;
       const hAng = Math.atan2(u.heading.z, u.heading.x);
       const tipX = c.x + Math.cos(hAng) * (rM + 0.34);
       const tipZ = c.z + Math.sin(hAng) * (rM + 0.34);
@@ -474,9 +480,9 @@ export class TelegraphRenderer {
       const rightX = c.x + Math.cos(hAng + 0.35) * (rM + 0.08);
       const rightZ = c.z + Math.sin(hAng + 0.35) * (rM + 0.08);
       const chevPts = [
-        new THREE.Vector3(leftX, 0.045, leftZ),
-        new THREE.Vector3(tipX, 0.045, tipZ),
-        new THREE.Vector3(rightX, 0.045, rightZ),
+        new THREE.Vector3(leftX, uElevM + 0.045, leftZ),
+        new THREE.Vector3(tipX, uElevM + 0.045, tipZ),
+        new THREE.Vector3(rightX, uElevM + 0.045, rightZ),
       ];
       this.root.add(
         new THREE.Line(
@@ -497,7 +503,7 @@ export class TelegraphRenderer {
         const dest = u.currentPath[u.currentPath.length - 1];
         const d3 = toThreeXZ(dest.x, dest.z, arena);
         const destColor = u.team === 'ally' ? 0x3ef0c8 : 0xff5852;
-        this.addOutlineCircle(d3.x, d3.z, isSelected ? 0.28 : 0.22, destColor, 0.048, isSelected ? 0.28 : 0.18, false);
+        this.addOutlineCircle(d3.x, d3.z, isSelected ? 0.28 : 0.22, destColor, elevAtM(dest) + 0.048, isSelected ? 0.28 : 0.18, false);
       }
 
       // 2. Active Aegis Bulwark aura (directional 120° shield wall + pulse/taunt cones)
@@ -529,13 +535,27 @@ export class TelegraphRenderer {
         const col =
           u.team === 'enemy'
             ? 0xff4b55
-            : sCfg?.kind === 'heal'
+            : sCfg?.kind === 'heal' || sCfg?.kind === 'areaHeal' || sCfg?.kind === 'buff' || sCfg?.kind === 'cleanse'
               ? 0x68efad
-              : sCfg?.kind === 'interrupt'
-                ? 0xffd56a
-                : 0x55dfff;
+              : sCfg?.kind === 'shield'
+                ? 0x38e6d0
+                : sCfg?.kind === 'debuff' || sCfg?.kind === 'vulnerability' || sCfg?.kind === 'pull'
+                  ? 0xd886ff
+                  : sCfg?.kind === 'placeHazard'
+                    ? 0xff8954
+                    : sCfg?.kind === 'interrupt'
+                      ? 0xffd56a
+                      : 0x55dfff;
         const prog = fg.totalTicks ? Math.min(1, fg.elapsedTicks / Math.max(1, fg.totalTicks)) : 0.5;
-        this.renderFootprint(fg.footprint, col, arena, 0.055, 0.14 + prog * 0.14, false, byId);
+        const fpElevM =
+          fg.footprint.kind === 'circle'
+            ? elevAtM(fg.footprint.center)
+            : fg.footprint.kind === 'cone'
+              ? elevAtM(fg.footprint.origin)
+              : fg.footprint.kind === 'capsule'
+                ? Math.max(elevAtM(fg.footprint.from), elevAtM(fg.footprint.to))
+                : uElevM;
+        this.renderFootprint(fg.footprint, col, arena, fpElevM + 0.055, 0.14 + prog * 0.14, false, byId);
       }
     }
 

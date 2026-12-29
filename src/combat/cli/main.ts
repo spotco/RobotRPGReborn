@@ -407,6 +407,7 @@ function startStaticServer(host: string, port: number, tuningPath: string, scena
 
   const cwd = process.cwd();
   const distDir = path.resolve(cwd, 'dist');
+  const contentDir = path.resolve(cwd, 'content');
   const rootDir = fs.existsSync(path.join(distDir, 'index.html')) ? distDir : cwd;
   const resolvedTuning = path.resolve(cwd, tuningPath);
   const resolvedScenario = path.resolve(cwd, scenarioPath);
@@ -417,8 +418,12 @@ function startStaticServer(host: string, port: number, tuningPath: string, scena
     '.mjs': 'application/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.json': 'application/json; charset=utf-8',
+    '.txt': 'text/plain; charset=utf-8',
+    '.md': 'text/markdown; charset=utf-8',
     '.svg': 'image/svg+xml',
     '.png': 'image/png',
+    '.glb': 'model/gltf-binary',
+    '.mp3': 'audio/mpeg',
     '.ico': 'image/x-icon',
   };
 
@@ -453,6 +458,37 @@ function startStaticServer(host: string, port: number, tuningPath: string, scena
         } catch {
           res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
           res.end('Scenario file unavailable');
+        }
+        return;
+      }
+
+      // Serve content/** (content/levels/**, content/shared/**, etc.) from workspace content/
+      if (pathname.startsWith('/content/')) {
+        const rel = pathname.slice('/content/'.length);
+        const safeRel = path.normalize(rel).replace(/^(\.\.[/\\])+/, '');
+        const fullContentPath = path.resolve(contentDir, safeRel);
+        if (!fullContentPath.startsWith(contentDir + path.sep) && fullContentPath !== contentDir) {
+          res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Forbidden');
+          return;
+        }
+        try {
+          const stat = fs.statSync(fullContentPath);
+          if (!stat.isFile()) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('Not found');
+            return;
+          }
+          const data = fs.readFileSync(fullContentPath);
+          const ext = path.extname(fullContentPath).toLowerCase();
+          res.writeHead(200, {
+            'Content-Type': MIME[ext] ?? 'application/octet-stream',
+            'Cache-Control': 'no-store',
+          });
+          res.end(data);
+        } catch {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('Not found');
         }
         return;
       }
