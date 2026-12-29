@@ -30,7 +30,7 @@ import {
   resolveLevelPackage,
   SharedAssetLibrary,
 } from '../src/combat/levels';
-import { loadSharedAssetLibrary } from '../src/combat/levels/node-loader';
+import { listLevelPackages, loadLevelPackage, loadSharedAssetLibrary } from '../src/combat/levels/node-loader';
 
 const sharedAssets = sharedAssetsJson as unknown as SharedAssetLibrary;
 
@@ -1908,4 +1908,67 @@ test('LAB-17 — Code Review Round 1 Regressions (H1 accentColor XSS, H4 v6 auto
   const liveTotalHeal = liveEmpHealEvs.reduce((sum, e) => sum + (e.healing ?? 0), 0);
   assert.equal(liveTotalHeal, prevEmpHeal.predictedHealing['ally_hurt'], 'Preview heal must equal live Empower heal');
   assert.equal(verifyReplay(engEmp.exportReplay()).ok, true);
+});
+
+test('LAB-18 — Registered 3-level catalog (First Breach, Assault, Defense) validates all variants, verifies all bundled replays & guards edge-touching platforms', () => {
+  // 1. Regression check for edge-touching platforms with elevation step > maxStepHeightMm
+  const touchingPlats = [
+    { id: 'plat_a', minX: 2000, maxX: 6000, minZ: 2000, maxZ: 6000, elevationMm: 0 },
+    { id: 'plat_b', minX: 6000, maxX: 10000, minZ: 2000, maxZ: 6000, elevationMm: 1000 },
+  ];
+  assert.equal(
+    isSegmentElevationLegal({ x: 6000, z: 4000 }, { x: 8000, z: 4000 }, touchingPlats, [], 450),
+    false,
+    'Crossing from shared edge of 0mm platform into 1000mm platform must fail elevation step check'
+  );
+
+  // 2. Verify all 3 encounters are registered in content/levels/index.json
+  const catalog = listLevelPackages(process.cwd());
+  const ids = catalog.map((e) => e.id);
+  assert.ok(ids.includes('first_breach'), 'Catalog must include first_breach');
+  assert.ok(ids.includes('assault_iron_causeway'), 'Catalog must include assault_iron_causeway');
+  assert.ok(ids.includes('defense_bastion_causeway'), 'Catalog must include defense_bastion_causeway');
+
+  let verifiedReplayCount = 0;
+  for (const entry of catalog) {
+    const basePkg = loadLevelPackage(entry.id, null, process.cwd());
+    const baseVal = validateContent(basePkg.tuning, basePkg.scenario);
+    assert.equal(baseVal.ok, true, `${entry.id} default validation failed: ${JSON.stringify(baseVal.issues)}`);
+
+    // Validate every declared variant
+    for (const variantId of Object.keys(basePkg.manifest.variants ?? {})) {
+      const varPkg = loadLevelPackage(entry.id, variantId, process.cwd());
+      const varVal = validateContent(varPkg.tuning, varPkg.scenario);
+      assert.equal(
+        varVal.ok,
+        true,
+        `${entry.id} variant "${variantId}" validation failed: ${JSON.stringify(varVal.issues)}`
+      );
+    }
+
+    // Verify every bundled .replay.json in manifest.replays
+    const pkgDir = path.dirname(path.resolve(process.cwd(), entry.manifestPath));
+    for (const rep of basePkg.manifest.replays ?? []) {
+      const fullPath = path.resolve(pkgDir, rep.path);
+      assert.equal(fs.existsSync(fullPath), true, `Missing replay resource ${rep.path} for ${entry.id}`);
+      if (rep.kind === 'replay') {
+        const raw = fs.readFileSync(fullPath, 'utf8');
+        const parsed = parseStrictJson(raw);
+        assert.equal(parsed.issues.length, 0, `${entry.id}/${rep.path} strict JSON issues`);
+        const ver = verifyReplay(parsed.value);
+        assert.equal(
+          ver.ok,
+          true,
+          `${entry.id}/${rep.path} verify failed at ${ver.mismatchPath} (tick ${ver.tick})`
+        );
+        assert.equal(
+          (parsed.value as { expectedState: { result: string } }).expectedState.result,
+          'victory',
+          `${entry.id}/${rep.path} expected victory`
+        );
+        verifiedReplayCount++;
+      }
+    }
+  }
+  assert.ok(verifiedReplayCount >= 4, `Expected >= 4 verified bundled replays, got ${verifiedReplayCount}`);
 });

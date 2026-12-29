@@ -210,12 +210,12 @@ export function isSegmentElevationLegal(
       break;
     }
   }
-  let anyPlat = false;
+  let overlapPlatCount = 0;
   let allInsideSamePlat = false;
   for (let i = 0; i < platforms.length; i++) {
     const p = platforms[i];
     if (segMaxX >= p.minX && segMinX <= p.maxX && segMaxZ >= p.minZ && segMinZ <= p.maxZ) {
-      anyPlat = true;
+      overlapPlatCount++;
       if (
         !anyRamp &&
         a.x >= p.minX &&
@@ -231,8 +231,8 @@ export function isSegmentElevationLegal(
       }
     }
   }
-  if (!anyRamp && !anyPlat) return true;
-  if (!anyRamp && allInsideSamePlat) return true;
+  if (!anyRamp && overlapPlatCount === 0) return true;
+  if (!anyRamp && overlapPlatCount === 1 && allInsideSamePlat) return true;
 
   const dist = ceilDist(a, b);
   // Fine integer sampling (~150mm steps) ensures no thin cliff or ramp edge is skipped

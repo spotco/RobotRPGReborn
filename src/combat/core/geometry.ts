@@ -1054,13 +1054,20 @@ export function pointCloserThanSegmentXY(
   const adz = dz < 0 ? -dz : dz;
   const avx = vx < 0 ? -vx : vx;
   const avz = vz < 0 ? -vz : vz;
-  if (adx <= 4000 && adz <= 4000 && avx <= 4000 && avz <= 4000 && radius <= 4000) {
+  if (adx <= 4000 && adz <= 4000 && avx <= 4000 && avz <= 4000 && radius >= 0 && radius <= 4000) {
     const cr = dx * vz - dz * vx;
     const lhs = cr * cr;
     const rhs = r2 * q;
     return inclusive ? lhs <= rhs : lhs < rhs;
   }
-  if (adx <= 60_000_000 && adz <= 60_000_000 && avx <= 60_000_000 && avz <= 60_000_000 && radius <= 60_000_000) {
+  if (
+    adx <= 60_000_000 &&
+    adz <= 60_000_000 &&
+    avx <= 60_000_000 &&
+    avz <= 60_000_000 &&
+    radius >= 0 &&
+    radius <= 60_000_000
+  ) {
     const cr = dx * vz - dz * vx;
     const lhsApprox = cr * cr;
     const rhsApprox = r2 * q;

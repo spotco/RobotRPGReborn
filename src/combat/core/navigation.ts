@@ -259,7 +259,7 @@ export function findContinuousPath(
     if (existing !== undefined) return existing;
     if (!skipLegalCheck) {
       if (!inLeash(pt)) return -1;
-      if (!isPositionLegal(pt, movingRadius, arena, obstacles, solidBodies)) {
+      if (!isPositionLegal(pt, movingRadius, arena, intactObstacles, solidBodies)) {
         return -1;
       }
     }
@@ -362,8 +362,9 @@ export function findContinuousPath(
       if (d < minD) minD = d;
     }
     if (hasCostModZones && maxCombinedBoostBps > 10000) {
-      const lb = Math.floor((minD * 10000) / maxCombinedBoostBps) - 128;
-      h[i] = lb > 0 ? lb : 0;
+      // Provably hop-count-independent lower bound: each sub-segment rounds down by at most 0.5
+      // so integer cost c >= 1 satisfies c / (c + 0.5) >= 2/3 for any number of hops.
+      h[i] = Math.floor((minD * 20000) / (3 * maxCombinedBoostBps));
     } else {
       h[i] = minD;
     }

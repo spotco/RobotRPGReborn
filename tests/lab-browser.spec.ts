@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, Page, test } from '@playwright/test';
 
 async function waitForBootAndModels(page: Page) {
@@ -477,6 +479,174 @@ test.describe('Level Design Lab — Browser Gallery, Dynamic Non-Canonical Squad
     await expect(outcomeModal).toBeVisible();
     await expect(page.locator('#outcome-title')).toContainText('VICTORY');
     await expect(page.locator('#outcome-summary')).toContainText('4/4 pilots standing');
+
+    expect(errors).toEqual([]);
+  });
+
+  test('4. All three catalog encounters (First Breach, Assault, Defense) launch from Lab Menu, render 3D & 2D, restart cleanly, and complete to verified Victory', async ({
+    page,
+  }) => {
+    test.setTimeout(300_000);
+    const errors: string[] = [];
+    page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
+    });
+
+    const captureDir =
+      process.env.CAPTURE_LAB_SCREENSHOTS === '1'
+        ? path.resolve(process.cwd(), 'artifacts/lab-screenshots')
+        : null;
+    if (captureDir) {
+      fs.mkdirSync(captureDir, { recursive: true });
+    }
+    const maybeSnap = async (filename: string) => {
+      if (!captureDir) return;
+      await page.screenshot({ path: path.join(captureDir, filename), fullPage: false });
+    };
+
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/?view=3d&menu=1');
+    await waitForBootAndModels(page);
+
+    // 1. Verify all 3 encounters appear in the Lab Menu Gallery
+    const modal = page.getByTestId('lab-menu-modal');
+    await expect(modal).toBeVisible();
+    await expect(page.getByTestId('launch-level-first_breach')).toBeVisible();
+    await expect(page.getByTestId('launch-level-assault_iron_causeway')).toBeVisible();
+    await expect(page.getByTestId('launch-level-defense_bastion_causeway')).toBeVisible();
+    await maybeSnap('01-lab-gallery-menu.png');
+
+    const encounters = [
+      {
+        id: 'first_breach',
+        dslUrl: './content/levels/first-breach/replays/tactical-e-auto-assist.dsl',
+        expectedTick: 880,
+        expectedSurvivors: 4,
+        expectedAllies: 4,
+        expectedSchemaVersion: 5,
+      },
+      {
+        id: 'assault_iron_causeway',
+        dslUrl: './content/levels/assault_iron_causeway/replays/strat_a_breach.dsl',
+        expectedTick: 1324,
+        expectedSurvivors: 4,
+        expectedAllies: 4,
+        expectedSchemaVersion: 6,
+      },
+      {
+        id: 'defense_bastion_causeway',
+        dslUrl: './content/levels/defense_bastion_causeway/replays/citadel_hold.dsl',
+        expectedTick: 1014,
+        expectedSurvivors: 5,
+        expectedAllies: 5,
+        expectedSchemaVersion: 6,
+      },
+    ];
+
+    for (let i = 0; i < encounters.length; i++) {
+      const enc = encounters[i];
+      // Open Lab Menu if closed (first iteration already has it open)
+      if (!(await modal.isVisible())) {
+        const outcomeLabBtn = page.getByTestId('outcome-lab-btn');
+        if (await outcomeLabBtn.isVisible()) {
+          await outcomeLabBtn.click();
+        } else {
+          await page.getByTestId('lab-menu-btn').click();
+        }
+        await expect(modal).toBeVisible();
+      }
+
+      // Launch encounter from Lab Menu
+      await page.getByTestId(`launch-level-${enc.id}`).click();
+      await expect(modal).toBeHidden();
+      await waitForBootAndModels(page);
+
+      // Verify level metadata & all 3D GLB models loaded
+      const check3d = await page.evaluate(() => {
+        const api = (window as any).__ROBOT_RPG__;
+        const layout = (window as any).__ROBOT_RPG_LAYOUT__();
+        const portraits = Array.from(document.querySelectorAll<HTMLImageElement>('.dock-portrait')).map((img) => ({
+          alt: img.alt,
+          ok: img.complete && img.naturalWidth > 0,
+        }));
+        return {
+          level: api.getCurrentLevel(),
+          viewMode: layout.viewMode,
+          models: layout.modelStatus.map((m: any) => ({ id: m.unitId, loaded: m.loaded })),
+          portraits,
+        };
+      });
+      expect(check3d.level.id).toBe(enc.id);
+      expect(check3d.level.schemaVersion).toBe(enc.expectedSchemaVersion);
+      expect(check3d.viewMode).toBe('3d');
+      expect(check3d.models.length).toBeGreaterThanOrEqual(4);
+      for (const m of check3d.models) {
+        expect(m.loaded, `${enc.id}: GLB failed for ${m.id}`).toBe(true);
+      }
+      for (const p of check3d.portraits) {
+        expect(p.ok, `${enc.id}: portrait failed for ${p.alt}`).toBe(true);
+      }
+      await maybeSnap(`02-${enc.id}-3d.png`);
+
+      // Switch to 2D Tactical Overview & back to 3D
+      await page.getByTestId('view-2d').click();
+      const view2dMode = await page.evaluate(() => (window as any).__ROBOT_RPG_LAYOUT__().viewMode);
+      expect(view2dMode).toBe('2d');
+      await maybeSnap(`03-${enc.id}-2d.png`);
+      await page.getByTestId('view-3d').click();
+      await waitForBootAndModels(page);
+
+      // Advance 15 ticks then click Restart button and confirm clean tick-0 reset
+      await page.evaluate(() => (window as any).__ROBOT_RPG__.advance(15));
+      expect(await page.evaluate(() => (window as any).__ROBOT_RPG__.observe().tick)).toBe(15);
+      await page.getByTestId('restart-btn').click();
+      const afterRestart = await page.evaluate(() => {
+        const obs = (window as any).__ROBOT_RPG__.observe();
+        return { tick: obs.tick, result: obs.result };
+      });
+      expect(afterRestart).toEqual({ tick: 0, result: 'running' });
+
+      // Execute bundled winning DSL script in-browser & verify bit-identical deterministic Victory
+      const runResult = await page.evaluate(async (dslUrl) => {
+        const api = (window as any).__ROBOT_RPG__;
+        const res = await fetch(dslUrl, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`Failed to fetch ${dslUrl} (${res.status})`);
+        const src = await res.text();
+        const execRes = api.exec(src);
+        const obs = api.observe();
+        const exported = api.exportReplay();
+        const ver = api.verifyReplay(exported);
+        const allies = obs.units.filter((u: any) => u.team === 'ally');
+        return {
+          execOk: execRes.ok,
+          execErr: execRes.error ?? null,
+          result: obs.result,
+          tick: obs.tick,
+          survivingAllies: allies.filter((u: any) => u.alive).length,
+          totalAllies: allies.length,
+          replayOk: ver.ok,
+          replayEndTick: exported.endTick,
+        };
+      }, enc.dslUrl);
+
+      expect(runResult).toEqual({
+        execOk: true,
+        execErr: null,
+        result: 'victory',
+        tick: enc.expectedTick,
+        survivingAllies: enc.expectedSurvivors,
+        totalAllies: enc.expectedAllies,
+        replayOk: true,
+        replayEndTick: enc.expectedTick,
+      });
+
+      // Confirm Victory Outcome Modal is visible
+      const outcomeModal = page.getByTestId('outcome-modal');
+      await expect(outcomeModal).toBeVisible();
+      await expect(page.locator('#outcome-title')).toContainText('VICTORY');
+      await maybeSnap(`04-${enc.id}-victory.png`);
+    }
 
     expect(errors).toEqual([]);
   });
