@@ -6,6 +6,7 @@ import {
   formatSimSeconds,
   formatTickBoundary,
   formatTickDuration,
+  getGroundElevationAt,
   Heading,
   Observation,
   TargetingEdge,
@@ -63,14 +64,20 @@ const OVERLAY_COLORS = {
   selected: '#FFFFFF',
 };
 
-function unitGlyph(u: UnitObservation): string {
-  if (u.id === 'ally_ren') return '1';
-  if (u.id === 'ally_kurumi') return '2';
-  if (u.id === 'ally_manami') return '3';
-  if (u.id === 'ally_simone') return '4';
-  if (u.role === 'sentinel') return 'S';
-  if (u.role === 'mortar') return 'M';
-  return 'H';
+function unitGlyph(u: UnitObservation, allies?: ReadonlyArray<UnitObservation>): string {
+  if (u.team === 'ally') {
+    if (allies) {
+      const idx = allies.findIndex((a) => a.id === u.id);
+      if (idx >= 0) return String(idx + 1);
+    }
+    if (u.id === 'ally_ren') return '1';
+    if (u.id === 'ally_kurumi') return '2';
+    if (u.id === 'ally_manami') return '3';
+    if (u.id === 'ally_simone') return '4';
+    return 'A';
+  }
+  const ch = u.displayName.trim().charAt(0).toUpperCase();
+  return ch || 'E';
 }
 
 function wrapTextMeasured(
@@ -663,10 +670,11 @@ export class TacticalOverlay {
     const circleExclusions: CircleExclusion[] = [];
     const unitScreenMap = new Map<string, { foot: ScreenPoint; center: ScreenPoint; head: ScreenPoint; rPx: number }>();
     for (const u of living) {
-      const foot = camera.worldToScreen(u.body.x, u.body.z, 0);
-      const center = camera.worldToScreen(u.body.x, u.body.z, u.body.height * 0.5);
-      const head = camera.worldToScreen(u.body.x, u.body.z, u.body.height);
-      const edge = camera.worldToScreen(u.body.x + u.body.radius, u.body.z, u.body.height * 0.5);
+      const elevMm = u.elevationMm ?? 0;
+      const foot = camera.worldToScreen(u.body.x, u.body.z, elevMm);
+      const center = camera.worldToScreen(u.body.x, u.body.z, elevMm + u.body.height * 0.5);
+      const head = camera.worldToScreen(u.body.x, u.body.z, elevMm + u.body.height);
+      const edge = camera.worldToScreen(u.body.x + u.body.radius, u.body.z, elevMm + u.body.height * 0.5);
       const rPx = Math.max(12, Math.hypot(edge.x - center.x, edge.y - center.y));
       unitScreenMap.set(u.id, { foot, center, head, rPx });
       circleExclusions.push({ x: center.x, y: center.y, r: rPx + 4 });
@@ -746,6 +754,7 @@ export class TacticalOverlay {
     // 1.5. Render crisp dark-haloed movement paths (Player Move: mint-aqua, Enemy Move: crimson-red)
     this.drawMovementPaths(
       ctx,
+      obs,
       living,
       camera,
       mode,
@@ -1419,7 +1428,8 @@ export class TacticalOverlay {
     // Shared Retained Canvas2D Frameless Medallions (0px drift, 1.25x hover, 100% alpha casts & danger)
     const medallionProjections = new Map<string, MedallionProjection>();
     for (const u of living) {
-      const topDepth = camera.worldToScreenWithDepth(u.body.x, u.body.z, u.body.height);
+      const elevMm = u.elevationMm ?? 0;
+      const topDepth = camera.worldToScreenWithDepth(u.body.x, u.body.z, elevMm + u.body.height);
       medallionProjections.set(u.id, {
         unitId: u.id,
         top: { x: topDepth.x, y: topDepth.y },
@@ -1505,6 +1515,7 @@ export class TacticalOverlay {
    */
   private drawMovementPaths(
     ctx: CanvasRenderingContext2D,
+    obs: Observation,
     living: ReadonlyArray<UnitObservation>,
     camera: TacticalCamera,
     mode: DisclosureMode,
@@ -1512,6 +1523,9 @@ export class TacticalOverlay {
     inspectedUnitId: string | null,
     aimRelevant: Set<string> | null
   ): void {
+    const plats = obs.platforms ?? [];
+    const ramps = obs.ramps ?? [];
+    const hasElev = plats.length > 0 || ramps.length > 0;
     for (const u of living) {
       if (u.currentPath.length < 2) continue;
       const isSelected = u.id === selectedActorId;
@@ -1533,7 +1547,9 @@ export class TacticalOverlay {
                 ? 0.78
                 : 0.62;
 
-      const pts = u.currentPath.map((pt) => camera.worldToScreen(pt.x, pt.z, 55));
+      const pts = u.currentPath.map((pt) =>
+        camera.worldToScreen(pt.x, pt.z, (hasElev ? getGroundElevationAt(pt, plats, ramps) : 0) + 55)
+      );
       if (pts.length < 2) continue;
 
       ctx.save();

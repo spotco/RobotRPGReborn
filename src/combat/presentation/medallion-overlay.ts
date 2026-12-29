@@ -1,4 +1,4 @@
-import { computeActionTimeline, Observation, TuningConfig, UnitObservation } from '../core';
+import { computeActionTimeline, Observation, SkillKind, TuningConfig, UnitObservation } from '../core';
 import { drawRoleIcon } from './combat-view';
 import { ScreenPoint } from './combat-view-interface';
 
@@ -64,6 +64,7 @@ interface RimmedPortrait {
 interface ActiveCastDisplay {
   iconRole: string;
   skillId: string;
+  skillKind?: SkillKind;
   name: string;
   kind: 'CAST' | 'CHAN';
   remSec: number;
@@ -80,21 +81,35 @@ const PILOT_PORTRAIT_KEYS = ['ren', 'kurumi', 'manami', 'simone'] as const;
 
 const ROLE_COLORS: Record<string, string> = {
   attacker: '#58d9ff',
+  striker: '#58d9ff',
   defender: '#62e7bd',
+  warden: '#62e7bd',
   ranged: '#b884ff',
+  sniper: '#b884ff',
   support: '#8bffd4',
+  engineer: '#8bffd4',
+  vip_objective: '#22d3ee',
   sentinel: '#ffbd63',
+  boss: '#ffbd63',
+  juggernaut: '#ffbd63',
   hound: '#ff7878',
+  flanker: '#ff7878',
+  stalker: '#ff7878',
   mortar: '#ff8954',
+  sapper: '#ff8954',
+  artillery: '#ff8954',
   infantry: '#e87572',
   allyNpc: '#79bba0',
 };
 
 const SKILL_ICON_GLYPHS: Record<string, string> = {
+  ren_back_melee: '⚔',
   ren_backstab: '⚔',
   ren_dash_attack: '➤',
   kurumi_aegis: '🛡',
+  kurumi_interrupt: '🔨',
   kurumi_counter_bash: '🔨',
+  manami_ranged: '🏹',
   manami_snipe: '🏹',
   manami_barrage: '☄',
   simone_heal: '✚',
@@ -102,8 +117,49 @@ const SKILL_ICON_GLYPHS: Record<string, string> = {
   sentinel_cleave: '⚔',
   sentinel_slam: '💥',
   hound_dash: '»',
+  hound_bite: '⚔',
   mortar_bomb: '☄',
   mortar_triple: '☄',
+  lab_barrier_dome: '🛡',
+  lab_piercing_rail: '⚡',
+  lab_vortex_pull: '⟲',
+  lab_repair_field: '✚',
+  lab_proximity_mine: '☢',
+  lab_overdrive_buff: '▲',
+  lab_cleanse_surge: '✦',
+  lab_cripple_pulse: '▼',
+  lab_mark_target: '◈',
+};
+
+const SKILL_KIND_GLYPHS: Record<SkillKind, string> = {
+  positionalMelee: '⚔',
+  dash: '➤',
+  aegis: '🛡',
+  interrupt: '🔨',
+  damage: '🏹',
+  area: '☄',
+  heal: '✚',
+  vulnerability: '◈',
+  cone: '⚔',
+  selfArea: '💥',
+  shield: '🛡',
+  buff: '▲',
+  debuff: '▼',
+  pull: '⟲',
+  line: '⚡',
+  placeHazard: '☢',
+  cleanse: '✦',
+  areaHeal: '✚',
+};
+
+const STATUS_BADGE_META: Record<string, { label: string; bg: string; fg: string }> = {
+  haste: { label: 'HASTE', bg: '#0f5c4e', fg: '#8bffd4' },
+  fortify: { label: 'FORT', bg: '#164770', fg: '#7fd8ff' },
+  empower: { label: 'EMP', bg: '#6b4c0e', fg: '#ffe16b' },
+  slow: { label: 'SLOW', bg: '#663c12', fg: '#ffbe6b' },
+  weaken: { label: 'WEAK', bg: '#4e226b', fg: '#e1a8ff' },
+  marked: { label: 'MARK', bg: '#6e1938', fg: '#ff8fb5' },
+  vulnerable: { label: 'VULN', bg: '#511c6e', fg: '#e3a8ff' },
 };
 
 const FONT_UI = '"Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif';
@@ -123,6 +179,13 @@ function prefersReducedMotion(): boolean {
 }
 
 export function getUnitPortraitBase(u: UnitObservation): string | null {
+  // 1. Explicit visual.portrait mapped cleanly to bundled pilot portrait keys
+  const rawPortrait = u.visual?.portrait;
+  if (typeof rawPortrait === 'string' && rawPortrait.trim().length > 0) {
+    const m = rawPortrait.match(/\/?(ren|kurumi|manami|simone)(?:_action)?\.png$/i);
+    if (m) return m[1].toLowerCase();
+  }
+  // 2. Canonical unit names
   if (
     u.unit === 'ren' ||
     u.unit === 'kurumi' ||
@@ -131,8 +194,16 @@ export function getUnitPortraitBase(u: UnitObservation): string | null {
   ) {
     return u.unit;
   }
-  if (u.unit === 'sentinel' || u.role === 'sentinel') {
+  if (u.unit === 'sentinel' || u.role === 'sentinel' || u.role === 'boss' || u.role === 'juggernaut') {
     return 'boss';
+  }
+  // 3. Safe role-based pilot portrait fallback for custom allies (never broken!)
+  if (u.team === 'ally') {
+    const r = u.role.toLowerCase();
+    if (r.includes('defender') || r.includes('warden') || r.includes('tank')) return 'kurumi';
+    if (r.includes('ranged') || r.includes('sniper') || r.includes('marksman')) return 'manami';
+    if (r.includes('support') || r.includes('engineer') || r.includes('vip') || r.includes('healer')) return 'simone';
+    return 'ren';
   }
   return null;
 }
@@ -143,22 +214,20 @@ export function getAllySlotNumber(u: UnitObservation, allies: ReadonlyArray<Unit
   return idx >= 0 ? idx + 1 : null;
 }
 
-export function getSkillGlyph(skillId: string | null, fallbackRole: string): string {
+export function getSkillGlyph(
+  skillId: string | null,
+  fallbackRole: string,
+  skillKind?: SkillKind | null
+): string {
   if (skillId && SKILL_ICON_GLYPHS[skillId]) return SKILL_ICON_GLYPHS[skillId];
-  switch (fallbackRole) {
-    case 'defender':
-      return '🛡';
-    case 'ranged':
-      return '🏹';
-    case 'support':
-      return '✚';
-    case 'hound':
-      return '»';
-    case 'mortar':
-      return '◎';
-    default:
-      return '⚔';
-  }
+  if (skillKind && SKILL_KIND_GLYPHS[skillKind]) return SKILL_KIND_GLYPHS[skillKind];
+  const r = fallbackRole.toLowerCase();
+  if (r.includes('defender') || r.includes('warden')) return '🛡';
+  if (r.includes('ranged') || r.includes('sniper')) return '🏹';
+  if (r.includes('support') || r.includes('engineer')) return '✚';
+  if (r.includes('hound') || r.includes('flank') || r.includes('stalker')) return '»';
+  if (r.includes('mortar') || r.includes('sapper') || r.includes('artillery')) return '◎';
+  return '⚔';
 }
 
 // Shared module-level portrait atlas cache (loaded once across 2D & 3D views)
@@ -550,7 +619,7 @@ function drawFramelessCastBar(
   ctx.font = `800 18px ${FONT_UI}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const glyph = getSkillGlyph(cast.skillId, cast.iconRole);
+  const glyph = getSkillGlyph(cast.skillId, cast.iconRole, cast.skillKind);
   strokeText(ctx, glyph, x + 12, y + h / 2, '#ffffff', '#080f18', 4);
 
   const bx = x + 28;
@@ -614,6 +683,7 @@ function getActiveCastDisplay(
       return {
         iconRole: auth.role,
         skillId: fg.skillId,
+        skillKind: tuning.skills[fg.skillId]?.kind,
         name: fg.displayName,
         kind: fg.phase === 'channel' ? 'CHAN' : 'CAST',
         remSec: remTicks / 10,
@@ -630,6 +700,7 @@ function getActiveCastDisplay(
     return {
       iconRole: auth.role,
       skillId: aura.skillId,
+      skillKind: tuning.skills[aura.skillId]?.kind,
       name: aura.displayName,
       kind: 'CHAN',
       remSec: remTicks / 10,
@@ -933,7 +1004,8 @@ export class MedallionOverlay {
       const isBroken =
         auth.statuses.some((s) => s.id === 'broken') ||
         auth.resources.break >= Math.max(1, auth.resources.maxBreak);
-      const isBoss = u.unit === 'sentinel' || u.role === 'sentinel';
+      const isBoss =
+        u.unit === 'sentinel' || u.role === 'sentinel' || u.role === 'boss' || u.role === 'juggernaut';
       const slot = getAllySlotNumber(u, allies);
       const portraitBase = getUnitPortraitBase(u);
       const activeCast = getActiveCastDisplay(auth, authObs, tuning, subTickAlpha, paused);
@@ -1019,8 +1091,9 @@ export class MedallionOverlay {
       ctx.translate(ox, oy);
       ctx.scale(scale, scale);
 
-      // 3a. Emergency alert / BROKEN badge above name — ALWAYS 100% ALPHA!
+      // 3a. Emergency alert / BROKEN badge + elevation / v6 status badges above name — ALWAYS 100% ALPHA!
       ctx.textBaseline = 'alphabetic';
+      let badgeCursorX = barX;
       if (incoming) {
         ctx.save();
         ctx.globalAlpha = 1.0;
@@ -1031,23 +1104,73 @@ export class MedallionOverlay {
         const tw = ctx.measureText(warnTxt).width + 10;
         ctx.fillStyle = incoming.lethal ? '#ff203b' : '#e03b4d';
         ctx.beginPath();
-        ctx.roundRect(barX, -6, tw, 17, 3);
+        ctx.roundRect(badgeCursorX, -6, tw, 17, 3);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
-        ctx.fillText(warnTxt, barX + 5, 7);
+        ctx.fillText(warnTxt, badgeCursorX + 5, 7);
+        badgeCursorX += tw + 4;
         ctx.restore();
       } else if (isBroken) {
         ctx.save();
         ctx.globalAlpha = 1.0;
         ctx.fillStyle = '#d92042';
         ctx.beginPath();
-        ctx.roundRect(barX, -6, 62, 17, 3);
+        ctx.roundRect(badgeCursorX, -6, 62, 17, 3);
         ctx.fill();
         ctx.fillStyle = '#ffffff';
         ctx.font = `900 11px ${FONT_MONO}`;
         ctx.textAlign = 'center';
-        ctx.fillText('BROKEN', barX + 31, 7);
+        ctx.fillText('BROKEN', badgeCursorX + 31, 7);
+        badgeCursorX += 66;
         ctx.restore();
+      }
+
+      // Elevation badge (+X.Xm) when on high ground / platform
+      const elevMm = auth.elevationMm ?? 0;
+      if (elevMm > 0) {
+        ctx.save();
+        ctx.globalAlpha = 1.0;
+        ctx.font = `900 10px ${FONT_MONO}`;
+        const elevTxt = `+${(elevMm / 1000).toFixed(1)}m`;
+        const ew = Math.ceil(ctx.measureText(elevTxt).width + 8);
+        ctx.fillStyle = 'rgba(20, 62, 94, 0.94)';
+        ctx.strokeStyle = '#7fd4ff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(badgeCursorX, -5, ew, 15, 3);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#d6f5ff';
+        ctx.textAlign = 'left';
+        ctx.fillText(elevTxt, badgeCursorX + 4, 6);
+        badgeCursorX += ew + 4;
+        ctx.restore();
+      }
+
+      // Compact v6 status micro-pills (haste, fortify, empower, slow, weaken, marked, vulnerable)
+      if (authObs.schemaVersion === 6) {
+        const seenSt = new Set<string>();
+        for (const st of auth.statuses) {
+          if (st.id === 'broken' || seenSt.has(st.id)) continue;
+          const meta = STATUS_BADGE_META[st.id];
+          if (!meta) continue;
+          seenSt.add(st.id);
+          ctx.save();
+          ctx.globalAlpha = 1.0;
+          ctx.font = `900 9.5px ${FONT_MONO}`;
+          const tw = Math.ceil(ctx.measureText(meta.label).width + 7);
+          if (badgeCursorX + tw <= barX + barW + 18) {
+            ctx.fillStyle = meta.bg;
+            ctx.beginPath();
+            ctx.roundRect(badgeCursorX, -5, tw, 15, 3);
+            ctx.fill();
+            ctx.fillStyle = meta.fg;
+            ctx.textAlign = 'left';
+            ctx.fillText(meta.label, badgeCursorX + 3.5, 6);
+            badgeCursorX += tw + 3;
+          }
+          ctx.restore();
+        }
       }
 
       // 3b. Transparent Pop-Out Portrait (80×80) + bottom-left Ø22 role circle
@@ -1126,18 +1249,31 @@ export class MedallionOverlay {
       }
       ctx.restore();
 
-      // 3d. Unified Horizontal Bar Stack (HP 28px green/red + NRG 6px cyan + BRK 6px amber/flashing-red)
+      // 3d. Unified Horizontal Bar Stack (HP 28px green/red + cyan shield overlay + NRG 6px cyan + BRK 6px amber/flashing-red)
       const hpBarCol = auth.team === 'enemy' ? '#f0545e' : '#42d37d';
+      const shieldHp = auth.shieldHp ?? 0;
       drawGaugeBox(ctx, barX, 36, barW, 28, auth.resources.hp / Math.max(1, auth.resources.maxHp), hpBarCol);
+      if (shieldHp > 0) {
+        const shRatio = Math.max(0, Math.min(1, shieldHp / Math.max(1, auth.resources.maxHp)));
+        const shW = Math.max(4, Math.round((barW - 2) * shRatio));
+        ctx.save();
+        ctx.fillStyle = 'rgba(56, 230, 208, 0.88)';
+        ctx.fillRect(barX + 1, 37, shW, 6);
+        ctx.strokeStyle = '#9efbf0';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(barX + 0.5, 36.5, barW - 1, 27);
+        ctx.restore();
+      }
       if (detailAlpha > 0.15) {
         ctx.save();
         ctx.globalAlpha = alpha * detailAlpha;
         ctx.font = `800 15px ${FONT_MONO}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        const hpTxt =
+        const hpBase =
           auth.resources.hp >= 1000 ? auth.resources.hp.toLocaleString('en-US') : String(auth.resources.hp);
-        strokeText(ctx, hpTxt, barX + barW / 2, 50.5, '#ffffff', '#10141d', 3);
+        const hpTxt = shieldHp > 0 ? `${hpBase}+${shieldHp}` : hpBase;
+        strokeText(ctx, hpTxt, barX + barW / 2, 50.5, shieldHp > 0 ? '#b4fff7' : '#ffffff', '#10141d', 3);
         ctx.restore();
       }
 

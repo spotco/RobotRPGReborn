@@ -21,7 +21,15 @@
       <header id="hud-top" class="hud-top">
         <div class="hud-top-left">
           <span class="product-brand">RobotRPGReborn</span>
-          <span class="version-badge">V5</span>
+          <span id="version-badge" class="version-badge">V5</span>
+          <button
+            id="btn-lab-menu"
+            class="top-btn lab-menu-btn"
+            type="button"
+            data-testid="lab-menu-btn"
+            title="Open Level Design Lab Gallery (M)"
+            aria-label="Open Level Design Lab"
+          >LAB</button>
           <span id="scenario-name" class="scenario-title">FIRST BREACH</span>
           <span class="sep">|</span>
           <span id="tick-clock" class="mono-dim">T=0 · 0.0 sim s</span>
@@ -191,6 +199,7 @@
                 <span><kbd>C</kbd> Cancel aura</span>
                 <span><kbd>T</kbd> Team Auto</span>
                 <span><kbd>V</kbd> Toggle 3D / 2D</span>
+                <span><kbd>M</kbd> Level Lab Gallery</span>
                 <span><kbd>[ / ]</kbd> Speed step</span>
                 <span><kbd>Home</kbd> Refit · <kbd>R</kbd> Reset</span>
               </div>
@@ -242,11 +251,18 @@
           <h2 id="outcome-title" class="outcome-title">VICTORY</h2>
           <p id="outcome-summary" class="outcome-summary"></p>
           <div id="outcome-stats" class="outcome-stats"></div>
-          <button id="btn-play-again" class="play-again-btn" type="button" data-testid="play-again-btn">
-            PLAY AGAIN (R)
-          </button>
+          <div class="outcome-actions">
+            <button id="btn-play-again" class="play-again-btn" type="button" data-testid="play-again-btn">
+              PLAY AGAIN (R)
+            </button>
+            <button id="btn-outcome-lab" class="outcome-lab-btn" type="button" data-testid="outcome-lab-btn">
+              LAB GALLERY (M)
+            </button>
+          </div>
         </div>
       </div>
+
+      <div id="lab-menu-modal" class="lab-backdrop hidden" data-testid="lab-menu-modal"></div>
     </div>
 
     <script type="module" src="/src/main.ts"></script>

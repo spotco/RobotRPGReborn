@@ -1,5 +1,3 @@
-import defaultScenarioJson from '../../../content/combat/scenario.json';
-import defaultTuningJson from '../../../content/combat/tuning.json';
 import {
   AdvanceResult,
   CombatCommand,
@@ -20,8 +18,10 @@ import {
   Observation,
   PreviewResult,
   QueuableCommand,
+  RulesetId,
   runAndVerifyReplay,
   ScenarioConfig,
+  SchemaVersion,
   Slot,
   TuningConfig,
   UnitObservation,
@@ -30,6 +30,7 @@ import {
   verifyReplay,
 } from '../core';
 import { DslController, formatCompact, formatFull } from '../dsl';
+import { LevelCatalogEntry, LevelPackageManifest } from '../levels';
 import {
   AUTOPAUSE_KEYS,
   BrowserAutopause,
@@ -47,6 +48,12 @@ import {
   TargetingModeUI,
   ViewMode,
 } from './combat-view-interface';
+import {
+  ActiveLevelInfo,
+  BrowserLevelRepository,
+  FALLBACK_FIRST_BREACH_MANIFEST,
+  LabMenuUI,
+} from './lab-menu';
 import { DomExclusion, LayoutSnapshot } from './layout-solver';
 import { getSkillGlyph } from './medallion-overlay';
 import { PlaybackClock, PlaybackSpeed } from './playback-clock';
@@ -55,8 +62,8 @@ import { ThreeCombatView } from './three/three-combat-view';
 export type { BrowserAutopause, BrowserPauseEvent, PauseCause, PlaybackSpeed, ViewMode };
 
 export interface RobotRpgApi {
-  readonly version: '5.0.0';
-  readonly ruleset: 'tactical-v5';
+  readonly version: '5.0.0' | '6.0.0';
+  readonly ruleset: RulesetId;
 
   observe(): Observation;
   observeText(mode?: 'compact' | 'full'): string;
@@ -106,6 +113,24 @@ export interface RobotRpgApi {
     tuning: TuningConfig;
     scenario: ScenarioConfig;
   };
+
+  // Level Design Lab APIs
+  listLevels(): Promise<LevelCatalogEntry[]>;
+  getCurrentLevel(): {
+    id: string;
+    version: string;
+    displayName: string;
+    variantId: string | null;
+    schemaVersion: SchemaVersion;
+    ruleset: RulesetId;
+  };
+  loadLevel(levelId: string, variantId?: string): Promise<Observation>;
+  loadCustomContent(tuning: TuningConfig, scenario: ScenarioConfig, label?: string): Observation;
+  getVariants(): Array<{ id: string; displayName: string; description: string }>;
+  loadVariant(variantId: string): Promise<Observation>;
+  openLabMenu(): void;
+  closeLabMenu(): void;
+  isLabMenuOpen(): boolean;
 }
 
 declare global {
@@ -150,24 +175,50 @@ const SLOT_HOTKEYS: Record<string, number> = {
   '=': 11,
 };
 
-async function fetchContentWithFallback(): Promise<{ tuning: TuningConfig; scenario: ScenarioConfig }> {
-  try {
-    const [tRes, sRes] = await Promise.all([
-      fetch('./content/combat/tuning.json', { cache: 'no-store' }),
-      fetch('./content/combat/scenario.json', { cache: 'no-store' }),
-    ]);
-    if (tRes.ok && sRes.ok) {
-      const tuning = (await tRes.json()) as TuningConfig;
-      const scenario = (await sRes.json()) as ScenarioConfig;
-      return { tuning, scenario };
+function normalizeRoleKey(role: string): string {
+  const r = role.toLowerCase();
+  if (r === 'defender' || r.includes('warden') || r.includes('tank')) return 'defender';
+  if (r === 'attacker' || r.includes('striker') || r.includes('bruiser')) return 'attacker';
+  if (r === 'ranged' || r.includes('sniper') || r.includes('marksman')) return 'ranged';
+  if (r === 'support' || r.includes('engineer') || r.includes('vip') || r.includes('healer')) return 'support';
+  if (r === 'sentinel' || r.includes('boss') || r.includes('juggernaut')) return 'sentinel';
+  if (r === 'hound' || r.includes('stalker') || r.includes('flank')) return 'hound';
+  return 'mortar';
+}
+
+function makeFallbackPortraitDataUri(displayName: string, accent: string): string {
+  const initial = (displayName.trim().charAt(0) || 'P').toUpperCase();
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96"><rect width="96" height="96" rx="12" fill="#132236"/><circle cx="48" cy="40" r="24" fill="${accent}" fill-opacity="0.22" stroke="${accent}" stroke-width="3"/><text x="48" y="49" text-anchor="middle" font-family="monospace" font-size="28" font-weight="900" fill="#f5f8ff">${initial}</text><rect x="20" y="70" width="56" height="14" rx="5" fill="${accent}" fill-opacity="0.32"/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}
+
+function resolvePilotPortraitSrc(u: UnitObservation, isActing: boolean): string {
+  const base = import.meta.env.BASE_URL || './';
+  const suffix = isActing ? '_action' : '';
+  const raw = u.visual?.portrait;
+  if (typeof raw === 'string' && raw.trim().length > 0) {
+    const canonMatch = raw.match(/\/?(ren|kurumi|manami|simone)(?:_action)?\.png$/i);
+    if (canonMatch) {
+      return `${base}assets/pilots/${canonMatch[1].toLowerCase()}${suffix}.png`;
     }
-  } catch {
-    // Fallback to bundled content
+    if (raw.startsWith('data:') || raw.startsWith('http://') || raw.startsWith('https://')) {
+      return raw;
+    }
+    return `${base}${raw.replace(/^\/+/, '')}`;
   }
-  return {
-    tuning: defaultTuningJson as unknown as TuningConfig,
-    scenario: defaultScenarioJson as unknown as ScenarioConfig,
-  };
+  if (u.unit === 'ren' || u.unit === 'kurumi' || u.unit === 'manami' || u.unit === 'simone') {
+    return `${base}assets/pilots/${u.unit}${suffix}.png`;
+  }
+  const norm = normalizeRoleKey(u.role);
+  const fallbackUnit =
+    norm === 'defender'
+      ? 'kurumi'
+      : norm === 'ranged'
+        ? 'manami'
+        : norm === 'support'
+          ? 'simone'
+          : 'ren';
+  return `${base}assets/pilots/${fallbackUnit}${suffix}.png`;
 }
 
 function escapeHtml(text: string): string {
@@ -233,6 +284,9 @@ export class CombatBrowserController {
   private engine: CombatEngine;
   private engineCreationCount = 1;
   private dsl: DslController;
+  private readonly levelRepo: BrowserLevelRepository;
+  private activeLevel: ActiveLevelInfo;
+  private labMenu: LabMenuUI | null = null;
   private view!: ICombatView;
   private view3d: ThreeCombatView | null = null;
   private view2d: TopDownCombatView | null = null;
@@ -301,6 +355,10 @@ export class CombatBrowserController {
   private toastTimeout: number | null = null;
 
   // DOM refs
+  private elVersionBadge = document.getElementById('version-badge');
+  private elLabMenuBtn = document.getElementById('btn-lab-menu') as HTMLButtonElement | null;
+  private elLabMenuModal = document.getElementById('lab-menu-modal');
+  private elOutcomeLabBtn = document.getElementById('btn-outcome-lab') as HTMLButtonElement | null;
   private elScenarioName = document.getElementById('scenario-name')!;
   private elTickClock = document.getElementById('tick-clock')!;
   private elPhaseBtn = document.getElementById('btn-pause-toggle')!;
@@ -342,9 +400,19 @@ export class CombatBrowserController {
   private elOutcomeSummary = document.getElementById('outcome-summary')!;
   private elOutcomeStats = document.getElementById('outcome-stats')!;
 
-  private constructor(tuning: TuningConfig, scenario: ScenarioConfig) {
+  private constructor(
+    tuning: TuningConfig,
+    scenario: ScenarioConfig,
+    levelRepo: BrowserLevelRepository,
+    activeLevel: ActiveLevelInfo,
+    openMenuOnBoot: boolean
+  ) {
+    this.levelRepo = levelRepo;
+    this.activeLevel = activeLevel;
     this.engine = createCombat(tuning, scenario);
     this.dsl = new DslController(this.engine);
+    this.selectedActorId = scenario.allies[0]?.id ?? 'ally_ren';
+    this.dsl.selectedActorId = this.selectedActorId;
     this.autopause = new BrowserAutopauseEvaluator(this.getObs());
 
     const host = document.getElementById('canvas-host')!;
@@ -368,6 +436,30 @@ export class CombatBrowserController {
     this.webglCanvas = webgl;
     this.overlayCanvas = overlay;
 
+    if (this.elLabMenuModal) {
+      this.labMenu = new LabMenuUI(this.elLabMenuModal, this.levelRepo, {
+        getCurrentLevel: () => this.activeLevel,
+        getCurrentContent: () => ({ tuning: this.engine.tuning, scenario: this.engine.scenario }),
+        getCurrentObservation: () => this.getObs(),
+        onLaunchLevel: (levelId, variantId) => this.loadLevelById(levelId, variantId ?? undefined),
+        onApplyVariant: (variantId) => this.loadVariantById(variantId),
+        onExportReplay: () => this.engine.exportReplay(),
+        onVerifyReplay: (rep) => verifyReplay(rep),
+        onLoadReplay: (rep) => window.__ROBOT_RPG__.loadReplay(rep),
+        onRunDslScript: (src) => {
+          const res = window.__ROBOT_RPG__.exec(src);
+          return {
+            ok: res.ok,
+            message: res.ok ? 'OK' : `Line ${res.error?.line ?? 0}: ${res.error?.message ?? 'Error'}`,
+          };
+        },
+        onClose: () => {
+          this.domExclusionsDirty = true;
+          this.markRenderDirty();
+        },
+      });
+    }
+
     this.playbackClock.pause(performance.now());
     const initialMode = this.readInitialViewMode();
     this.activateView(initialMode, false);
@@ -381,8 +473,128 @@ export class CombatBrowserController {
     this.view.fitArena(scenario.arena.width, scenario.arena.depth, this.getDomExclusions(true));
     this.renderFrame(16);
 
+    if (openMenuOnBoot && this.labMenu) {
+      void this.labMenu.openMenu('gallery');
+    }
+
     this.lastLoopMs = performance.now();
     this.rafId = requestAnimationFrame(this.loop);
+  }
+
+  private getDefaultAllyId(): string {
+    return this.engine.scenario.allies[0]?.id ?? 'ally_ren';
+  }
+
+  private updateUrlLevelParam(levelId: string | null, variantId?: string | null): void {
+    try {
+      const url = new URL(window.location.href);
+      if (levelId && levelId !== 'first_breach') {
+        url.searchParams.set('level', levelId);
+      } else {
+        url.searchParams.delete('level');
+      }
+      if (variantId && variantId !== 'default') {
+        url.searchParams.set('variant', variantId);
+      } else {
+        url.searchParams.delete('variant');
+      }
+      window.history.replaceState(window.history.state, '', url.toString());
+    } catch {
+      // Ignore history errors in restricted origins
+    }
+  }
+
+  private swapEncounter(
+    tuning: TuningConfig,
+    scenario: ScenarioConfig,
+    activeLevel: ActiveLevelInfo,
+    updateUrl = true
+  ): Observation {
+    this.prevObs = null;
+    this.engine = createCombat(tuning, scenario);
+    this.engineCreationCount++;
+    this.dsl = new DslController(this.engine);
+    this.activeLevel = activeLevel;
+    this.invalidateObs();
+
+    // Force full bottom dock rebuild for the new squad / skills / tactics
+    this.squadCardOrder = [];
+    this.dockCardRefs.clear();
+
+    this.selectedActorId = this.getDefaultAllyId();
+    this.dsl.selectedActorId = this.selectedActorId;
+    this.inspectedUnitId = null;
+    this.inspectorPinned = false;
+    this.flankEnemyId = null;
+    this.clearTransientUiState();
+    this.clearEncounterTracking();
+    this.audioBridge.onReset();
+    this.playbackClock.pause(performance.now());
+    this.view.setPaused(true, true);
+    this.autopause.rebase(this.getObs(), true);
+    this.showAutopauseBanner = false;
+    this.secondaryCausesExpanded = false;
+    if (updateUrl) {
+      this.updateUrlLevelParam(activeLevel.id, activeLevel.variantId);
+    }
+    this.syncUi();
+    this.view.resize();
+    this.view.fitArena(scenario.arena.width, scenario.arena.depth, this.getDomExclusions(true));
+    this.renderFrame(16);
+    this.labMenu?.refresh();
+    return this.getObs();
+  }
+
+  private async loadLevelById(levelId: string, variantId?: string): Promise<Observation> {
+    const pkg = await this.levelRepo.loadLevelPackage(levelId, variantId ?? null);
+    const info: ActiveLevelInfo = {
+      id: pkg.manifest.id,
+      version: pkg.manifest.version,
+      displayName: pkg.manifest.displayName,
+      variantId: pkg.variantId,
+      schemaVersion: pkg.tuning.schemaVersion,
+      ruleset: pkg.tuning.ruleset,
+      manifest: pkg.manifest,
+    };
+    return this.swapEncounter(pkg.tuning as TuningConfig, pkg.scenario as ScenarioConfig, info, true);
+  }
+
+  private async loadVariantById(variantId: string): Promise<Observation> {
+    const normalized = variantId === 'default' ? undefined : variantId;
+    return this.loadLevelById(this.activeLevel.id, normalized);
+  }
+
+  private loadCustomContentInternal(
+    tuning: TuningConfig,
+    scenario: ScenarioConfig,
+    label?: string
+  ): Observation {
+    const displayName = label ?? scenario.displayName;
+    const syntheticManifest: LevelPackageManifest = {
+      packageVersion: 1,
+      id: scenario.id,
+      version: '1.0.0-custom',
+      displayName,
+      subtitle: 'Custom Lab Encounter',
+      category: 'custom',
+      tags: ['custom', `v${tuning.schemaVersion}`],
+      author: 'Lab User',
+      description: `Custom in-memory encounter (${scenario.allies.length} allies vs ${scenario.enemies.length} enemies).`,
+      tuningFile: 'tuning.json',
+      scenarioFile: 'scenario.json',
+      variants: {},
+      replays: [],
+    };
+    const info: ActiveLevelInfo = {
+      id: scenario.id,
+      version: '1.0.0-custom',
+      displayName,
+      variantId: null,
+      schemaVersion: tuning.schemaVersion,
+      ruleset: tuning.ruleset,
+      manifest: syntheticManifest,
+    };
+    return this.swapEncounter(tuning, scenario, info, false);
   }
 
   private getObs(): Observation {
@@ -514,8 +726,60 @@ export class CombatBrowserController {
   }
 
   static async boot(): Promise<CombatBrowserController> {
-    const { tuning, scenario } = await fetchContentWithFallback();
-    return new CombatBrowserController(tuning, scenario);
+    const repo = new BrowserLevelRepository();
+    let levelParam: string | null = null;
+    let variantParam: string | null = null;
+    let openMenuOnBoot = false;
+    try {
+      const params = new URL(window.location.href).searchParams;
+      levelParam = params.get('level');
+      variantParam = params.get('variant');
+      openMenuOnBoot = params.get('menu') === '1' || params.get('menu') === 'true';
+    } catch {
+      // Ignore URL errors
+    }
+
+    if (levelParam && levelParam !== 'first_breach') {
+      try {
+        const pkg = await repo.loadLevelPackage(levelParam, variantParam);
+        const info: ActiveLevelInfo = {
+          id: pkg.manifest.id,
+          version: pkg.manifest.version,
+          displayName: pkg.manifest.displayName,
+          variantId: pkg.variantId,
+          schemaVersion: pkg.tuning.schemaVersion,
+          ruleset: pkg.tuning.ruleset,
+          manifest: pkg.manifest,
+        };
+        return new CombatBrowserController(
+          pkg.tuning as TuningConfig,
+          pkg.scenario as ScenarioConfig,
+          repo,
+          info,
+          openMenuOnBoot
+        );
+      } catch (err) {
+        console.warn(`[CombatBrowserController] Failed to load level "${levelParam}"; falling back to First Breach:`, err);
+      }
+    }
+
+    const fb = await repo.loadLegacyFirstBreach();
+    const fbInfo: ActiveLevelInfo = {
+      id: 'first_breach',
+      version: FALLBACK_FIRST_BREACH_MANIFEST.version,
+      displayName: fb.scenario.displayName,
+      variantId: null,
+      schemaVersion: fb.tuning.schemaVersion,
+      ruleset: fb.tuning.ruleset,
+      manifest: FALLBACK_FIRST_BREACH_MANIFEST,
+    };
+    return new CombatBrowserController(
+      fb.tuning as TuningConfig,
+      fb.scenario as ScenarioConfig,
+      repo,
+      fbInfo,
+      openMenuOnBoot
+    );
   }
 
   private getDomExclusions(force = false): DomExclusion[] {
@@ -672,8 +936,12 @@ export class CombatBrowserController {
     const self = this;
     window.__ROBOT_RPG_LAYOUT__ = () => self.view.getLayoutSnapshot();
     window.__ROBOT_RPG__ = {
-      version: '5.0.0',
-      ruleset: 'tactical-v5',
+      get version(): '5.0.0' | '6.0.0' {
+        return self.engine.tuning.schemaVersion === 6 ? '6.0.0' : '5.0.0';
+      },
+      get ruleset(): RulesetId {
+        return self.engine.tuning.ruleset;
+      },
 
       observe(): Observation {
         return self.getObs();
@@ -911,12 +1179,14 @@ export class CombatBrowserController {
         self.engine = playback.engine;
         self.dsl = new DslController(playback.engine, playback.lastStepEvents);
         self.invalidateObs();
+        self.squadCardOrder = [];
+        self.dockCardRefs.clear();
         self.clearTransientUiState();
         self.inspectedUnitId = null;
         self.inspectorPinned = false;
         self.flankEnemyId = null;
-        self.selectedActorId = 'ally_ren';
-        self.dsl.selectedActorId = 'ally_ren';
+        self.selectedActorId = self.getDefaultAllyId();
+        self.dsl.selectedActorId = self.selectedActorId;
         self.clearEncounterTracking();
         self.prevObs = null;
         self.consumeNewEvents(playback.engine.getAllEvents(), true);
@@ -936,6 +1206,50 @@ export class CombatBrowserController {
           tuning: JSON.parse(JSON.stringify(self.engine.tuning)) as TuningConfig,
           scenario: JSON.parse(JSON.stringify(self.engine.scenario)) as ScenarioConfig,
         };
+      },
+      listLevels(): Promise<LevelCatalogEntry[]> {
+        return self.levelRepo.listLevels(false);
+      },
+      getCurrentLevel() {
+        return {
+          id: self.activeLevel.id,
+          version: self.activeLevel.version,
+          displayName: self.activeLevel.displayName,
+          variantId: self.activeLevel.variantId,
+          schemaVersion: self.engine.tuning.schemaVersion,
+          ruleset: self.engine.tuning.ruleset,
+        };
+      },
+      loadLevel(levelId: string, variantId?: string): Promise<Observation> {
+        return self.loadLevelById(levelId, variantId);
+      },
+      loadCustomContent(tuning: TuningConfig, scenario: ScenarioConfig, label?: string): Observation {
+        return self.loadCustomContentInternal(tuning, scenario, label);
+      },
+      getVariants(): Array<{ id: string; displayName: string; description: string }> {
+        const variants = self.activeLevel.manifest?.variants ?? {};
+        return [
+          { id: 'default', displayName: 'Baseline', description: 'Standard level baseline tuning.' },
+          ...Object.entries(variants).map(([id, v]) => ({
+            id,
+            displayName: v.displayName,
+            description: v.description,
+          })),
+        ];
+      },
+      loadVariant(variantId: string): Promise<Observation> {
+        return self.loadVariantById(variantId);
+      },
+      openLabMenu(): void {
+        if (self.labMenu) {
+          void self.labMenu.openMenu('gallery');
+        }
+      },
+      closeLabMenu(): void {
+        self.labMenu?.close();
+      },
+      isLabMenuOpen(): boolean {
+        return Boolean(self.labMenu?.isOpen());
       },
     };
   }
@@ -978,7 +1292,8 @@ export class CombatBrowserController {
     this.prevObs = null;
     this.dsl.reset();
     this.invalidateObs();
-    this.selectedActorId = 'ally_ren';
+    this.selectedActorId = this.getDefaultAllyId();
+    this.dsl.selectedActorId = this.selectedActorId;
     this.inspectedUnitId = null;
     this.inspectorPinned = false;
     this.flankEnemyId = null;
@@ -1115,7 +1430,7 @@ export class CombatBrowserController {
     tm.hoverWorld = this.hoverWorld;
     tm.hoverUnitId = this.hoverUnitId;
 
-    if (tm.targetMode === 'point') {
+    if (tm.targetMode === 'point' || tm.targetMode === 'direction') {
       if (!tm.hoverWorld) {
         tm.preview = null;
         tm.queuePreview = null;
@@ -1206,8 +1521,8 @@ export class CombatBrowserController {
     const isTargeting = tm !== null;
     const teamFilter: 'ally' | 'enemy' | null =
       tm && (tm.targetMode === 'enemy' || tm.targetMode === 'ally') ? tm.targetMode : null;
-    // While aiming a point-targeted skill, never highlight units via medallion hover
-    if (tm && tm.targetMode === 'point') {
+    // While aiming a point- or direction-targeted skill, never highlight units via medallion hover
+    if (tm && (tm.targetMode === 'point' || tm.targetMode === 'direction')) {
       return { world, unitId: null, unit: null };
     }
     const hits = this.hitTestUnitsWithPriority(screenX, screenY, teamFilter, isTargeting);
@@ -1301,6 +1616,23 @@ export class CombatBrowserController {
     document.getElementById('btn-restart')?.addEventListener('click', () => this.resetEncounter(), { signal: sig });
     document.getElementById('btn-refit')?.addEventListener('click', () => this.refitCamera(), { signal: sig });
     document.getElementById('btn-play-again')?.addEventListener('click', () => this.resetEncounter(), { signal: sig });
+    this.elLabMenuBtn?.addEventListener(
+      'click',
+      () => {
+        if (!this.labMenu) return;
+        if (this.labMenu.isOpen()) this.labMenu.close();
+        else void this.labMenu.openMenu('gallery');
+      },
+      { signal: sig }
+    );
+    this.elOutcomeLabBtn?.addEventListener(
+      'click',
+      () => {
+        if (!this.labMenu) return;
+        void this.labMenu.openMenu('gallery');
+      },
+      { signal: sig }
+    );
 
     // Target Inspector PIN / Close / Flank controls
     this.elInspPin.addEventListener(
@@ -1634,7 +1966,7 @@ export class CombatBrowserController {
             this.hoverUnitId = resolved.unitId;
             this.updateTargetingPreview();
 
-            if (tm.targetMode === 'point') {
+            if (tm.targetMode === 'point' || tm.targetMode === 'direction') {
               if (!resolved.world) {
                 this.showToast('OUT_OF_ARENA: Click inside the arena bounds', true);
                 this.renderFrame(16);
@@ -1769,6 +2101,10 @@ export class CombatBrowserController {
         }
 
         if (key === 'Escape') {
+          if (this.labMenu?.isOpen()) {
+            this.labMenu.close();
+            return;
+          }
           if (this.autopausePopoverOpen) {
             this.autopausePopoverOpen = false;
             this.domExclusionsDirty = true;
@@ -1804,6 +2140,19 @@ export class CombatBrowserController {
         }
 
         if (isEditable || inPopover) return;
+
+        // M toggles Level Design Lab Gallery
+        if (lower === 'm' && !hasModifier && !e.repeat) {
+          e.preventDefault();
+          if (this.labMenu) {
+            if (this.labMenu.isOpen()) this.labMenu.close();
+            else void this.labMenu.openMenu('gallery');
+          }
+          return;
+        }
+
+        // While Lab Menu modal is open, block arena hotkeys
+        if (this.labMenu?.isOpen()) return;
 
         // TAB: Intentional 90° Tactical Overhead (100ms glide) — Tap <220ms toggles; Hold >220ms Quick-Peeks!
         if (key === 'Tab') {
@@ -2439,18 +2788,22 @@ export class CombatBrowserController {
     this.elSquadDeck.innerHTML = allies
       .map((u, idx) => {
         const slot = idx + 1;
-        const roleCol = ROLE_COLORS[u.role] ?? '#58d9ff';
-        const roleSvg = ROLE_SVG[u.role] ?? ROLE_SVG.attacker;
-        const portraitSrc = `${import.meta.env.BASE_URL}assets/pilots/${u.unit}.png`;
+        const normRole = normalizeRoleKey(u.role);
+        const roleCol = u.visual?.accentColor ?? ROLE_COLORS[normRole] ?? '#58d9ff';
+        const roleSvg = ROLE_SVG[normRole] ?? ROLE_SVG.attacker;
+        const portraitSrc = resolvePilotPortraitSrc(u, false);
         const squadCls = n >= 9 ? ` squad-${['a', 'b', 'c'][Math.floor(idx / 4) % 3]}` : '';
-        const chargesHtml =
-          u.id === 'ally_kurumi'
-            ? `<span class="hdr-tag charges empty" data-aegis-pips="${u.id}" data-testid="aegis-charges">×0</span>`
-            : '';
+        const hasAegisSkill =
+          this.engine.tuning.skills[u.skills.Q.skillId]?.kind === 'aegis' ||
+          this.engine.tuning.skills[u.skills.E.skillId]?.kind === 'aegis';
+        const chargesHtml = hasAegisSkill
+          ? `<span class="hdr-tag charges empty" data-aegis-pips="${u.id}" data-testid="aegis-charges">×0</span>`
+          : '';
 
         const mkSkillBtn = (s: Slot) => {
           const sk = u.skills[s];
-          const glyph = getSkillGlyph(sk.skillId, u.role);
+          const skKind = this.engine.tuning.skills[sk.skillId]?.kind;
+          const glyph = getSkillGlyph(sk.skillId, u.role, skKind);
           return `<button type="button" class="sk-row st-ready" data-actor="${u.id}" data-slot="${s}" data-testid="skill-${u.id}-${s}" title="${escapeHtml(sk.displayName)} (Cost: ${sk.energyCost} NRG)">
             <div class="sk-fill"></div>
             <div class="sk-hatch"></div>
@@ -2545,6 +2898,13 @@ export class CombatBrowserController {
       };
       this.dockCardRefs.set(u.id, refs);
 
+      const fallbackRoleCol = u.visual?.accentColor ?? ROLE_COLORS[normalizeRoleKey(u.role)] ?? '#58d9ff';
+      refs.portrait.addEventListener('error', () => {
+        if (!refs.portrait.src.startsWith('data:')) {
+          refs.portrait.src = makeFallbackPortraitDataUri(u.displayName, fallbackRoleCol);
+        }
+      });
+
       root.querySelector('[data-select]')?.addEventListener('click', () => {
         this.selectAlly(u.id);
       });
@@ -2609,7 +2969,8 @@ export class CombatBrowserController {
     }
 
     this.elTargetInspector.classList.remove('hidden');
-    const isBoss = u.unit === 'sentinel' || u.role === 'sentinel';
+    const isBoss =
+      u.unit === 'sentinel' || u.role === 'sentinel' || u.role === 'boss' || u.role === 'juggernaut';
     this.elTargetInspector.classList.toggle('tier-boss', isBoss);
     this.elTargetInspector.classList.toggle('tier-ally', u.team === 'ally');
 
@@ -2628,20 +2989,26 @@ export class CombatBrowserController {
       const tl = computeActionTimeline(fg, obs.tick, this.engine.tuning, obs.deliveries);
       if (!tl.isRecovering) {
         const remTicks = tl.phaseRemainingTicks ?? Math.max(0, (fg.totalTicks ?? 10) - fg.elapsedTicks);
-        castTxt = `${getSkillGlyph(fg.skillId, u.role)} ${fg.displayName} ${(remTicks / 10).toFixed(1)}s`;
+        const skKind = this.engine.tuning.skills[fg.skillId]?.kind;
+        castTxt = `${getSkillGlyph(fg.skillId, u.role, skKind)} ${fg.displayName} ${(remTicks / 10).toFixed(1)}s`;
         castActive = true;
       }
     }
 
+    const shieldHp = u.shieldHp ?? 0;
+    const elevMm = u.elevationMm ?? 0;
+    const statusSig = u.statuses.map((s) => `${s.id}:${s.untilTick}`).join(',');
+
     const key = [
       u.id,
       u.resources.hp,
+      shieldHp,
+      elevMm,
       u.resources.energy,
       u.resources.break,
       isBroken,
       Boolean(u.forcedTargetId),
-      vulnSt?.untilTick ?? 0,
-      brkSt?.untilTick ?? 0,
+      statusSig,
       u.relentlessActive,
       tgtName,
       castTxt,
@@ -2657,6 +3024,8 @@ export class CombatBrowserController {
     this.elInspPin.textContent = this.inspectorPinned ? 'PINNED' : 'PIN';
 
     const badges: string[] = [];
+    if (elevMm > 0) badges.push(`<span class="insp-badge" style="background:rgba(20,62,94,0.85);color:#a8e6ff;">+${(elevMm / 1000).toFixed(1)}m HIGH</span>`);
+    if (shieldHp > 0) badges.push(`<span class="insp-badge" style="background:rgba(20,92,80,0.85);color:#8bffea;">SHIELD +${shieldHp}</span>`);
     if (u.forcedTargetId) badges.push('<span class="insp-badge taunt">TAUNTED</span>');
     if (isBroken) {
       const rem = brkSt ? ` ${formatSimSeconds(Math.max(0, brkSt.untilTick - obs.tick))}` : '';
@@ -2665,13 +3034,18 @@ export class CombatBrowserController {
     if (vulnSt) {
       badges.push(`<span class="insp-badge vuln">VULN ${formatSimSeconds(Math.max(0, vulnSt.untilTick - obs.tick))}</span>`);
     }
+    for (const st of u.statuses) {
+      if (st.id === 'broken' || st.id === 'vulnerable') continue;
+      badges.push(`<span class="insp-badge vuln">${escapeHtml(st.id.toUpperCase())} ${formatSimSeconds(Math.max(0, st.untilTick - obs.tick))}</span>`);
+    }
     if (u.relentlessActive) badges.push('<span class="insp-badge rel">RELENTLESS</span>');
     this.elInspBadges.innerHTML = badges.join('');
 
     const hpCls = u.team === 'enemy' ? 'hp-enemy' : 'hp';
     const brCls = isBroken ? 'br-broken' : brRatio >= 0.8 ? 'br-warn' : 'br';
+    const hpLabel = shieldHp > 0 ? `${u.resources.hp}+${shieldHp}/${u.resources.maxHp}` : `${u.resources.hp}/${u.resources.maxHp}`;
     this.elInspBars.innerHTML = `
-      <div class="inbar hp" style="height:22px;"><div class="inbar-fill ${hpCls}" style="transform:scaleX(${(u.resources.hp / Math.max(1, u.resources.maxHp)).toFixed(3)})"></div><span class="inbar-lbl" style="font-size:11px;">HP</span><span class="inbar-val" style="font-size:12px;">${u.resources.hp}/${u.resources.maxHp}</span></div>
+      <div class="inbar hp" style="height:22px;"><div class="inbar-fill ${hpCls}" style="transform:scaleX(${(u.resources.hp / Math.max(1, u.resources.maxHp)).toFixed(3)})"></div><span class="inbar-lbl" style="font-size:11px;">HP</span><span class="inbar-val" style="font-size:12px;">${hpLabel}</span></div>
       <div class="inbar en" style="height:14px;"><div class="inbar-fill en" style="transform:scaleX(${(u.resources.energy / Math.max(1, u.resources.maxEnergy)).toFixed(3)})"></div><span class="inbar-lbl" style="font-size:10px;">NRG</span><span class="inbar-val" style="font-size:10px;">${u.resources.energy}/${u.resources.maxEnergy}</span></div>
       <div class="inbar br" style="height:14px;"><div class="inbar-fill ${brCls}" style="transform:scaleX(${brRatio.toFixed(3)})"></div><span class="inbar-lbl" style="font-size:10px;">BRK</span><span class="inbar-val" style="font-size:10px;">${isBroken ? 'BROKEN' : `${u.resources.break}/${u.resources.maxBreak} (${Math.round(brRatio * 100)}%)`}</span></div>
     `;
@@ -2702,12 +3076,30 @@ export class CombatBrowserController {
     this.syncControlsPopover();
     this.syncAutopauseBanner(obs, byId, speed);
 
+    if (this.elVersionBadge) {
+      this.elVersionBadge.textContent = obs.schemaVersion === 6 ? 'V6' : 'V5';
+    }
     this.elScenarioName.textContent = obs.scenarioName.toUpperCase();
     this.elTickClock.textContent = `${formatTickBoundary(obs.tick)} · ${formatSimSeconds(obs.tick)}`;
     this.elRemainingTime.textContent = `${formatTickDuration(obs.remainingTicks)} · ${formatSimSeconds(obs.remainingTicks)} · ${formatRealSeconds(obs.remainingTicks, speed)} left`;
 
-    const aliveEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive).length;
-    this.elObjective.textContent = `${aliveEnemies} ${aliveEnemies === 1 ? 'hostile' : 'hostiles'} left`;
+    if (obs.schemaVersion === 6 && obs.objectiveState) {
+      const waves = obs.waves ?? [];
+      let waveTag = '';
+      if (waves.length > 0) {
+        const incoming = waves.find((w) => w.status === 'telegraphing');
+        if (incoming) {
+          waveTag = ' · ⚠ Wave incoming!';
+        } else {
+          const spawned = waves.filter((w) => w.status === 'spawned').length;
+          waveTag = ` · W${spawned}/${waves.length}`;
+        }
+      }
+      this.elObjective.textContent = `${obs.objectiveState.summary}${waveTag}`;
+    } else {
+      const aliveEnemies = obs.units.filter((u) => u.team === 'enemy' && u.alive).length;
+      this.elObjective.textContent = `${aliveEnemies} ${aliveEnemies === 1 ? 'hostile' : 'hostiles'} left`;
+    }
 
     if (this.elTeamAutoBtn) {
       this.elTeamAutoBtn.classList.toggle('on', obs.teamAutoMode);
@@ -2754,8 +3146,8 @@ export class CombatBrowserController {
         (u.actions.foreground !== null &&
           (u.actions.foreground.phase === 'cast' || u.actions.foreground.phase === 'channel')) ||
         u.actions.aura !== null;
-      const desiredPortrait = `${import.meta.env.BASE_URL}assets/pilots/${u.unit}${isActing ? '_action' : ''}.png`;
-      if (refs.portrait.getAttribute('src') !== desiredPortrait) {
+      const desiredPortrait = resolvePilotPortraitSrc(u, isActing);
+      if (refs.portrait.getAttribute('src') !== desiredPortrait && !refs.portrait.src.startsWith('data:')) {
         refs.portrait.setAttribute('src', desiredPortrait);
       }
 
@@ -2797,7 +3189,11 @@ export class CombatBrowserController {
       }
 
       refs.hpFill.style.transform = `scaleX(${hpRatio.toFixed(3)})`;
-      refs.hpVal.textContent = `${u.resources.hp}/${u.resources.maxHp}`;
+      const shieldHp = u.shieldHp ?? 0;
+      refs.hpVal.textContent =
+        shieldHp > 0
+          ? `${u.resources.hp}+${shieldHp}/${u.resources.maxHp}`
+          : `${u.resources.hp}/${u.resources.maxHp}`;
       refs.enFill.style.transform = `scaleX(${enRatio.toFixed(3)})`;
       refs.enVal.textContent = `${u.resources.energy}/${u.resources.maxEnergy}`;
       refs.brFill.style.transform = `scaleX(${brRatio.toFixed(3)})`;
@@ -2846,7 +3242,7 @@ export class CombatBrowserController {
       this.elOutcomeModal.classList.remove('hidden');
       this.elOutcomeTitle.textContent =
         obs.result === 'victory'
-          ? 'VICTORY — FIRST BREACH CLEARED'
+          ? `VICTORY — ${obs.scenarioName.toUpperCase()} CLEARED`
           : obs.result === 'timeout'
             ? 'DEFEAT — TIME EXPIRED'
             : 'DEFEAT — SQUAD OVERWHELMED';

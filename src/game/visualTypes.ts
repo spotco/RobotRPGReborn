@@ -42,6 +42,7 @@ export interface VisualUnitState {
   actionPortraitUrl: string;
   faction: 'ally' | 'enemy';
   role: 'striker' | 'guardian' | 'ranged' | 'support' | 'goliath' | 'mantis' | 'weaver';
+  modelFileName?: string;
   accentHex: string;
   x: number;
   z: number;

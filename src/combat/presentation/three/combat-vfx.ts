@@ -229,6 +229,28 @@ export class CombatVfx {
       } else if (ve.kind === 'heal_number' && ve.to) {
         const c = toThreeXZ(ve.to.x, ve.to.z, arena);
         this.addSparkBurst(c.x, 0.35, c.z, u, ve.eventId, 0x68efad, 5, 0.55, 1.4);
+      } else if (ve.kind === 'shield_flash' || ve.kind === 'buff_pulse' || ve.kind === 'hazard_pulse' || ve.kind === 'wave_spawn') {
+        const pt = ve.to ?? ve.from;
+        if (!pt) continue;
+        const c = toThreeXZ(pt.x, pt.z, arena);
+        const col =
+          ve.kind === 'shield_flash'
+            ? 0x38e6d0
+            : ve.kind === 'buff_pulse'
+              ? 0x68efad
+              : ve.kind === 'wave_spawn'
+                ? 0xffb84d
+                : 0xff5238;
+        const maxRadiusM =
+          ve.footprint?.kind === 'circle'
+            ? (ve.footprint.radius + ve.footprint.originRadius) / 1000
+            : ve.kind === 'wave_spawn'
+              ? 1.8
+              : 1.3;
+        const radiusM = maxRadiusM * (0.25 + 0.75 * (1 - Math.pow(1 - u, 3)));
+        const opacity = Math.pow(1 - u, 2);
+        this.addShockwaveRing(c.x, c.z, Math.max(0.08, pt.y / 1000 + 0.08), radiusM, opacity * 0.85, col);
+        this.addSparkBurst(c.x, Math.max(0.35, pt.y / 1000 + 0.35), c.z, u, ve.eventId, col, 6, 0.9, 1.1);
       }
     }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { Observation, Team, UnitObservation, VisualEvent } from '../../core';
+import { Observation, Team, TuningConfig, UnitObservation, VisualEvent } from '../../core';
 import {
   buildUnitVisual,
   modelFileNameForUnit,
@@ -12,6 +12,17 @@ import { ArenaDimensionsMm, headingToThreeYaw, toThree } from '../combat-project
 import { UnitHit } from '../combat-view-interface';
 import { TacticalCamera } from './tactical-camera';
 
+const KNOWN_GLB_FILES = new Set<string>([
+  'kestrel_01.glb',
+  'bastion_04.glb',
+  'valkyrie_07.glb',
+  'seraph_09.glb',
+  'goliath.glb',
+  'razor_mantis.glb',
+  'weaver_mortar.glb',
+  'weaver_sniper.glb',
+]);
+
 const ROLE_MAP: Record<string, VisualUnitState['role']> = {
   ren: 'striker',
   kurumi: 'guardian',
@@ -20,6 +31,17 @@ const ROLE_MAP: Record<string, VisualUnitState['role']> = {
   sentinel: 'goliath',
   hound: 'mantis',
   mortar: 'weaver',
+};
+
+const GLB_TO_ROLE: Record<string, VisualUnitState['role']> = {
+  'kestrel_01.glb': 'striker',
+  'bastion_04.glb': 'guardian',
+  'valkyrie_07.glb': 'ranged',
+  'seraph_09.glb': 'support',
+  'goliath.glb': 'goliath',
+  'razor_mantis.glb': 'mantis',
+  'weaver_mortar.glb': 'weaver',
+  'weaver_sniper.glb': 'weaver',
 };
 
 const ACCENT_MAP: Record<string, string> = {
@@ -40,34 +62,79 @@ export interface UnitModelStatus {
   maxY?: number;
 }
 
-function toVisualUnitState(u: UnitObservation, arena: ArenaDimensionsMm): VisualUnitState {
-  const role: VisualUnitState['role'] =
-    ROLE_MAP[u.unit] ??
-    (u.role === 'attacker'
-      ? 'striker'
-      : u.role === 'defender'
-        ? 'guardian'
-        : u.role === 'ranged'
-          ? 'ranged'
-          : u.role === 'support'
-            ? 'support'
-            : u.role === 'sentinel'
-              ? 'goliath'
-              : u.role === 'hound'
-                ? 'mantis'
-                : 'weaver');
+function resolveModelAndRole(u: UnitObservation): {
+  role: VisualUnitState['role'];
+  modelFileName: string;
+} {
+  // 1. Explicit u.visual?.model (only if it matches a known bundled GLB so we never 404!)
+  const rawModel = u.visual?.model;
+  if (typeof rawModel === 'string' && rawModel.trim().length > 0) {
+    const base = rawModel.trim().split('/').pop() ?? '';
+    if (KNOWN_GLB_FILES.has(base)) {
+      return {
+        role: GLB_TO_ROLE[base] ?? 'striker',
+        modelFileName: base,
+      };
+    }
+  }
 
-  const p3 = toThree(u.body.x, u.body.z, 0, arena);
+  // 2. Canonical unit name
+  const canonicalRole = ROLE_MAP[u.unit];
+  if (canonicalRole) {
+    return {
+      role: canonicalRole,
+      modelFileName: modelFileNameForUnit({ id: u.id, role: canonicalRole }),
+    };
+  }
+
+  // 3. Smart role fallback for custom / non-canonical units
+  const r = u.role.toLowerCase();
+  if (r.includes('defender') || r.includes('warden') || r.includes('tank') || r.includes('guard')) {
+    return { role: 'guardian', modelFileName: 'bastion_04.glb' };
+  }
+  if (r.includes('support') || r.includes('engineer') || r.includes('healer') || r.includes('vip') || r.includes('beacon')) {
+    return { role: 'support', modelFileName: 'seraph_09.glb' };
+  }
+  if (r.includes('sentinel') || r.includes('boss') || r.includes('juggernaut') || r.includes('goliath') || r.includes('heavy')) {
+    return { role: 'goliath', modelFileName: 'goliath.glb' };
+  }
+  if (r.includes('mortar') || r.includes('artillery') || r.includes('sapper') || r.includes('bomber')) {
+    return { role: 'weaver', modelFileName: 'weaver_mortar.glb' };
+  }
+  if (r.includes('hound') || r.includes('stalker') || r.includes('flank') || r.includes('mantis') || r.includes('assassin')) {
+    return { role: 'mantis', modelFileName: 'razor_mantis.glb' };
+  }
+  if (r.includes('ranged') || r.includes('sniper') || r.includes('marksman') || r.includes('gunner')) {
+    return u.team === 'enemy'
+      ? { role: 'weaver', modelFileName: 'weaver_sniper.glb' }
+      : { role: 'ranged', modelFileName: 'valkyrie_07.glb' };
+  }
+  if (r.includes('attacker') || r.includes('striker') || r.includes('melee') || r.includes('bruiser')) {
+    return u.team === 'enemy'
+      ? { role: 'mantis', modelFileName: 'razor_mantis.glb' }
+      : { role: 'striker', modelFileName: 'kestrel_01.glb' };
+  }
+
+  // Final safe fallback
+  return u.team === 'ally'
+    ? { role: 'striker', modelFileName: 'kestrel_01.glb' }
+    : { role: 'mantis', modelFileName: 'razor_mantis.glb' };
+}
+
+function toVisualUnitState(u: UnitObservation, arena: ArenaDimensionsMm): VisualUnitState {
+  const { role, modelFileName } = resolveModelAndRole(u);
+  const p3 = toThree(u.body.x, u.body.z, u.elevationMm ?? 0, arena);
   return {
     id: u.id,
     name: u.displayName,
     callsign: u.displayName.toUpperCase(),
     pilotName: u.displayName,
-    portraitUrl: `${import.meta.env.BASE_URL}assets/pilots/${u.unit}.png`,
+    portraitUrl: u.visual?.portrait ?? `${import.meta.env.BASE_URL}assets/pilots/${u.unit}.png`,
     actionPortraitUrl: `${import.meta.env.BASE_URL}assets/pilots/${u.unit}_action.png`,
     faction: u.team,
     role,
-    accentHex: ACCENT_MAP[u.unit] ?? '#58b9ff',
+    modelFileName,
+    accentHex: u.visual?.accentColor ?? ACCENT_MAP[u.unit] ?? (u.team === 'ally' ? '#58b9ff' : '#ff665f'),
     x: p3.x,
     z: p3.z,
     vx: u.velocity.x / 1000,
@@ -125,6 +192,7 @@ export class UnitVisualAdapter {
   sync(
     displayedObs: Observation,
     authoritativeObs: Observation,
+    tuning: Readonly<TuningConfig>,
     displayTick: number,
     selectedActorId: string,
     inspectedUnitId: string | null,
@@ -157,7 +225,8 @@ export class UnitVisualAdapter {
       presentIds.add(u.id);
       const auth = authById.get(u.id) ?? u;
       let vis = this.visuals.get(u.id);
-      const sig = `${u.unit}:${u.body.radius}:${u.body.height}`;
+      const resolved = resolveModelAndRole(u);
+      const sig = `${u.unit}:${resolved.modelFileName}:${u.body.radius}:${u.body.height}`;
       if (!vis || this.unitRoleKey.get(u.id) !== sig) {
         if (vis) {
           this.scene.remove(vis.root);
@@ -171,19 +240,21 @@ export class UnitVisualAdapter {
       vis.root.visible = u.alive;
       if (!u.alive) continue;
 
+      const elevM = (u.elevationMm ?? 0) / 1000;
       const p3 = toThree(u.body.x, u.body.z, 0, arena);
-      vis.root.position.set(p3.x, 0, p3.z);
+      vis.root.position.set(p3.x, elevM, p3.z);
       vis.root.rotation.y = headingToThreeYaw(u.heading);
 
       const speedMm = Math.hypot(u.velocity.x, u.velocity.z);
       const isBroken = auth.statuses.some((s) => s.id === 'broken');
       const fg = auth.actions.foreground;
+      const fgSkillCfg = fg ? tuning.skills[fg.skillId] : undefined;
       const isDashing =
-        fg !== null && (fg.skillId === 'ren_dash_attack' || fg.skillId === 'hound_dash') && fg.phase === 'channel';
+        fg !== null && fgSkillCfg?.kind === 'dash' && fg.phase === 'channel';
       const isFiring =
         fg !== null && (fg.phase === 'channel' || fg.phase === 'recover') && fg.elapsedTicks <= 4;
 
-      if (u.unit === 'mortar') {
+      if (resolved.role === 'weaver') {
         vis.body.position.y = vis.restBodyY + Math.sin(displayTick * 0.35) * 0.12;
       } else {
         const walkSwing = speedMm > 10 ? Math.sin(displayTick * 0.9) * 0.42 : 0;
@@ -314,11 +385,12 @@ export class UnitVisualAdapter {
       if (teamFilter !== null && authU.team !== teamFilter) return;
       const disp = displayedById.get(authU.id) ?? authU;
 
-      const foot = camera.worldToScreen(disp.body.x, disp.body.z, 0);
-      const center = camera.worldToScreen(disp.body.x, disp.body.z, disp.body.height * 0.5);
-      const head = camera.worldToScreen(disp.body.x, disp.body.z, disp.body.height);
-      const sideX = camera.worldToScreen(disp.body.x + disp.body.radius, disp.body.z, disp.body.height * 0.5);
-      const sideZ = camera.worldToScreen(disp.body.x, disp.body.z + disp.body.radius, disp.body.height * 0.5);
+      const elevMm = disp.elevationMm ?? 0;
+      const foot = camera.worldToScreen(disp.body.x, disp.body.z, elevMm);
+      const center = camera.worldToScreen(disp.body.x, disp.body.z, elevMm + disp.body.height * 0.5);
+      const head = camera.worldToScreen(disp.body.x, disp.body.z, elevMm + disp.body.height);
+      const sideX = camera.worldToScreen(disp.body.x + disp.body.radius, disp.body.z, elevMm + disp.body.height * 0.5);
+      const sideZ = camera.worldToScreen(disp.body.x, disp.body.z + disp.body.radius, elevMm + disp.body.height * 0.5);
       const projRadiusPx = Math.max(
         Math.hypot(sideX.x - center.x, sideX.y - center.y),
         Math.hypot(sideZ.x - center.x, sideZ.y - center.y)
@@ -345,14 +417,15 @@ export class UnitVisualAdapter {
   getModelStatus(obs: Observation): UnitModelStatus[] {
     return obs.units.map((u) => {
       const vis = this.visuals.get(u.id);
-      const role = ROLE_MAP[u.unit] ?? 'striker';
+      const resolved = resolveModelAndRole(u);
       const cached = vis?.root.visible ? vis.cachedModelBounds : undefined;
+      const elevM = (u.elevationMm ?? 0) / 1000;
       return {
         unitId: u.id,
-        model: modelFileNameForUnit({ id: u.id, role }),
+        model: resolved.modelFileName,
         loaded: Boolean(vis?.modelLoaded),
-        minY: cached?.minY,
-        maxY: cached?.maxY,
+        minY: cached !== undefined ? Number((cached.minY + elevM).toFixed(3)) : undefined,
+        maxY: cached !== undefined ? Number((cached.maxY + elevM).toFixed(3)) : undefined,
       };
     });
   }
