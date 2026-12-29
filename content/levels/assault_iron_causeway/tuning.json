@@ -1,0 +1,578 @@
+{
+  "schemaVersion": 6,
+  "ruleset": "tactical-lab-v6",
+  "extendsShared": true,
+  "sharedRefs": {
+    "tactics": [
+      "vanguard_shield",
+      "flank_striker",
+      "ranged_fire",
+      "triage_support",
+      "aggressive",
+      "defensive_hold",
+      "hold_fire",
+      "objective_push"
+    ],
+    "units": [
+      "kurumi",
+      "ren",
+      "arc_sniper",
+      "hound",
+      "arc_marksman",
+      "flank_stalker"
+    ],
+    "skills": [
+      "kurumi_aegis",
+      "kurumi_interrupt",
+      "ren_back_melee",
+      "ren_dash_attack",
+      "lab_piercing_rail",
+      "lab_vortex_pull",
+      "lab_repair_field",
+      "sentinel_cleave",
+      "hound_dash",
+      "hound_bite",
+      "lab_mark_target",
+      "lab_cripple_pulse",
+      "lab_proximity_mine",
+      "mortar_bomb",
+      "mortar_triple",
+      "lab_barrier_dome"
+    ]
+  },
+  "tactics": {
+    "vanguard_assault": {
+      "displayName": "Vanguard Assault",
+      "description": "Push toward the active objective while intercepting threats to allies and interrupting heavy casts.",
+      "decisionIntervalTicks": 10,
+      "positionMode": "objective",
+      "preferredGapMm": 800,
+      "targetPriority": "threat_to_allies",
+      "useQ": true,
+      "useE": true,
+      "qMinEnergy": 14,
+      "eMinEnergy": 24,
+      "healHpThresholdBps": 7500,
+      "interruptOnlyOnCast": true,
+      "dodgeTelegraphs": false
+    }
+  },
+  "units": {
+    "hound": {
+      "maxHp": 300,
+      "maxBreak": 70,
+      "auto": {
+        "damage": 10
+      }
+    },
+    "flank_stalker": {
+      "maxHp": 310,
+      "maxBreak": 75,
+      "auto": {
+        "damage": 11
+      }
+    },
+    "arc_marksman": {
+      "maxHp": 280,
+      "maxBreak": 70,
+      "auto": {
+        "damage": 12
+      },
+      "skills": {
+        "Q": "marksman_rail",
+        "E": "lab_mark_target"
+      }
+    },
+    "assault_engineer": {
+      "displayName": "Assault Engineer",
+      "frame": "SERAPH-BRCH",
+      "team": "ally",
+      "role": "engineer",
+      "defaultTactic": "triage_support",
+      "visual": {
+        "model": "/assets/models/seraph_09.glb",
+        "portrait": "/assets/pilots/simone.png",
+        "accentColor": "#34d399",
+        "roleIcon": "/assets/icons/role_support.png"
+      },
+      "maxHp": 480,
+      "maxEnergy": 100,
+      "maxBreak": 110,
+      "radius": 450,
+      "height": 900,
+      "weight": 105,
+      "speed": 82,
+      "leash": 0,
+      "auto": {
+        "displayName": "Pulse Carbine",
+        "visual": "shot",
+        "trajectory": "direct",
+        "range": 7500,
+        "intervalTicks": 42,
+        "damage": 9,
+        "break": 3,
+        "knockbackMm": 35,
+        "castPushbackTicks": 1,
+        "delivery": {
+          "type": "direct",
+          "speedMmPerTick": 2100,
+          "radius": 125,
+          "filter": "all_bodies",
+          "splashRadius": 650,
+          "obstacleDamage": 9
+        }
+      },
+      "autoHeal": {
+        "displayName": "Field Med-Drone",
+        "range": 7000,
+        "heal": 26,
+        "thresholdBps": 7500,
+        "delivery": {
+          "type": "direct",
+          "speedMmPerTick": 1800,
+          "radius": 125,
+          "filter": "ally_only",
+          "splashRadius": 1000,
+          "obstacleDamage": 0
+        }
+      },
+      "skills": {
+        "Q": "lab_repair_field",
+        "E": "breach_thermite_charge"
+      }
+    },
+    "bastion_commander": {
+      "displayName": "Bastion Commander",
+      "frame": "BASTION-CMDR",
+      "team": "enemy",
+      "role": "boss",
+      "visual": {
+        "model": "/assets/models/goliath.glb",
+        "accentColor": "#dc2626"
+      },
+      "aiProfile": {
+        "behavior": "boss",
+        "aggroMode": "threat",
+        "skillPriority": ["E", "Q"]
+      },
+      "maxHp": 950,
+      "maxEnergy": 100,
+      "maxBreak": 140,
+      "radius": 750,
+      "height": 1500,
+      "weight": 260,
+      "speed": 38,
+      "leash": 5000,
+      "auto": {
+        "displayName": "Siege Hammer",
+        "visual": "slash",
+        "trajectory": "ground",
+        "range": 950,
+        "intervalTicks": 50,
+        "damage": 18,
+        "break": 8,
+        "knockbackMm": 220,
+        "castPushbackTicks": 4,
+        "delivery": {
+          "type": "swing",
+          "travelTicks": 1,
+          "activeTicks": 3,
+          "obstacleDamage": 30
+        }
+      },
+      "skills": {
+        "Q": "bastion_cleave",
+        "E": "bastion_shock_slam"
+      }
+    },
+    "catwalk_marksman": {
+      "displayName": "Catwalk Marksman",
+      "frame": "WEAVER-SNIPER",
+      "team": "enemy",
+      "role": "sniper",
+      "visual": {
+        "model": "/assets/models/weaver_sniper.glb",
+        "accentColor": "#c084fc"
+      },
+      "aiProfile": {
+        "behavior": "ranged_sniper",
+        "aggroMode": "backline",
+        "preferredRangeMm": 9500,
+        "kiteGapMm": 4000,
+        "skillPriority": ["Q", "E"]
+      },
+      "maxHp": 260,
+      "maxEnergy": 100,
+      "maxBreak": 65,
+      "radius": 450,
+      "height": 900,
+      "weight": 100,
+      "speed": 72,
+      "leash": 3200,
+      "auto": {
+        "displayName": "Long-Range Carbine",
+        "visual": "shot",
+        "trajectory": "direct",
+        "range": 11500,
+        "intervalTicks": 54,
+        "damage": 11,
+        "break": 4,
+        "knockbackMm": 60,
+        "castPushbackTicks": 2,
+        "delivery": {
+          "type": "direct",
+          "speedMmPerTick": 2400,
+          "radius": 125,
+          "filter": "all_bodies",
+          "splashRadius": 600,
+          "obstacleDamage": 12
+        }
+      },
+      "skills": {
+        "Q": "marksman_rail",
+        "E": "lab_mark_target"
+      }
+    },
+    "trench_sapper": {
+      "displayName": "Trench Sapper",
+      "frame": "SAPPER-01",
+      "team": "enemy",
+      "role": "sapper",
+      "visual": {
+        "model": "/assets/models/weaver_mortar.glb",
+        "accentColor": "#fb923c"
+      },
+      "aiProfile": {
+        "behavior": "artillery",
+        "aggroMode": "nearest",
+        "preferredRangeMm": 7500,
+        "skillPriority": ["Q", "E"]
+      },
+      "maxHp": 300,
+      "maxEnergy": 100,
+      "maxBreak": 75,
+      "radius": 500,
+      "height": 1000,
+      "weight": 130,
+      "speed": 18,
+      "leash": 4500,
+      "auto": {
+        "displayName": "Frag Launcher",
+        "visual": "shot",
+        "trajectory": "direct",
+        "range": 9500,
+        "intervalTicks": 58,
+        "damage": 11,
+        "break": 5,
+        "knockbackMm": 80,
+        "castPushbackTicks": 2,
+        "delivery": {
+          "type": "direct",
+          "speedMmPerTick": 1800,
+          "radius": 125,
+          "filter": "all_bodies",
+          "splashRadius": 750,
+          "obstacleDamage": 18
+        }
+      },
+      "skills": {
+        "Q": "lab_proximity_mine",
+        "E": "lab_cripple_pulse"
+      }
+    },
+    "battery_mortar": {
+      "displayName": "Battery Mortar",
+      "frame": "MORTAR",
+      "team": "enemy",
+      "role": "mortar",
+      "visual": {
+        "model": "/assets/models/weaver_mortar.glb",
+        "accentColor": "#f97316"
+      },
+      "aiProfile": {
+        "behavior": "artillery",
+        "aggroMode": "nearest",
+        "preferredRangeMm": 11500,
+        "skillPriority": ["Q", "E"]
+      },
+      "maxHp": 360,
+      "maxEnergy": 100,
+      "maxBreak": 85,
+      "radius": 550,
+      "height": 1100,
+      "weight": 150,
+      "speed": 5,
+      "leash": 2200,
+      "auto": {
+        "displayName": "Battery Shell",
+        "visual": "shot",
+        "trajectory": "direct",
+        "range": 11500,
+        "intervalTicks": 72,
+        "damage": 13,
+        "break": 4,
+        "knockbackMm": 60,
+        "castPushbackTicks": 2,
+        "delivery": {
+          "type": "direct",
+          "speedMmPerTick": 2000,
+          "radius": 125,
+          "filter": "all_bodies",
+          "splashRadius": 700,
+          "obstacleDamage": 14
+        }
+      },
+      "skills": {
+        "Q": "battery_mortar_shell",
+        "E": "battery_mortar_salvo"
+      }
+    },
+    "bastion_warden": {
+      "displayName": "Bastion Warden",
+      "frame": "AEGIS-DRONE",
+      "team": "enemy",
+      "role": "warden",
+      "visual": {
+        "model": "/assets/models/weaver_sniper.glb",
+        "accentColor": "#eab308"
+      },
+      "aiProfile": {
+        "behavior": "warden",
+        "aggroMode": "threat",
+        "preferredRangeMm": 6500,
+        "skillPriority": ["Q", "E"]
+      },
+      "maxHp": 280,
+      "maxEnergy": 100,
+      "maxBreak": 75,
+      "radius": 450,
+      "height": 900,
+      "weight": 110,
+      "speed": 26,
+      "leash": 5500,
+      "auto": {
+        "displayName": "Disruptor Bolt",
+        "visual": "shot",
+        "trajectory": "direct",
+        "range": 7500,
+        "intervalTicks": 50,
+        "damage": 10,
+        "break": 3,
+        "knockbackMm": 40,
+        "castPushbackTicks": 1,
+        "delivery": {
+          "type": "direct",
+          "speedMmPerTick": 2000,
+          "radius": 125,
+          "filter": "all_bodies",
+          "splashRadius": 500,
+          "obstacleDamage": 8
+        }
+      },
+      "skills": {
+        "Q": "warden_barrier_pulse",
+        "E": "warden_repair_pulse"
+      }
+    }
+  },
+  "skills": {
+    "breach_thermite_charge": {
+      "displayName": "Breach Thermite Charge",
+      "kind": "area",
+      "target": "point",
+      "trajectory": "arc",
+      "range": 9500,
+      "energy": 24,
+      "cooldownTicks": 220,
+      "initialReadyTick": 0,
+      "castTicks": 16,
+      "channelTicks": 8,
+      "recoverTicks": 12,
+      "pulseTicks": [4],
+      "damage": 55,
+      "break": 26,
+      "radius": 2000,
+      "obstacleDamage": 180,
+      "knockbackMm": 220,
+      "castPushbackTicks": 4,
+      "delivery": {
+        "type": "arc",
+        "speedMmPerTick": 900
+      }
+    },
+    "bastion_shock_slam": {
+      "displayName": "Bastion Shock Slam",
+      "kind": "selfArea",
+      "target": "self",
+      "trajectory": "ground",
+      "range": 2800,
+      "energy": 28,
+      "cooldownTicks": 340,
+      "initialReadyTick": 140,
+      "castTicks": 64,
+      "channelTicks": 12,
+      "recoverTicks": 30,
+      "pulseTicks": [4],
+      "damage": 90,
+      "break": 40,
+      "radius": 2800,
+      "minVictims": 1,
+      "knockbackMm": 500,
+      "castPushbackTicks": 10,
+      "delivery": {
+        "type": "wave",
+        "travelTicks": 2,
+        "activeTicks": 3,
+        "obstacleDamage": 45
+      }
+    },
+    "bastion_cleave": {
+      "displayName": "Bastion Heavy Cleave",
+      "kind": "cone",
+      "target": "direction",
+      "trajectory": "ground",
+      "range": 2800,
+      "energy": 20,
+      "cooldownTicks": 280,
+      "initialReadyTick": 60,
+      "castTicks": 52,
+      "channelTicks": 12,
+      "recoverTicks": 24,
+      "pulseTicks": [8],
+      "damage": 105,
+      "break": 30,
+      "knockbackMm": 420,
+      "castPushbackTicks": 8,
+      "coneDegrees": 90,
+      "effectRange": 3000,
+      "delivery": {
+        "type": "wave",
+        "travelTicks": 2,
+        "activeTicks": 3,
+        "obstacleDamage": 40
+      }
+    },
+    "marksman_rail": {
+      "displayName": "Marksman Rail Shot",
+      "kind": "line",
+      "target": "direction",
+      "trajectory": "ground",
+      "range": 11000,
+      "energy": 28,
+      "cooldownTicks": 240,
+      "initialReadyTick": 0,
+      "castTicks": 26,
+      "channelTicks": 8,
+      "recoverTicks": 16,
+      "pulseTicks": [4],
+      "lineWidthMm": 900,
+      "damage": 85,
+      "break": 24,
+      "obstacleDamage": 45,
+      "pierceCover": true,
+      "pierceUnits": true,
+      "knockbackMm": 180,
+      "castPushbackTicks": 4,
+      "delivery": {
+        "type": "wave",
+        "travelTicks": 1,
+        "activeTicks": 2,
+        "obstacleDamage": 45
+      }
+    },
+    "battery_mortar_shell": {
+      "displayName": "Battery Mortar Shell",
+      "kind": "area",
+      "target": "point",
+      "trajectory": "arc",
+      "range": 12000,
+      "energy": 24,
+      "cooldownTicks": 280,
+      "initialReadyTick": 100,
+      "castTicks": 64,
+      "channelTicks": 12,
+      "recoverTicks": 20,
+      "pulseTicks": [8],
+      "damage": 80,
+      "break": 16,
+      "knockbackMm": 240,
+      "castPushbackTicks": 4,
+      "radius": 1600,
+      "obstacleDamage": 35,
+      "delivery": {
+        "type": "arc",
+        "speedMmPerTick": 800
+      }
+    },
+    "battery_mortar_salvo": {
+      "displayName": "Battery Mortar Salvo",
+      "kind": "area",
+      "target": "point",
+      "trajectory": "arc",
+      "range": 12000,
+      "energy": 36,
+      "cooldownTicks": 440,
+      "initialReadyTick": 220,
+      "castTicks": 72,
+      "channelTicks": 36,
+      "recoverTicks": 24,
+      "pulseTicks": [4, 20, 36],
+      "damage": 40,
+      "break": 8,
+      "knockbackMm": 160,
+      "castPushbackTicks": 3,
+      "radius": 1450,
+      "obstacleDamage": 20,
+      "delivery": {
+        "type": "arc",
+        "speedMmPerTick": 800
+      }
+    },
+    "warden_barrier_pulse": {
+      "displayName": "Warden Shield Pulse",
+      "kind": "shield",
+      "target": "point",
+      "trajectory": "none",
+      "range": 6000,
+      "energy": 24,
+      "cooldownTicks": 260,
+      "initialReadyTick": 40,
+      "castTicks": 10,
+      "channelTicks": 4,
+      "recoverTicks": 10,
+      "pulseTicks": [2],
+      "shieldAmount": 75,
+      "durationTicks": 80,
+      "radius": 2400,
+      "knockbackMm": 0,
+      "castPushbackTicks": 0,
+      "delivery": {
+        "type": "instant"
+      }
+    },
+    "warden_repair_pulse": {
+      "displayName": "Warden Repair Pulse",
+      "kind": "areaHeal",
+      "target": "point",
+      "trajectory": "arc",
+      "range": 7500,
+      "energy": 28,
+      "cooldownTicks": 280,
+      "initialReadyTick": 60,
+      "castTicks": 14,
+      "channelTicks": 12,
+      "recoverTicks": 12,
+      "pulseTicks": [4, 12],
+      "radius": 2200,
+      "heal": 30,
+      "shieldAmount": 20,
+      "durationTicks": 50,
+      "knockbackMm": 0,
+      "castPushbackTicks": 0,
+      "delivery": {
+        "type": "arc",
+        "speedMmPerTick": 1100
+      }
+    }
+  }
+}
