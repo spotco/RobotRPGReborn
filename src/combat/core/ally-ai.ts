@@ -6,14 +6,19 @@ import {
   isUnitInRange,
   surfaceGap,
 } from './geometry';
-import { clampInt, distSqBig, normalize } from './math';
+import { clampInt, distSqBig, normalize, roundDiv } from './math';
 import { getSkillAcquisitionRange, traceProjectileStatic } from './projectiles';
-import { checkBasicAttackEligibility, isUnitBroken, isUnitBrokenAt } from './targeting';
-import { getTerrainZoneCenter } from './terrain';
+import { checkBasicAttackEligibility, getEffectiveUnitAiProfile, isUnitBroken, isUnitBrokenAt } from './targeting';
+import { diskOverlapsTerrainZone, getTerrainZoneCenter } from './terrain';
 import {
   CombatState,
   Heading,
+  ObjectiveConfig,
+  ObjectiveRuntimeState,
+  ObstacleState,
+  PlatformConfig,
   QueuableCommand,
+  RampConfig,
   SkillConfig,
   Slot,
   TacticProfile,
@@ -25,10 +30,34 @@ import {
 function rankEnemiesForTactic(
   actor: UnitState,
   enemies: ReadonlyArray<UnitState>,
-  tactic: TacticProfile
+  tactic: TacticProfile,
+  tuning: Readonly<TuningConfig>
 ): UnitState[] {
   const living = enemies.filter((u) => u.team === 'enemy' && u.alive);
   if (living.length <= 1) return living;
+
+  const backlineRankV6 = (u: UnitState): number => {
+    const uCfg = tuning.units[u.unit];
+    const ai = getEffectiveUnitAiProfile(u, tuning);
+    if (
+      ai?.behavior === 'artillery' ||
+      ai?.behavior === 'ranged_sniper' ||
+      ai?.behavior === 'mortar' ||
+      u.role === 'mortar' ||
+      u.role === 'sniper' ||
+      u.role === 'sapper' ||
+      u.role === 'support' ||
+      u.role === 'warden' ||
+      uCfg?.autoHeal !== undefined ||
+      uCfg?.auto.delivery.type === 'direct'
+    ) {
+      return 0;
+    }
+    if (ai?.behavior === 'flanker' || u.role === 'hound' || u.role === 'flanker') {
+      return 1;
+    }
+    return 2;
+  };
 
   return [...living].sort((a, b) => {
     const gapA = surfaceGap(actor.body, a.body);
@@ -47,6 +76,12 @@ function rankEnemiesForTactic(
         return gapA - gapB;
       }
       case 'backline_first': {
+        if (tuning.schemaVersion === 6) {
+          const rA = backlineRankV6(a);
+          const rB = backlineRankV6(b);
+          if (rA !== rB) return rA - rB;
+          return gapA - gapB;
+        }
         const rA = a.role === 'mortar' ? 0 : a.role === 'hound' ? 1 : 2;
         const rB = b.role === 'mortar' ? 0 : b.role === 'hound' ? 1 : 2;
         if (rA !== rB) return rA - rB;
@@ -117,7 +152,9 @@ export function decideAlliedAiCommand(
   actor: UnitState,
   state: CombatState,
   tuning: Readonly<TuningConfig>,
-  arena: ArenaDims
+  arena: ArenaDims,
+  objective?: ObjectiveConfig,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): QueuableCommand | null {
   const n = state.tick;
   if (!actor.alive || actor.team !== 'ally' || isUnitBrokenAt(actor, n)) return null;
@@ -136,7 +173,7 @@ export function decideAlliedAiCommand(
 
   if (n % tactic.decisionIntervalTicks !== 0) return null;
 
-  const rankedEnemies = rankEnemiesForTactic(actor, state.units, tactic);
+  const rankedEnemies = rankEnemiesForTactic(actor, state.units, tactic, tuning);
 
   const canTrySkill = (slot: Slot): SkillConfig | null => {
     if (state.options.disableSkills) return null;
@@ -158,16 +195,14 @@ export function decideAlliedAiCommand(
 
   // ==================== 1. SKILL SELECTION ====================
   if (tuning.schemaVersion === 6) {
-    const v6Cmd = decideLabV6Skill(actor, state, tuning, arena, tactic, rankedEnemies, canTrySkill);
+    const v6Cmd = decideLabV6Skill(actor, state, tuning, arena, tactic, rankedEnemies, canTrySkill, terrain);
     if (v6Cmd) return v6Cmd;
-    // Objective-aware movement for v6 when tactic.positionMode === 'objective' or no enemies currently on board
-    if (tactic.positionMode === 'objective' || rankedEnemies.length === 0) {
-      const objPos = findObjectiveFocusPoint(actor, state, arena);
-      if (objPos && distSqBig(actor.body, objPos) > 500n * 500n) {
-        return { kind: 'move', actorId: actor.id, pos: objPos };
-      }
-      if (rankedEnemies.length === 0) return null;
+    // Objective-aware positioning & obstacle-destruction for v6
+    const objCmd = decideObjectiveFocusV6(actor, state, tuning, arena, tactic, rankedEnemies, canTrySkill, objective);
+    if (objCmd !== undefined) {
+      return objCmd;
     }
+    if (rankedEnemies.length === 0) return null;
   }
 
   if (rankedEnemies.length === 0) return null;
@@ -387,13 +422,32 @@ export function decideAlliedAiCommand(
 
   if (tactic.positionMode === 'flank_sides') {
     if (gapToPrimary > tactic.preferredGapMm + 1600) {
-      const sideSign = actor.body.z <= primary.body.z ? -1 : 1;
-      const desired = findNearestLegalPoint(
-        { x: primary.body.x - 400, z: primary.body.z + sideSign * 1200 },
-        actor.body.radius,
-        arena,
-        state.obstacles
-      );
+      let desired: Vec2 | null;
+      if (tuning.schemaVersion === 6) {
+        const awayDir = normalize(
+          { x: actor.body.x - primary.body.x, z: actor.body.z - primary.body.z },
+          { x: -10000, z: 0 }
+        );
+        const perp = { x: -awayDir.z, z: awayDir.x };
+        const sideSign = actor.body.z <= primary.body.z ? -1 : 1;
+        desired = findNearestLegalPoint(
+          {
+            x: primary.body.x + roundDiv(awayDir.x * 400 + perp.x * sideSign * 1200, 10000),
+            z: primary.body.z + roundDiv(awayDir.z * 400 + perp.z * sideSign * 1200, 10000),
+          },
+          actor.body.radius,
+          arena,
+          state.obstacles
+        );
+      } else {
+        const sideSign = actor.body.z <= primary.body.z ? -1 : 1;
+        desired = findNearestLegalPoint(
+          { x: primary.body.x - 400, z: primary.body.z + sideSign * 1200 },
+          actor.body.radius,
+          arena,
+          state.obstacles
+        );
+      }
       if (desired && distSqBig(actor.body, desired) > 500n * 500n) {
         return { kind: 'move', actorId: actor.id, pos: desired };
       }
@@ -417,14 +471,72 @@ export function decideAlliedAiCommand(
       tuning,
       arena,
       state.obstacles,
-      state.units
+      state.units,
+      undefined,
+      terrain
     );
-    if (chk.eligible && gapToPrimary <= Math.max(1000, uCfg.auto.range - 500)) {
+    const maxPreferredRange = Math.max(1000, uCfg.auto.range - 500);
+    if (chk.eligible && gapToPrimary <= maxPreferredRange) {
       if (actor.movement.kind !== 'hold') {
         return { kind: 'hold', actorId: actor.id };
       }
       return null;
     }
+
+    if (tuning.schemaVersion === 6) {
+      const awayDir = normalize(
+        { x: actor.body.x - primary.body.x, z: actor.body.z - primary.body.z },
+        { x: -10000, z: 0 }
+      );
+      const wantGap = Math.min(maxPreferredRange, Math.max(1500, tactic.preferredGapMm));
+      const wantDist = actor.body.radius + primary.body.radius + wantGap;
+      const basePt: Vec2 = {
+        x: primary.body.x + roundDiv(awayDir.x * wantDist, 10000),
+        z: primary.body.z + roundDiv(awayDir.z * wantDist, 10000),
+      };
+      const perp = { x: -awayDir.z, z: awayDir.x };
+      const candidates: Vec2[] = [basePt];
+      // If within range but LOS is blocked, try lateral sidesteps perpendicular to actor->primary
+      if (!chk.eligible) {
+        for (const offset of [1600, -1600, 3200, -3200]) {
+          const refPt = gapToPrimary <= maxPreferredRange ? actor.body : basePt;
+          candidates.push({
+            x: refPt.x + roundDiv(perp.x * offset, 10000),
+            z: refPt.z + roundDiv(perp.z * offset, 10000),
+          });
+        }
+      }
+      let bestDesired: Vec2 | null = null;
+      for (const cPt of candidates) {
+        const legal = findNearestLegalPoint(cPt, actor.body.radius, arena, state.obstacles);
+        if (!legal) continue;
+        const candBody = { ...actor.body, x: legal.x, z: legal.z };
+        const candChk = checkBasicAttackEligibility(
+          actor,
+          primary,
+          uCfg,
+          tuning,
+          arena,
+          state.obstacles,
+          state.units,
+          candBody,
+          terrain
+        );
+        if (candChk.eligible) {
+          bestDesired = legal;
+          break;
+        }
+        if (bestDesired === null) bestDesired = legal;
+      }
+      if (bestDesired && distSqBig(actor.body, bestDesired) > 400n * 400n) {
+        return { kind: 'move', actorId: actor.id, pos: bestDesired };
+      }
+      if (!chk.eligible && (actor.movement.kind !== 'focus' || actor.movement.targetId !== primary.id)) {
+        return { kind: 'focus', actorId: actor.id, targetId: primary.id };
+      }
+      return null;
+    }
+
     const targetX = Math.min(8500, Math.max(actor.body.x, primary.body.x - tactic.preferredGapMm));
     const desired = findNearestLegalPoint(
       { x: targetX, z: primary.body.z >= 8000 ? 7800 : 6800 },
@@ -439,6 +551,53 @@ export function decideAlliedAiCommand(
   }
 
   if (tactic.positionMode === 'follow_frontline') {
+    if (tuning.schemaVersion === 6) {
+      const meleeAllies = state.units.filter(
+        (u) =>
+          u.team === 'ally' &&
+          u.alive &&
+          u.id !== actor.id &&
+          (tuning.units[u.unit]?.auto.delivery.type === 'swing' ||
+            u.role === 'defender' ||
+            u.role === 'warden' ||
+            u.role === 'attacker' ||
+            u.role === 'striker')
+      );
+      const frontAlly =
+        meleeAllies.length > 0
+          ? meleeAllies.reduce(
+              (best, cur) =>
+                distSqBig(cur.body, primary.body) < distSqBig(best.body, primary.body) ? cur : best,
+              meleeAllies[0]
+            )
+          : null;
+      const refPos = frontAlly ? frontAlly.body : primary.body;
+      const awayDir = normalize(
+        { x: refPos.x - primary.body.x, z: refPos.z - primary.body.z },
+        normalize(
+          { x: actor.body.x - primary.body.x, z: actor.body.z - primary.body.z },
+          { x: -10000, z: 0 }
+        )
+      );
+      const offsetDist = frontAlly ? 2500 : Math.max(1500, Math.min(uCfg.auto.range - 500, tactic.preferredGapMm));
+      const desired = findNearestLegalPoint(
+        {
+          x: refPos.x + roundDiv(awayDir.x * offsetDist, 10000),
+          z: refPos.z + roundDiv(awayDir.z * offsetDist, 10000),
+        },
+        actor.body.radius,
+        arena,
+        state.obstacles
+      );
+      if (desired && distSqBig(actor.body, desired) > 650n * 650n) {
+        return { kind: 'move', actorId: actor.id, pos: desired };
+      }
+      if (actor.movement.kind !== 'hold') {
+        return { kind: 'hold', actorId: actor.id };
+      }
+      return null;
+    }
+
     const meleeAllies = state.units.filter(
       (u) => u.team === 'ally' && u.alive && u.id !== actor.id && (u.role === 'defender' || u.role === 'attacker')
     );
@@ -466,19 +625,230 @@ export function decideAlliedAiCommand(
   return null;
 }
 
-function findObjectiveFocusPoint(
+interface CollectedObjectiveGoals {
+  incompleteCaptureZones: Array<{ zoneId: string; unitIds?: string[] }>;
+  remainingObstacleIds: string[];
+  defendUnitIds: string[];
+  defendZoneIds: string[];
+}
+
+function collectObjectiveGoals(
+  objState: ObjectiveRuntimeState | undefined,
+  objCfg: ObjectiveConfig | undefined,
+  out: CollectedObjectiveGoals
+): void {
+  if (objCfg) {
+    if (objCfg.kind === 'captureZone') {
+      const targetTicks = objCfg.holdTicks;
+      const zp = objState?.zoneProgressTicks ?? {};
+      for (const zid of objCfg.zoneIds) {
+        if ((zp[zid] ?? 0) < targetTicks) {
+          out.incompleteCaptureZones.push({ zoneId: zid, unitIds: objCfg.unitIds });
+        }
+      }
+      return;
+    }
+    if (objCfg.kind === 'destroyObstacles') {
+      const rem = objState?.remainingObstacleIds ?? objCfg.obstacleIds;
+      for (const oid of rem) out.remainingObstacleIds.push(oid);
+      return;
+    }
+    if (objCfg.kind === 'defendTarget') {
+      if (objCfg.targetUnitId) out.defendUnitIds.push(objCfg.targetUnitId);
+      if (objCfg.zoneId) out.defendZoneIds.push(objCfg.zoneId);
+      return;
+    }
+    if (objCfg.kind === 'compound') {
+      for (let i = 0; i < objCfg.subObjectives.length; i++) {
+        collectObjectiveGoals(objState?.subObjectives?.[i], objCfg.subObjectives[i], out);
+      }
+      return;
+    }
+    return;
+  }
+  if (!objState) return;
+  if (objState.kind === 'captureZone') {
+    for (const [zid, prog] of Object.entries(objState.zoneProgressTicks)) {
+      if (prog < objState.zoneTargetTicks) {
+        out.incompleteCaptureZones.push({ zoneId: zid });
+      }
+    }
+  } else if (objState.kind === 'destroyObstacles') {
+    for (const oid of objState.remainingObstacleIds) out.remainingObstacleIds.push(oid);
+  } else if (objState.kind === 'compound' && objState.subObjectives) {
+    for (const sub of objState.subObjectives) collectObjectiveGoals(sub, undefined, out);
+  }
+}
+
+function findNearestAttackPointForObstacle(
+  actor: UnitState,
+  obs: ObstacleState,
+  desiredRange: number,
+  arena: ArenaDims,
+  obstacles: CombatState['obstacles']
+): Vec2 | null {
+  const obsCenter: Vec2 = {
+    x: Math.trunc((obs.minX + obs.maxX) / 2),
+    z: Math.trunc((obs.minZ + obs.maxZ) / 2),
+  };
+  const clamped: Vec2 = {
+    x: clampInt(actor.body.x, obs.minX, obs.maxX),
+    z: clampInt(actor.body.z, obs.minZ, obs.maxZ),
+  };
+  const away = normalize(
+    { x: actor.body.x - obsCenter.x, z: actor.body.z - obsCenter.z },
+    { x: -10000, z: 0 }
+  );
+  const standDist = actor.body.radius + Math.max(150, Math.min(desiredRange - 150, 2500));
+  const cand: Vec2 = {
+    x: clamped.x + roundDiv(away.x * standDist, 10000),
+    z: clamped.z + roundDiv(away.z * standDist, 10000),
+  };
+  return findNearestLegalPoint(cand, actor.body.radius, arena, obstacles);
+}
+
+/**
+ * Returns:
+ * - `QueuableCommand` if objective logic wants to issue an order/skill now
+ * - `null` if unit should hold where it is (e.g., holding an incomplete capture zone or firing at objective obstacle)
+ * - `undefined` to fall through to normal combat positioning
+ */
+function decideObjectiveFocusV6(
   actor: UnitState,
   state: CombatState,
-  arena: ArenaDims
-): Vec2 | null {
+  tuning: Readonly<TuningConfig>,
+  arena: ArenaDims,
+  tactic: TacticProfile,
+  rankedEnemies: ReadonlyArray<UnitState>,
+  canTrySkill: (slot: Slot) => SkillConfig | null,
+  objective?: ObjectiveConfig
+): QueuableCommand | null | undefined {
+  const goals: CollectedObjectiveGoals = {
+    incompleteCaptureZones: [],
+    remainingObstacleIds: [],
+    defendUnitIds: [],
+    defendZoneIds: [],
+  };
+  collectObjectiveGoals(state.objectiveState, objective, goals);
+
   const zones = state.terrainZones ?? [];
-  const captureZones = zones.filter((z) => z.kind === 'capture');
-  if (captureZones.length > 0) {
-    const targetZone = captureZones.find((z) => z.owner !== 'ally') ?? captureZones[0];
-    const center = getTerrainZoneCenter(targetZone);
-    return findNearestLegalPoint(center, actor.body.radius, arena, state.obstacles);
+  const uCfg = tuning.units[actor.unit];
+
+  // 1. Destroy-obstacles objective (act whenever tactic is 'objective', no enemies alive, or no enemy is close)
+  const intactObjObstacles = goals.remainingObstacleIds
+    .map((id) => state.obstacles.find((o) => o.id === id && !o.destroyed))
+    .filter((o): o is ObstacleState => Boolean(o));
+
+  if (intactObjObstacles.length > 0) {
+    const nearestEnemyGap =
+      rankedEnemies.length > 0 ? surfaceGap(actor.body, rankedEnemies[0].body) : Number.MAX_SAFE_INTEGER;
+    const shouldFocusObstacle =
+      tactic.positionMode === 'objective' ||
+      rankedEnemies.length === 0 ||
+      nearestEnemyGap > Math.max(3500, uCfg.auto.range);
+
+    if (shouldFocusObstacle) {
+      intactObjObstacles.sort((a, b) => {
+        const ca = { x: Math.trunc((a.minX + a.maxX) / 2), z: Math.trunc((a.minZ + a.maxZ) / 2) };
+        const cb = { x: Math.trunc((b.minX + b.maxX) / 2), z: Math.trunc((b.minZ + b.maxZ) / 2) };
+        const da = distSqBig(actor.body, ca);
+        const db = distSqBig(actor.body, cb);
+        return da < db ? -1 : da > db ? 1 : 0;
+      });
+      const targetObs = intactObjObstacles[0];
+      const obsCenter: Vec2 = {
+        x: Math.trunc((targetObs.minX + targetObs.maxX) / 2),
+        z: Math.trunc((targetObs.minZ + targetObs.maxZ) / 2),
+      };
+
+      // Try an obstacle-damaging point/direction skill if ready and in range
+      for (const slot of ['Q', 'E'] as const) {
+        const sk = canTrySkill(slot);
+        if (!sk) continue;
+        const obsDmg =
+          sk.obstacleDamage ??
+          (sk.delivery.type === 'wave' || sk.delivery.type === 'direct' ? sk.delivery.obstacleDamage : 0);
+        if (obsDmg <= 0) continue;
+        if ((sk.target === 'point' || sk.target === 'direction') && isPointInRange(actor.body, obsCenter, sk.range)) {
+          return { kind: 'cast', actorId: actor.id, slot, target: { kind: 'point', pos: obsCenter } };
+        }
+      }
+
+      // Check if within basic attack range of the obstacle surface
+      const clamped: Vec2 = {
+        x: clampInt(actor.body.x, targetObs.minX, targetObs.maxX),
+        z: clampInt(actor.body.z, targetObs.minZ, targetObs.maxZ),
+      };
+      const maxReach = BigInt(actor.body.radius + uCfg.auto.range);
+      if (distSqBig(actor.body, clamped) <= maxReach * maxReach) {
+        if (actor.movement.kind !== 'hold') {
+          return { kind: 'hold', actorId: actor.id };
+        }
+        return null;
+      }
+
+      const approachPt = findNearestAttackPointForObstacle(actor, targetObs, uCfg.auto.range, arena, state.obstacles);
+      if (approachPt && distSqBig(actor.body, approachPt) > 400n * 400n) {
+        return { kind: 'move', actorId: actor.id, pos: approachPt };
+      }
+      return null;
+    }
   }
-  return null;
+
+  // 2. Capture-zone objective: stay inside incomplete capture zone until captureProgressTicks >= holdTicks!
+  if (tactic.positionMode === 'objective' || rankedEnemies.length === 0) {
+    const eligibleIncomplete = goals.incompleteCaptureZones.filter(
+      (g) => !g.unitIds || g.unitIds.includes(actor.id)
+    );
+    const candidateZones =
+      eligibleIncomplete.length > 0
+        ? eligibleIncomplete
+            .map((g) => zones.find((z) => z.id === g.zoneId))
+            .filter((z): z is NonNullable<typeof z> => Boolean(z))
+        : zones.filter((z) => z.kind === 'capture');
+
+    if (candidateZones.length > 0) {
+      // If already standing inside an incomplete capture zone, STAY INSIDE IT!
+      const alreadyInside = candidateZones.find((z) => diskOverlapsTerrainZone(actor.body, actor.body.radius, z));
+      if (alreadyInside) {
+        if (actor.movement.kind !== 'hold') {
+          return { kind: 'hold', actorId: actor.id };
+        }
+        return null;
+      }
+      // Otherwise pick the nearest incomplete capture zone
+      candidateZones.sort((a, b) => {
+        const da = distSqBig(actor.body, getTerrainZoneCenter(a));
+        const db = distSqBig(actor.body, getTerrainZoneCenter(b));
+        return da < db ? -1 : da > db ? 1 : 0;
+      });
+      const dest = findNearestLegalPoint(getTerrainZoneCenter(candidateZones[0]), actor.body.radius, arena, state.obstacles);
+      if (dest && distSqBig(actor.body, dest) > 400n * 400n) {
+        return { kind: 'move', actorId: actor.id, pos: dest };
+      }
+      return null;
+    }
+
+    // 3. Defend-target objective: stay near protected VIP unit or protected zone
+    if (goals.defendUnitIds.length > 0) {
+      const vip = state.units.find((u) => goals.defendUnitIds.includes(u.id) && u.alive && u.id !== actor.id);
+      if (vip && distSqBig(actor.body, vip.body) > 2500n * 2500n) {
+        const dest = findNearestLegalPoint(vip.body, actor.body.radius, arena, state.obstacles);
+        if (dest) return { kind: 'move', actorId: actor.id, pos: dest };
+      }
+    }
+    if (goals.defendZoneIds.length > 0) {
+      const dz = zones.find((z) => goals.defendZoneIds.includes(z.id));
+      if (dz && !diskOverlapsTerrainZone(actor.body, actor.body.radius, dz)) {
+        const dest = findNearestLegalPoint(getTerrainZoneCenter(dz), actor.body.radius, arena, state.obstacles);
+        if (dest && distSqBig(actor.body, dest) > 500n * 500n) {
+          return { kind: 'move', actorId: actor.id, pos: dest };
+        }
+      }
+    }
+  }
+
+  return undefined;
 }
 
 function decideLabV6Skill(
@@ -488,7 +858,8 @@ function decideLabV6Skill(
   arena: ArenaDims,
   tactic: TacticProfile,
   rankedEnemies: ReadonlyArray<UnitState>,
-  canTrySkill: (slot: Slot) => SkillConfig | null
+  canTrySkill: (slot: Slot) => SkillConfig | null,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): QueuableCommand | null {
   const livingAllies = state.units.filter((u) => u.team === 'ally' && u.alive);
   const primary = rankedEnemies[0] ?? null;
@@ -681,7 +1052,10 @@ function decideLabV6Skill(
               radius: del.radius,
               splashRadius: del.splashRadius,
               canDamageObstacles: del.obstacleDamage > 0,
-              ...(actor.elevationMm ? { elevationMm: actor.elevationMm } : {}),
+              ...(actor.elevationMm || e.elevationMm
+                ? { elevationMm: actor.elevationMm ?? 0, aimElevationMm: e.elevationMm ?? 0 }
+                : {}),
+              ...(terrain ? { platforms: terrain.platforms, ramps: terrain.ramps } : {}),
             },
             arena,
             state.obstacles,

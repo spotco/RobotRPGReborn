@@ -18,6 +18,8 @@ import {
   Body,
   Heading,
   ObstacleState,
+  PlatformConfig,
+  RampConfig,
   Trajectory,
   TuningConfig,
   UnitState,
@@ -505,7 +507,8 @@ export function generateRingCandidates(
   obstacles: ReadonlyArray<ObstacleState>,
   solidBodies: ReadonlyArray<Body>,
   units: ReadonlyArray<UnitState>,
-  leash?: { post: Vec2; radius: number }
+  leash?: { post: Vec2; radius: number },
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): Vec2[] {
   const ringRadius = actor.body.radius + target.body.radius + desiredGap;
   const toActorDir = normalize(
@@ -554,7 +557,8 @@ export function generateRingCandidates(
         arena,
         obstacles,
         units,
-        candBody
+        candBody,
+        terrain
       );
       if (!chk.eligible) continue;
     } else {
@@ -569,7 +573,8 @@ export function generateRingCandidates(
             arena,
             obstacles,
             units,
-            candBody
+            candBody,
+            terrain
           );
           if (!chk.eligible) continue;
         } else {
@@ -578,7 +583,11 @@ export function generateRingCandidates(
             target.body,
             tuning.constants.directGroundHeight,
             uCfg.auto.delivery.radius,
-            obstacles
+            obstacles,
+            actor.elevationMm ?? 0,
+            target.elevationMm ?? 0,
+            terrain?.platforms,
+            terrain?.ramps
           );
           if (los === 'blocked') continue;
         }

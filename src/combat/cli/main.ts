@@ -17,6 +17,7 @@ import {
   verifyReplay,
 } from '../core';
 import {
+  BaselinePolicyName,
   DslController,
   formatCompact,
   formatFull,
@@ -27,6 +28,8 @@ import {
   runBaselineScript,
   runBaselineSpam,
   runBaselineTeamAuto,
+  runPolicyOnEngine,
+  VALID_BASELINE_POLICIES,
 } from '../dsl';
 import { LevelPackageError, LevelPackageManifest } from '../levels';
 import { listLevelPackages, loadLevelPackage } from '../levels/node-loader';
@@ -58,6 +61,52 @@ interface GlobalOpts {
   replayOutPath: string | null;
   port: number;
   host: string;
+  help: boolean;
+}
+
+function getCliHelpText(): string {
+  return [
+    'RobotRPGReborn Tactical Combat CLI (v5 / Lab v6)',
+    '',
+    'Usage:',
+    '  node dist/combat-cli.mjs <subcommand> [args] [options]',
+    '',
+    'Subcommands:',
+    '  help                              Show this usage guide',
+    '  levels                            List registered level packages in content/levels/index.json',
+    '  inspect [levelId|path]            Inspect level metadata, objectives, terrain, loadouts, waves & map',
+    '  validate                          Validate tuning + scenario or level package/variant',
+    '  init                              Create a new verified combat session (--state)',
+    '  observe [compact|full|json]       Observe current session state',
+    '  exec "<dsl statement>"            Execute one or more DSL statements against a session',
+    '  advance <time>                    Advance session by ticks (e.g. 50) or seconds (e.g. 5s, 2.5s)',
+    '  reset                             Reset an existing verified session back to tick 0',
+    '  branch <srcState> <dstState>      Clone a verified session checkpoint to a new path',
+    '  run <script.dsl>                  Run a multi-line DSL script (fresh or --resume)',
+    '  export-replay <out.replay.json>   Export deterministic replay from a session',
+    '  verify <replay.json>              Verify a deterministic replay byte-for-byte',
+    '  baseline <policy>                 Run idle|rush|spam|team-auto|script baseline with verification',
+    '  compare                           Compare policies, scripts, and/or variants side-by-side',
+    '  serve                             Serve static web build + content/ directory locally',
+    '',
+    'Options:',
+    '  -h, --help                        Show this usage guide and exit 0',
+    '  --level <id|path>                 Load level package by catalog ID, directory, or manifest.json',
+    '  --variant <variantId>             Apply a named variant from manifest.json',
+    '  --variants <a,b,...>              Compare multiple variants (comma-separated)',
+    '  --policy <p1,p2,...>              Compare policies: idle, rush, spam, team-auto',
+    '  --from-state <session.json>       Branch compare runs from a saved verified session checkpoint',
+    '  --script <[label:]path>           DSL script path (repeatable in compare)',
+    '  --state <path>                    Session state path (default: .combat/session-v5.json)',
+    '  --tuning <path>                   Standalone tuning JSON path',
+    '  --scenario <path>                 Standalone scenario JSON path',
+    '  --replay-out <path>               Write verified replay JSON from baseline',
+    '  --resume                          Resume existing --state in `run`',
+    '  --disable-skills                  Disable allied Q/E skills',
+    '  --continue-on-error               Continue executing remaining DSL statements after an error',
+    '  --json                            Emit canonical machine-readable JSON',
+    '  --host <host> --port <port>       Host/port for `serve` (default: 127.0.0.1:4173)',
+  ].join('\n');
 }
 
 function parseCliArgs(argv: string[]): { subcommand: string | null; positionals: string[]; opts: GlobalOpts } {
@@ -79,12 +128,15 @@ function parseCliArgs(argv: string[]): { subcommand: string | null; positionals:
     replayOutPath: null,
     port: 4173,
     host: '127.0.0.1',
+    help: false,
   };
 
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--tuning' && i + 1 < argv.length) {
+    if (a === '--help' || a === '-h') {
+      opts.help = true;
+    } else if (a === '--tuning' && i + 1 < argv.length) {
       opts.tuningPath = argv[++i];
     } else if (a === '--scenario' && i + 1 < argv.length) {
       opts.scenarioPath = argv[++i];
@@ -544,9 +596,14 @@ function main(): void {
   }
 
   const { subcommand, positionals, opts } = parsed;
+  if (opts.help || subcommand === 'help') {
+    const helpText = getCliHelpText();
+    out({ ok: true, usage: helpText }, helpText, opts.json);
+    process.exit(EXIT_OK);
+  }
   if (!subcommand) {
     const help =
-      'Usage: node dist/combat-cli.mjs <levels|inspect|validate|init|observe|exec|advance|reset|branch|run|export-replay|verify|baseline|compare|serve> [args] [options]';
+      'Usage: node dist/combat-cli.mjs <help|levels|inspect|validate|init|observe|exec|advance|reset|branch|run|export-replay|verify|baseline|compare|serve> [args] [options]\nRun with --help for full command documentation.';
     errOut({ ok: false, error: help }, help, opts.json);
     process.exit(EXIT_SYNTAX);
   }
@@ -1074,6 +1131,22 @@ function main(): void {
           : [];
     const variants = opts.variantsList.length > 0 ? opts.variantsList : [opts.variantId ?? 'default'];
 
+    // Strictly validate --policy values BEFORE running anything (including --from-state)
+    const validPolicySet = new Set<string>(VALID_BASELINE_POLICIES);
+    for (const pol of policies) {
+      if (!validPolicySet.has(pol)) {
+        errOut(
+          {
+            ok: false,
+            error: `Unknown compare policy "${pol}" (expected ${VALID_BASELINE_POLICIES.join('|')})`,
+          },
+          `Unknown compare policy "${pol}" (expected ${VALID_BASELINE_POLICIES.join('|')})`,
+          opts.json
+        );
+        process.exit(EXIT_SYNTAX);
+      }
+    }
+
     if (opts.fromStatePath) {
       for (const scr of opts.scripts) {
         const loaded = loadSession(opts.fromStatePath);
@@ -1105,11 +1178,9 @@ function main(): void {
           errOut({ ok: false, error: loaded.message }, loaded.message, opts.json);
           process.exit(loaded.code);
         }
-        if (pol === 'team-auto') {
-          loaded.controller.engine.issue({ kind: 'set_team_auto', enabled: true });
-        }
-        const rem = loaded.controller.engine.scenario.timeLimitTicks - loaded.controller.engine.getState().tick;
-        loaded.controller.engine.advance(rem);
+        runPolicyOnEngine(loaded.controller.engine, pol as BaselinePolicyName, {
+          skillsDisabled: opts.disableSkills,
+        });
         rows.push(summarizeEngine(pol, 'from-state', loaded.controller.engine));
       }
     } else {
@@ -1143,9 +1214,6 @@ function main(): void {
             const eng = createCombat(res.tuning, res.scenario, { ...simOpts, teamAutoMode: true });
             eng.advance(res.scenario.timeLimitTicks);
             rows.push(summarizeEngine('team-auto', vName, eng));
-          } else {
-            errOut({ ok: false, error: `Unknown compare policy "${pol}"` }, `Unknown compare policy "${pol}"`, opts.json);
-            process.exit(EXIT_SYNTAX);
           }
         }
 
@@ -1172,28 +1240,53 @@ function main(): void {
       }
     }
 
-    const padCol = (s: string, w: number) => (s.length >= w ? s : s + ' '.repeat(w - s.length));
+    const headers = [
+      'LABEL',
+      'VARIANT',
+      'RESULT',
+      'TICK',
+      'OBJ%',
+      'SURV',
+      'ALLY_HP',
+      'EN_HP',
+      'DMG(A/S)',
+      'HEAL',
+      'BRK/INT',
+      'OBS/HAZ',
+      'CMD',
+      'HASH',
+    ];
+    const rowCells = rows.map((r) => [
+      r.label,
+      r.variant,
+      r.result.toUpperCase(),
+      String(r.endTick),
+      `${r.objectivePct}%`,
+      `${r.survivingAllies}/${r.totalAllies}`,
+      String(r.allyHp),
+      String(r.enemyHp),
+      `${r.autoDamage}/${r.skillDamage}`,
+      String(r.healing),
+      `${r.breaks}/${r.interrupts}`,
+      `${r.obstaclesDestroyed}/${r.hazardHits}`,
+      String(r.commands),
+      r.stateHash,
+    ]);
+    const colWidths = headers.map((h, colIdx) => {
+      let maxLen = h.length;
+      for (const cells of rowCells) {
+        if (cells[colIdx].length > maxLen) maxLen = cells[colIdx].length;
+      }
+      return maxLen + 2;
+    });
+    const formatTableRow = (cells: string[]): string =>
+      cells
+        .map((val, idx) => (idx === cells.length - 1 ? val : val + ' '.repeat(Math.max(2, colWidths[idx] - val.length))))
+        .join('');
     const tableLines = [
       `COMPARE (${rows.length} runs):`,
-      `${padCol('LABEL', 16)}${padCol('VARIANT', 12)}${padCol('RESULT', 10)}${padCol('TICK', 7)}${padCol('OBJ%', 6)}${padCol('SURV', 6)}${padCol('ALLY_HP', 9)}${padCol('EN_HP', 8)}${padCol('DMG(A/S)', 12)}${padCol('HEAL', 7)}${padCol('BRK/INT', 9)}${padCol('OBS/HAZ', 9)}${padCol('CMD', 5)}HASH`,
-      ...rows.map((r) =>
-        [
-          padCol(r.label.slice(0, 15), 16),
-          padCol(r.variant.slice(0, 11), 12),
-          padCol(r.result.toUpperCase(), 10),
-          padCol(String(r.endTick), 7),
-          padCol(`${r.objectivePct}%`, 6),
-          padCol(`${r.survivingAllies}/${r.totalAllies}`, 6),
-          padCol(String(r.allyHp), 9),
-          padCol(String(r.enemyHp), 8),
-          padCol(`${r.autoDamage}/${r.skillDamage}`, 12),
-          padCol(String(r.healing), 7),
-          padCol(`${r.breaks}/${r.interrupts}`, 9),
-          padCol(`${r.obstaclesDestroyed}/${r.hazardHits}`, 9),
-          padCol(String(r.commands), 5),
-          r.stateHash,
-        ].join('')
-      ),
+      formatTableRow(headers),
+      ...rowCells.map(formatTableRow),
     ];
 
     out({ ok: true, runs: rows }, tableLines.join('\n'), opts.json);

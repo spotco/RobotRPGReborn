@@ -28,16 +28,21 @@ import {
   ceilSqrt,
   clampInt,
   distSqBig,
+  roundDiv,
   roundDivBig,
   roundDivSqrtBig,
   toSafeInt,
 } from './math';
+import { getObstacleBaseElevation } from './terrain';
 import {
   ContactKind,
   DeliveryFilter,
   Footprint,
+  Heading,
   ObstacleState,
+  PlatformConfig,
   ProjectileState,
+  RampConfig,
   SkillConfig,
   Team,
   TrajectoryResult,
@@ -407,7 +412,9 @@ export function solveProjectileChord(
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
   units: ReadonlyArray<UnitState>,
-  directGroundHeight: number
+  directGroundHeight: number,
+  platforms?: ReadonlyArray<PlatformConfig>,
+  ramps?: ReadonlyArray<RampConfig>
 ): ChordStepResult {
   interface Candidate {
     u: ExactRadical;
@@ -431,18 +438,20 @@ export function solveProjectileChord(
   };
 
   const r = proj.radius;
+  const hasElevationTerrain = Boolean((platforms && platforms.length > 0) || (ramps && ramps.length > 0));
 
   // 1. Intact obstacles (already sorted by ascending ASCII ID)
   for (let i = 0; i < obstacles.length; i++) {
     const obs = obstacles[i];
     if (obs.destroyed) continue;
+    const obsBaseY = hasElevationTerrain ? getObstacleBaseElevation(obs, platforms, ramps) : 0;
     const iv = segmentAABBInterval3D(
       a,
       b,
       obs.minX - r,
       obs.maxX + r,
-      -r,
-      obs.height + r,
+      obsBaseY - r,
+      obsBaseY + obs.height + r,
       obs.minZ - r,
       obs.maxZ + r
     );
@@ -469,7 +478,7 @@ export function solveProjectileChord(
       const shieldRadius = u.actions.aura.footprint.shieldRadius;
       const shieldHeading = u.actions.aura.lockedHeading ?? u.actions.aura.footprint.heading ?? u.heading;
       const shieldHeight = Math.max(u.body.height, 1400);
-      const enter = cylinderEntryTime(a, b, r, u.body.x, u.body.z, shieldRadius, shieldHeight);
+      const enter = cylinderEntryTime(a, b, r, u.body.x, u.body.z, shieldRadius, shieldHeight, u.elevationMm ?? 0);
       if (enter) {
         const hitXZ: Vec2 = {
           x: roundInterpolatedCoord(a.x, b.x, enter),
@@ -518,7 +527,16 @@ export function solveProjectileChord(
   if (isHorizontalDirect && proj.filter === 'all_bodies') {
     const bottom = directGroundHeight - proj.radius;
     for (const obs of obstacles) {
-      if (obs.destroyed || obs.kind !== 'low' || obs.height >= bottom) continue;
+      if (obs.destroyed || obs.kind !== 'low') continue;
+      if (!hasElevationTerrain) {
+        if (obs.height >= bottom) continue;
+      } else {
+        const obsBaseY = getObstacleBaseElevation(obs, platforms, ramps);
+        const obsTop = obsBaseY + obs.height;
+        if (obs.height >= bottom) continue;
+        if (obsTop >= Math.max(a.y, b.y) - proj.radius) continue;
+        if (obsTop + 600 < Math.min(a.y, b.y) - proj.radius) continue;
+      }
       const iv = segmentRectIntervalXZ(a, b, obs.minX, obs.maxX, obs.minZ, obs.maxZ);
       if (iv && compareRadical(iv.min, uLimit) <= 0) {
         coveredBy = addUniqueAscii(coveredBy, obs.id);
@@ -531,13 +549,14 @@ export function solveProjectileChord(
     }
     for (const obs of obstacles) {
       if (obs.destroyed || obs.kind !== 'high' || obs.id === blockerId) continue;
+      const obsBaseY = hasElevationTerrain ? getObstacleBaseElevation(obs, platforms, ramps) : 0;
       const iv = segmentRectIntervalXZ(a, b, obs.minX, obs.maxX, obs.minZ, obs.maxZ);
       if (!iv || compareRadical(iv.min, uLimit) > 0) continue;
       const u0 = iv.min;
       const u1 = compareRadical(iv.max, uLimit) <= 0 ? iv.max : uLimit;
       if (
-        isHeightStrictlyAboveAt(a.y, b.y, u0, obs.height) &&
-        isHeightStrictlyAboveAt(a.y, b.y, u1, obs.height)
+        isHeightStrictlyAboveAt(a.y, b.y, u0, obsBaseY + obs.height) &&
+        isHeightStrictlyAboveAt(a.y, b.y, u1, obsBaseY + obs.height)
       ) {
         arcOverWalls = addUniqueAscii(arcOverWalls, obs.id);
       }
@@ -715,6 +734,57 @@ export function hasGroundLOSToBox(
 }
 
 /**
+ * Resolve exact capsule beam corridor for v6 `line` skills (both `wave` and `direct` deliveries).
+ * When `pierceCover !== true`, truncates beam length at the earliest intact obstacle intersected.
+ */
+export function resolveLineBeamCorridor(
+  from: Vec2,
+  heading: Heading,
+  range: number,
+  halfWidth: number,
+  pierceCover: boolean,
+  obstacles: ReadonlyArray<ObstacleState>
+): { to: Vec2; blockedBy: string | null } {
+  const fullTo: Vec2 = {
+    x: from.x + roundDiv(heading.x * range, 10000),
+    z: from.z + roundDiv(heading.z * range, 10000),
+  };
+  if (pierceCover) {
+    return { to: fullTo, blockedBy: null };
+  }
+  const a3: Vec3 = { x: from.x, y: 0, z: from.z };
+  const b3: Vec3 = { x: fullTo.x, y: 0, z: fullTo.z };
+  let bestU: ExactRadical | null = null;
+  let bestId: string | null = null;
+  for (const obs of obstacles) {
+    if (obs.destroyed) continue;
+    const iv = segmentRectIntervalXZ(
+      a3,
+      b3,
+      obs.minX - halfWidth,
+      obs.maxX + halfWidth,
+      obs.minZ - halfWidth,
+      obs.maxZ + halfWidth
+    );
+    if (!iv) continue;
+    if (bestU === null || compareRadical(iv.min, bestU) < 0) {
+      bestU = iv.min;
+      bestId = obs.id;
+    }
+  }
+  if (bestU !== null && bestId !== null) {
+    return {
+      to: {
+        x: roundInterpolatedCoord(from.x, fullTo.x, bestU),
+        z: roundInterpolatedCoord(from.z, fullTo.z, bestU),
+      },
+      blockedBy: bestId,
+    };
+  }
+  return { to: fullTo, blockedBy: null };
+}
+
+/**
  * §5.2 Collect newly affected units & destructible obstacles for one active zone sweep.
  */
 export function collectZoneSweepRecipients(
@@ -724,7 +794,13 @@ export function collectZoneSweepRecipients(
   existingHitIds: ReadonlyArray<string>,
   units: ReadonlyArray<UnitState>,
   obstacles: ReadonlyArray<ObstacleState>,
-  options?: { targetTeam?: 'enemy' | 'ally' | 'all'; ignoreLOS?: boolean }
+  options?: {
+    targetTeam?: 'enemy' | 'ally' | 'all';
+    ignoreLOS?: boolean;
+    pierceUnits?: boolean;
+    originElevationMm?: number;
+    maxElevationDiffMm?: number;
+  }
 ): { units: UnitState[]; obstacles: ObstacleState[] } {
   const targetTeam = options?.targetTeam ?? 'enemy';
   const ignoreLOS = Boolean(options?.ignoreLOS);
@@ -741,12 +817,19 @@ export function collectZoneSweepRecipients(
         ? footprint.radius
         : footprint.originRadius + footprint.radius;
 
-  const hitUnits: UnitState[] = [];
+  let hitUnits: UnitState[] = [];
   for (const u of units) {
     if (!u.alive) continue;
     if (targetTeam === 'enemy' && u.team === shooterTeam) continue;
     if (targetTeam === 'ally' && u.team !== shooterTeam) continue;
     if (existingHitIds.includes(`u:${u.id}`)) continue;
+    if (
+      options?.originElevationMm !== undefined &&
+      options?.maxElevationDiffMm !== undefined &&
+      Math.abs((u.elevationMm ?? 0) - options.originElevationMm) > options.maxElevationDiffMm
+    ) {
+      continue;
+    }
     const overlaps =
       footprint.kind === 'cone'
         ? footprint.degrees === 150
@@ -760,6 +843,22 @@ export function collectZoneSweepRecipients(
     if (!overlaps) continue;
     if (!ignoreLOS && !hasGroundLOS(origin, u.body, obstacles)) continue;
     hitUnits.push(u);
+  }
+
+  if (footprint.kind === 'capsule' && options?.pierceUnits === false) {
+    if (existingHitIds.some((id) => id.startsWith('u:'))) {
+      hitUnits = [];
+    } else if (hitUnits.length > 1) {
+      const dx = BigInt(footprint.to.x - footprint.from.x);
+      const dz = BigInt(footprint.to.z - footprint.from.z);
+      const indexed = hitUnits.map((u, idx) => ({
+        u,
+        idx,
+        proj: BigInt(u.body.x - footprint.from.x) * dx + BigInt(u.body.z - footprint.from.z) * dz,
+      }));
+      indexed.sort((a, b) => (a.proj < b.proj ? -1 : a.proj > b.proj ? 1 : a.idx - b.idx));
+      hitUnits = [indexed[0].u];
+    }
   }
 
   const hitObstacles: ObstacleState[] = [];
@@ -826,6 +925,8 @@ export interface StaticTraceSpec {
   canDamageObstacles: boolean;
   elevationMm?: number;
   aimElevationMm?: number;
+  platforms?: ReadonlyArray<PlatformConfig>;
+  ramps?: ReadonlyArray<RampConfig>;
 }
 
 export interface StaticTraceResult {
@@ -905,7 +1006,7 @@ export function traceProjectileStatic(
   const aimElev = spec.aimElevationMm ?? startElev;
   const aimY =
     spec.type === 'direct' && aimElev !== startElev
-      ? aimElev + Math.min(tuning.constants.directGroundHeight, 600)
+      ? aimElev + tuning.constants.directGroundHeight
       : undefined;
 
   for (let k = 1; k <= params.flightTicks; k++) {
@@ -930,7 +1031,9 @@ export function traceProjectileStatic(
       arena,
       obstacles,
       units,
-      tuning.constants.directGroundHeight
+      tuning.constants.directGroundHeight,
+      spec.platforms,
+      spec.ramps
     );
     proj.coveredBy = step.coveredBy;
     proj.arcOverWalls = step.arcOverWalls;
@@ -992,20 +1095,26 @@ export function evaluateTerrainOnlyDirectLOS(
   b: Vec2,
   directGroundHeight: number,
   directRadius: number,
-  obstacles: ReadonlyArray<ObstacleState>
+  obstacles: ReadonlyArray<ObstacleState>,
+  aElevMm = 0,
+  bElevMm = 0,
+  platforms?: ReadonlyArray<PlatformConfig>,
+  ramps?: ReadonlyArray<RampConfig>
 ): TrajectoryResult {
-  const a3: Vec3 = { x: a.x, y: directGroundHeight, z: a.z };
-  const b3: Vec3 = { x: b.x, y: directGroundHeight, z: b.z };
+  const hasElevation = aElevMm !== 0 || bElevMm !== 0 || Boolean((platforms && platforms.length > 0) || (ramps && ramps.length > 0));
+  const a3: Vec3 = { x: a.x, y: aElevMm + directGroundHeight, z: a.z };
+  const b3: Vec3 = { x: b.x, y: bElevMm + directGroundHeight, z: b.z };
   for (const obs of obstacles) {
     if (obs.destroyed) continue;
+    const obsBaseY = hasElevation ? getObstacleBaseElevation(obs, platforms, ramps) : 0;
     if (
       segmentIntersectsAABB3D(
         a3,
         b3,
         obs.minX - directRadius,
         obs.maxX + directRadius,
-        -directRadius,
-        obs.height + directRadius,
+        obsBaseY - directRadius,
+        obsBaseY + obs.height + directRadius,
         obs.minZ - directRadius,
         obs.maxZ + directRadius
       )
@@ -1015,7 +1124,16 @@ export function evaluateTerrainOnlyDirectLOS(
   }
   const bottom = directGroundHeight - directRadius;
   for (const obs of obstacles) {
-    if (obs.destroyed || obs.kind !== 'low' || obs.height >= bottom) continue;
+    if (obs.destroyed || obs.kind !== 'low') continue;
+    if (!hasElevation) {
+      if (obs.height >= bottom) continue;
+    } else {
+      const obsBaseY = getObstacleBaseElevation(obs, platforms, ramps);
+      const obsTop = obsBaseY + obs.height;
+      if (obs.height >= bottom) continue;
+      if (obsTop >= Math.max(a3.y, b3.y) - directRadius) continue;
+      if (obsTop + 600 < Math.min(a3.y, b3.y) - directRadius) continue;
+    }
     if (segmentIntersectsRectXZ(a, b, obs.minX, obs.maxX, obs.minZ, obs.maxZ)) {
       return 'covered';
     }

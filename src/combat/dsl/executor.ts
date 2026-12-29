@@ -198,8 +198,21 @@ export function evaluatePredicate(
       const a = unit(ast.aId);
       const b = unit(ast.bId);
       if (!a || !b) return false;
-      // §9.3 Terrain-only direct center trace at y=directGroundHeight with r=125
-      const traj = evaluateTerrainOnlyDirectLOS(a.body, b.body, directGroundHeight, 125, obs.obstacles);
+      // §9.3 Terrain-only direct center trace at y=directGroundHeight with r=125 (3D elevated on v6)
+      const traj =
+        obs.schemaVersion === 6
+          ? evaluateTerrainOnlyDirectLOS(
+              a.body,
+              b.body,
+              directGroundHeight,
+              125,
+              obs.obstacles,
+              a.elevationMm ?? 0,
+              b.elevationMm ?? 0,
+              obs.platforms,
+              obs.ramps
+            )
+          : evaluateTerrainOnlyDirectLOS(a.body, b.body, directGroundHeight, 125, obs.obstacles);
       return ast.op === '=' ? traj === ast.value : traj !== ast.value;
     }
     case 'event': {
@@ -248,6 +261,10 @@ export class DslController {
       tuning: this.engine.tuning,
       scenario: this.engine.scenario,
       selectedActorId: this.selectedActorId,
+      getUnitPosition: (id: string) => {
+        const u = this.engine.getState().units.find((x) => x.id === id);
+        return u && u.alive ? { x: u.body.x, z: u.body.z } : null;
+      },
     };
   }
 
@@ -606,7 +623,7 @@ export class DslController {
         case 'objectives': {
           const obs = this.engine.observe();
           results.push(obs.objectiveState ?? { kind: 'eliminateAll', result: obs.result });
-          outputs.push(formatObjectives(obs));
+          outputs.push(formatObjectives(obs, this.engine.scenario.objective));
           break;
         }
         case 'terrain': {
@@ -646,12 +663,15 @@ export class DslController {
         }
         case 'loadout': {
           const obs = this.engine.observe();
-          results.push(
-            stmt.unitId
-              ? obs.units.find((u) => u.id === stmt.unitId) ?? null
-              : obs.units
-          );
-          outputs.push(formatLoadout(obs, this.engine.tuning, stmt.unitId));
+          const matchedUnit = stmt.unitId
+            ? obs.units.find((u) => u.id === stmt.unitId) ??
+              (this.engine.scenario.waves ?? [])
+                .flatMap((w) => w.spawns)
+                .find((s) => s.id === stmt.unitId) ??
+              null
+            : obs.units;
+          results.push(matchedUnit);
+          outputs.push(formatLoadout(obs, this.engine.tuning, stmt.unitId, this.engine.scenario));
           break;
         }
         case 'forecasts': {

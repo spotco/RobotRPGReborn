@@ -24,7 +24,8 @@ Every CLI subcommand returns deterministic exit codes suitable for scripts and C
 | `5` | Replay verification mismatch |
 | `6` | Session / file I/O error |
 
-### Common Global Flags
+### Common Global Flags & Help
+- `help` / `--help` / `-h`: Print full CLI usage, subcommands, and flags, then exit `0`.
 - `--level <id|path>`: Load a level package by catalog ID (in `content/levels/index.json`), package directory, or `manifest.json` path.
 - `--variant <variantId>`: Apply a named variant from `manifest.json` (use `default` or omit for base).
 - `--state <path>`: Session file path (default `.combat/session-v5.json`).
@@ -70,7 +71,7 @@ node dist/combat-cli.mjs observe compact --state .combat/playtest.json
 node dist/combat-cli.mjs observe full --state .combat/playtest.json
 node dist/combat-cli.mjs observe json --state .combat/playtest.json
 ```
-- `compact`: Header (tick, sim time, result, projectiles/zones), active objective summary & wave count, and ally/enemy status tables (showing HP + `+shield`, EN, BRK, position + `@elev`, target, current action).
+- `compact`: Header (tick, sim time, result, projectiles/zones), active objective summary & wave count, and dynamically-sized ally/enemy status tables with dedicated `HP`, `SHD` (v6/shielded), `EN`, `BR`, `POSITION`, `ELEV` (v6/elevated), `TARGET`, and `ACTION` columns.
 - `full`: Adds detailed unit queues, skill cooldowns, active statuses, facing classes, threat tables, live projectiles/zones, targeting edges, obstacles, recent events, complete metrics, and ASCII map.
 
 ### 3.3 Issue Commands, Inspect Subsystems & Preview Outcomes (`exec`)
@@ -126,9 +127,10 @@ node dist/combat-cli.mjs run followup.dsl --resume --state .combat/strat_a.json
 
 ### 4.1 Unit Aliases & Syntax Conventions
 - **Comments:** `#` to end of line.
-- **Coordinates:** Decimal meters with up to 3 fractional digits (`12.5 4.25` = `12500 mm, 4250 mm`) OR `@<anchorId>`.
+- **Coordinates & Point Aiming:** Decimal meters with up to 3 fractional digits (`12.5 4.25` = `12500 mm, 4250 mm`), `@<anchorId>`, OR (for `point`/`direction` skills in `cast`/`preview`) a **living unit alias** (e.g. `sniper cast E sapper` resolves to `sapper`'s current `(x, z)` coordinates).
 - **Unit Aliases:** Exact spawn ID (`ally_ren`, `enemy_sentinel_1`), ally slot number (`1`..`N`), stripped prefix (`ren`, `sentinel_1`), unique `displayName`, or unique `unit`/`role` name.
 - **Explicit vs Selected Actor:** Prefix any action verb with a unit alias (`kurumi cast E sentinel`), or call `select <ally>` to set the default actor.
+- **Important — `move` Cancels Active `cast`/`channel`:** Issuing an immediate `move` order cancels any in-progress foreground `cast`/`channel` on that actor! Use `queue <actor> move ...` if you want the unit to finish its current skill first before moving.
 
 ### 4.2 All DSL Statements
 
@@ -149,15 +151,15 @@ node dist/combat-cli.mjs run followup.dsl --resume --state .combat/strat_a.json
 | | `[actor] tactic <tacticId>` | Change an ally's active tactic profile |
 | **Time & Preview** | `advance <time> [until <predicate>]` | Advance up to `<time>`, stopping on terminal, `until`, or autopause |
 | | `advance until <predicate> max <time>` | Equivalent `until`-first syntax |
-| | `preview <action statement>` | Pure dry-run: returns trajectory, affected units, predicted damage/break/heal, interrupt verdict, delivery forecasts, and static path `arrivalTicks` estimate |
+| | `preview <action statement>` | Pure dry-run: returns trajectory, affected units, predicted damage/break/heal (plus v6 `predictedShield`, `predictedStatuses`, `predictedPull`, `predictedHazard`, `predictedObstacleDamage`), interrupt verdict, delivery forecasts, and static path `arrivalTicks` (or `pathReachable: false` + `pathReason` when unreachable) |
 | **Inspection** | `observe [compact\|full\|json]` | Print battlefield observation |
-| | `objectives` | Print objective kind, progress %, zone capture/breach ticks, remaining targets/obstacles, waves |
-| | `terrain` | Print obstacles, platforms, ramps, terrain zones (phase/owner/progress), and active dynamic hazards |
-| | `waves` | Print every wave's status (`PENDING`/`TELEGRAPHING`/`SPAWNED`), trigger/spawn tick, and spawn points |
-| | `intent` | Print every living enemy's AI profile, current target (or TAUNTED), active cast/channel, and ready skills |
-| | `loadout [unit]` | Print stats, auto-attack, and Q/E skill summaries for one or all units |
+| | `objectives` | Print objective kind, progress %, zone capture/breach ticks, remaining targets/obstacles, waves, and full recursive compound objective tree |
+| | `terrain` | Print obstacles, platforms, ramps, terrain zones (with hazard cycle timings `delay`/`warn`/`active`/`rest`/`pulse`, `rem`, `kb`, `trigger`), and active dynamic hazards |
+| | `waves` | Print every wave's status (`PENDING`/`TELEGRAPHING`/`SPAWNED`), trigger rule, `warn` telegraph ticks, expected/actual spawn tick, and spawn points |
+| | `intent` | Print every living enemy's effective AI profile (including per-spawn `zone`/`vip`), current target (or TAUNTED), active cast/channel, and ready skills |
+| | `loadout [unit]` | Print stats, auto-attack, and Q/E skill details (`init`, `dmg`, `brk`, `heal`, `shd`, `rad`, `pull`, `width`, `dur`, `status`, `pierce`) — works for both active and unspawned wave units |
 | | `forecasts` | Print all in-flight projectile/zone `DeliveryForecast` entries |
-| | `map [resolutionM]` | Render ASCII battlefield map (default `0.5` m/cell; max `200×100` grid) |
+| | `map [resolutionM]` | Render ASCII battlefield map (default `0.5` m/cell; max `200×100` grid; v6 maps include a meter ruler header and collision-free enemy glyphs) |
 | | `targets` / `anchors` / `events [N]` | Print targeting edges, named `@anchors`, or recent combat events |
 | **Verification** | `assert <predicate>` | Fail immediately with exit code `4` if predicate is false |
 | | `autopause add <predicate>` | Register a persistent autopause trigger (`#id`) |
@@ -184,7 +186,7 @@ Comparison operators `<op>`: `=`, `!=`, `<`, `<=`, `>`, `>=`. Equality operators
 | `distance <a> <b> <op> <meters>` | Surface gap between `a` and `b` |
 | `at <unit> <x z \| @anchor> <toleranceM>` | Unit center within `<toleranceM>` of point |
 | `rear <attacker> <defender>` / `flank <attacker> <defender>` | Positional arc check |
-| `los <a> <b> <eq> <clear\|covered\|blocked>` | Terrain-only direct line of sight |
+| `los <a> <b> <eq> <clear\|covered\|blocked>` | Terrain-only direct line of sight (3D elevated against elevated obstacle AABBs on v6) |
 | `event <eventType> [unit]` | Event occurred in the last step (e.g., `skill_interrupt`, `wall_slam`, `wave_spawn`, `hazard_hit`, `shield_absorbed`, `pull`, `cleanse`, `objective_progress`) |
 | **`objective <op> <0..100>`** *(v6)* | Current `objectiveState.progressPct` |
 | **`wave <waveId>`** *(v6)* | True once `<waveId>` has status `spawned` |
@@ -230,16 +232,18 @@ node dist/combat-cli.mjs compare \
   --variants default,hard
 ```
 
-You can also branch-compare multiple scripts/policies directly from a saved mid-battle checkpoint:
+You can also branch-compare multiple scripts/policies (`idle`, `rush`, `spam`, `team-auto`) directly from a saved mid-battle checkpoint:
 ```bash
 node dist/combat-cli.mjs compare \
   --from-state .combat/mid.json \
-  --policy team-auto \
+  --policy idle,rush,spam,team-auto \
   --script hold:hold_plan.dsl \
   --script push:push_plan.dsl
 ```
 
-`compare` prints a side-by-side table with: `LABEL`, `VARIANT`, `RESULT`, `TICK`, `OBJ%`, `SURV`, `ALLY_HP`, `EN_HP`, `DMG(A/S)`, `HEAL`, `BRK/INT`, `OBS/HAZ`, `CMD`, and `HASH` (12-char SHA-256 of final `CombatState`).
+> **Auto-Continuation Note:** Both `compare` and `baseline script` automatically advance any still-`running` script to terminal (`victory`, `defeat`, or `timeout`) after its last DSL statement so every row reflects a full battle outcome. Invalid `--policy` values are strictly rejected with exit code `1`.
+
+`compare` prints a dynamically-aligned (non-truncated) side-by-side table with: `LABEL`, `VARIANT`, `RESULT`, `TICK`, `OBJ%`, `SURV`, `ALLY_HP`, `EN_HP`, `DMG(A/S)`, `HEAL`, `BRK/INT`, `OBS/HAZ`, `CMD`, and `HASH` (12-char SHA-256 of final `CombatState`).
 
 For single-policy runs with full replay verification and optional replay export:
 ```bash

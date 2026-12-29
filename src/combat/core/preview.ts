@@ -6,13 +6,14 @@ import {
   isUnitInRange,
   pointCloserThanSegment,
 } from './geometry';
-import { asciiCompare, ceilDiv, ceilSqrt, normalize, roundDiv } from './math';
-import { computeDashStep, getSolidBodiesForActor } from './navigation';
+import { asciiCompare, ceilDiv, ceilSqrt, distSqBig, normalize, roundDiv } from './math';
+import { computeDashStep, getSolidBodiesForActor, stepTowardPoint } from './navigation';
 import {
   collectBurstRecipients,
   collectZoneSweepRecipients,
   computeArcFlightParams,
   computeDirectFlightParams,
+  resolveLineBeamCorridor,
   sampleProjectilePosition,
   solveProjectileChord,
   sortZoneHitIds,
@@ -26,7 +27,13 @@ import {
   isStatusActiveAt,
   isUnitBrokenAt,
 } from './targeting';
-import { getHighGroundBonus } from './terrain';
+import {
+  DEFAULT_MAX_STEP_HEIGHT_MM,
+  getGroundElevationAt,
+  getHighGroundBonus,
+  getMaxMeleeElevationDiffMm,
+  TerrainGeometryContext,
+} from './terrain';
 import { computeActionTimeline } from './timeline';
 import {
   ActionState,
@@ -38,13 +45,17 @@ import {
   Footprint,
   Heading,
   ObstacleState,
+  PlatformConfig,
   PositionClass,
   PreviewImpact,
   PreviewImpactWindow,
   PreviewInterrupt,
+  PreviewResult,
   PreviewTerrainObstacle,
   ProjectileState,
+  RampConfig,
   SkillConfig,
+  StatusId,
   StatusState,
   TuningConfig,
   UnitState,
@@ -204,6 +215,11 @@ export interface CommitmentSimulationOutput {
   predictedDamage: Record<string, number>;
   predictedBreak: Record<string, number>;
   predictedHealing: Record<string, number>;
+  predictedShield: Record<string, number>;
+  predictedStatuses: Record<string, Array<{ id: StatusId; untilTick: number; magnitudeBps: number }>>;
+  predictedPull: Record<string, { from: Vec2; to: Vec2; distanceMm: number }>;
+  predictedHazard: PreviewResult['predictedHazard'] | null;
+  predictedObstacleDamage: Record<string, number>;
   positionClasses: Record<string, PositionClass>;
   affectedIds: string[];
   impacts: PreviewImpact[];
@@ -258,6 +274,13 @@ function getPayloadInfo(
   isSupportOnly?: boolean;
   skillKind?: SkillConfig['kind'];
   pierceCover?: boolean;
+  pierceUnits?: boolean;
+  shieldAmount?: number;
+  statusId?: StatusId;
+  statusDurationTicks?: number;
+  statusMagnitudeBps?: number;
+  pullMm?: number;
+  skill?: SkillConfig;
 } {
   const uCfg = tuning.units[actorUnitKey];
   if (source === 'autoHeal' && uCfg.autoHeal) {
@@ -302,11 +325,13 @@ function getPayloadInfo(
   const sCfg = tuning.skills[skillId!];
   const d = sCfg.delivery;
   const obsDmg =
-    d.type === 'arc'
-      ? (sCfg.obstacleDamage ?? 0)
-      : d.type === 'direct' || d.type === 'swing' || d.type === 'lunge' || d.type === 'wave'
-        ? d.obstacleDamage
-        : 0;
+    sCfg.kind === 'line'
+      ? (sCfg.obstacleDamage ?? (d.type === 'wave' || d.type === 'direct' ? d.obstacleDamage : 0))
+      : d.type === 'arc'
+        ? (sCfg.obstacleDamage ?? 0)
+        : d.type === 'direct' || d.type === 'swing' || d.type === 'lunge' || d.type === 'wave'
+          ? d.obstacleDamage
+          : 0;
   const chargeDmg = sCfg.kind === 'interrupt' ? (sCfg.chargeBonusDamage ?? 0) * actorAegisCharges : 0;
   const chargeBrk = sCfg.kind === 'interrupt' ? (sCfg.chargeBonusBreak ?? 0) * actorAegisCharges : 0;
     const isSupportTeam =
@@ -334,6 +359,13 @@ function getPayloadInfo(
       isSupportOnly: isSupportTeam && (sCfg.damage ?? 0) === 0,
       skillKind: sCfg.kind,
       pierceCover: Boolean(sCfg.pierceCover),
+      pierceUnits: sCfg.pierceUnits !== false,
+      shieldAmount: sCfg.shieldAmount,
+      statusId: sCfg.statusId,
+      statusDurationTicks: sCfg.statusDurationTicks ?? sCfg.durationTicks,
+      statusMagnitudeBps: sCfg.statusMagnitudeBps ?? sCfg.magnitudeBps,
+      pullMm: sCfg.pullMm,
+      skill: sCfg,
     };
 }
 
@@ -345,7 +377,8 @@ export function simulateCommitmentForecast(
   tuning: Readonly<TuningConfig>,
   arena: ArenaDims,
   scenarioObstacleOrder: ReadonlyArray<string>,
-  subject: ProposedCommitment | LiveCommitment
+  subject: ProposedCommitment | LiveCommitment,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): CommitmentSimulationOutput {
   const T = baseState.tick;
   const units = baseState.units.map(cloneUnitForForecast);
@@ -497,12 +530,74 @@ export function simulateCommitmentForecast(
   const totalDmg = new Map<string, number>();
   const totalBrk = new Map<string, number>();
   const totalHeal = new Map<string, number>();
+  const totalShield = new Map<string, number>();
+  const predictedStatusesMap = new Map<string, Array<{ id: StatusId; untilTick: number; magnitudeBps: number }>>();
+  const predictedPullMap = new Map<string, { from: Vec2; to: Vec2; distanceMm: number }>();
+  let predictedHazard: PreviewResult['predictedHazard'] | null = null;
+  const totalObsDmg = new Map<string, number>();
   const allAffectedSet = new Set<string>();
   const allPosClasses = new Map<string, PositionClass>();
   const effectTicksMap = new Map<string, number[]>();
   const breakTickMap = new Map<string, number | null>();
   const lethalTickMap = new Map<string, number | null>();
   const interruptsMap = new Map<string, PreviewInterrupt>();
+
+  const terrainCtx: TerrainGeometryContext | undefined =
+    tuning.schemaVersion === 6 && terrain && ((terrain.platforms?.length ?? 0) > 0 || (terrain.ramps?.length ?? 0) > 0)
+      ? {
+          platforms: terrain.platforms ?? [],
+          ramps: terrain.ramps ?? [],
+          terrainZones: [],
+          maxStepHeightMm: tuning.constants.maxStepHeightMm ?? DEFAULT_MAX_STEP_HEIGHT_MM,
+        }
+      : undefined;
+
+  const recordStatusPrediction = (uid: string, id: StatusId, untilTick: number, magnitudeBps: number): void => {
+    if (tuning.schemaVersion !== 6) return;
+    let arr = predictedStatusesMap.get(uid);
+    if (!arr) {
+      arr = [];
+      predictedStatusesMap.set(uid, arr);
+    }
+    const ex = arr.find((s) => s.id === id);
+    if (ex) {
+      ex.untilTick = Math.max(ex.untilTick, untilTick);
+      ex.magnitudeBps = magnitudeBps;
+    } else {
+      arr.push({ id, untilTick, magnitudeBps });
+    }
+  };
+
+  const simulatePullPrediction = (caster: UnitState, victim: UnitState, impactCenter: Vec2, rawPullMm: number): void => {
+    if (tuning.schemaVersion !== 6 || !victim.alive || rawPullMm <= 0) return;
+    const onBodyThresh = BigInt(victim.body.radius + 150);
+    const pullCenter =
+      distSqBig(victim.body, impactCenter) <= onBodyThresh * onBodyThresh
+        ? { x: caster.body.x, z: caster.body.z }
+        : impactCenter;
+    const dx = pullCenter.x - victim.body.x;
+    const dz = pullCenter.z - victim.body.z;
+    if (dx === 0 && dz === 0) return;
+    const effPull = Math.max(0, Math.floor((rawPullMm * tuning.constants.baseWeight) / victim.weight));
+    if (effPull <= 0) return;
+    const dir = normalize({ x: dx, z: dz }, { x: 10000, z: 0 });
+    const distToCenter = ceilSqrt(distSqBig(victim.body, pullCenter));
+    const maxPull = Math.min(effPull, Math.max(0, distToCenter - victim.body.radius));
+    if (maxPull <= 0) return;
+    const startPos: Vec2 = { x: victim.body.x, z: victim.body.z };
+    const dest: Vec2 = {
+      x: startPos.x + roundDiv(dir.x * maxPull, 10000),
+      z: startPos.z + roundDiv(dir.z * maxPull, 10000),
+    };
+    const solid = getSolidBodiesForActor(victim, units);
+    const stopP = stepTowardPoint(startPos, dest, maxPull, victim.body.radius, arena, obstacles, solid, terrainCtx);
+    const moved = ceilSqrt(distSqBig(startPos, stopP));
+    if (moved > 0) {
+      victim.body.x = stopP.x;
+      victim.body.z = stopP.z;
+      predictedPullMap.set(victim.id, { from: startPos, to: stopP, distanceMm: moved });
+    }
+  };
 
   let firstReleaseCaptured = false;
   let firstReleaseTrajectory: 'clear' | 'covered' | 'blocked' | 'none' = 'none';
@@ -616,7 +711,9 @@ export function simulateCommitmentForecast(
 
   const applySimObstacleDamage = (obs: ObstacleState, dmg: number, tick: number): void => {
     if (dmg <= 0 || obs.destroyed || obs.maxHp <= 0) return;
+    const applied = Math.min(obs.hp, dmg);
     obs.hp = Math.max(0, obs.hp - dmg);
+    totalObsDmg.set(obs.id, (totalObsDmg.get(obs.id) ?? 0) + applied);
     if (obs.hp <= 0) {
       obs.destroyed = true;
       obs.hp = 0;
@@ -1015,6 +1112,70 @@ export function simulateCommitmentForecast(
               firstReleaseCaptured = true;
               firstReleaseTrajectory = 'clear';
             }
+          } else if (fgSkill.kind === 'line' && (del.type === 'wave' || del.type === 'direct')) {
+            const h =
+              fg.lockedHeading ??
+              (fg.targetPos && (fg.targetPos.x !== actor.body.x || fg.targetPos.z !== actor.body.z)
+                ? normalize({ x: fg.targetPos.x - actor.body.x, z: fg.targetPos.z - actor.body.z }, actor.heading)
+                : actor.heading);
+            const halfW = Math.max(50, Math.floor((fgSkill.lineWidthMm ?? 600) / 2));
+            const beam = resolveLineBeamCorridor(
+              actor.body,
+              h,
+              fgSkill.range,
+              halfW,
+              Boolean(fgSkill.pierceCover),
+              obstacles
+            );
+            const fp: Extract<Footprint, { kind: 'capsule' }> = {
+              kind: 'capsule',
+              from: { x: actor.body.x, z: actor.body.z },
+              to: beam.to,
+              radius: halfW,
+            };
+            const travelTicks =
+              del.type === 'wave'
+                ? del.travelTicks
+                : Math.max(
+                    1,
+                    Math.min(4, ceilDiv(ceilSqrt(distSqBig(actor.body, beam.to)), Math.max(1, del.speedMmPerTick)))
+                  );
+            const activeTicks = del.type === 'wave' ? del.activeTicks : 1;
+            const zone: ActiveZoneState = {
+              id: nextSyntheticZoneId++,
+              actorId: actor.id,
+              team: actor.team,
+              source: 'skill',
+              skillId: fg.skillId,
+              actionId: outputActionId,
+              pulseIndex: pulseIdx,
+              targetId: fg.targetId,
+              launchTick: b,
+              footprint: fp,
+              activeTick: b + travelTicks,
+              endTick: b + travelTicks + activeTicks,
+              remainingTicks: travelTicks + activeTicks,
+              hitIds: [],
+            };
+            simZones.push({
+              zone,
+              isLive: false,
+              deliveryType: 'wave',
+              path3: [{ x: actor.body.x, y: 0, z: actor.body.z }],
+              firstCheckTick: zone.activeTick,
+              affectedSet: new Set<string>(),
+              obstacleSet: new Set<string>(),
+              positionClasses: new Map<string, PositionClass>(),
+              damage: new Map<string, number>(),
+              brk: new Map<string, number>(),
+              healing: new Map<string, number>(),
+              vulnerableUntil: new Map<string, number>(),
+            });
+            if (!firstReleaseCaptured) {
+              firstReleaseCaptured = true;
+              firstReleaseTrajectory = fgSkill.pierceCover ? 'clear' : beam.blockedBy ? 'blocked' : 'clear';
+              firstReleaseBlockedBy = fgSkill.pierceCover ? null : beam.blockedBy;
+            }
           } else if (del.type === 'wave') {
             let fp: Extract<Footprint, { kind: 'cone' | 'circle' | 'capsule' }>;
             if (fgSkill.kind === 'cone') {
@@ -1025,18 +1186,6 @@ export function simulateCommitmentForecast(
                 range: fgSkill.effectRange!,
                 originRadius: actor.body.radius,
                 degrees: fgSkill.coneDegrees ?? 90,
-              };
-            } else if (fgSkill.kind === 'line') {
-              const h = fg.lockedHeading ?? actor.heading;
-              const endPt: Vec2 = {
-                x: actor.body.x + roundDiv(h.x * fgSkill.range, 10000),
-                z: actor.body.z + roundDiv(h.z * fgSkill.range, 10000),
-              };
-              fp = {
-                kind: 'capsule',
-                from: { x: actor.body.x, z: actor.body.z },
-                to: endPt,
-                radius: Math.max(50, Math.floor((fgSkill.lineWidthMm ?? 600) / 2)),
               };
             } else if (fgSkill.target === 'point' && fg.targetPos) {
               fp = {
@@ -1106,10 +1255,14 @@ export function simulateCommitmentForecast(
                 actor.elevationMm ?? 0
               );
               const actorElev = actor.elevationMm ?? 0;
-              const tgtElev = tgt ? (tgt.elevationMm ?? 0) : actorElev;
+              const tgtElev = tgt
+                ? (tgt.elevationMm ?? 0)
+                : tuning.schemaVersion === 6
+                  ? getGroundElevationAt(aimPt, terrain?.platforms ?? [], terrain?.ramps ?? [])
+                  : actorElev;
               const aimY =
                 tuning.schemaVersion === 6 && tgtElev !== actorElev
-                  ? tgtElev + Math.min(tuning.constants.directGroundHeight, 600)
+                  ? tgtElev + tuning.constants.directGroundHeight
                   : undefined;
               const proj: ProjectileState = {
                 id: nextSyntheticProjId++,
@@ -1159,28 +1312,50 @@ export function simulateCommitmentForecast(
             const rowBrk = new Map<string, number>();
             const rowHeal = new Map<string, number>();
             const rowVuln = new Map<string, number>();
-            for (const v of units) {
-              if (!v.alive) continue;
-              const teamOk = isAllyTarget ? v.team === actor.team : v.team !== actor.team;
-              if (!teamOk) continue;
-              const hit =
-                rad > 0
-                  ? (BigInt(v.body.x - center.x) ** 2n + BigInt(v.body.z - center.z) ** 2n) <= BigInt(rad + v.body.radius) ** 2n
-                  : fg.targetId
-                    ? v.id === fg.targetId
-                    : v.id === actor.id;
-              if (!hit) continue;
-              rowAffected.push(v.id);
-              allAffectedSet.add(v.id);
-              recordEffectTick(v.id, b);
-              if (fgSkill.heal && fgSkill.heal > 0) {
-                const h = Math.min(v.resources.maxHp - v.resources.hp, fgSkill.heal);
-                v.resources.hp += h;
-                totalHeal.set(v.id, (totalHeal.get(v.id) ?? 0) + h);
-                rowHeal.set(v.id, (rowHeal.get(v.id) ?? 0) + h);
-              }
-              if (fgSkill.damage && fgSkill.damage > 0 && !isAllyTarget) {
-                applySimDamage(actor.id, v, fgSkill.damage, fgSkill.break ?? 0, false, null, b, rowDmg, rowBrk);
+            if (fgSkill.kind === 'placeHazard' && tuning.schemaVersion === 6) {
+              const activeT = b + (fgSkill.telegraphTicks ?? 0);
+              predictedHazard = {
+                center: { ...center },
+                radius: fgSkill.radius ?? 1500,
+                activeTick: activeT,
+                expireTick: activeT + (fgSkill.durationTicks ?? 60),
+                damage: fgSkill.damage ?? 0,
+                break: fgSkill.break ?? 0,
+                affectsTeams: fgSkill.affectsTeams ?? 'enemy',
+              };
+            } else {
+              for (const v of units) {
+                if (!v.alive) continue;
+                const teamOk = isAllyTarget ? v.team === actor.team : v.team !== actor.team;
+                if (!teamOk) continue;
+                const hit =
+                  rad > 0
+                    ? (BigInt(v.body.x - center.x) ** 2n + BigInt(v.body.z - center.z) ** 2n) <= BigInt(rad + v.body.radius) ** 2n
+                    : fg.targetId
+                      ? v.id === fg.targetId
+                      : v.id === actor.id;
+                if (!hit) continue;
+                rowAffected.push(v.id);
+                allAffectedSet.add(v.id);
+                recordEffectTick(v.id, b);
+                if (fgSkill.heal && fgSkill.heal > 0) {
+                  const h = Math.min(v.resources.maxHp - v.resources.hp, fgSkill.heal);
+                  v.resources.hp += h;
+                  totalHeal.set(v.id, (totalHeal.get(v.id) ?? 0) + h);
+                  rowHeal.set(v.id, (rowHeal.get(v.id) ?? 0) + h);
+                }
+                if (fgSkill.shieldAmount && fgSkill.shieldAmount > 0 && tuning.schemaVersion === 6) {
+                  totalShield.set(v.id, Math.max(totalShield.get(v.id) ?? 0, fgSkill.shieldAmount));
+                }
+                if ((fgSkill.kind === 'buff' || fgSkill.kind === 'debuff') && fgSkill.statusId && fgSkill.durationTicks) {
+                  recordStatusPrediction(v.id, fgSkill.statusId, b + fgSkill.durationTicks, fgSkill.magnitudeBps ?? 10000);
+                }
+                if (fgSkill.damage && fgSkill.damage > 0 && !isAllyTarget) {
+                  applySimDamage(actor.id, v, fgSkill.damage, fgSkill.break ?? 0, false, null, b, rowDmg, rowBrk);
+                }
+                if (fgSkill.kind === 'pull' && fgSkill.pullMm && v.alive) {
+                  simulatePullPrediction(actor, v, fgSkill.target === 'self' ? actor.body : center, fgSkill.pullMm);
+                }
               }
             }
             if (!firstReleaseCaptured) {
@@ -1282,7 +1457,9 @@ export function simulateCommitmentForecast(
         arena,
         obstacles,
         units,
-        tuning.constants.directGroundHeight
+        tuning.constants.directGroundHeight,
+        terrain?.platforms,
+        terrain?.ramps
       );
       sp.proj.prevPos = { ...sp.proj.pos };
       sp.proj.pos = { ...step.nextPos };
@@ -1322,13 +1499,24 @@ export function simulateCommitmentForecast(
 
       if (!firstReleaseCaptured) {
         firstReleaseCaptured = true;
+        const hitObs =
+          step.contact === 'obstacle' && step.contactId
+            ? obstacles.find((o) => o.id === step.contactId)
+            : undefined;
+        const isBenignArcLowCoverLanding =
+          tuning.schemaVersion === 6 &&
+          sp.proj.type === 'arc' &&
+          hitObs?.kind === 'low' &&
+          (recipients.units.length > 0 ||
+            distSqBig(impactXZ, sp.proj.aim) <= BigInt(Math.max(1000, sp.proj.splashRadius)) ** 2n);
         firstReleaseTrajectory =
-          step.contact === 'obstacle'
+          step.contact === 'obstacle' && !isBenignArcLowCoverLanding
             ? 'blocked'
             : step.coveredBy.length > 0
               ? 'covered'
               : 'clear';
-        firstReleaseBlockedBy = step.contact === 'obstacle' ? step.contactId : null;
+        firstReleaseBlockedBy =
+          step.contact === 'obstacle' && !isBenignArcLowCoverLanding ? step.contactId : null;
         firstReleaseCoveredBy = [...step.coveredBy];
         firstReleaseArcOverWalls = [...step.arcOverWalls];
       }
@@ -1341,6 +1529,18 @@ export function simulateCommitmentForecast(
       const rowObsIds: string[] = [];
 
       if (pInfo) {
+        if (pInfo.skillKind === 'placeHazard' && pInfo.skill && tuning.schemaVersion === 6) {
+          const activeT = b + (pInfo.skill.telegraphTicks ?? 0);
+          predictedHazard = {
+            center: { ...impactXZ },
+            radius: pInfo.skill.radius ?? 1500,
+            activeTick: activeT,
+            expireTick: activeT + (pInfo.skill.durationTicks ?? 60),
+            damage: pInfo.skill.damage ?? 0,
+            break: pInfo.skill.break ?? 0,
+            affectsTeams: pInfo.skill.affectsTeams ?? 'enemy',
+          };
+        }
         const isCovered = sp.proj.type === 'direct' && sp.proj.coveredBy.length > 0;
         for (const v of recipients.units) {
           if (!v.alive) continue;
@@ -1352,6 +1552,9 @@ export function simulateCommitmentForecast(
             recordEffectTick(v.id, b);
             totalHeal.set(v.id, (totalHeal.get(v.id) ?? 0) + h);
             rowHeal.set(v.id, (rowHeal.get(v.id) ?? 0) + h);
+            if ((pInfo.shieldAmount ?? 0) > 0 && tuning.schemaVersion === 6) {
+              totalShield.set(v.id, Math.max(totalShield.get(v.id) ?? 0, pInfo.shieldAmount!));
+            }
           } else if (pInfo.isVulnerability) {
             const until = b + pInfo.vulnDuration;
             const existing = v.statuses.find((s) => s.id === 'vulnerable');
@@ -1373,9 +1576,16 @@ export function simulateCommitmentForecast(
             allAffectedSet.add(v.id);
             recordEffectTick(v.id, b);
             rowVuln.set(v.id, finalUntil);
+            recordStatusPrediction(v.id, 'vulnerable', finalUntil, pInfo.vulnBps);
           } else if (pInfo.isSupportOnly || pInfo.skillKind === 'placeHazard') {
             allAffectedSet.add(v.id);
             recordEffectTick(v.id, b);
+            if ((pInfo.shieldAmount ?? 0) > 0 && tuning.schemaVersion === 6) {
+              totalShield.set(v.id, Math.max(totalShield.get(v.id) ?? 0, pInfo.shieldAmount!));
+            }
+            if (pInfo.skillKind === 'buff' && pInfo.statusId && pInfo.statusDurationTicks) {
+              recordStatusPrediction(v.id, pInfo.statusId, b + pInfo.statusDurationTicks, pInfo.statusMagnitudeBps ?? 10000);
+            }
           } else {
             if (pInfo.baseDamage > 0 || pInfo.baseBreak > 0) {
               const originXZ: Vec2 | undefined =
@@ -1410,6 +1620,12 @@ export function simulateCommitmentForecast(
             } else {
               allAffectedSet.add(v.id);
               recordEffectTick(v.id, b);
+            }
+            if (pInfo.skillKind === 'debuff' && pInfo.statusId && pInfo.statusDurationTicks && v.alive) {
+              recordStatusPrediction(v.id, pInfo.statusId, b + pInfo.statusDurationTicks, pInfo.statusMagnitudeBps ?? 10000);
+            }
+            if (pInfo.skillKind === 'pull' && pInfo.pullMm && pActor && v.alive) {
+              simulatePullPrediction(pActor, v, impactXZ, pInfo.pullMm);
             }
           }
         }
@@ -1475,6 +1691,10 @@ export function simulateCommitmentForecast(
       const pInfo = zActor
         ? getPayloadInfo(zActor.unit, sz.zone.source, sz.zone.skillId, tuning, zActor.aegisCharges)
         : null;
+      const enforceMeleeElev =
+        tuning.schemaVersion === 6 &&
+        zActor !== undefined &&
+        pInfo?.skillKind !== 'line';
       const recipients = collectZoneSweepRecipients(
         sz.zone.footprint,
         sz.zone.team,
@@ -1485,9 +1705,21 @@ export function simulateCommitmentForecast(
         pInfo
           ? {
               targetTeam: pInfo.isSupportOnly ? 'ally' : 'enemy',
-              ignoreLOS: Boolean(pInfo.pierceCover),
+              ignoreLOS: pInfo.skillKind === 'line' ? true : Boolean(pInfo.pierceCover),
+              pierceUnits: pInfo.pierceUnits,
+              ...(enforceMeleeElev
+                ? {
+                    originElevationMm: zActor!.elevationMm ?? 0,
+                    maxElevationDiffMm: getMaxMeleeElevationDiffMm(tuning.constants),
+                  }
+                : {}),
             }
-          : undefined
+          : enforceMeleeElev
+            ? {
+                originElevationMm: zActor!.elevationMm ?? 0,
+                maxElevationDiffMm: getMaxMeleeElevationDiffMm(tuning.constants),
+              }
+            : undefined
       );
 
       if (recipients.units.length > 0 || recipients.obstacles.length > 0) {
@@ -1650,6 +1882,11 @@ export function simulateCommitmentForecast(
     predictedDamage: toPlainRecord(totalDmg),
     predictedBreak: toPlainRecord(totalBrk),
     predictedHealing: toPlainRecord(totalHeal),
+    predictedShield: toPlainRecord(totalShield),
+    predictedStatuses: toPlainRecord(predictedStatusesMap),
+    predictedPull: toPlainRecord(predictedPullMap),
+    predictedHazard,
+    predictedObstacleDamage: toPlainRecord(totalObsDmg),
     positionClasses: toPlainRecord(allPosClasses),
     affectedIds,
     impacts,
@@ -1669,7 +1906,8 @@ export function forecastBoardDeliveries(
   state: CombatState,
   tuning: Readonly<TuningConfig>,
   arena: ArenaDims,
-  scenarioObstacleOrder: ReadonlyArray<string>
+  scenarioObstacleOrder: ReadonlyArray<string>,
+  terrain?: { platforms?: ReadonlyArray<PlatformConfig>; ramps?: ReadonlyArray<RampConfig> }
 ): DeliveryForecast[] {
   // Forecast no future rows after terminal (§9.1)
   if (state.result !== 'running') return [];
@@ -1701,13 +1939,20 @@ export function forecastBoardDeliveries(
 
     if (!hasPendingAction && projs.length === 0 && zones.length === 0) continue;
 
-    const out = simulateCommitmentForecast(state, tuning, arena, scenarioObstacleOrder, {
-      kind: 'live',
-      actorId: u.id,
-      action: fg,
-      projectiles: projs,
-      zones,
-    });
+    const out = simulateCommitmentForecast(
+      state,
+      tuning,
+      arena,
+      scenarioObstacleOrder,
+      {
+        kind: 'live',
+        actorId: u.id,
+        action: fg,
+        projectiles: projs,
+        zones,
+      },
+      terrain
+    );
     for (const r of out.deliveries) allRows.push(r);
   }
 
@@ -1734,39 +1979,60 @@ export function forecastBoardDeliveries(
     grp.zones.push(z);
   }
   for (const grp of detachedByAction.values()) {
-    const out = simulateCommitmentForecast(state, tuning, arena, scenarioObstacleOrder, {
-      kind: 'live',
-      actorId: grp.actorId,
-      action: null,
-      projectiles: grp.projs,
-      zones: grp.zones,
-    });
+    const out = simulateCommitmentForecast(
+      state,
+      tuning,
+      arena,
+      scenarioObstacleOrder,
+      {
+        kind: 'live',
+        actorId: grp.actorId,
+        action: null,
+        projectiles: grp.projs,
+        zones: grp.zones,
+      },
+      terrain
+    );
     for (const r of out.deliveries) allRows.push(r);
   }
 
   // 3. Standalone basic projectiles (each projected separately per §9.1)
   for (const p of state.projectiles) {
     if (handledProjIds.has(p.id)) continue;
-    const out = simulateCommitmentForecast(state, tuning, arena, scenarioObstacleOrder, {
-      kind: 'live',
-      actorId: p.actorId,
-      action: null,
-      projectiles: [p],
-      zones: [],
-    });
+    const out = simulateCommitmentForecast(
+      state,
+      tuning,
+      arena,
+      scenarioObstacleOrder,
+      {
+        kind: 'live',
+        actorId: p.actorId,
+        action: null,
+        projectiles: [p],
+        zones: [],
+      },
+      terrain
+    );
     for (const r of out.deliveries) allRows.push(r);
   }
 
   // 4. Standalone basic active zones (each projected separately per §9.1)
   for (const z of state.activeZones) {
     if (handledZoneIds.has(z.id) || z.endTick - 1 <= state.tick) continue;
-    const out = simulateCommitmentForecast(state, tuning, arena, scenarioObstacleOrder, {
-      kind: 'live',
-      actorId: z.actorId,
-      action: null,
-      projectiles: [],
-      zones: [z],
-    });
+    const out = simulateCommitmentForecast(
+      state,
+      tuning,
+      arena,
+      scenarioObstacleOrder,
+      {
+        kind: 'live',
+        actorId: z.actorId,
+        action: null,
+        projectiles: [],
+        zones: [z],
+      },
+      terrain
+    );
     for (const r of out.deliveries) allRows.push(r);
   }
 

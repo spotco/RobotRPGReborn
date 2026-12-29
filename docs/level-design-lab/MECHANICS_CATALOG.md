@@ -48,7 +48,7 @@ Every field name, enum value, integer domain, and asset ID in this catalog match
 ### 2.2 `SpawnConfig` Schema (`scenario.json` -> `allies[]`, `enemies[]`, `waves[].spawns[]`)
 
 Required: `id`, `unit` (key in `tuning.units`), `x`, `z` (inside arena, body clear of obstacles), `facing: { x, z }` (`-10000..10000`, nonzero).  
-Optional: `startHp` (`1..maxHp`), `startEnergy` (`0..maxEnergy`), `startBreak` (`0..maxBreak-1`), `tactic` (override tactic ID), `aiControlled` (boolean — allied NPC controlled by allied AI even when Team Auto is off; not player-commandable).
+Optional: `startHp` (`1..maxHp`), `startEnergy` (`0..maxEnergy`), `startBreak` (`0..maxBreak-1`), `tactic` (override tactic ID), `aiControlled` (boolean — allied NPC controlled by allied AI even when Team Auto is off; not player-commandable), `aiProfile` *(v6 optional)* (`Partial<UnitAiProfile>` — merges onto the unit's base `aiProfile` at spawn time so multi-lane `objective_hunter` or `vip_target` waves can assign distinct `targetZoneId`/`targetUnitId` without duplicating `UnitConfig` in `tuning.json`).
 
 ### 2.3 Key Tuning Constants (`constants` Defaults in `content/shared/assets.json`)
 
@@ -148,8 +148,8 @@ The shared library is pinned at `"assetLibraryVersion": 1`.
 | `lab_cripple_pulse` | Cryo Slow Pulse | `debuff` | `point` / `arc` | 8.5m | 20 / 220t / 40t | 16 / 8 / 12 | `slow` `6000 bps` (`0.6×` spd) 80t + 35 dmg / 15 brk, `r=2.0m` |
 | `lab_mark_target` | Breaker Mark | `debuff` | `enemy` / `direct` (`enemy_only`) | 10.5m | 18 / 200t / 40t | 14 / 6 / 10 | `marked` `14000 bps` (`1.4×` Break taken) 120t + 25 dmg / 18 brk |
 | `lab_vortex_pull` | Gravity Vortex | `pull` | `point` / `arc` | 9.5m | 24 / 240t / 0 | 16 / 8 / 12 | Pulls `2.2m` toward center + 40 dmg / 20 brk, `r=2.6m` |
-| `lab_piercing_rail` | Piercing Rail Beam | `line` | `direction` / `wave` | 11.0m | 28 / 220t / 20t | 24 / 8 / 16 | Width 0.9m, 125 dmg, 32 brk, obsDmg 60, `pierceCover & pierceUnits` |
-| `lab_proximity_mine` | Thermal Minefield | `placeHazard` | `point` / `arc` | 9.0m | 24 / 240t / 30t | 14 / 6 / 10 | `r=1.8m`, 10t telegraph, 100t active, 20t pulse: 35 dmg / 14 brk + `slow` `7000` (30t), KB 100, `enemy` |
+| `lab_piercing_rail` | Piercing Rail Beam | `line` | `direction` / `wave` | 11.0m | 28 / 220t / 0 | 24 / 8 / 16 | Width 0.9m, 125 dmg, 32 brk, obsDmg 60, `pierceCover & pierceUnits` |
+| `lab_proximity_mine` | Thermal Minefield | `placeHazard` | `point` / `arc` | 9.0m | 24 / 240t / 0 | 14 / 6 / 10 | `r=1.8m`, 10t telegraph, 100t active, 20t pulse: 35 dmg / 14 brk + `slow` `7000` (30t), KB 100, `enemy` |
 | `lab_cleanse_surge` | Purify Pulse | `cleanse` | `point` / `instant` | 6.5m | 18 / 180t / 0 | 6 / 4 / 6 | Removes debuffs, `-60` Break, `+55` heal, `r=2.6m` |
 | `lab_repair_field` | Nano Repair Field | `areaHeal` | `point` / `arc` | 8.5m | 26 / 220t / 0 | 12 / 12 / 10 | 2 pulses `[4,12]` × 75 heal + `50` shield (60t), `r=2.6m` |
 
@@ -217,8 +217,8 @@ The shared library is pinned at `"assetLibraryVersion": 1`.
 | 11 | `shield` | **v6** | `shieldAmount` (`1..100000`), `durationTicks` (`1..6000`) | `radius` | `self`, `ally`, `point` | Grants temporary damage-absorbing shield pool (`shieldHp`) to caster, single ally, or all allies within `radius`. |
 | 12 | `buff` | **v6** | `statusId` (`haste\|fortify\|empower`), `magnitudeBps` (`1000..50000`), `durationTicks` | `radius` | `self`, `ally`, `point` | Applies a positive status to caster, ally, or allies in `radius`. |
 | 13 | `debuff` | **v6** | `statusId` (`slow\|weaken\|vulnerable\|marked`), `magnitudeBps` (`1000..50000`), `durationTicks` | `damage`, `break`, `radius`, `obstacleDamage` | `enemy`, `point` | Applies a negative status (with optional damage/Break/AoE radius) to enemy target(s). |
-| 14 | `pull` | **v6** | `pullMm` (`100..10000`) | `damage`, `break`, `radius` | `enemy`, `point`, `self` | Pulls affected enemy(s) toward impact center (or caster if `target: "self"`), weight-scaled by `baseWeight / victim.weight`, stopping at obstacles/cliffs/bodies. |
-| 15 | `line` | **v6** | `lineWidthMm` (`100..6000`), `damage`, `break` | `obstacleDamage`, `pierceCover`, `pierceUnits` | `direction`, `point`, `enemy` | **Requires `delivery.type: "wave"` or `"direct"`.** Fires a capsule beam of width `lineWidthMm` and length `range`; `pierceCover: true` ignores obstacle LOS occlusion. |
+| 14 | `pull` | **v6** | `pullMm` (`100..10000`) | `damage`, `break`, `radius` | `enemy`, `point`, `self` | Pulls affected enemy(s) toward impact center (or toward caster if `target: "self"` OR when aimed directly onto a victim's body within `< 150 mm` so on-body vortex casts reliably pull enemies toward the caster), weight-scaled by `baseWeight / victim.weight`, stopping at obstacles/cliffs/bodies. |
+| 15 | `line` | **v6** | `lineWidthMm` (`100..6000`), `damage`, `break` | `obstacleDamage`, `pierceCover`, `pierceUnits` | `direction`, `point`, `enemy` | **Requires `delivery.type: "wave"` or `"direct"`.** Resolves as an exact capsule beam of width `lineWidthMm` and length `range`. When `pierceCover !== true`, the beam truncates at the first intact obstacle it intersects (applying `obstacleDamage`). When `pierceUnits === false`, hits only the nearest intersected unit along the beam axis; when `pierceUnits !== false`, pierces all units in the corridor. |
 | 16 | `placeHazard` | **v6** | `radius` (`200..10000`), `durationTicks` (`10..6000`), `pulseIntervalTicks` (`1..600`), `damage`, `break` | `telegraphTicks`, `statusId` (`slow\|weaken\|vulnerable\|marked`), `statusDurationTicks`, `statusMagnitudeBps`, `affectsTeams` (`enemy\|ally\|all`) | `point`, `self` | Spawns a persistent `DynamicHazardState` at target point (after `instant` or `arc` arrival). Arms after `telegraphTicks`, pulses every `pulseIntervalTicks` for `durationTicks`, applying damage, Break, optional debuff, and `knockbackMm`. |
 | 17 | `cleanse` | **v6** | *(none)* | `breakCleanse`, `heal`, `radius` | `self`, `ally`, `point` | Strips all active `vulnerable`, `slow`, `weaken`, and `marked` debuffs (does not clear `broken`); optionally lowers current Break gauge (if not Broken) and heals. |
 | 18 | `areaHeal` | **v6** | `radius` (`100..10000`), `heal` (`1..100000`) | `shieldAmount`, `durationTicks` | `point`, `self` | Heals all living allies within `radius` (and optionally grants a temporary shield if both `shieldAmount > 0` and `durationTicks > 0`). |
@@ -262,7 +262,12 @@ Fields: `id`, `kind` (`"low" | "high"`), `minX`, `maxX`, `minZ`, `maxZ`, `height
 - **Ramp:** `{ id, minX, maxX, minZ, maxZ, fromElevationMm (0..6000), toElevationMm (0..6000, != from), axis ("x"|"z"), ascendingDir (1|-1), label? }` (non-overlapping with other ramps).
 - **Elevation Sampling:** Ramps take priority over platforms and linearly interpolate elevation along `axis` (`ascendingDir: 1` rises from `min` to `max`; `-1` rises from `max` to `min`). Ground outside platforms/ramps is `0 mm`.
 - **Cliff Blocking:** Movement, dashes, lunges, and knockback/pulls reject any step where `|elev(b) - elev(a)| > maxStepHeightMm` (default `450 mm`). Pathfinding automatically inserts waypoints at ramp entries/exits and platform corners.
-- **3D Elevated LOS & High Ground:** Direct shots launch from `elevationMm + directGroundHeight` and slope toward target elevation. If `attackerElev - targetElev >= highGroundThresholdMm` (`500 mm`), attacks gain `highGroundDamageBps` (`+15%`) and direct basic attacks gain `highGroundRangeBonusMm` (`+1.0 m`).
+- **3D Elevated LOS, Platform Obstacles & Vertical Reach:**
+  - Direct shots launch from `elevationMm + directGroundHeight` and slope toward target elevation (including ground-point casts, which sample `getGroundElevationAt(aim) + directGroundHeight`).
+  - Obstacles placed atop platforms/ramps inherit their center base elevation `obsBaseY` for both 3D projectile AABB collision (`[obsBaseY, obsBaseY + height]`), low-cover graze checks, and 3D battlefield rendering.
+  - Melee attacks (`swing`/`lunge`) and ground-plane zones (`cone`, `selfArea`, `aegis`, non-`line` ground `wave`) enforce a vertical elevation reach cap of `max(900, maxStepHeightMm * 2)` (`900 mm` default), preventing ground units from melee-hitting targets atop sheer cliffs.
+  - If `attackerElev - targetElev >= highGroundThresholdMm` (`500 mm`), attacks gain `highGroundDamageBps` (`+15%`) and direct basic attacks gain `highGroundRangeBonusMm` (`+1.0 m`).
+  - Enemy `ranged_sniper` and `artillery` profiles hold elevated ground (`elevationMm > 0`) whenever they already have an eligible shot instead of stepping off the platform.
 
 ### 6.3 Terrain Zones (`terrainZones[]`, max `48`)
 All zones specify `id`, `kind`, `shape` (`"rect"` with `minX, maxX, minZ, maxZ` OR `"circle"` with `x, z, radius: 200..30000`), and optional `label`.
@@ -271,8 +276,8 @@ All zones specify `id`, `kind`, `shape` (`"rect"` with `minX, maxX, minZ, maxZ` 
 | :--- | :--- | :--- | :--- |
 | `slow` | `moveCostBps` (`2000..9999`) | `label` | Scales unit speed down while inside; Dijkstra pathfinding weights segments by `10000 / moveCostBps` so units route around mud/rubble when faster. |
 | `boost` | `moveCostBps` (`10001..25000`) | `label` | Scales unit speed up while inside (e.g., `13500` = `+35%` speed); Dijkstra favors boost lanes. |
-| `hazard` | `damagePerPulse`, `breakPerPulse`, `pulseIntervalTicks` (`1..600`), `initialDelayTicks` (`0..6000`), `activeDurationTicks` (`1..6000`), `inactiveDurationTicks` (`0..6000`), `telegraphTicks` (`0..600`), `affectsTeams` (`"all"\|"ally"\|"enemy"`) | `statusId` (`slow\|weaken\|vulnerable\|marked`), `statusDurationTicks`, `statusMagnitudeBps`, `knockbackMm` (`0..1500`), `label` | Cycles `idle` (`initialDelayTicks`) → `telegraph` (`telegraphTicks`, emits `hazard_telegraph`) → `active` (`activeDurationTicks`, pulses every `pulseIntervalTicks`) → `cooldown` (`inactiveDurationTicks`) → `telegraph`... Overlaps unit disks (`dist <= r + unit.radius`). *(Note: `knockbackMm` on `placeHazard` dynamic mines pushes away from mine center; static terrain hazards apply damage, Break, and status.)* |
-| `capture` | *(none)* | `label` | Tracks `owner` (`none`, `ally`, `enemy`, `contested`), increments `captureProgressTicks` when ally-controlled (or contested if `requireUncontested: false`), and increments `breachProgressTicks` when enemy-only. |
+| `hazard` | `damagePerPulse`, `breakPerPulse`, `pulseIntervalTicks` (`1..600`), `initialDelayTicks` (`0..6000`), `activeDurationTicks` (`1..6000`), `inactiveDurationTicks` (`0..6000`), `telegraphTicks` (`0..600`), `affectsTeams` (`"all"\|"ally"\|"enemy"`) | `statusId` (`slow\|weaken\|vulnerable\|marked`), `statusDurationTicks`, `statusMagnitudeBps`, `knockbackMm` (`0..1500`), `activationTrigger` (`WaveTriggerConfig`), `label` | Cycles `idle` (`initialDelayTicks`) → `telegraph` (`telegraphTicks`, emits `hazard_telegraph`) → `active` (`activeDurationTicks`, pulses every `pulseIntervalTicks`) → `cooldown` (`inactiveDurationTicks`) → `telegraph`... When `activationTrigger` is set, starts in `dormant` phase until the trigger condition becomes true, then begins its cycle. Overlaps unit disks (`dist <= r + unit.radius`). Both static terrain hazards and `placeHazard` mines push victims radially outward from zone center when `knockbackMm > 0` (weight-scaled). |
+| `capture` | *(none)* | `label` | Tracks `owner` (`none`, `ally`, `enemy`, `contested`), cumulatively increments `captureProgressTicks` (progress does not decay when vacated) while ally-controlled (or contested if `requireUncontested: false`, including inside `compound` objectives), and increments `breachProgressTicks` when enemy-only. |
 
 ---
 
@@ -286,10 +291,10 @@ Every objective requires `minimumSurvivingAllies` (`1..allies.length`). Falling 
 | :--- | :--- | :--- | :--- |
 | `eliminateAll` | `minimumSurvivingAllies` | `requireClearWaves` (default `true`) | **Win:** `0` living enemies AND (if `requireClearWaves !== false`) no pending/telegraphing enemy waves. |
 | `defeatTargets` | `targetIds` (non-empty unit IDs, may include wave spawns), `minimumSurvivingAllies` | — | **Win:** Every unit in `targetIds` has spawned and died. |
-| `captureZone` | `zoneIds` (non-empty `capture` zone IDs), `holdTicks` (`1..36000`), `minimumSurvivingAllies` | `requireUncontested` (default `true`) | **Win:** Every zone in `zoneIds` reaches `captureProgressTicks >= holdTicks`. |
-| `defendTarget` | `surviveTicks` (`1..36000`), `minimumSurvivingAllies`, AND at least one of `targetUnitId` or `zoneId` | `breachTicks` (default `50`), `requireClearWaves` (default `false`) | **Win:** `tick >= surviveTicks` (and if `requireClearWaves: true`, all enemies & enemy waves cleared). **Fail:** `targetUnitId` dies OR `zoneId` reaches `breachProgressTicks >= breachTicks`. |
+| `captureZone` | `zoneIds` (non-empty `capture`-kind zone IDs), `holdTicks` (`1..36000`), `minimumSurvivingAllies` | `requireUncontested` (default `true`), `unitIds` (optional whitelist of unit IDs allowed to count for capture) | **Win:** Every zone in `zoneIds` reaches cumulative `captureProgressTicks >= holdTicks` (works identically standalone or inside `compound`; conflicting `requireUncontested` across compound sub-objectives on the same `zoneId` is rejected by validation). |
+| `defendTarget` | `surviveTicks` (`1..36000`), `minimumSurvivingAllies`, AND at least one of `targetUnitId` or `zoneId` (`capture`-kind zone) | `breachTicks` (default `50`), `requireClearWaves` (default `false`) | **Win:** `tick >= surviveTicks` (and if `requireClearWaves: true`, all enemies & enemy waves cleared). **Fail:** `targetUnitId` dies OR `zoneId` reaches `breachProgressTicks >= breachTicks`. |
 | `survive` | `surviveTicks` (`1..36000`), `minimumSurvivingAllies` | — | **Win:** `tick >= surviveTicks` with enough allies alive. |
-| `destroyObstacles` | `obstacleIds` (non-empty destructible obstacle IDs), `minimumSurvivingAllies` | — | **Win:** Every obstacle in `obstacleIds` is destroyed. |
+| `destroyObstacles` | `obstacleIds` (non-empty **destructible** `maxHp > 0` obstacle IDs), `minimumSurvivingAllies` | — | **Win:** Every obstacle in `obstacleIds` is destroyed. Indestructible (`maxHp: 0`) obstacle references are rejected by validation. |
 | `compound` | `mode` (`"all" \| "any"`), `subObjectives` (non-empty array, max nesting depth `2`), `minimumSurvivingAllies` | — | **mode `"all"`:** Win when all sub-objectives complete; fail if any fails. **mode `"any"`:** Win when any sub-objective completes; fail if all fail. |
 
 ### 7.2 Waves & All 7 `WaveTriggerConfig` Kinds (`scenario.json` -> `waves[]`)
@@ -302,7 +307,7 @@ Each wave entry: `{ id, label?, trigger, telegraphTicks? (0..600), spawns: Spawn
 | `enemies_remaining` | `count` (`0..24`) | Living enemies `<= count` |
 | `unit_dead` | `unitId` | Referenced unit is dead |
 | `unit_hp_pct` | `unitId`, `maxBps` (`0..10000`) | Referenced unit is dead or `hp / maxHp <= maxBps / 10000` |
-| `zone_entered` | `zoneId`, `team` (`"ally"\|"enemy"`) | Any living unit of `team` overlaps `zoneId` |
+| `zone_entered` | `zoneId`, `team` (`"ally"\|"enemy"`), optional `unitIds` | Any living unit of `team` (whose `id` is in `unitIds` when specified) overlaps `zoneId` |
 | `obstacle_destroyed` | `obstacleId` | Referenced obstacle is destroyed |
 | `objective_progress` | `minPct` (`1..100`) | Current `objectiveState.progressPct >= minPct` |
 
@@ -326,8 +331,8 @@ Enemies without `aiProfile` use canonical role AI (`sentinel`, `mortar`, `hound`
 | `aggroMode` | `threat` (default), `nearest`, `lowest_hp`, `backline`, `vip_target` | Target selection when not forced-taunted. `backline` prioritizes supports/healers, then ranged, then melee. `vip_target` locks onto `targetUnitId` while alive. |
 | `preferredRangeMm` | `0..50000` | Desired engagement gap (`min(auto.range - 150, preferredRangeMm)`). |
 | `kiteGapMm` | `0..50000` | If target closes below `kiteGapMm`, enemy kites back toward `preferredRangeMm` (or `kiteGapMm + 1500`). |
-| `targetUnitId` | Unit ID | VIP unit targeted by `aggroMode: "vip_target"`. |
-| `targetZoneId` | Zone ID | Capture/defense zone pursued by `behavior: "objective_hunter"`. |
+| `targetUnitId` | Unit ID (validated against scenario + wave spawns) | VIP unit targeted by `aggroMode: "vip_target"`. Can be overridden per-spawn via `SpawnConfig.aiProfile`. |
+| `targetZoneId` | Zone ID (validated against scenario zones) | Capture/defense zone pursued by `behavior: "objective_hunter"`. Can be overridden per-spawn via `SpawnConfig.aiProfile`. |
 | `skillPriority` | Array of 1–2 slots, e.g. `["Q", "E"]` or `["E", "Q"]` | Order in which the v6 generic enemy skill dispatcher evaluates ready skills (default `["E", "Q"]`). |
 
 ### 8.2 Allied `TacticProfile` (`tuning.json` -> `tactics.<tacticId>`)
@@ -338,7 +343,7 @@ Used by **Team Auto Mode** and `aiControlled: true` allies (respecting a `50`-ti
 | :--- | :--- | :--- |
 | `displayName`, `description` | `1..64` / `1..200` chars | Displayed in HUD tactic selector |
 | `decisionIntervalTicks` | `5..40` | Re-evaluation cadence (e.g. `10` = `1.0 s`) |
-| `positionMode` | `advance_front`, `flank_sides`, `ranged_line`, `follow_frontline`, `hold_ground`, `objective` *(v6)* | `objective` marches toward the active uncaptured `capture` zone (and still fights nearby hostiles). |
+| `positionMode` | `advance_front`, `flank_sides`, `ranged_line`, `follow_frontline`, `hold_ground`, `objective` *(v6)* | Arena- and orientation-agnostic in v6 (works across wide arenas, East-to-West, and 360° central layouts). `objective` stays inside incomplete `capture` zones until `holdTicks` is met, advances to attack `destroyObstacles` targets, and protects `defendTarget` VIPs/zones. |
 | `preferredGapMm` | `0..12000` | Target spacing for movement modes |
 | `targetPriority` | `nearest`, `lowest_hp`, `broken_then_nearest`, `backline_first`, `threat_to_allies` | Enemy ranking order for skills and focus |
 | `useQ`, `useE` | boolean | Enable/disable automatic Q/E skill casting |
