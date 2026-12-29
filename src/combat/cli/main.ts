@@ -548,7 +548,7 @@ function startStaticServer(host: string, port: number, tuningPath: string, scena
       if (pathname === '/') pathname = '/index.html';
       const safePath = path.normalize(pathname).replace(/^(\.\.[/\\])+/, '');
       const fullPath = path.resolve(rootDir, '.' + path.sep + safePath);
-      if (!fullPath.startsWith(rootDir)) {
+      if (!fullPath.startsWith(rootDir + path.sep) && fullPath !== rootDir) {
         res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Forbidden');
         return;
@@ -1025,8 +1025,15 @@ function main(): void {
     }
 
     const r = runResult.report;
-    // F-44: Report enemy totals separately from allied totals
+    // F-44: Report enemy totals separately from allied totals (including wave-spawned enemies)
     const enemyIds = new Set(res.scenario.enemies.map((e) => e.id));
+    for (const w of res.scenario.waves ?? []) {
+      for (const sp of w.spawns) {
+        if (res.tuning.units[sp.unit]?.team === 'enemy') {
+          enemyIds.add(sp.id);
+        }
+      }
+    }
     let enemyAutoDmg = 0;
     let enemySkillDmg = 0;
     for (const [uid, m] of Object.entries(r.metrics.units)) {
@@ -1205,11 +1212,27 @@ function main(): void {
           } else if (pol === 'rush') {
             const rr = runBaselineRush(res.tuning, res.scenario, simOpts);
             const pb = runAndVerifyReplay(rr.replay);
-            rows.push(summarizeEngine('rush', vName, pb.engine!));
+            if (!pb.verification.ok || !pb.engine) {
+              errOut(
+                pb.verification,
+                `Compare replay verification failed for rush (${vName}) at ${pb.verification.mismatchPath ?? ''}`,
+                opts.json
+              );
+              process.exit(EXIT_REPLAY_MISMATCH);
+            }
+            rows.push(summarizeEngine('rush', vName, pb.engine));
           } else if (pol === 'spam') {
             const rr = runBaselineSpam(res.tuning, res.scenario, simOpts);
             const pb = runAndVerifyReplay(rr.replay);
-            rows.push(summarizeEngine('spam', vName, pb.engine!));
+            if (!pb.verification.ok || !pb.engine) {
+              errOut(
+                pb.verification,
+                `Compare replay verification failed for spam (${vName}) at ${pb.verification.mismatchPath ?? ''}`,
+                opts.json
+              );
+              process.exit(EXIT_REPLAY_MISMATCH);
+            }
+            rows.push(summarizeEngine('spam', vName, pb.engine));
           } else if (pol === 'team-auto') {
             const eng = createCombat(res.tuning, res.scenario, { ...simOpts, teamAutoMode: true });
             eng.advance(res.scenario.timeLimitTicks);

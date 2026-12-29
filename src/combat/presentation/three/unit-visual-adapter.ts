@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Observation, Team, TuningConfig, UnitObservation, VisualEvent } from '../../core';
 import {
   buildUnitVisual,
+  disposeUnitVisual,
   modelFileNameForUnit,
   UnitVisual,
   waitForUnitModels,
@@ -230,6 +231,7 @@ export class UnitVisualAdapter {
       if (!vis || this.unitRoleKey.get(u.id) !== sig) {
         if (vis) {
           this.scene.remove(vis.root);
+          disposeUnitVisual(vis);
         }
         vis = buildUnitVisual(toVisualUnitState(u, arena), this.textures, this.onModelLoaded);
         this.scene.add(vis.root);
@@ -338,6 +340,7 @@ export class UnitVisualAdapter {
     for (const [id, vis] of this.visuals.entries()) {
       if (!presentIds.has(id)) {
         this.scene.remove(vis.root);
+        disposeUnitVisual(vis);
         this.visuals.delete(id);
         this.unitRoleKey.delete(id);
       }
@@ -437,6 +440,7 @@ export class UnitVisualAdapter {
   dispose(): void {
     for (const vis of this.visuals.values()) {
       this.scene.remove(vis.root);
+      disposeUnitVisual(vis);
     }
     this.visuals.clear();
     this.unitRoleKey.clear();

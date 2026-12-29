@@ -11,6 +11,7 @@ import { checkBasicAttackEligibility } from './targeting';
 import {
   collectTerrainWaypoints,
   computeSegmentTraversalCost,
+  getGroundElevationAt,
   isSegmentElevationLegal,
   TerrainGeometryContext,
 } from './terrain';
@@ -543,6 +544,12 @@ export function generateRingCandidates(
       radius: actor.body.radius,
       height: actor.body.height,
     };
+    const candElev =
+      tuning.schemaVersion === 6 &&
+      terrain &&
+      ((terrain.platforms?.length ?? 0) > 0 || (terrain.ramps?.length ?? 0) > 0)
+        ? getGroundElevationAt(candPos, terrain.platforms ?? [], terrain.ramps ?? [])
+        : (actor.elevationMm ?? 0);
 
     if (maxAttackRange !== null) {
       if (!isUnitInRange(candBody, target.body, maxAttackRange)) {
@@ -558,7 +565,8 @@ export function generateRingCandidates(
         obstacles,
         units,
         candBody,
-        terrain
+        terrain,
+        candElev
       );
       if (!chk.eligible) continue;
     } else {
@@ -574,7 +582,8 @@ export function generateRingCandidates(
             obstacles,
             units,
             candBody,
-            terrain
+            terrain,
+            candElev
           );
           if (!chk.eligible) continue;
         } else {
@@ -584,7 +593,7 @@ export function generateRingCandidates(
             tuning.constants.directGroundHeight,
             uCfg.auto.delivery.radius,
             obstacles,
-            actor.elevationMm ?? 0,
+            candElev,
             target.elevationMm ?? 0,
             terrain?.platforms,
             terrain?.ramps
@@ -612,7 +621,8 @@ export function predictDashSegments(
   remainingActiveTicks: number,
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
-  solidBodies: ReadonlyArray<Body>
+  solidBodies: ReadonlyArray<Body>,
+  terrain?: TerrainGeometryContext
 ): Array<{ from: Vec2; to: Vec2 }> {
   const segs: Array<{ from: Vec2; to: Vec2 }> = [];
   let cur: Vec2 = { x: origin.x, z: origin.z };
@@ -622,7 +632,7 @@ export function predictDashSegments(
       segs.push({ from: { ...cur }, to: { ...cur } });
       continue;
     }
-    const step = computeDashStep(cur, targetPos, dashStep, movingRadius, arena, obstacles, solidBodies);
+    const step = computeDashStep(cur, targetPos, dashStep, movingRadius, arena, obstacles, solidBodies, terrain);
     segs.push({ from: { ...cur }, to: { ...step.next } });
     cur = step.next;
     if (step.obstructed) stopped = true;
@@ -641,7 +651,8 @@ export function predictDashEndpoint(
   remainingActiveTicks: number,
   arena: ArenaDims,
   obstacles: ReadonlyArray<ObstacleState>,
-  solidBodies: ReadonlyArray<Body>
+  solidBodies: ReadonlyArray<Body>,
+  terrain?: TerrainGeometryContext
 ): Vec2 {
   const segs = predictDashSegments(
     origin,
@@ -651,7 +662,8 @@ export function predictDashEndpoint(
     remainingActiveTicks,
     arena,
     obstacles,
-    solidBodies
+    solidBodies,
+    terrain
   );
   return segs.length > 0 ? segs[segs.length - 1].to : { x: origin.x, z: origin.z };
 }

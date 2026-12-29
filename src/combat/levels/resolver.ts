@@ -11,9 +11,24 @@ import {
 
 const ID_RE = /^[a-z][a-z0-9_-]{0,63}$/;
 const VALID_CATEGORIES = new Set<string>(['reference', 'assault', 'defense', 'custom']);
+const FORBIDDEN_MERGE_KEYS = new Set<string>(['__proto__', 'constructor', 'prototype']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function assertNoForbiddenKeys(val: unknown): void {
+  if (Array.isArray(val)) {
+    for (const item of val) assertNoForbiddenKeys(item);
+    return;
+  }
+  if (!isPlainObject(val)) return;
+  for (const [k, v] of Object.entries(val)) {
+    if (FORBIDDEN_MERGE_KEYS.has(k)) {
+      throw new LevelPackageError('INVALID_OVERRIDE_KEY', `Forbidden override key "${k}"`);
+    }
+    assertNoForbiddenKeys(v);
+  }
 }
 
 export function deepCloneJson<T>(v: T): T {
@@ -27,16 +42,23 @@ export function deepCloneJson<T>(v: T): T {
  * (here null is preserved as JSON null so fields like channelTicks stay exact).
  */
 export function deepMergeOverlay(base: unknown, overlay: unknown): unknown {
+  assertNoForbiddenKeys(overlay);
   if (!isPlainObject(base) || !isPlainObject(overlay)) {
     return deepCloneJson(overlay);
   }
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(base)) {
+    if (FORBIDDEN_MERGE_KEYS.has(k)) {
+      throw new LevelPackageError('INVALID_OVERRIDE_KEY', `Forbidden override key "${k}"`);
+    }
     out[k] = deepCloneJson(v);
   }
   for (const [k, v] of Object.entries(overlay)) {
+    if (FORBIDDEN_MERGE_KEYS.has(k)) {
+      throw new LevelPackageError('INVALID_OVERRIDE_KEY', `Forbidden override key "${k}"`);
+    }
     if (v === undefined) continue;
-    if (isPlainObject(v) && isPlainObject(out[k])) {
+    if (isPlainObject(v) && Object.hasOwn(out, k) && isPlainObject(out[k])) {
       out[k] = deepMergeOverlay(out[k], v);
     } else {
       out[k] = deepCloneJson(v);
