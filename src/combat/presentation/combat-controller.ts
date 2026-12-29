@@ -745,27 +745,36 @@ export class CombatBrowserController {
       // Ignore URL errors
     }
 
-    if (levelParam && levelParam !== 'first_breach') {
-      try {
-        const pkg = await repo.loadLevelPackage(levelParam, variantParam);
-        const info: ActiveLevelInfo = {
-          id: pkg.manifest.id,
-          version: pkg.manifest.version,
-          displayName: pkg.manifest.displayName,
-          variantId: pkg.variantId,
-          schemaVersion: pkg.tuning.schemaVersion,
-          ruleset: pkg.tuning.ruleset,
-          manifest: pkg.manifest,
-        };
-        return new CombatBrowserController(
-          pkg.tuning as TuningConfig,
-          pkg.scenario as ScenarioConfig,
-          repo,
-          info,
-          openMenuOnBoot
+    const requestedLevel = levelParam ?? 'first_breach';
+    try {
+      const pkg = await repo.loadLevelPackage(requestedLevel, variantParam);
+      const info: ActiveLevelInfo = {
+        id: pkg.manifest.id,
+        version: pkg.manifest.version,
+        displayName: pkg.manifest.displayName,
+        variantId: pkg.variantId,
+        schemaVersion: pkg.tuning.schemaVersion,
+        ruleset: pkg.tuning.ruleset,
+        manifest: pkg.manifest,
+      };
+      return new CombatBrowserController(
+        pkg.tuning as TuningConfig,
+        pkg.scenario as ScenarioConfig,
+        repo,
+        info,
+        openMenuOnBoot
+      );
+    } catch (err) {
+      if (levelParam && levelParam !== 'first_breach') {
+        console.warn(
+          `[CombatBrowserController] Failed to load level "${levelParam}"; falling back to First Breach:`,
+          err
         );
-      } catch (err) {
-        console.warn(`[CombatBrowserController] Failed to load level "${levelParam}"; falling back to First Breach:`, err);
+      } else if (variantParam) {
+        console.warn(
+          `[CombatBrowserController] Failed to load First Breach variant "${variantParam}"; falling back to default:`,
+          err
+        );
       }
     }
 

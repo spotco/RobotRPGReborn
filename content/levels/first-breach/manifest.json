@@ -1,0 +1,46 @@
+{
+  "packageVersion": 1,
+  "id": "first_breach",
+  "version": "5.0.0",
+  "displayName": "First Breach",
+  "subtitle": "Reference v5 Tactical Encounter",
+  "category": "reference",
+  "tags": [
+    "reference",
+    "tactical-v5",
+    "tokyo",
+    "aegis",
+    "destructible-cover"
+  ],
+  "author": "RobotRPGReborn Reference (ec36719)",
+  "description": "Canonical 4-pilot daytime Tokyo tactical breach (Ren, Kurumi, Manami, Simone vs. Sentinel, Mortar, Hound). Pinned byte-for-byte to master ec367195 tactical-v5 rules with directional Aegis Bulwark, weight-scaled knockback, wall-slams, and destructible low cover.",
+  "designerNotes": "Default configuration is 100% mechanically identical to pinned master ec367195 (content/combat/tuning.json & scenario.json). Use the optional local high_tempo variant to experiment with accelerated energy regeneration without mutating the canonical baseline.",
+  "tuningFile": "tuning.json",
+  "scenarioFile": "scenario.json",
+  "variants": {
+    "high_tempo": {
+      "displayName": "High Tempo",
+      "description": "Accelerated energy regeneration (+3 NRG every 1.0s instead of +2 NRG every 2.0s) for faster skill cycling while keeping the canonical arena, squad, and enemy kits intact.",
+      "tuningOverrides": {
+        "constants": {
+          "energyRegenInterval": 10,
+          "energyRegenAmount": 3
+        }
+      }
+    }
+  },
+  "replays": [
+    {
+      "id": "tactical_d",
+      "label": "Tactical D — Cover Demolition Victory (T=707)",
+      "path": "replays/tactical-d.dsl",
+      "kind": "dsl"
+    },
+    {
+      "id": "tactical_e_auto_assist",
+      "label": "Tactical E — Team Auto + Manual Dodges Victory (T=880)",
+      "path": "replays/tactical-e-auto-assist.dsl",
+      "kind": "dsl"
+    }
+  ]
+}
