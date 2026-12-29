@@ -1048,7 +1048,8 @@ export function pointCloserThanSegmentXY(
     const d2 = ex * ex + ez * ez;
     return inclusive ? d2 <= r2 : d2 < r2;
   }
-  // Safe exact integer fast-path when cr^2 and r2*q are guaranteed < MAX_SAFE_INTEGER
+  // Safe exact integer fast-path when cr^2 and r2*q are guaranteed < MAX_SAFE_INTEGER,
+  // plus provably-sound float-band pre-reject (1e-9 margin >> 1e-15 double ULP) with exact BigInt tie-break.
   const adx = dx < 0 ? -dx : dx;
   const adz = dz < 0 ? -dz : dz;
   const avx = vx < 0 ? -vx : vx;
@@ -1058,6 +1059,13 @@ export function pointCloserThanSegmentXY(
     const lhs = cr * cr;
     const rhs = r2 * q;
     return inclusive ? lhs <= rhs : lhs < rhs;
+  }
+  if (adx <= 60_000_000 && adz <= 60_000_000 && avx <= 60_000_000 && avz <= 60_000_000 && radius <= 60_000_000) {
+    const cr = dx * vz - dz * vx;
+    const lhsApprox = cr * cr;
+    const rhsApprox = r2 * q;
+    if (lhsApprox < rhsApprox * 0.999999999) return true;
+    if (lhsApprox > rhsApprox * 1.000000001) return false;
   }
   const cr = BigInt(dx) * BigInt(vz) - BigInt(dz) * BigInt(vx);
   const lhs = cr * cr;

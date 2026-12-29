@@ -333,12 +333,45 @@ export function findContinuousPath(
 
   const N = nodes.length;
   const INF = Number.MAX_SAFE_INTEGER;
-  const dist = new Array<number>(N).fill(INF);
-  const pred = new Array<number>(N).fill(-1);
+  const dist = new Float64Array(N);
+  dist.fill(INF);
+  const pred = new Int32Array(N);
+  pred.fill(-1);
   const visited = new Uint8Array(N);
+  const isDest = new Uint8Array(N);
+  for (let i = 0; i < destNodeIndices.length; i++) {
+    isDest[destNodeIndices[i].nodeIndex] = 1;
+  }
   dist[0] = 0;
 
-  // Lazy visibility edge evaluation inside Dijkstra avoids checking unneeded pairs
+  // Precompute sound admissible lower bound h[v] = min_{d in dests} lowerBound(v, d).
+  // Any node u with dist[u] + h[u] > bestDestUpperBound (or edge with bestD + lb + h[v] > bestDestUpperBound)
+  // can NEVER lie on an optimal or tied-optimal path to any destination, preserving 100% exact Dijkstra tie-breaking.
+  const h = new Float64Array(N);
+  const destCount = destNodeIndices.length;
+  for (let i = 0; i < N; i++) {
+    if (isDest[i]) {
+      h[i] = 0;
+      continue;
+    }
+    const ni = nodes[i];
+    let minD = INF;
+    for (let j = 0; j < destCount; j++) {
+      const nd = nodes[destNodeIndices[j].nodeIndex];
+      const d = ceilDist(ni, nd);
+      if (d < minD) minD = d;
+    }
+    if (hasCostModZones && maxCombinedBoostBps > 10000) {
+      const lb = Math.floor((minD * 10000) / maxCombinedBoostBps) - 128;
+      h[i] = lb > 0 ? lb : 0;
+    } else {
+      h[i] = minD;
+    }
+  }
+
+  let bestDestUpperBound = INF;
+
+  // Lazy visibility edge evaluation inside Dijkstra with exact upper-bound & admissible lower-bound pruning
   for (let step = 0; step < N; step++) {
     // Select unvisited node with lowest (dist, nodeIndex)
     let u = -1;
@@ -350,18 +383,18 @@ export function findContinuousPath(
         u = i;
       }
     }
-    if (u === -1 || bestD === INF) break;
+    if (u === -1 || bestD === INF || bestD > bestDestUpperBound) break;
     visited[u] = 1;
 
-    // Early stop check: if every destination node is visited, we can stop
-    let allDestsVisited = true;
-    for (const d of destNodeIndices) {
-      if (!visited[d.nodeIndex]) {
-        allDestsVisited = false;
-        break;
-      }
+    if (isDest[u]) {
+      if (bestD < bestDestUpperBound) bestDestUpperBound = bestD;
+      // Destinations do not need outgoing expansion to beat bestDestUpperBound (non-negative weights),
+      // except strictly zero-length edges which cannot exist between distinct deduplicated nodes.
+      continue;
     }
-    if (allDestsVisited) break;
+
+    // If even the admissible lower bound from u exceeds a known legal destination path, u cannot improve any optimal path
+    if (bestD + h[u] > bestDestUpperBound) continue;
 
     const nu = nodes[u];
     for (let v = 0; v < N; v++) {
@@ -370,22 +403,25 @@ export function findContinuousPath(
       const len = ceilDist(nu, nv);
       let w: number;
       if (hasCostModZones) {
-        // Sound mathematical lower-bound prune BEFORE computeSegmentTraversalCostFast & collision checks
         const lb =
           maxCombinedBoostBps <= 10000
             ? len
             : Math.floor((len * 10000) / maxCombinedBoostBps) - 16;
-        if (bestD + lb > dist[v]) continue;
+        if (bestD + lb > dist[v] || bestD + lb + h[v] > bestDestUpperBound) continue;
         w = computeSegmentTraversalCostFast(nu, nv, len, modZones);
       } else {
+        if (bestD + len > dist[v] || bestD + len + h[v] > bestDestUpperBound) continue;
         w = len;
       }
       const alt = bestD + w;
-      if (alt > dist[v]) continue;
+      if (alt > dist[v] || alt + h[v] > bestDestUpperBound) continue;
       if (alt === dist[v] && pred[v] !== -1 && u >= pred[v]) continue;
       if (!isSweptMoveLegalTerrain(nu, nv, movingRadius, arena, intactObstacles, solidBodies, terrain)) continue;
       dist[v] = alt;
       pred[v] = u;
+      if (isDest[v] && alt < bestDestUpperBound) {
+        bestDestUpperBound = alt;
+      }
     }
   }
 
