@@ -39,7 +39,12 @@ export type PredicateAst =
   | { kind: 'rear'; attackerId: string; defenderId: string }
   | { kind: 'flank'; attackerId: string; defenderId: string }
   | { kind: 'los'; aId: string; bId: string; op: EqualityOp; value: 'clear' | 'covered' | 'blocked' }
-  | { kind: 'event'; eventType: CombatEventType; unitId: string | null };
+  | { kind: 'event'; eventType: CombatEventType; unitId: string | null }
+  | { kind: 'objective'; op: ComparisonOp; pct: number }
+  | { kind: 'wave'; waveId: string }
+  | { kind: 'status'; unitId: string; statusId: string }
+  | { kind: 'shield'; unitId: string; op: ComparisonOp; value: number }
+  | { kind: 'elevation'; unitId: string; op: ComparisonOp; value: number };
 
 export type DslStatement =
   | { kind: 'select'; actorId: string }
@@ -56,6 +61,12 @@ export type DslStatement =
   | { kind: 'anchors' }
   | { kind: 'targets' }
   | { kind: 'events'; count: number | null }
+  | { kind: 'objectives' }
+  | { kind: 'terrain' }
+  | { kind: 'waves' }
+  | { kind: 'intent' }
+  | { kind: 'loadout'; unitId: string | null }
+  | { kind: 'forecasts' }
   | { kind: 'reset' };
 
 export class DslParseError extends Error {
@@ -126,6 +137,30 @@ const VALID_EVENT_TYPES = new Set<string>([
   'obstacle_destroyed',
   'death',
   'battle_end',
+  'shield_applied',
+  'shield_absorbed',
+  'shield_expired',
+  'pull',
+  'cleanse',
+  'hazard_telegraph',
+  'hazard_pulse',
+  'hazard_hit',
+  'dynamic_hazard_spawn',
+  'dynamic_hazard_expire',
+  'wave_telegraph',
+  'wave_spawn',
+  'objective_progress',
+]);
+
+const VALID_STATUS_IDS = new Set<string>([
+  'broken',
+  'vulnerable',
+  'haste',
+  'fortify',
+  'empower',
+  'slow',
+  'weaken',
+  'marked',
 ]);
 
 const COMPARISON_OPS = new Set<string>(['=', '!=', '<', '<=', '>', '>=']);
@@ -156,6 +191,12 @@ const STATEMENT_START_VERBS = new Set<string>([
   'anchors',
   'targets',
   'events',
+  'objectives',
+  'terrain',
+  'waves',
+  'intent',
+  'loadout',
+  'forecasts',
   'reset',
 ]);
 
@@ -251,28 +292,56 @@ export function resolveUnitAlias(
   scenario: Readonly<ScenarioConfig>,
   tuning: Readonly<TuningConfig>
 ): string | null {
+  const waveSpawns = (scenario.waves ?? []).flatMap((w) => w.spawns);
+  const allSpawns = [...scenario.allies, ...scenario.enemies, ...waveSpawns];
+
   // Exact ID match (case-sensitive)
-  for (const a of scenario.allies) {
-    if (a.id === token) return a.id;
-  }
-  for (const e of scenario.enemies) {
-    if (e.id === token) return e.id;
+  for (const s of allSpawns) {
+    if (s.id === token) return s.id;
   }
 
-  // Ally aliases (ASCII case-insensitive for keywords/shorthand per §20.3)
   const lower = token.toLowerCase();
-  if (lower === '1' || lower === 'ren') return 'ally_ren';
-  if (lower === '2' || lower === 'kurumi') return 'ally_kurumi';
-  if (lower === '3' || lower === 'manami') return 'ally_manami';
-  if (lower === '4' || lower === 'simone') return 'ally_simone';
 
-  // Enemy archetype shorthand resolves ONLY when exactly one enemy of that archetype exists
-  const matchingEnemies = scenario.enemies.filter((e) => {
+  // Numeric ally slot 1..N (e.g. 1->first ally, 2->second ally)
+  if (/^[1-9][0-9]*$/.test(lower)) {
+    const idx = Number(lower) - 1;
+    if (idx >= 0 && idx < scenario.allies.length) {
+      return scenario.allies[idx].id;
+    }
+  }
+
+  // Canonical v5 shorthand fallback
+  if (lower === 'ren' && scenario.allies.some((a) => a.id === 'ally_ren')) return 'ally_ren';
+  if (lower === 'kurumi' && scenario.allies.some((a) => a.id === 'ally_kurumi')) return 'ally_kurumi';
+  if (lower === 'manami' && scenario.allies.some((a) => a.id === 'ally_manami')) return 'ally_manami';
+  if (lower === 'simone' && scenario.allies.some((a) => a.id === 'ally_simone')) return 'ally_simone';
+
+  // Unique match by stripped prefix (ally_ / enemy_), unit key, or displayName
+  const stripPrefix = (id: string): string => id.replace(/^(ally_|enemy_)/, '').toLowerCase();
+  const bySuffix = allSpawns.filter((s) => stripPrefix(s.id) === lower);
+  if (bySuffix.length === 1) return bySuffix[0].id;
+
+  const byDisplay = allSpawns.filter((s) => {
+    const uCfg = tuning.units[s.unit];
+    return uCfg && uCfg.displayName.toLowerCase() === lower;
+  });
+  if (byDisplay.length === 1) return byDisplay[0].id;
+
+  // Unique archetype/role match across enemies (and then all spawns)
+  const matchingEnemies = [...scenario.enemies, ...waveSpawns].filter((e) => {
     const uCfg = tuning.units[e.unit];
     return e.unit.toLowerCase() === lower || (uCfg && uCfg.role.toLowerCase() === lower);
   });
   if (matchingEnemies.length === 1) {
     return matchingEnemies[0].id;
+  }
+
+  const matchingAll = allSpawns.filter((s) => {
+    const uCfg = tuning.units[s.unit];
+    return s.unit.toLowerCase() === lower || (uCfg && uCfg.role.toLowerCase() === lower);
+  });
+  if (matchingAll.length === 1) {
+    return matchingAll[0].id;
   }
 
   return null;
@@ -583,6 +652,35 @@ function parseAtom(cur: TokenCursor, stopKeywords?: ReadonlySet<string>): Predic
         unitId = cur.expectUnit();
       }
       return { kind: 'event', eventType: evType as CombatEventType, unitId };
+    }
+    case 'objective': {
+      const op = cur.expectComparison();
+      const pct = cur.expectInt();
+      return { kind: 'objective', op, pct };
+    }
+    case 'wave': {
+      const waveId = cur.next();
+      return { kind: 'wave', waveId };
+    }
+    case 'status': {
+      const unitId = cur.expectUnit();
+      const statusId = cur.next().toLowerCase();
+      if (!VALID_STATUS_IDS.has(statusId)) {
+        throw new DslParseError('SYNTAX_ERROR', `Unknown status "${statusId}"`, cur.line);
+      }
+      return { kind: 'status', unitId, statusId };
+    }
+    case 'shield': {
+      const unitId = cur.expectUnit();
+      const op = cur.expectComparison();
+      const value = cur.expectInt();
+      return { kind: 'shield', unitId, op, value };
+    }
+    case 'elevation': {
+      const unitId = cur.expectUnit();
+      const op = cur.expectComparison();
+      const value = cur.expectInt();
+      return { kind: 'elevation', unitId, op, value };
     }
     default:
       throw new DslParseError('SYNTAX_ERROR', `Unknown predicate atom "${tok}"`, cur.line);
@@ -910,6 +1008,46 @@ export function parseDslStatement(
     }
     if (!cur.eof()) throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
     return { kind: 'events', count };
+  }
+
+  if (firstLow === 'objectives') {
+    cur.next();
+    if (!cur.eof()) throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
+    return { kind: 'objectives' };
+  }
+
+  if (firstLow === 'terrain') {
+    cur.next();
+    if (!cur.eof()) throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
+    return { kind: 'terrain' };
+  }
+
+  if (firstLow === 'waves') {
+    cur.next();
+    if (!cur.eof()) throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
+    return { kind: 'waves' };
+  }
+
+  if (firstLow === 'intent') {
+    cur.next();
+    if (!cur.eof()) throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
+    return { kind: 'intent' };
+  }
+
+  if (firstLow === 'loadout') {
+    cur.next();
+    let unitId: string | null = null;
+    if (!cur.eof()) {
+      unitId = cur.expectUnit();
+    }
+    if (!cur.eof()) throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
+    return { kind: 'loadout', unitId };
+  }
+
+  if (firstLow === 'forecasts') {
+    cur.next();
+    if (!cur.eof()) throw new DslParseError('SYNTAX_ERROR', `Unexpected token "${cur.peek()}"`, lineNum);
+    return { kind: 'forecasts' };
   }
 
   if (firstLow === 'reset') {

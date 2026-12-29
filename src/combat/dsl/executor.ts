@@ -14,9 +14,15 @@ import {
   formatAnchors,
   formatAsciiMap,
   formatCompact,
+  formatForecasts,
   formatFull,
+  formatIntent,
+  formatLoadout,
+  formatObjectives,
   formatRecentEvents,
   formatTargets,
+  formatTerrain,
+  formatWaves,
 } from './formatter';
 import {
   ComparisonOp,
@@ -203,16 +209,37 @@ export function evaluatePredicate(
           (ast.unitId === null || ev.actorId === ast.unitId || ev.targetId === ast.unitId)
       );
     }
+    case 'objective': {
+      const pct = obs.objectiveState?.progressPct ?? (obs.result === 'victory' ? 100 : 0);
+      return compareInts(pct, ast.op, ast.pct);
+    }
+    case 'wave': {
+      const w = (obs.waves ?? []).find((x) => x.id === ast.waveId);
+      return Boolean(w && w.status === 'spawned');
+    }
+    case 'status': {
+      const u = unit(ast.unitId);
+      return Boolean(u && u.alive && u.statuses.some((s) => s.id === ast.statusId));
+    }
+    case 'shield': {
+      const u = unit(ast.unitId);
+      return u ? compareInts(u.shieldHp ?? 0, ast.op, ast.value) : false;
+    }
+    case 'elevation': {
+      const u = unit(ast.unitId);
+      return u ? compareInts(u.elevationMm ?? 0, ast.op, ast.value) : false;
+    }
   }
 }
 
 export class DslController {
-  selectedActorId = 'ally_ren';
+  selectedActorId: string;
   private triggers: AutopauseTrigger[] = [];
   private nextTriggerId = 1;
   private lastStepEvents: CombatEvent[] = [];
 
   constructor(readonly engine: CombatEngine, initialLastStepEvents: ReadonlyArray<CombatEvent> = []) {
+    this.selectedActorId = engine.scenario.allies[0]?.id ?? 'ally_ren';
     this.lastStepEvents = [...initialLastStepEvents];
   }
 
@@ -254,7 +281,7 @@ export class DslController {
 
   reset(): void {
     this.engine.reset();
-    this.selectedActorId = 'ally_ren';
+    this.selectedActorId = this.engine.scenario.allies[0]?.id ?? 'ally_ren';
     this.triggers = [];
     this.nextTriggerId = 1;
     this.lastStepEvents = [];
@@ -574,6 +601,63 @@ export class DslController {
           const evs = stmt.count ? obs.events.slice(-stmt.count) : obs.events;
           results.push(evs);
           outputs.push(formatRecentEvents(obs, stmt.count));
+          break;
+        }
+        case 'objectives': {
+          const obs = this.engine.observe();
+          results.push(obs.objectiveState ?? { kind: 'eliminateAll', result: obs.result });
+          outputs.push(formatObjectives(obs));
+          break;
+        }
+        case 'terrain': {
+          const obs = this.engine.observe();
+          results.push({
+            obstacles: obs.obstacles,
+            platforms: obs.platforms ?? [],
+            ramps: obs.ramps ?? [],
+            terrainZones: obs.terrainZones ?? [],
+            dynamicHazards: obs.dynamicHazards ?? [],
+          });
+          outputs.push(formatTerrain(obs));
+          break;
+        }
+        case 'waves': {
+          const obs = this.engine.observe();
+          results.push(obs.waves ?? []);
+          outputs.push(formatWaves(obs));
+          break;
+        }
+        case 'intent': {
+          const obs = this.engine.observe();
+          results.push(
+            obs.units
+              .filter((u) => u.team === 'enemy' && u.alive)
+              .map((u) => ({
+                id: u.id,
+                targetId: u.targetId,
+                forcedTargetId: u.forcedTargetId,
+                foreground: u.actions.foreground,
+                readyQ: u.skills.Q.ready,
+                readyE: u.skills.E.ready,
+              }))
+          );
+          outputs.push(formatIntent(obs, this.engine.tuning));
+          break;
+        }
+        case 'loadout': {
+          const obs = this.engine.observe();
+          results.push(
+            stmt.unitId
+              ? obs.units.find((u) => u.id === stmt.unitId) ?? null
+              : obs.units
+          );
+          outputs.push(formatLoadout(obs, this.engine.tuning, stmt.unitId));
+          break;
+        }
+        case 'forecasts': {
+          const obs = this.engine.observe();
+          results.push(obs.deliveries);
+          outputs.push(formatForecasts(obs));
           break;
         }
         case 'reset': {

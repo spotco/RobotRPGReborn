@@ -16,5 +16,5 @@
     "noFallthroughCasesInSwitch": true
   },
   "include": ["src"],
-  "exclude": ["src/combat/cli"]
+  "exclude": ["src/combat/cli", "src/combat/levels/node-loader.ts"]
 }

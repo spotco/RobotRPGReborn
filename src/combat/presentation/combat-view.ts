@@ -1605,6 +1605,20 @@ export class TopDownCombatView implements ICombatView {
           startAngle: baseAngle - half,
           endAngle: baseAngle + half,
         });
+      } else if (fp.kind === 'capsule') {
+        const a = this.worldToScreen(fp.from.x, fp.from.z);
+        const b = this.worldToScreen(fp.to.x, fp.to.z);
+        const rPx = fp.radius * this.camera.pxPerMm;
+        ctx.save();
+        ctx.strokeStyle = stroke;
+        ctx.lineCap = 'round';
+        ctx.lineWidth = Math.max(2, rPx * 2);
+        ctx.globalAlpha = Math.max(0.15, fadeAlpha);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+        ctx.restore();
       } else {
         const c = this.worldToScreen(fp.center.x, fp.center.z);
         const fullR = (fp.radius + fp.originRadius) * this.camera.pxPerMm;

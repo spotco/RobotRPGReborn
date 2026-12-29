@@ -17,7 +17,16 @@ import {
   solveProjectileChord,
   sortZoneHitIds,
 } from './projectiles';
-import { getVulnerabilityBpsAt, isAttackBlockedByAegis, isStatusActiveAt, isUnitBrokenAt } from './targeting';
+import {
+  getIncomingBreakBps,
+  getIncomingDamageBps,
+  getOutgoingDamageBps,
+  getVulnerabilityBpsAt,
+  isAttackBlockedByAegis,
+  isStatusActiveAt,
+  isUnitBrokenAt,
+} from './targeting';
+import { getHighGroundBonus } from './terrain';
 import { computeActionTimeline } from './timeline';
 import {
   ActionState,
@@ -98,13 +107,18 @@ function cloneProjectile(p: ProjectileState): ProjectileState {
 function cloneZone(z: ActiveZoneState): ActiveZoneState {
   return {
     ...z,
-    footprint: cloneFootprint(z.footprint) as Extract<Footprint, { kind: 'cone' | 'circle' }>,
+    footprint: cloneFootprint(z.footprint) as Extract<Footprint, { kind: 'cone' | 'circle' | 'capsule' }>,
     hitIds: [...z.hitIds],
   };
 }
 
 function expireStatusesAt(u: UnitState, tick: number): void {
-  if (!u.alive || u.statuses.length === 0) return;
+  if (!u.alive) return;
+  if (u.shieldHp !== undefined && u.shieldHp > 0 && (u.shieldUntilTick ?? 0) <= tick) {
+    u.shieldHp = 0;
+    u.shieldUntilTick = 0;
+  }
+  if (u.statuses.length === 0) return;
   const rem: StatusState[] = [];
   for (const st of u.statuses) {
     if (st.untilTick <= tick) {
@@ -241,6 +255,9 @@ function getPayloadInfo(
   isInterrupt: boolean;
   isHeal: boolean;
   isVulnerability: boolean;
+  isSupportOnly?: boolean;
+  skillKind?: SkillConfig['kind'];
+  pierceCover?: boolean;
 } {
   const uCfg = tuning.units[actorUnitKey];
   if (source === 'autoHeal' && uCfg.autoHeal) {
@@ -292,23 +309,32 @@ function getPayloadInfo(
         : 0;
   const chargeDmg = sCfg.kind === 'interrupt' ? (sCfg.chargeBonusDamage ?? 0) * actorAegisCharges : 0;
   const chargeBrk = sCfg.kind === 'interrupt' ? (sCfg.chargeBonusBreak ?? 0) * actorAegisCharges : 0;
-  return {
-    deliveryType: d.type,
-    baseDamage: (sCfg.damage ?? 0) + chargeDmg,
-    baseBreak: (sCfg.break ?? 0) + chargeBrk,
-    flankDamage: (sCfg.flankDamage ?? sCfg.damage ?? 0) + chargeDmg,
-    flankBreak: (sCfg.flankBreak ?? sCfg.break ?? 0) + chargeBrk,
-    rearDamage: (sCfg.rearDamage ?? sCfg.damage ?? 0) + chargeDmg,
-    rearBreak: (sCfg.rearBreak ?? sCfg.break ?? 0) + chargeBrk,
-    healAmount: sCfg.heal ?? 0,
-    vulnDuration: sCfg.durationTicks ?? 0,
-    vulnBps: sCfg.magnitudeBps ?? 10000,
-    obstacleDamage: obsDmg,
-    isPositional: sCfg.kind === 'positionalMelee',
-    isInterrupt: sCfg.kind === 'interrupt',
-    isHeal: sCfg.kind === 'heal',
-    isVulnerability: sCfg.kind === 'vulnerability',
-  };
+    const isSupportTeam =
+      sCfg.kind === 'heal' ||
+      sCfg.kind === 'areaHeal' ||
+      sCfg.kind === 'shield' ||
+      sCfg.kind === 'buff' ||
+      sCfg.kind === 'cleanse';
+    return {
+      deliveryType: d.type,
+      baseDamage: (sCfg.damage ?? 0) + chargeDmg,
+      baseBreak: (sCfg.break ?? 0) + chargeBrk,
+      flankDamage: (sCfg.flankDamage ?? sCfg.damage ?? 0) + chargeDmg,
+      flankBreak: (sCfg.flankBreak ?? sCfg.break ?? 0) + chargeBrk,
+      rearDamage: (sCfg.rearDamage ?? sCfg.damage ?? 0) + chargeDmg,
+      rearBreak: (sCfg.rearBreak ?? sCfg.break ?? 0) + chargeBrk,
+      healAmount: sCfg.heal ?? 0,
+      vulnDuration: sCfg.durationTicks ?? 0,
+      vulnBps: sCfg.magnitudeBps ?? 10000,
+      obstacleDamage: obsDmg,
+      isPositional: sCfg.kind === 'positionalMelee',
+      isInterrupt: sCfg.kind === 'interrupt',
+      isHeal: sCfg.kind === 'heal' || sCfg.kind === 'areaHeal',
+      isVulnerability: sCfg.kind === 'vulnerability' || (sCfg.kind === 'debuff' && sCfg.statusId === 'vulnerable'),
+      isSupportOnly: isSupportTeam && (sCfg.damage ?? 0) === 0,
+      skillKind: sCfg.kind,
+      pierceCover: Boolean(sCfg.pierceCover),
+    };
 }
 
 /**
@@ -444,7 +470,12 @@ export function simulateCommitmentForecast(
         pInfo && (pInfo.deliveryType === 'swing' || pInfo.deliveryType === 'lunge' || pInfo.deliveryType === 'wave')
           ? pInfo.deliveryType
           : 'swing';
-      const orig = z.footprint.kind === 'cone' ? z.footprint.origin : z.footprint.center;
+      const orig =
+    z.footprint.kind === 'cone'
+      ? z.footprint.origin
+      : z.footprint.kind === 'capsule'
+        ? z.footprint.from
+        : z.footprint.center;
       simZones.push({
         zone: cloneZone(z),
         isLive: true,
@@ -520,8 +551,30 @@ export function simulateCommitmentForecast(
     }
     const brokenBefore = isUnitBrokenAt(victim, tick);
     const vulnBps = getVulnerabilityBpsAt(victim, tick);
-    const raw = calculateDamage(effBaseDmg, isCovered, brokenBefore, vulnBps, tuning.constants);
-    const dmg = Math.min(victim.resources.hp, raw);
+    let extraMultBps = 10000;
+    if (tuning.schemaVersion === 6) {
+      const att = unitById.get(attackerId);
+      const outBps = att ? getOutgoingDamageBps(att, tick) : 10000;
+      const inBps = getIncomingDamageBps(victim, tick);
+      const hgBps = att
+        ? getHighGroundBonus(att.elevationMm ?? 0, victim.elevationMm ?? 0, tuning.constants).damageBps
+        : 10000;
+      if (outBps !== 10000 || inBps !== 10000 || hgBps !== 10000) {
+        extraMultBps = Math.max(1000, Number((BigInt(outBps) * BigInt(inBps) * BigInt(hgBps)) / (10000n * 10000n)));
+      }
+      const markBps = getIncomingBreakBps(victim, tick);
+      if (markBps !== 10000 && effBaseBrk > 0) {
+        effBaseBrk = Math.max(1, roundDiv(effBaseBrk * markBps, 10000));
+      }
+    }
+    const raw = calculateDamage(effBaseDmg, isCovered, brokenBefore, vulnBps, tuning.constants, extraMultBps);
+    let hpRaw = raw;
+    if (tuning.schemaVersion === 6 && (victim.shieldHp ?? 0) > 0) {
+      const absorbed = Math.min(victim.shieldHp!, hpRaw);
+      victim.shieldHp! -= absorbed;
+      hpRaw -= absorbed;
+    }
+    const dmg = Math.min(victim.resources.hp, hpRaw);
     const brk = brokenBefore ? 0 : Math.min(victim.resources.maxBreak - victim.resources.break, effBaseBrk);
     victim.resources.hp -= dmg;
     victim.resources.break += brk;
@@ -683,7 +736,12 @@ export function simulateCommitmentForecast(
       .filter((u) => sz.affectedSet.has(u.id))
       .map((u) => u.id);
     const obstacleIds = Array.from(sz.obstacleSet).sort(asciiCompare);
-    const orig = sz.zone.footprint.kind === 'cone' ? sz.zone.footprint.origin : sz.zone.footprint.center;
+    const orig =
+      sz.zone.footprint.kind === 'cone'
+        ? sz.zone.footprint.origin
+        : sz.zone.footprint.kind === 'capsule'
+          ? sz.zone.footprint.from
+          : sz.zone.footprint.center;
     deliveries.push({
       actorId: sz.zone.actorId,
       team: sz.zone.team,
@@ -958,22 +1016,43 @@ export function simulateCommitmentForecast(
               firstReleaseTrajectory = 'clear';
             }
           } else if (del.type === 'wave') {
-            const fp: Extract<Footprint, { kind: 'cone' | 'circle' }> =
-              fgSkill.kind === 'cone'
-                ? {
-                    kind: 'cone',
-                    origin: { x: actor.body.x, z: actor.body.z },
-                    heading: { ...(fg.lockedHeading ?? actor.heading) },
-                    range: fgSkill.effectRange!,
-                    originRadius: actor.body.radius,
-                    degrees: 90,
-                  }
-                : {
-                    kind: 'circle',
-                    center: { x: actor.body.x, z: actor.body.z },
-                    radius: fgSkill.radius!,
-                    originRadius: actor.body.radius,
-                  };
+            let fp: Extract<Footprint, { kind: 'cone' | 'circle' | 'capsule' }>;
+            if (fgSkill.kind === 'cone') {
+              fp = {
+                kind: 'cone',
+                origin: { x: actor.body.x, z: actor.body.z },
+                heading: { ...(fg.lockedHeading ?? actor.heading) },
+                range: fgSkill.effectRange!,
+                originRadius: actor.body.radius,
+                degrees: fgSkill.coneDegrees ?? 90,
+              };
+            } else if (fgSkill.kind === 'line') {
+              const h = fg.lockedHeading ?? actor.heading;
+              const endPt: Vec2 = {
+                x: actor.body.x + roundDiv(h.x * fgSkill.range, 10000),
+                z: actor.body.z + roundDiv(h.z * fgSkill.range, 10000),
+              };
+              fp = {
+                kind: 'capsule',
+                from: { x: actor.body.x, z: actor.body.z },
+                to: endPt,
+                radius: Math.max(50, Math.floor((fgSkill.lineWidthMm ?? 600) / 2)),
+              };
+            } else if (fgSkill.target === 'point' && fg.targetPos) {
+              fp = {
+                kind: 'circle',
+                center: { x: fg.targetPos.x, z: fg.targetPos.z },
+                radius: fgSkill.radius ?? fgSkill.range,
+                originRadius: 0,
+              };
+            } else {
+              fp = {
+                kind: 'circle',
+                center: { x: actor.body.x, z: actor.body.z },
+                radius: fgSkill.radius ?? fgSkill.range,
+                originRadius: actor.body.radius,
+              };
+            }
             const zone: ActiveZoneState = {
               id: nextSyntheticZoneId++,
               actorId: actor.id,
@@ -1010,16 +1089,28 @@ export function simulateCommitmentForecast(
             }
           } else if (del.type === 'direct') {
             const tgt = fg.targetId ? unitById.get(fg.targetId) : undefined;
-            if (tgt && tgt.alive && isUnitInRange(actor.body, tgt.body, fgSkill.range)) {
-              const aim: Vec2 = { x: tgt.body.x, z: tgt.body.z };
+            const aimPt: Vec2 | null =
+              tgt && tgt.alive && isUnitInRange(actor.body, tgt.body, fgSkill.range)
+                ? { x: tgt.body.x, z: tgt.body.z }
+                : fg.targetPos
+                  ? { x: fg.targetPos.x, z: fg.targetPos.z }
+                  : null;
+            if (aimPt) {
               const params = computeDirectFlightParams(
                 actor.body,
-                aim,
+                aimPt,
                 actor.body.radius,
                 fgSkill.range,
                 del.speedMmPerTick,
-                tuning.constants.directGroundHeight
+                tuning.constants.directGroundHeight,
+                actor.elevationMm ?? 0
               );
+              const actorElev = actor.elevationMm ?? 0;
+              const tgtElev = tgt ? (tgt.elevationMm ?? 0) : actorElev;
+              const aimY =
+                tuning.schemaVersion === 6 && tgtElev !== actorElev
+                  ? tgtElev + Math.min(tuning.constants.directGroundHeight, 600)
+                  : undefined;
               const proj: ProjectileState = {
                 id: nextSyntheticProjId++,
                 actorId: actor.id,
@@ -1033,7 +1124,8 @@ export function simulateCommitmentForecast(
                 type: 'direct',
                 filter: del.filter,
                 start: params.start,
-                aim,
+                aim: aimPt,
+                ...(aimY !== undefined ? { aimY } : {}),
                 prevPos: { ...params.start },
                 pos: { ...params.start },
                 radius: del.radius,
@@ -1047,6 +1139,83 @@ export function simulateCommitmentForecast(
               };
               simProjectiles.push({ proj, isLive: false, path3: [{ ...params.start }] });
             }
+          } else if (del.type === 'instant') {
+            const center = fg.targetPos ?? { x: actor.body.x, z: actor.body.z };
+            const rad = fgSkill.radius ?? 0;
+            const fp: Footprint =
+              rad > 0
+                ? { kind: 'circle', center: { ...center }, radius: rad, originRadius: 0 }
+                : fg.targetId
+                  ? { kind: 'unit', targetId: fg.targetId, range: fgSkill.range }
+                  : { kind: 'circle', center: { ...center }, radius: actor.body.radius, originRadius: 0 };
+            const isAllyTarget =
+              fgSkill.kind === 'shield' ||
+              fgSkill.kind === 'buff' ||
+              fgSkill.kind === 'cleanse' ||
+              fgSkill.kind === 'areaHeal' ||
+              fgSkill.kind === 'heal';
+            const rowAffected: string[] = [];
+            const rowDmg = new Map<string, number>();
+            const rowBrk = new Map<string, number>();
+            const rowHeal = new Map<string, number>();
+            const rowVuln = new Map<string, number>();
+            for (const v of units) {
+              if (!v.alive) continue;
+              const teamOk = isAllyTarget ? v.team === actor.team : v.team !== actor.team;
+              if (!teamOk) continue;
+              const hit =
+                rad > 0
+                  ? (BigInt(v.body.x - center.x) ** 2n + BigInt(v.body.z - center.z) ** 2n) <= BigInt(rad + v.body.radius) ** 2n
+                  : fg.targetId
+                    ? v.id === fg.targetId
+                    : v.id === actor.id;
+              if (!hit) continue;
+              rowAffected.push(v.id);
+              allAffectedSet.add(v.id);
+              recordEffectTick(v.id, b);
+              if (fgSkill.heal && fgSkill.heal > 0) {
+                const h = Math.min(v.resources.maxHp - v.resources.hp, fgSkill.heal);
+                v.resources.hp += h;
+                totalHeal.set(v.id, (totalHeal.get(v.id) ?? 0) + h);
+                rowHeal.set(v.id, (rowHeal.get(v.id) ?? 0) + h);
+              }
+              if (fgSkill.damage && fgSkill.damage > 0 && !isAllyTarget) {
+                applySimDamage(actor.id, v, fgSkill.damage, fgSkill.break ?? 0, false, null, b, rowDmg, rowBrk);
+              }
+            }
+            if (!firstReleaseCaptured) {
+              firstReleaseCaptured = true;
+              firstReleaseTrajectory = 'clear';
+            }
+            deliveries.push({
+              actorId: actor.id,
+              team: actor.team,
+              source: 'skill',
+              skillId: fg.skillId,
+              actionId: outputActionId,
+              pulseIndex: pulseIdx,
+              targetId: fg.targetId,
+              launchTick: b,
+              type: 'instant',
+              projectileId: null,
+              zoneId: null,
+              path3: [{ x: center.x, y: 0, z: center.z }],
+              impactTick: b,
+              lastCheckTick: b,
+              impactPos: { x: center.x, y: 0, z: center.z },
+              contact: null,
+              contactId: null,
+              footprint: fp,
+              coveredBy: [],
+              arcOverWalls: [],
+              affectedIds: rowAffected,
+              obstacleIds: [],
+              positionClasses: {},
+              damage: toPlainRecord(rowDmg),
+              break: toPlainRecord(rowBrk),
+              healing: toPlainRecord(rowHeal),
+              vulnerableUntil: toPlainRecord(rowVuln),
+            });
           } else if (del.type === 'arc' && fg.targetPos) {
             const aim: Vec2 = { x: fg.targetPos.x, z: fg.targetPos.z };
             const params = computeArcFlightParams(
@@ -1055,6 +1224,13 @@ export function simulateCommitmentForecast(
               del.speedMmPerTick,
               tuning.constants.arcHeight
             );
+            const arcFilter =
+              fgSkill.kind === 'areaHeal' ||
+              fgSkill.kind === 'shield' ||
+              fgSkill.kind === 'buff' ||
+              fgSkill.kind === 'cleanse'
+                ? 'ally_only'
+                : 'all_bodies';
             const proj: ProjectileState = {
               id: nextSyntheticProjId++,
               actorId: actor.id,
@@ -1066,13 +1242,13 @@ export function simulateCommitmentForecast(
               targetId: fg.targetId,
               launchTick: b,
               type: 'arc',
-              filter: 'all_bodies',
+              filter: arcFilter,
               start: params.start,
               aim,
               prevPos: { ...params.start },
               pos: { ...params.start },
               radius: 0,
-              splashRadius: fgSkill.radius!,
+              splashRadius: fgSkill.radius ?? 0,
               speedMmPerTick: del.speedMmPerTick,
               maxDistance: params.maxDistance,
               flightTicks: params.flightTicks,
@@ -1197,35 +1373,43 @@ export function simulateCommitmentForecast(
             allAffectedSet.add(v.id);
             recordEffectTick(v.id, b);
             rowVuln.set(v.id, finalUntil);
+          } else if (pInfo.isSupportOnly || pInfo.skillKind === 'placeHazard') {
+            allAffectedSet.add(v.id);
+            recordEffectTick(v.id, b);
           } else {
-            const originXZ: Vec2 | undefined =
-              sp.proj.type === 'direct' ? { x: sp.proj.start.x, z: sp.proj.start.z } : undefined;
-            const res = applySimDamage(
-              sp.proj.actorId,
-              v,
-              pInfo.baseDamage,
-              pInfo.baseBreak,
-              isCovered,
-              null,
-              b,
-              rowDmg,
-              rowBrk,
-              originXZ,
-              step.contact === 'shield' && step.contactId === v.id
-            );
-            // If primary unit died and fg is still unit-bound with unreleased pulses -> transition fg to recover
-            if (res.killed && fg && fgSkill && fg.targetId === v.id) {
-              const unitDep =
-                (fgSkill.delivery.type === 'direct' && fg.phase !== 'recover') ||
-                (fgSkill.delivery.type === 'lunge' && fg.phase === 'cast');
-              if (unitDep) {
-                fg.phase = 'recover';
-                fg.phaseStartedTick = b;
-                fg.elapsedTicks = 0;
-                fg.totalTicks = fgSkill.recoverTicks;
-                fg.remainingTicks = fgSkill.recoverTicks;
-                recoverEndTick = b + fgSkill.recoverTicks;
+            if (pInfo.baseDamage > 0 || pInfo.baseBreak > 0) {
+              const originXZ: Vec2 | undefined =
+                sp.proj.type === 'direct' ? { x: sp.proj.start.x, z: sp.proj.start.z } : undefined;
+              const res = applySimDamage(
+                sp.proj.actorId,
+                v,
+                pInfo.baseDamage,
+                pInfo.baseBreak,
+                isCovered,
+                null,
+                b,
+                rowDmg,
+                rowBrk,
+                originXZ,
+                step.contact === 'shield' && step.contactId === v.id
+              );
+              // If primary unit died and fg is still unit-bound with unreleased pulses -> transition fg to recover
+              if (res.killed && fg && fgSkill && fg.targetId === v.id) {
+                const unitDep =
+                  (fgSkill.delivery.type === 'direct' && fg.phase !== 'recover') ||
+                  (fgSkill.delivery.type === 'lunge' && fg.phase === 'cast');
+                if (unitDep) {
+                  fg.phase = 'recover';
+                  fg.phaseStartedTick = b;
+                  fg.elapsedTicks = 0;
+                  fg.totalTicks = fgSkill.recoverTicks;
+                  fg.remainingTicks = fgSkill.recoverTicks;
+                  recoverEndTick = b + fgSkill.recoverTicks;
+                }
               }
+            } else {
+              allAffectedSet.add(v.id);
+              recordEffectTick(v.id, b);
             }
           }
         }
@@ -1297,7 +1481,13 @@ export function simulateCommitmentForecast(
         (pInfo?.obstacleDamage ?? 0) > 0,
         sz.zone.hitIds,
         units,
-        obstacles
+        obstacles,
+        pInfo
+          ? {
+              targetTeam: pInfo.isSupportOnly ? 'ally' : 'enemy',
+              ignoreLOS: Boolean(pInfo.pierceCover),
+            }
+          : undefined
       );
 
       if (recipients.units.length > 0 || recipients.obstacles.length > 0) {
@@ -1309,12 +1499,30 @@ export function simulateCommitmentForecast(
         sz.zone.hitIds = sortZoneHitIds(added, units);
 
         const zoneOrigin =
-          sz.zone.footprint.kind === 'cone' ? sz.zone.footprint.origin : sz.zone.footprint.center;
+          sz.zone.footprint.kind === 'cone'
+            ? sz.zone.footprint.origin
+            : sz.zone.footprint.kind === 'capsule'
+              ? sz.zone.footprint.from
+              : sz.zone.footprint.center;
 
         if (pInfo) {
           for (const v of recipients.units) {
             if (!v.alive) continue;
             sz.affectedSet.add(v.id);
+            if (pInfo.isHeal && pInfo.healAmount > 0) {
+              const h = Math.min(v.resources.maxHp - v.resources.hp, pInfo.healAmount);
+              v.resources.hp += h;
+              allAffectedSet.add(v.id);
+              recordEffectTick(v.id, b);
+              totalHeal.set(v.id, (totalHeal.get(v.id) ?? 0) + h);
+              sz.healing.set(v.id, (sz.healing.get(v.id) ?? 0) + h);
+              continue;
+            }
+            if (pInfo.isSupportOnly) {
+              allAffectedSet.add(v.id);
+              recordEffectTick(v.id, b);
+              continue;
+            }
             let cls: PositionClass | null = null;
             let dmgVal = pInfo.baseDamage;
             let brkVal = pInfo.baseBreak;
