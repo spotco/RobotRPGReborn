@@ -15,6 +15,41 @@
         "destructible-cover"
       ],
       "summary": "Reference v5 4-pilot daytime Tokyo tactical breach against Sentinel, Mortar, and Hound (pinned to ec367195)."
+    },
+    {
+      "id": "assault_iron_causeway",
+      "manifestPath": "content/levels/assault_iron_causeway/manifest.json",
+      "displayName": "Iron Causeway Breach",
+      "category": "assault",
+      "version": "1.0.0",
+      "tags": [
+        "assault",
+        "high_ground",
+        "destructible_cover",
+        "hazards",
+        "compound_objective",
+        "reactive_waves",
+        "boost_slow"
+      ],
+      "summary": "Crack a three-lane fortified spillway via the armored blast gate or elevated north slipstream catwalk to defeat Bastion Commander and seize the Command Deck."
+    },
+    {
+      "id": "defense_bastion_causeway",
+      "manifestPath": "content/levels/defense_bastion_causeway/manifest.json",
+      "displayName": "Bastion Causeway",
+      "category": "defense",
+      "version": "1.0.0",
+      "tags": [
+        "defense",
+        "vip_escort",
+        "high_ground",
+        "multi_lane",
+        "destructible_cover",
+        "waves",
+        "hazards",
+        "combo_terrain"
+      ],
+      "summary": "Hold an elevated three-ramp citadel and its Relay Core against converging waves, flank breachers, and ridge artillery—or launch a north boost-rail sally to decapitate the siege ridge."
     }
   ]
 }
