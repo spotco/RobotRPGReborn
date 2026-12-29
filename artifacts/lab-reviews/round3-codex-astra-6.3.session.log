@@ -1,0 +1,744 @@
+OpenAI Codex v0.171.0-alpha.13.2
+--------
+workdir: e:\dev\RobotRPGReborn
+model: gpt-6.3-astra
+provider: openai
+approval: never
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: high
+reasoning summaries: none
+session id: 01a2bf96-0e2a-74e2-ad3b-0535cafaf7b0
+--------
+user
+You are Codex GPT-6.3 Astra conducting a quick Round 3 Re-Verification of your remaining two Round 2 compound-objective items (R2-B1 and R2-I2) on commit c6b1bea in e:\dev\RobotRPGReborn.
+
+Do NOT modify tracked repository files! Keep temporary outputs under tmp/review-astra/round3/.
+
+We fixed both items from artifacts/lab-reviews/round2-codex-astra-6.3.md (commit c6b1bea, rebuilt dist/combat-cli.mjs, added LAB-16 regression test):
+- R2-B1: validation.ts now rejects conflicting unitIds whitelists on the same capture zone across compound sub-objectives with CONFLICTING_CAPTURE_RULE.
+- R2-I2: formatter.ts now propagates ObjectiveRuntimeState.subObjectives[i] into formatObjectiveTreeLines, rendering [FAILED]/[DONE]/[ACTIVE] and minAllies=<N> for every objective node.
+
+TASKS:
+1. Re-run validation on your exact Round 2 fixture tmp/review-astra/round2/different/manifest.json (verify CONFLICTING_CAPTURE_RULE exit 2).
+2. Re-run tmp/review-astra/round2/minimum/manifest.json to defeat and inspect exec "objectives" (verify survive [FAILED] and minAllies=4).
+3. Give your explicit Round 3 verdict: "VERDICT: APPROVED" or "VERDICT: CHANGES REQUESTED".
+warning: Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.
+  user (C:\Users\mooto\.codex\config.toml): `computer_use.windows.always_allowed_app_ids` is ignored.
+warning: Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated settings.
+  user (C:\Users\mooto\.codex\config.toml): `computer_use.windows.always_allowed_app_ids` is ignored.
+codex
+I’ll check the commit and both Round 2 fixtures, then rerun them against the rebuilt CLI. I’ll keep all new outputs under `tmp/review-astra/round3/` and check that tracked files stay unchanged.
+exec
+"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command 'git rev-parse HEAD
+git status --short --untracked-files=no
+Get-ChildItem -Force -Name
+Get-Content artifacts/lab-reviews/round2-codex-astra-6.3.md
+Get-ChildItem tmp/review-astra/round2 -Name
+Get-Content tmp/review-astra/round2/different/manifest.json, tmp/review-astra/round2/minimum/manifest.json
+if (Test-Path AGENTS.md) { Get-Content AGENTS.md }' in E:\dev\RobotRPGReborn
+ succeeded in 196ms:
+c6b1beaa423855765ce1dfeec14e59523c2ee8d6
+.git
+.github
+archive
+artifacts
+content
+design
+dist
+docs
+node_modules
+public
+scripts
+src
+Temp
+test-results
+tests
+tmp
+.gitignore
+index.html
+package-lock.json
+package.json
+playwright.config.ts
+README.md
+tsconfig.json
+vite.config.ts
+# Round 2 — Independent Level Designer Re-Verification
+
+**Commit:** `2db8f6b`  
+**Ruleset:** `tactical-lab-v6`  
+**Live CLI invocations:** 178
+
+## VERDICT: CHANGES REQUESTED
+
+Both original functional blockers are fixed in their exact Round 1 reproduction scenarios. The Lab is substantially improved.
+
+However, additional controlled testing revealed a **false victory involving compound capture objectives** and an **incorrect objective-child failure display**. These prevent unconditional approval.
+
+[Complete Round 2 CLI transcript](./tmp/review-astra/round2/transcript.txt)
+
+## 1. Mandatory findings
+
+| Finding | Round 2 result |
+|---|---|
+| B1 — Contested capture parity | **PASS** on original repro |
+| B2 — Checkpoint policy execution | **PASS** |
+| I1 — Reinforcement schedule | **PASS** |
+| I2 — Compound objective inspection | **PARTIAL** |
+| I5 — Compact column separation | **PASS** |
+
+### B1 — Contested capture parity
+
+I reused both original fixtures without modification.
+
+| At T10 | Standalone | Compound `all` |
+|---|---:|---:|
+| Validation | PASS | PASS |
+| Owner | Contested | Contested |
+| Capture | 10/10 | 10/10 |
+| Objective | 100% | 100% |
+| Result | Victory | Victory |
+| Victory assertion exit | 0 | 0 |
+
+Additional coverage also passed.
+
+- Compound `any` achieved victory at T10.
+- Nested `all` containing `any` achieved victory at T10.
+- `requireUncontested=true` correctly remained running at 50%, with zero capture progress.
+- Conflicting `requireUncontested` values returned exit `2` and `CONFLICTING_CAPTURE_RULE`.
+
+**The original B1 bug is resolved.**
+
+### B2 — Checkpoint policy execution
+
+I initialized a new checkpoint from the original evaluation fixture and executed all four policies.
+
+| Policy | Result | Tick | Commands | Allied HP | Hash |
+|---|---|---:|---:|---:|---|
+| Idle | Timeout | 900 | 0 | 815 | `2d1234dae88c` |
+| Rush | Defeat | 857 | 4 | 0 | `f28df6934561` |
+| Spam | Timeout | 900 | 42 | 1,287 | `e597fd298888` |
+| Team Auto | Victory | 575 | 1 | 1,858 | `08e80a98c805` |
+
+Fresh-level comparisons matched the first three hashes exactly. Fresh Team Auto produced identical combat outcomes, with zero commands and hash `cfd078a13463`, consistent with enabling automation during initialization.
+
+I also tested an actual T34 branch.
+
+| Policy | Result | Tick | Total commands | Allied HP |
+|---|---|---:|---:|---:|
+| Idle | Timeout | 900 | 6 | 1,131 |
+| Rush | Timeout | 900 | 10 | 566 |
+| Spam | Victory | 414 | 30 | 1,863 |
+| Team Auto | Victory | 623 | 7 | 2,131 |
+
+Unknown policies were rejected with exit `1` in both comparison modes.
+
+```text
+Unknown compare policy "bogus" (expected idle|rush|spam|team-auto)
+```
+
+`fast_capture` now displays in full.
+
+**B2 is resolved.**
+
+### I1 — Reinforcement schedule
+
+Both `inspect` and `exec "waves"` returned the following at T0.
+
+```text
+status=PENDING trigger=tick@180 warn=20t expectedSpawn=T200
+```
+
+Runtime transitions were correct.
+
+```text
+T180  status=TELEGRAPHING trigger=tick@180 warn=20t spawnAt=T200
+T200  status=SPAWNED trigger=tick@180 warn=20t spawnedAt=T200
+```
+
+JSON inspection also exposed the configured trigger, warning duration and expected spawn tick.
+
+### I2 — Compound objective inspection
+
+The original compound fixture now renders correctly.
+
+```text
+Tree:
+  - compound (mode=all, minAllies=1):
+    - captureZone [DONE] zones=[zone_cap=10/10t] requireUncontested=false
+    - survive [DONE] 10/10t
+```
+
+Nested indentation, target counters and contested settings work. The remaining failure-state issue is documented below.
+
+### I5 — Compact observations
+
+Actual T11 output, abbreviated after the target column.
+
+```text
+ALLY        HP       SHD  EN   BR     POSITION    ELEV   TARGET
+Warden      911/920  160  78   5/170  3.45,8.00   0.00m  -
+Striker     490/490  160  100  0/110  4.61,5.85   0.00m  -
+
+ENEMY     HP       SHD  EN   BR    POSITION    ELEV   TARGET
+Marksman  440/440  -    100  0/85  17.73,4.66  1.00m  Engineer
+```
+
+No column fusion observed. T180 also correctly separated Striker's `0.81m` elevation from its Marksman target.
+
+## 2. Recommended improvements
+
+| Test | Exact observed result |
+|---|---|
+| `preview striker move @overlook` | `ok=true`, `pathReachable=false`, `pathReason=DESTINATION_OCCUPIED` |
+| `preview striker move @ramp_entry` | `pathReachable=true`, arrival 106 ticks |
+| Destination across an impassable wall | `pathReason=BLOCKED_BY_TERRAIN` |
+| Warden shield | `predictedShield=160` for all four allies |
+| Gravity Vortex | 40 damage, 20 Break, 1,312 mm pull from `(13500,8000)` to `(12197,8145)` |
+| Engineer mine at T34 | Impact T65, active T75, expiry T175, radius 1,800 mm, 35 damage, 14 Break |
+| Piercing Rail at T37 | 125 damage, 32 Break, `predictedObstacleDamage.cover_mid=60` |
+| Striker buff | Haste magnitude 13,500 bps until T106 on three allies |
+| Terrain hazard | `delay=40t warn=20t active=40t rest=60t pulse=20t` |
+| Unspawned Stalker loadout | HP 450, EN 100, BRK 90, SPD 108, WT 95, radius 450 mm |
+
+The Stalker loadout also correctly exposed Razor Talons, Dash Forward Attack and Cryo Slow Pulse before spawning.
+
+The shield preview estimated T10. Actual application occurred at T11 because the Sapper inflicted one tick of cast pushback at T7. All four shields applied successfully and expired at T111.
+
+The mine produced actual pulses at T75, T95, T115, T135 and T155.
+
+**Remaining preview refinements:** Shield expiry, pull stopping reason, and mine pulse schedule and slow status are still absent from their respective preview summaries.
+
+### Documentation and bounded primitives
+
+- **Auto-continuation confirmed.** `run strat_push.dsl` stopped running at T200. `compare` continued it to victory at T373.
+- **Cumulative capture confirmed.** An unoccupied zone retained 43 ticks at T75 and T85, increasing to 81 after re-entry at T150.
+- **Individual `unitIds` filters passed.** Warden eligibility permitted capture and triggered the wave at T3. Striker-only eligibility prevented both.
+- **Per-spawn AI profiles passed.** Two otherwise identical Stalkers pursued separate zones, reaching Z coordinates 3.53 m and 10.46 m at T60.
+- **Hazard activation passed.** A T5 activation trigger produced `dormant` at T0 and `idle(rem=35t)` at T10.
+- Targeted zone and objective-child DSL predicates remain unavailable.
+
+## 3. Ridge strategy and replay
+
+I executed the unchanged [Round 1 ridge.dsl](./tmp/review-astra/ridge.dsl).
+
+| Metric | Default | Fast capture |
+|---|---:|---:|
+| Result | Victory | Victory |
+| Tick | 354 | 314 |
+| Survivors | 4/4 | 4/4 |
+| Allied HP | 2,080 | 2,080 |
+| Commands | 10 | 10 |
+| Hash | `2bb3b333ed07` | `2bd0da6860c9` |
+
+```text
+Exported replay to tmp/review-astra/round2/ridge.replay.json (tick 354, 10 commands)
+REPLAY VERIFIED (tick 354)
+```
+
+[Verified Round 2 replay](./tmp/review-astra/round2/ridge.replay.json)
+
+**Compatibility finding:** The original saved Round 1 checkpoint returned exit `5` because `expectedSpawnTick` was missing. The archived manual replay also returned exit `5`, reporting projectile `aimY` expected 600, got 1000. Newly generated sessions and replays worked correctly.
+
+## 4. Remaining approval issues
+
+### R2-B1 — Different capture whitelists can produce false victory
+
+**Severity — Blocker**
+
+I created a compound `all` objective containing two capture requirements for the same zone.
+
+- Child A requires `ally_warden`.
+- Child B requires `ally_striker`.
+- Both require ten ticks.
+
+Only the Warden occupied the capture zone. Striker remained at `(3.50,6.00)`.
+
+Validation succeeded. At T10 the engine awarded victory.
+
+```text
+- compound (mode=all, minAllies=1):
+  - captureZone [DONE] zones=[zone_cap=10/10t] requireUncontested=false units=[ally_warden]
+  - captureZone [DONE] zones=[zone_cap=10/10t] requireUncontested=false units=[ally_striker]
+```
+
+The implementation combines eligible unit sets into a shared zone counter. Consequently, the Warden satisfies the Striker-only requirement.
+
+**Required fix:** Reject conflicting capture whitelists for a shared zone, or maintain independent progress per objective child.
+
+[Reproduction fixture](./tmp/review-astra/round2/different/scenario.json) · [Actual objective output](./tmp/review-astra/round2/different-end.txt)
+
+### R2-I2 — Failed objective child displayed as active
+
+**Severity — Important**
+
+I configured a compound objective with a root minimum of one surviving ally and a survival child requiring four.
+
+The Warden died at T34. The engine correctly declared defeat.
+
+```text
+Kind: compound | Progress: 33% | Completed: false | Failed: true
+
+Tree:
+  - compound (mode=all, minAllies=1):
+    - captureZone [ACTIVE] zones=[zone_cap=33/100t] requireUncontested=false
+    - survive [ACTIVE] 34/100t
+```
+
+The JSON observation explicitly reports `subObjectives[1].failed=true`.
+
+The text formatter hides the child's four-survivor requirement and incorrectly labels that failed child `[ACTIVE]`.
+
+**Required fix:** Render each child's runtime completion and failure state, including its individual `minimumSurvivingAllies`.
+
+[Reproduction fixture](./tmp/review-astra/round2/minimum/scenario.json) · [Text output](./tmp/review-astra/round2/minimum-end.txt) · [JSON evidence](./tmp/review-astra/round2/minimum-json.txt)
+
+## 5. Final designer judgment
+
+The original contested-capture and checkpoint-comparison defects are resolved. Reinforcement inspection, compact observations, tactical previews and loadout discovery are substantially better. The manual ridge strategy remains deterministic and successful.
+
+I would approve after resolving the two remaining compound-objective issues. The false victory is particularly consequential because it can invalidate an encounter designer's acceptance criteria.
+
+**Repository integrity confirmed.** No tracked files were modified. All new evidence is under [tmp/review-astra/round2/](./tmp/review-astra/round2/). The original review fixtures remain intact.
+
+# VERDICT: CHANGES REQUESTED
+allowed
+any
+blocked-path
+conflict
+cumulative
+different
+excluded
+hunters
+minimum
+nested
+strict
+across-wall.txt
+allowed-advance.txt
+allowed-end.txt
+allowed-init.txt
+allowed-start.txt
+allowed-terrain.txt
+allowed-terrain0.txt
+allowed-valid.txt
+allowed-waves.txt
+any-advance.txt
+any-end.txt
+any-init.txt
+any-start.txt
+any-terrain.txt
+any-valid.txt
+any-waves.txt
+blocked-path-init.txt
+blocked-path-valid.txt
+blocked.txt
+branch.txt
+buff.txt
+check.cjs
+checkpoint-init.txt
+checkpoint-three.txt
+checkpoint.json
+cli.cjs
+compact11.txt
+compact180.txt
+compound-advance.txt
+compound-assert.txt
+compound-end.txt
+compound-init.txt
+compound-inspect.txt
+compound-start.txt
+compound-terrain.txt
+compound-valid.txt
+compound.json
+conflict-valid.txt
+control-advance.txt
+control-assert.txt
+control-end.txt
+control-init.txt
+control-inspect.txt
+control-start.txt
+control-terrain.txt
+control-valid.txt
+control.json
+cumulative-0.txt
+cumulative-1.txt
+cumulative-2.txt
+cumulative-3.txt
+cumulative-4.txt
+cumulative-5.txt
+cumulative-6.txt
+cumulative-7.txt
+cumulative-8.txt
+cumulative-init.txt
+cumulative-valid.txt
+different-advance.txt
+different-end.txt
+different-init.txt
+different-json.txt
+different-start.txt
+different-terrain.txt
+different-valid.txt
+different-waves.txt
+excluded-advance.txt
+excluded-end.txt
+excluded-init.txt
+excluded-start.txt
+excluded-terrain.txt
+excluded-terrain0.txt
+excluded-valid.txt
+excluded-waves.txt
+extra.cjs
+fresh-four.txt
+fresh-variants.txt
+hunters-advance.txt
+hunters-end.txt
+hunters-init.txt
+hunters-start.txt
+hunters-terrain.txt
+hunters-valid.txt
+hunters-waves.txt
+init.txt
+inspect-json.txt
+inspect.txt
+invalid-checkpoint.txt
+invalid-fresh.txt
+invalid-new.txt
+loadout-warden.txt
+loadout0.txt
+mid-four.txt
+minimum-advance.txt
+minimum-end.txt
+minimum-init.txt
+minimum-inspect.txt
+minimum-json.txt
+minimum-start.txt
+minimum-terrain.txt
+minimum-valid.txt
+minimum-waves.txt
+nested-advance.txt
+nested-end.txt
+nested-init.txt
+nested-start.txt
+nested-terrain.txt
+nested-valid.txt
+nested-waves.txt
+new-four.txt
+old-four.txt
+old-t0.txt
+old-three.txt
+old-verify.txt
+overlook.txt
+play.json
+push-run.txt
+push.json
+r1-017.txt
+r1-018.txt
+r1-019.txt
+r1-020.txt
+r1-021.txt
+r1-022.txt
+r1-023.txt
+r1-024.txt
+r1-025.txt
+r1-026.txt
+r1-027.txt
+r1-028.txt
+r1-029.txt
+r1-030.txt
+r1-031.txt
+r1-032.txt
+r1-033.txt
+r1-034.txt
+r1-035.txt
+r1-036.txt
+r1-037.txt
+r1-038.txt
+r1-039.txt
+r1-040.txt
+r1-041.txt
+r1-042.txt
+r1-044.txt
+r1-045.txt
+r1-046.txt
+r1-047.txt
+r1-048.txt
+r1-049.txt
+r1-050.txt
+r1-051.txt
+r1-052.txt
+r1-053.txt
+r1-054.txt
+r1-055.txt
+r1-056.txt
+r1-057.txt
+r1-059.txt
+r1-060.txt
+r1-061.txt
+r1-062.txt
+ramp.txt
+ridge-check-export.txt
+ridge-check-verify.txt
+ridge-check.json
+ridge-check.replay.json
+ridge-check.txt
+ridge-end.txt
+ridge-export.txt
+ridge-run.txt
+ridge-verify.txt
+ridge.json
+ridge.replay.json
+shield-cast.txt
+shield-events.txt
+shield-init.txt
+shield-t10.txt
+shield-t11.txt
+shield.json
+strict-advance.txt
+strict-end.txt
+strict-init.txt
+strict-start.txt
+strict-terrain.txt
+strict-valid.txt
+strict-waves.txt
+supplement.cjs
+t34.json
+terrain0.txt
+transcript.txt
+verify.cjs
+wall.txt
+waves-late.txt
+waves0.txt
+{
+  "packageVersion": 1,
+  "id": "eval_smoke_v6",
+  "version": "1.0.0",
+  "displayName": "Lab Evaluation Sandbox",
+  "subtitle": "Temporary v6 sandbox for designer usability review",
+  "category": "custom",
+  "tags": [
+    "elevation",
+    "hazards",
+    "capture",
+    "waves"
+  ],
+  "author": "lab-harness",
+  "description": "Disposable v6 fixture exercising platforms, ramps, slow zones, periodic hazards, capture objective, wave triggers, and custom squad loadouts.",
+  "sharedAssetsVersion": 1,
+  "tuningFile": "tuning.json",
+  "scenarioFile": "scenario.json"
+}
+{
+  "packageVersion": 1,
+  "id": "eval_smoke_v6",
+  "version": "1.0.0",
+  "displayName": "Lab Evaluation Sandbox",
+  "subtitle": "Temporary v6 sandbox for designer usability review",
+  "category": "custom",
+  "tags": [
+    "elevation",
+    "hazards",
+    "capture",
+    "waves"
+  ],
+  "author": "lab-harness",
+  "description": "Disposable v6 fixture exercising platforms, ramps, slow zones, periodic hazards, capture objective, wave triggers, and custom squad loadouts.",
+  "sharedAssetsVersion": 1,
+  "tuningFile": "tuning.json",
+  "scenarioFile": "scenario.json"
+}
+
+exec
+"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "Get-Content tmp/review-astra/round2/cli.cjs
+Select-String -Path tmp/review-astra/round2/transcript.txt -Pattern 'different/manifest|minimum/manifest|minimum/session|minimum/state|minimum.json' | ForEach-Object { "'$_.Line.Substring(0,[Math]::Min(300,$_.Line.Length)) }
+git show --stat --oneline -1
+Get-Item dist/combat-cli.mjs | Select-Object Length,LastWriteTime
+Get-ChildItem tmp/review-astra/round2/minimum -Name
+Test-Path tmp/review-astra/round3' in E:\dev\RobotRPGReborn
+ succeeded in 271ms:
+const fs=require('node:fs'), cp=require('node:child_process');
+const base='tmp/review-astra/',dir=base+'round2/',level='tmp/designer-eval-fixture/manifest.json',old=base+'s1.json',state=dir+'play.json',pol='idle,rush,spam,team-auto';
+function cli(label,...args){
+ let cmd=['dist/combat-cli.mjs',...args],r=cp.spawnSync(process.execPath,cmd,{encoding:'utf8',maxBuffer:16*1024*1024});
+ if(r.error)throw r.error;
+ let entry='['+label+'] node '+cmd.map(a=>a.includes(' ')?JSON.stringify(a):a).join(' ')+'\nExit '+r.status+'\n'+r.stdout+r.stderr+'\n';
+ fs.appendFileSync(dir+'transcript.txt',entry);
+ fs.writeFileSync(dir+label+'.txt',r.stdout+r.stderr);
+ console.log(label,r.status,(r.stdout+r.stderr).trim().replace(/\n/g,' ').slice(0,115));return r;
+}
+const ex=(label,s,file=state)=>cli(label,'exec',s,'--state',file),init=(label,file=state,l=level)=>cli(label,'init','--level',l,'--state',file);
+module.exports={cli,ex,init,base,dir,level,old,state,pol,fs};
+[different-valid] node dist/combat-cli.mjs validate --level tmp/review-astra/round2/different/manifest.json
+[different-init] node dist/combat-cli.mjs init --level tmp/review-astra/round2/different/manifest.json --state tmp/review-astra/round2/different/state.json
+[minimum-valid] node dist/combat-cli.mjs validate --level tmp/review-astra/round2/minimum/manifest.json
+[minimum-init] node dist/combat-cli.mjs init --level tmp/review-astra/round2/minimum/manifest.json --state tmp/review-astra/round2/minimum/state.json
+[minimum-start] node dist/combat-cli.mjs exec objectives --state tmp/review-astra/round2/minimum/state.json
+[minimum-inspect] node dist/combat-cli.mjs inspect --level tmp/review-astra/round2/minimum/manifest.json
+[minimum-advance] node dist/combat-cli.mjs advance 90 --state tmp/review-astra/round2/minimum/state.json
+[minimum-end] node dist/combat-cli.mjs exec objectives --state tmp/review-astra/round2/minimum/state.json
+[minimum-terrain] node dist/combat-cli.mjs exec terrain --state tmp/review-astra/round2/minimum/state.json
+[minimum-waves] node dist/combat-cli.mjs exec waves --state tmp/review-astra/round2/minimum/state.json
+[minimum-json] node dist/combat-cli.mjs observe json --state tmp/review-astra/round2/minimum/state.json
+c6b1bea fix(lab): integrate Round 2 Astra compound edge-case fixes (R2-B1, R2-I2)
+
+ src/combat/core/validation.ts | 33 +++++++++++++++++++--------
+ src/combat/dsl/formatter.ts   | 52 ++++++++++++++++++++++++++++++------------
+ tests/lab-core.test.ts        | 53 ++++++++++++++++++++++++++++++++++++++++++-
+ 3 files changed, 112 insertions(+), 26 deletions(-)
+
+Length LastWriteTime
+------ -------------
+771846 12/28/2026 9:16:35 PM
+manifest.json
+scenario.json
+state.json
+tuning.json
+False
+
+
+exec
+"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "@'
+const fs = require('node:fs'), cp = require('node:child_process');
+const from = 'tmp/review-astra/round2/', to = 'tmp/review-astra/round3/', state = to+'minimum-state.json';
+fs.mkdirSync(to,{recursive:true});
+fs.writeFileSync(to+'transcript.txt', 'Round 3 at '+cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'})+'\\n');
+function run(label,...args){
+ const cmd=['dist/combat-cli.mjs',...args], r=cp.spawnSync(process.execPath,cmd,{encoding:'utf8',maxBuffer:16*1024*1024});
+ if(r.error) throw r.error;
+ const out=r.stdout+r.stderr, entry='['+label+'] node '+cmd.join(' ')+'\\nExit '+r.status+'\\n'+out+'\\n';
+ fs.writeFileSync(to+label+'.txt',out);
+ fs.appendFileSync(to+'transcript.txt',entry);
+ console.log(entry.slice(0,label==='minimum-json'?380:1100));
+}
+run('different-valid','validate','--level',from+'different/manifest.json');
+run('minimum-valid','validate','--level',from+'minimum/manifest.json');
+run('minimum-init','init','--level',from+'minimum/manifest.json','--state',state);
+run('minimum-start','exec','objectives','--state',state);
+run('minimum-advance','advance','90','--state',state);
+run('minimum-end','exec','objectives','--state',state);
+run('minimum-json','observe','json','--state',state);
+'@ | node
+git status --short --untracked-files=no" in E:\dev\RobotRPGReborn
+ succeeded in 1957ms:
+[different-valid] node dist/combat-cli.mjs validate --level tmp/review-astra/round2/different/manifest.json
+Exit 2
+{
+  "ok": false,
+  "code": "INVALID_LEVEL_CONTENT",
+  "error": "Resolved level \"eval_smoke_v6\" failed validation (1 issue(s))",
+  "issues": [
+    {
+      "path": "/scenario/objective/subObjectives/1/unitIds",
+      "code": "CONFLICTING_CAPTURE_RULE",
+      "message": "Conflicting unitIds whitelist ([ally_striker] vs [ally_warden] at /objective/subObjectives/0) for capture zone \"zone_cap\""
+    }
+  ]
+}
+
+
+[minimum-valid] node dist/combat-cli.mjs validate --level tmp/review-astra/round2/minimum/manifest.json
+Exit 0
+VALID: tuning + scenario (eval_smoke_v6, v6)
+
+
+[minimum-init] node dist/combat-cli.mjs init --level tmp/review-astra/round2/minimum/manifest.json --state tmp/review-astra/round3/minimum-state.json
+Exit 0
+LAB EVALUATION SANDBOX | tick 0/900 | 0.0s | RUNNING | projectiles=0 zones=0
+OBJECTIVE: Capture zone_cap (0%) + Survive (0/100t) [0%] | waves 0/1
+
+ALLY        HP       SHD  EN   BR     POSITION    ELEV   TARGET  ACTION
+Warden      1/920    -    100  0/170  14.00,9.50  0.00m  Sapper  Hold
+Striker     490/490  -    100  0/110  3.50,6.00   0.00m  -       Hold
+Arc Sniper  360/360  -    100  0/80   2.50,10.00  0.00m  -       Hold
+Engineer    420/420  -    100  0/95   2.50,7.50   0.00m  -       Hold
+
+ENEMY     HP       SHD  EN   BR    POSITION    ELEV   TARGET    ACTION
+Sapper    560/560  -    100  0/95  13.50,8.00  0.00m  Warden    Idle
+Marksman  440/440  -    100  0/85  18.50,4.50  1.00m  Engineer  Idle
+
+
+[minimum-start] node dist/combat-cli.mjs exec objectives --state tmp/review-astra/round3/minimum-state.json
+Exit 0
+OBJECTIVES:
+  Kind: compound | Progress: 0% | Completed: false | Failed: false
+  Summary: Capture zone_cap (0%) + Survive (0/100t)
+  Waves Spawned: 0/1
+  Tree:
+    - compound [ACTIVE] (mode=all, minAllies=1):
+      - captureZone [ACTIVE] zones=[zone_cap=0/100t] requireUncontested=false minAllies=1
+      - survive [ACTIVE] 0/100t minAllies=4
+
+
+[minimum-advance] node dist/combat-cli.mjs advance 90 --state tmp/review-astra/round3/minimum-state.json
+Exit 0
+LAB EVALUATION SANDBOX | tick 34/900 | 3.4s | DEFEAT | projectiles=0 zones=0
+OBJECTIVE: Capture zone_cap (33%) + Survive (34/100t) [33%] | waves 0/1
+
+ALLY        HP       SHD  EN   BR     POSITION    ELEV   TARGET  ACTION
+Warden      0/920    -    100  5/170  14.00,9.50  0.00m  -       DEAD
+Striker     490/490  -    100  0/110  3.50,6.00   0.00m  -       Hold
+Arc Sniper  360/360  -    100  0/80   2.50,10.00  0.00m  -       Hold
+Engineer    420/420  -    100  0/95   2.50,7.50   0.00m  -       Hold
+
+ENEMY     HP       SHD  EN   BR    POSITION    ELEV   TARGET    ACTION
+Sapper    551/560  -    78   7/95  13.45,7.85  0.00m  Striker   Idle
+Marksman  440/440  -    100  0/85  16.12,4.94  0.81m  Engineer  Idle
+
+
+[minimum-end] node dist/combat-cli.mjs exec objectives --state tmp/review-astra/round3/minimum-state.json
+Exit 0
+OBJECTIVES:
+  Kind: compound | Progress: 33% | Completed: false | Failed: true
+  Summary: Capture zone_cap (33%) + Survive (34/100t)
+  Waves Spawned: 0/1
+  Tree:
+    - compound [FAILED] (mode=all, minAllies=1):
+      - captureZone [ACTIVE] zones=[zone_cap=33/100t] requireUncontested=false minAllies=1
+      - survive [FAILED] 34/100t minAllies=4
+
+
+[minimum-json] node dist/combat-cli.mjs observe json --state tmp/review-astra/round3/minimum-state.json
+Exit 0
+{"activeZones":[],"anchors":{"mid_cover":{"x":8600,"z":8000},"overlook":{"x":18500,"z":4500},"ramp_entry":{"x":14200,"z":4600},"relay":{"x":14000,"z":9500},"start":{"x":3500,"z":8000}},"arena":{"depth":16000,"width":24000},"deliveries":[],"dynamicHazards":[{"activeTick
+
+exec
+"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "node -e \"const o=JSON.parse(require('fs').readFileSync('tmp/review-astra/round3/minimum-json.txt'));console.log(o.tick,o.result,JSON.stringify(o.objective??o.objectives));\"
+git status --porcelain --untracked-files=no" in E:\dev\RobotRPGReborn
+ succeeded in 156ms:
+34 defeat undefined
+
+exec
+"C:\\Program Files\\PowerShell\\7\\pwsh.exe" -Command "node -e \"const o=JSON.parse(require('fs').readFileSync('tmp/review-astra/round3/minimum-json.txt'));console.log(Object.entries(o).filter(([k,v])=>/objective/i.test(k)||v?.subObjectives).map(([k,v])=>[k,JSON.stringify(v).slice(0,900)]))\"" in E:\dev\RobotRPGReborn
+ succeeded in 123ms:
+[
+  [
+    'objectiveState',
+    '{"completed":false,"failed":true,"kind":"compound","progressPct":33,"remainingObstacleIds":[],"remainingTargetIds":[],"subObjectives":[{"completed":false,"failed":false,"kind":"captureZone","progressPct":33,"remainingObstacleIds":[],"remainingTargetIds":[],"summary":"Capture zone_cap (33%)","surviveTicksElapsed":0,"surviveTicksTarget":0,"wavesSpawned":0,"wavesTotal":1,"zoneBreachTicks":{},"zoneProgressTicks":{"zone_cap":33},"zoneTargetTicks":100},{"completed":false,"failed":true,"kind":"survive","progressPct":34,"remainingObstacleIds":[],"remainingTargetIds":[],"summary":"Survive (34/100t)","surviveTicksElapsed":34,"surviveTicksTarget":100,"wavesSpawned":0,"wavesTotal":1,"zoneBreachTicks":{},"zoneProgressTicks":{},"zoneTargetTicks":0}],"summary":"Capture zone_cap (33%) + Survive (34/100t)","surviveTicksElapsed":0,"surviveTicksTarget":0,"wavesSpawned":0,"wavesTotal":1,"zoneBreachTicks":{}'
+  ]
+]
+
+codex
+# VERDICT: APPROVED
+
+Round 3 re-verification on commit `c6b1bea` passed both remaining findings using the original Round 2 fixtures.
+
+| Finding | Result | Verified behavior |
+|---|---|---|
+| R2-B1 | **PASS** | Exit `2` with `CONFLICTING_CAPTURE_RULE` |
+| R2-I2 | **PASS** | Defeat at T34 with correct child failure status and survivor requirement |
+
+Actual `exec "objectives"` output at defeat:
+
+```text
+Tree:
+  - compound [FAILED] (mode=all, minAllies=1):
+    - captureZone [ACTIVE] zones=[zone_cap=33/100t] requireUncontested=false minAllies=1
+    - survive [FAILED] 34/100t minAllies=4
+```
+
+JSON runtime state independently confirms `subObjectives[1].failed=true`.
+
+**Both remaining approval issues are resolved.** No tracked repository files were modified.
+
+[Round 3 CLI transcript](./tmp/review-astra/round3/transcript.txt)
+tokens used
+22,579
+
