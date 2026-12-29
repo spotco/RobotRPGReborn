@@ -1,0 +1,522 @@
+{
+    "schemaVersion":  6,
+    "ruleset":  "tactical-lab-v6",
+    "id":  "defense_bastion_causeway",
+    "displayName":  "Bastion Causeway",
+    "arena":  {
+                  "width":  24000,
+                  "depth":  16000
+              },
+    "timeLimitTicks":  1200,
+    "objective":  {
+                      "kind":  "defendTarget",
+                      "targetUnitId":  "ally_relay_core",
+                      "zoneId":  "zone_core_sanctum",
+                      "surviveTicks":  600,
+                      "breachTicks":  50,
+                      "requireClearWaves":  true,
+                      "minimumSurvivingAllies":  3
+                  },
+    "platforms":  [
+                      {
+                          "id":  "plat_citadel",
+                          "minX":  15000,
+                          "maxX":  23600,
+                          "minZ":  4000,
+                          "maxZ":  12000,
+                          "elevationMm":  1000,
+                          "label":  "Citadel Deck"
+                      },
+                      {
+                          "id":  "plat_west_ridge",
+                          "minX":  2400,
+                          "maxX":  6000,
+                          "minZ":  10800,
+                          "maxZ":  14200,
+                          "elevationMm":  800,
+                          "label":  "Western Artillery Ridge"
+                      }
+                  ],
+    "ramps":  [
+                  {
+                      "id":  "ramp_west_main",
+                      "minX":  12400,
+                      "maxX":  15000,
+                      "minZ":  6800,
+                      "maxZ":  9200,
+                      "fromElevationMm":  0,
+                      "toElevationMm":  1000,
+                      "axis":  "x",
+                      "ascendingDir":  1,
+                      "label":  "West Main Ramp"
+                  },
+                  {
+                      "id":  "ramp_north_flank",
+                      "minX":  16800,
+                      "maxX":  19000,
+                      "minZ":  2000,
+                      "maxZ":  4000,
+                      "fromElevationMm":  0,
+                      "toElevationMm":  1000,
+                      "axis":  "z",
+                      "ascendingDir":  1,
+                      "label":  "North Flank Ramp"
+                  },
+                  {
+                      "id":  "ramp_south_flank",
+                      "minX":  16800,
+                      "maxX":  19000,
+                      "minZ":  12000,
+                      "maxZ":  14000,
+                      "fromElevationMm":  0,
+                      "toElevationMm":  1000,
+                      "axis":  "z",
+                      "ascendingDir":  -1,
+                      "label":  "South Flank Ramp"
+                  },
+                  {
+                      "id":  "ramp_west_ridge",
+                      "minX":  6000,
+                      "maxX":  7600,
+                      "minZ":  11600,
+                      "maxZ":  13400,
+                      "fromElevationMm":  0,
+                      "toElevationMm":  800,
+                      "axis":  "x",
+                      "ascendingDir":  -1,
+                      "label":  "West Ridge Ramp"
+                  }
+              ],
+    "obstacles":  [
+                      {
+                          "id":  "obs_mid_bunker",
+                          "kind":  "high",
+                          "minX":  5400,
+                          "maxX":  6600,
+                          "minZ":  5200,
+                          "maxZ":  7600,
+                          "height":  2600,
+                          "maxHp":  0
+                      },
+                      {
+                          "id":  "obs_pillar_nw",
+                          "kind":  "high",
+                          "minX":  10400,
+                          "maxX":  11400,
+                          "minZ":  3400,
+                          "maxZ":  4800,
+                          "height":  2800,
+                          "maxHp":  0
+                      },
+                      {
+                          "id":  "obs_pillar_sw",
+                          "kind":  "high",
+                          "minX":  10400,
+                          "maxX":  11400,
+                          "minZ":  11200,
+                          "maxZ":  12600,
+                          "height":  2800,
+                          "maxHp":  0
+                      },
+                      {
+                          "id":  "obs_west_gate_barricade",
+                          "kind":  "low",
+                          "minX":  10500,
+                          "maxX":  11200,
+                          "minZ":  6800,
+                          "maxZ":  9200,
+                          "height":  780,
+                          "maxHp":  280
+                      },
+                      {
+                          "id":  "obs_north_bulkhead",
+                          "kind":  "low",
+                          "minX":  12600,
+                          "maxX":  13300,
+                          "minZ":  1600,
+                          "maxZ":  3100,
+                          "height":  780,
+                          "maxHp":  200
+                      },
+                      {
+                          "id":  "obs_south_barricade",
+                          "kind":  "low",
+                          "minX":  8600,
+                          "maxX":  9300,
+                          "minZ":  12600,
+                          "maxZ":  14400,
+                          "height":  780,
+                          "maxHp":  220
+                      },
+                      {
+                          "id":  "obs_citadel_parapet_n",
+                          "kind":  "low",
+                          "minX":  15600,
+                          "maxX":  16200,
+                          "minZ":  4800,
+                          "maxZ":  6500,
+                          "height":  780,
+                          "maxHp":  180
+                      },
+                      {
+                          "id":  "obs_citadel_parapet_s",
+                          "kind":  "low",
+                          "minX":  15600,
+                          "maxX":  16200,
+                          "minZ":  9500,
+                          "maxZ":  11200,
+                          "height":  780,
+                          "maxHp":  180
+                      }
+                  ],
+    "terrainZones":  [
+                         {
+                             "id":  "zone_core_sanctum",
+                             "kind":  "capture",
+                             "shape":  "rect",
+                             "minX":  19600,
+                             "maxX":  23000,
+                             "minZ":  6200,
+                             "maxZ":  9800,
+                             "label":  "Relay Core Sanctum"
+                         },
+                         {
+                             "id":  "zone_courtyard_vent",
+                             "kind":  "hazard",
+                             "shape":  "circle",
+                             "x":  8800,
+                             "z":  8000,
+                             "radius":  1700,
+                             "damagePerPulse":  45,
+                             "breakPerPulse":  18,
+                             "pulseIntervalTicks":  15,
+                             "initialDelayTicks":  50,
+                             "activeDurationTicks":  30,
+                             "inactiveDurationTicks":  65,
+                             "telegraphTicks":  25,
+                             "affectsTeams":  "all",
+                             "statusId":  "vulnerable",
+                             "statusDurationTicks":  40,
+                             "statusMagnitudeBps":  12500,
+                             "knockbackMm":  220,
+                             "label":  "Courtyard Thermal Vent"
+                         },
+                         {
+                             "id":  "zone_breach_furnace",
+                             "kind":  "hazard",
+                             "shape":  "circle",
+                             "x":  12000,
+                             "z":  8000,
+                             "radius":  1500,
+                             "damagePerPulse":  40,
+                             "breakPerPulse":  16,
+                             "pulseIntervalTicks":  15,
+                             "initialDelayTicks":  0,
+                             "activeDurationTicks":  35,
+                             "inactiveDurationTicks":  55,
+                             "telegraphTicks":  20,
+                             "affectsTeams":  "enemy",
+                             "statusId":  "slow",
+                             "statusDurationTicks":  40,
+                             "statusMagnitudeBps":  6500,
+                             "knockbackMm":  180,
+                             "activationTrigger":  {
+                                                       "kind":  "obstacle_destroyed",
+                                                       "obstacleId":  "obs_west_gate_barricade"
+                                                   },
+                             "label":  "Breach Furnace"
+                         },
+                         {
+                             "id":  "zone_north_boost",
+                             "kind":  "boost",
+                             "shape":  "rect",
+                             "minX":  6800,
+                             "maxX":  11800,
+                             "minZ":  600,
+                             "maxZ":  2800,
+                             "moveCostBps":  13500,
+                             "label":  "North Boost Rail"
+                         },
+                         {
+                             "id":  "zone_south_sludge",
+                             "kind":  "slow",
+                             "shape":  "rect",
+                             "minX":  9800,
+                             "maxX":  13800,
+                             "minZ":  13000,
+                             "maxZ":  15400,
+                             "moveCostBps":  6000,
+                             "label":  "South Mire Sludge"
+                         }
+                     ],
+    "anchors":  {
+                    "citadel_center":  {
+                                           "x":  18000,
+                                           "z":  8000
+                                       },
+                    "west_ramp_top":  {
+                                          "x":  15400,
+                                          "z":  8000
+                                      },
+                    "west_ramp_foot":  {
+                                           "x":  12000,
+                                           "z":  8000
+                                       },
+                    "north_ramp_top":  {
+                                           "x":  17900,
+                                           "z":  4400
+                                       },
+                    "south_ramp_top":  {
+                                           "x":  17900,
+                                           "z":  11600
+                                       },
+                    "core_sanctum":  {
+                                         "x":  20400,
+                                         "z":  8000
+                                     },
+                    "courtyard_vent":  {
+                                           "x":  8800,
+                                           "z":  8000
+                                       },
+                    "north_boost_entry":  {
+                                              "x":  11600,
+                                              "z":  1600
+                                          },
+                    "west_ridge_ramp":  {
+                                            "x":  7800,
+                                            "z":  12500
+                                        },
+                    "west_ridge_top":  {
+                                           "x":  4600,
+                                           "z":  12500
+                                       }
+                },
+    "allies":  [
+                   {
+                       "id":  "ally_kurumi",
+                       "unit":  "kurumi",
+                       "x":  16600,
+                       "z":  8000,
+                       "facing":  {
+                                      "x":  -10000,
+                                      "z":  0
+                                  },
+                       "tactic":  "citadel_bulwark"
+                   },
+                   {
+                       "id":  "ally_ren",
+                       "unit":  "ren",
+                       "x":  17800,
+                       "z":  5200,
+                       "facing":  {
+                                      "x":  -10000,
+                                      "z":  0
+                                  },
+                       "tactic":  "flank_striker"
+                   },
+                   {
+                       "id":  "ally_sniper",
+                       "unit":  "arc_sniper",
+                       "x":  17000,
+                       "z":  10200,
+                       "facing":  {
+                                      "x":  -10000,
+                                      "z":  0
+                                  },
+                       "tactic":  "ranged_fire"
+                   },
+                   {
+                       "id":  "ally_engineer",
+                       "unit":  "bastion_engineer",
+                       "x":  19200,
+                       "z":  8000,
+                       "facing":  {
+                                      "x":  -10000,
+                                      "z":  0
+                                  },
+                       "tactic":  "citadel_engineer"
+                   },
+                   {
+                       "id":  "ally_relay_core",
+                       "unit":  "relay_beacon",
+                       "x":  22500,
+                       "z":  8000,
+                       "facing":  {
+                                      "x":  -10000,
+                                      "z":  0
+                                  },
+                       "tactic":  "hold_fire",
+                       "aiControlled":  true
+                   }
+               ],
+    "enemies":  [
+                    {
+                        "id":  "enemy_sentinel_1",
+                        "unit":  "sentinel",
+                        "x":  4400,
+                        "z":  8600,
+                        "facing":  {
+                                       "x":  10000,
+                                       "z":  0
+                                   }
+                    },
+                    {
+                        "id":  "enemy_breacher_n1",
+                        "unit":  "breach_runner",
+                        "x":  5400,
+                        "z":  1800,
+                        "facing":  {
+                                       "x":  10000,
+                                       "z":  0
+                                   }
+                    },
+                    {
+                        "id":  "enemy_marksman_1",
+                        "unit":  "arc_marksman",
+                        "x":  5200,
+                        "z":  11800,
+                        "facing":  {
+                                       "x":  10000,
+                                       "z":  0
+                                   }
+                    },
+                    {
+                        "id":  "enemy_sapper_1",
+                        "unit":  "breach_sapper",
+                        "x":  6800,
+                        "z":  14800,
+                        "facing":  {
+                                       "x":  10000,
+                                       "z":  0
+                                   }
+                    }
+                ],
+    "waves":  [
+                  {
+                      "id":  "wave_flank_surge",
+                      "label":  "Flank Surge",
+                      "trigger":  {
+                                      "kind":  "tick",
+                                      "atTick":  170
+                                  },
+                      "telegraphTicks":  30,
+                      "spawns":  [
+                                     {
+                                         "id":  "enemy_breacher_n2",
+                                         "unit":  "breach_runner",
+                                         "x":  2200,
+                                         "z":  1600,
+                                         "facing":  {
+                                                        "x":  10000,
+                                                        "z":  0
+                                                    }
+                                     },
+                                     {
+                                         "id":  "enemy_breacher_s1",
+                                         "unit":  "breach_runner",
+                                         "x":  1400,
+                                         "z":  15000,
+                                         "facing":  {
+                                                        "x":  10000,
+                                                        "z":  0
+                                                    }
+                                     },
+                                     {
+                                         "id":  "enemy_stalker_1",
+                                         "unit":  "flank_stalker",
+                                         "x":  2400,
+                                         "z":  3800,
+                                         "facing":  {
+                                                        "x":  10000,
+                                                        "z":  0
+                                                    },
+                                         "aiProfile":  {
+                                                           "aggroMode":  "vip_target",
+                                                           "targetUnitId":  "ally_relay_core"
+                                                       }
+                                     }
+                                 ]
+                  },
+                  {
+                      "id":  "wave_artillery_battery",
+                      "label":  "Artillery Battery",
+                      "trigger":  {
+                                      "kind":  "tick",
+                                      "atTick":  300
+                                  },
+                      "telegraphTicks":  30,
+                      "spawns":  [
+                                     {
+                                         "id":  "enemy_mortar_1",
+                                         "unit":  "mortar",
+                                         "x":  3600,
+                                         "z":  13200,
+                                         "facing":  {
+                                                        "x":  10000,
+                                                        "z":  0
+                                                    },
+                                         "aiProfile":  {
+                                                           "behavior":  "mortar",
+                                                           "aggroMode":  "vip_target",
+                                                           "targetUnitId":  "ally_relay_core"
+                                                       }
+                                     },
+                                     {
+                                         "id":  "enemy_warden_1",
+                                         "unit":  "warden_drone",
+                                         "x":  2200,
+                                         "z":  8200,
+                                         "facing":  {
+                                                        "x":  10000,
+                                                        "z":  0
+                                                    }
+                                     }
+                                 ]
+                  },
+                  {
+                      "id":  "wave_juggernaut_breach",
+                      "label":  "Juggernaut Breach",
+                      "trigger":  {
+                                      "kind":  "tick",
+                                      "atTick":  420
+                                  },
+                      "telegraphTicks":  40,
+                      "spawns":  [
+                                     {
+                                         "id":  "enemy_juggernaut_boss",
+                                         "unit":  "siege_juggernaut",
+                                         "x":  3400,
+                                         "z":  8000,
+                                         "facing":  {
+                                                        "x":  10000,
+                                                        "z":  0
+                                                    }
+                                     },
+                                     {
+                                         "id":  "enemy_breacher_n3",
+                                         "unit":  "breach_runner",
+                                         "x":  2000,
+                                         "z":  1600,
+                                         "facing":  {
+                                                        "x":  10000,
+                                                        "z":  0
+                                                    }
+                                     },
+                                     {
+                                         "id":  "enemy_stalker_2",
+                                         "unit":  "flank_stalker",
+                                         "x":  1400,
+                                         "z":  15000,
+                                         "facing":  {
+                                                        "x":  10000,
+                                                        "z":  0
+                                                    },
+                                         "aiProfile":  {
+                                                           "aggroMode":  "vip_target",
+                                                           "targetUnitId":  "ally_relay_core"
+                                                       }
+                                     }
+                                 ]
+                  }
+              ]
+}

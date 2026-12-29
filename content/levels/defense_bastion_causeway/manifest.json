@@ -1,0 +1,306 @@
+{
+    "packageVersion":  1,
+    "id":  "defense_bastion_causeway",
+    "version":  "1.0.0",
+    "displayName":  "Bastion Causeway",
+    "subtitle":  "Hold the Twin-Ramp Citadel Against a Converging Multi-Vector Siege",
+    "category":  "defense",
+    "tags":  [
+                 "defense",
+                 "vip_escort",
+                 "high_ground",
+                 "multi_lane",
+                 "destructible_cover",
+                 "waves",
+                 "hazards",
+                 "combo_terrain"
+             ],
+    "author":  "Independent Level Designer — Defense",
+    "description":  "Hold an elevated three-ramp citadel (plat_citadel 1000mm) and its Relay Core (ally_relay_core, zone_core_sanctum, breachTicks 50) against simultaneous frontal bruisers, flanking Sanctum-breachers, and ridge-mounted siege artillery — OR split off a fast strike element down the northern boost rail (zone_north_boost) to decapitate the enemy artillery ridge (plat_west_ridge 800mm) before the pincer collapses defenses.",
+    "designerNotes":  "Two distinct winning macro strategies: Strategy A (citadel_hold) holds the elevated citadel parapets with Vortex Pull into vents, Aegis Counter-Bash interrupts, and ramp mining; Strategy B (ridge_sally) sends Ren down the North Boost Rail to climb plat_west_ridge and assassinate enemy artillery while the core squad anchors the citadel. Destroying obs_west_gate_barricade activates the dormant enemy-only zone_breach_furnace trap.",
+    "sharedAssetsVersion":  1,
+    "tuningFile":  "tuning.json",
+    "scenarioFile":  "scenario.json",
+    "variants":  {
+                     "iron_siege":  {
+                                        "displayName":  "Iron Siege",
+                                        "description":  "Hardened siege assault: +17-19% enemy HP, stricter Sanctum breach limit (35 ticks), and accelerated wave timings/telegraphs.",
+                                        "tuningOverrides":  {
+                                                                "units":  {
+                                                                              "breach_runner":  {
+                                                                                                    "maxHp":  180
+                                                                                                },
+                                                                              "sentinel":  {
+                                                                                               "maxHp":  485
+                                                                                           },
+                                                                              "arc_marksman":  {
+                                                                                                   "maxHp":  200
+                                                                                               },
+                                                                              "breach_sapper":  {
+                                                                                                    "maxHp":  215
+                                                                                                },
+                                                                              "flank_stalker":  {
+                                                                                                    "maxHp":  200
+                                                                                                },
+                                                                              "mortar":  {
+                                                                                             "maxHp":  250
+                                                                                         },
+                                                                              "warden_drone":  {
+                                                                                                   "maxHp":  210
+                                                                                               },
+                                                                              "siege_juggernaut":  {
+                                                                                                       "maxHp":  670,
+                                                                                                       "maxBreak":  155
+                                                                                                   }
+                                                                          }
+                                                            },
+                                        "scenarioOverrides":  {
+                                                                  "objective":  {
+                                                                                    "breachTicks":  35
+                                                                                },
+                                                                  "waves":  [
+                                                                                {
+                                                                                    "id":  "wave_flank_surge",
+                                                                                    "label":  "Flank Surge",
+                                                                                    "trigger":  {
+                                                                                                    "kind":  "tick",
+                                                                                                    "atTick":  140
+                                                                                                },
+                                                                                    "telegraphTicks":  20,
+                                                                                    "spawns":  [
+                                                                                                   {
+                                                                                                       "id":  "enemy_breacher_n2",
+                                                                                                       "unit":  "breach_runner",
+                                                                                                       "x":  2200,
+                                                                                                       "z":  1600,
+                                                                                                       "facing":  {
+                                                                                                                      "x":  10000,
+                                                                                                                      "z":  0
+                                                                                                                  }
+                                                                                                   },
+                                                                                                   {
+                                                                                                       "id":  "enemy_breacher_s1",
+                                                                                                       "unit":  "breach_runner",
+                                                                                                       "x":  1400,
+                                                                                                       "z":  15000,
+                                                                                                       "facing":  {
+                                                                                                                      "x":  10000,
+                                                                                                                      "z":  0
+                                                                                                                  }
+                                                                                                   },
+                                                                                                   {
+                                                                                                       "id":  "enemy_stalker_1",
+                                                                                                       "unit":  "flank_stalker",
+                                                                                                       "x":  2400,
+                                                                                                       "z":  3800,
+                                                                                                       "facing":  {
+                                                                                                                      "x":  10000,
+                                                                                                                      "z":  0
+                                                                                                                  },
+                                                                                                       "aiProfile":  {
+                                                                                                                         "aggroMode":  "vip_target",
+                                                                                                                         "targetUnitId":  "ally_relay_core"
+                                                                                                                     }
+                                                                                                   }
+                                                                                               ]
+                                                                                },
+                                                                                {
+                                                                                    "id":  "wave_artillery_battery",
+                                                                                    "label":  "Artillery Battery",
+                                                                                    "trigger":  {
+                                                                                                    "kind":  "tick",
+                                                                                                    "atTick":  260
+                                                                                                },
+                                                                                    "telegraphTicks":  20,
+                                                                                    "spawns":  [
+                                                                                                   {
+                                                                                                       "id":  "enemy_mortar_1",
+                                                                                                       "unit":  "mortar",
+                                                                                                       "x":  3600,
+                                                                                                       "z":  13200,
+                                                                                                       "facing":  {
+                                                                                                                      "x":  10000,
+                                                                                                                      "z":  0
+                                                                                                                  },
+                                                                                                       "aiProfile":  {
+                                                                                                                         "behavior":  "mortar",
+                                                                                                                         "aggroMode":  "vip_target",
+                                                                                                                         "targetUnitId":  "ally_relay_core"
+                                                                                                                     }
+                                                                                                   },
+                                                                                                   {
+                                                                                                       "id":  "enemy_warden_1",
+                                                                                                       "unit":  "warden_drone",
+                                                                                                       "x":  2200,
+                                                                                                       "z":  8200,
+                                                                                                       "facing":  {
+                                                                                                                      "x":  10000,
+                                                                                                                      "z":  0
+                                                                                                                  }
+                                                                                                   }
+                                                                                               ]
+                                                                                },
+                                                                                {
+                                                                                    "id":  "wave_juggernaut_breach",
+                                                                                    "label":  "Juggernaut Breach",
+                                                                                    "trigger":  {
+                                                                                                    "kind":  "tick",
+                                                                                                    "atTick":  380
+                                                                                                },
+                                                                                    "telegraphTicks":  30,
+                                                                                    "spawns":  [
+                                                                                                   {
+                                                                                                       "id":  "enemy_juggernaut_boss",
+                                                                                                       "unit":  "siege_juggernaut",
+                                                                                                       "x":  3400,
+                                                                                                       "z":  8000,
+                                                                                                       "facing":  {
+                                                                                                                      "x":  10000,
+                                                                                                                      "z":  0
+                                                                                                                  }
+                                                                                                   },
+                                                                                                   {
+                                                                                                       "id":  "enemy_breacher_n3",
+                                                                                                       "unit":  "breach_runner",
+                                                                                                       "x":  2000,
+                                                                                                       "z":  1600,
+                                                                                                       "facing":  {
+                                                                                                                      "x":  10000,
+                                                                                                                      "z":  0
+                                                                                                                  }
+                                                                                                   },
+                                                                                                   {
+                                                                                                       "id":  "enemy_stalker_2",
+                                                                                                       "unit":  "flank_stalker",
+                                                                                                       "x":  1400,
+                                                                                                       "z":  15000,
+                                                                                                       "facing":  {
+                                                                                                                      "x":  10000,
+                                                                                                                      "z":  0
+                                                                                                                  },
+                                                                                                       "aiProfile":  {
+                                                                                                                         "aggroMode":  "vip_target",
+                                                                                                                         "targetUnitId":  "ally_relay_core"
+                                                                                                                     }
+                                                                                                   }
+                                                                                               ]
+                                                                                }
+                                                                            ]
+                                                              }
+                                    },
+                     "collapsed_parapets":  {
+                                                "displayName":  "Collapsed Parapets",
+                                                "description":  "Crumbling fortifications: fragile citadel parapets (80 HP) collapse quickly under fire, while a brittle outer gate barricade (120 HP) triggers the Breach Furnace trap early.",
+                                                "scenarioOverrides":  {
+                                                                          "obstacles":  [
+                                                                                            {
+                                                                                                "id":  "obs_mid_bunker",
+                                                                                                "kind":  "high",
+                                                                                                "minX":  5400,
+                                                                                                "maxX":  6600,
+                                                                                                "minZ":  5200,
+                                                                                                "maxZ":  7600,
+                                                                                                "height":  2600,
+                                                                                                "maxHp":  0
+                                                                                            },
+                                                                                            {
+                                                                                                "id":  "obs_pillar_nw",
+                                                                                                "kind":  "high",
+                                                                                                "minX":  10400,
+                                                                                                "maxX":  11400,
+                                                                                                "minZ":  3400,
+                                                                                                "maxZ":  4800,
+                                                                                                "height":  2800,
+                                                                                                "maxHp":  0
+                                                                                            },
+                                                                                            {
+                                                                                                "id":  "obs_pillar_sw",
+                                                                                                "kind":  "high",
+                                                                                                "minX":  10400,
+                                                                                                "maxX":  11400,
+                                                                                                "minZ":  11200,
+                                                                                                "maxZ":  12600,
+                                                                                                "height":  2800,
+                                                                                                "maxHp":  0
+                                                                                            },
+                                                                                            {
+                                                                                                "id":  "obs_west_gate_barricade",
+                                                                                                "kind":  "low",
+                                                                                                "minX":  10500,
+                                                                                                "maxX":  11200,
+                                                                                                "minZ":  6800,
+                                                                                                "maxZ":  9200,
+                                                                                                "height":  780,
+                                                                                                "maxHp":  120
+                                                                                            },
+                                                                                            {
+                                                                                                "id":  "obs_north_bulkhead",
+                                                                                                "kind":  "low",
+                                                                                                "minX":  12600,
+                                                                                                "maxX":  13300,
+                                                                                                "minZ":  1600,
+                                                                                                "maxZ":  3100,
+                                                                                                "height":  780,
+                                                                                                "maxHp":  200
+                                                                                            },
+                                                                                            {
+                                                                                                "id":  "obs_south_barricade",
+                                                                                                "kind":  "low",
+                                                                                                "minX":  8600,
+                                                                                                "maxX":  9300,
+                                                                                                "minZ":  12600,
+                                                                                                "maxZ":  14400,
+                                                                                                "height":  780,
+                                                                                                "maxHp":  220
+                                                                                            },
+                                                                                            {
+                                                                                                "id":  "obs_citadel_parapet_n",
+                                                                                                "kind":  "low",
+                                                                                                "minX":  15600,
+                                                                                                "maxX":  16200,
+                                                                                                "minZ":  4800,
+                                                                                                "maxZ":  6500,
+                                                                                                "height":  780,
+                                                                                                "maxHp":  80
+                                                                                            },
+                                                                                            {
+                                                                                                "id":  "obs_citadel_parapet_s",
+                                                                                                "kind":  "low",
+                                                                                                "minX":  15600,
+                                                                                                "maxX":  16200,
+                                                                                                "minZ":  9500,
+                                                                                                "maxZ":  11200,
+                                                                                                "height":  780,
+                                                                                                "maxHp":  80
+                                                                                            }
+                                                                                        ]
+                                                                      }
+                                            }
+                 },
+    "replays":  [
+                    {
+                        "id":  "citadel_hold",
+                        "label":  "Strategy A — Citadel Hold (DSL)",
+                        "path":  "replays/citadel_hold.dsl",
+                        "kind":  "dsl"
+                    },
+                    {
+                        "id":  "citadel_hold_replay",
+                        "label":  "Strategy A — Citadel Hold (Verified Replay)",
+                        "path":  "replays/citadel_hold.replay.json",
+                        "kind":  "replay"
+                    },
+                    {
+                        "id":  "ridge_sally",
+                        "label":  "Strategy B — North Rail Ridge Sally (DSL)",
+                        "path":  "replays/ridge_sally.dsl",
+                        "kind":  "dsl"
+                    },
+                    {
+                        "id":  "ridge_sally_replay",
+                        "label":  "Strategy B — North Rail Ridge Sally (Verified Replay)",
+                        "path":  "replays/ridge_sally.replay.json",
+                        "kind":  "replay"
+                    }
+                ]
+}
