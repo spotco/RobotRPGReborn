@@ -1,0 +1,167 @@
+{
+  "extendsShared": true,
+  "schemaVersion": 6,
+  "ruleset": "tactical-lab-v6",
+  "tactics": {
+    "citadel_bulwark": {
+      "displayName": "Citadel Bulwark",
+      "description": "Hold the elevated citadel ramp choke with directional Aegis toward threats and Counter-Bash enemy casters.",
+      "decisionIntervalTicks": 10,
+      "positionMode": "hold_ground",
+      "preferredGapMm": 600,
+      "targetPriority": "threat_to_allies",
+      "useQ": true,
+      "useE": true,
+      "qMinEnergy": 18,
+      "eMinEnergy": 24,
+      "healHpThresholdBps": 8000,
+      "interruptOnlyOnCast": true,
+      "dodgeTelegraphs": false
+    },
+    "citadel_engineer": {
+      "displayName": "Citadel Engineer",
+      "description": "Anchor the Relay Core Sanctum, sustain allies and Core with repair fields and Drone Patch, and mine approaching hostiles.",
+      "decisionIntervalTicks": 10,
+      "positionMode": "objective",
+      "preferredGapMm": 5500,
+      "targetPriority": "nearest",
+      "useQ": true,
+      "useE": true,
+      "qMinEnergy": 26,
+      "eMinEnergy": 24,
+      "healHpThresholdBps": 8500,
+      "interruptOnlyOnCast": false,
+      "dodgeTelegraphs": false
+    }
+  },
+  "units": {
+    "bastion_engineer": {
+      "displayName": "Bastion Engineer",
+      "frame": "SERAPH-ENG",
+      "team": "ally",
+      "role": "engineer",
+      "defaultTactic": "citadel_engineer",
+      "visual": {
+        "model": "/assets/models/seraph_09.glb",
+        "portrait": "/assets/pilots/simone.png",
+        "accentColor": "#34d399",
+        "roleIcon": "/assets/icons/role_support.png"
+      },
+      "maxHp": 420,
+      "maxEnergy": 100,
+      "maxBreak": 95,
+      "radius": 450,
+      "height": 900,
+      "weight": 105,
+      "speed": 80,
+      "leash": 0,
+      "auto": {
+        "displayName": "Pulse Carbine",
+        "visual": "shot",
+        "trajectory": "direct",
+        "range": 7500,
+        "intervalTicks": 42,
+        "damage": 9,
+        "break": 3,
+        "knockbackMm": 35,
+        "castPushbackTicks": 1,
+        "delivery": {
+          "type": "direct",
+          "speedMmPerTick": 2100,
+          "radius": 125,
+          "filter": "all_bodies",
+          "splashRadius": 650,
+          "obstacleDamage": 9
+        }
+      },
+      "autoHeal": {
+        "displayName": "Drone Patch",
+        "range": 7000,
+        "heal": 24,
+        "thresholdBps": 8200,
+        "delivery": {
+          "type": "direct",
+          "speedMmPerTick": 2000,
+          "radius": 125,
+          "filter": "ally_only",
+          "splashRadius": 650,
+          "obstacleDamage": 0
+        }
+      },
+      "skills": {
+        "Q": "lab_repair_field",
+        "E": "lab_proximity_mine"
+      }
+    },
+    "breach_runner": {
+      "displayName": "Breach Runner",
+      "frame": "MANTIS-BREACH",
+      "team": "enemy",
+      "role": "breacher",
+      "visual": {
+        "model": "/assets/models/razor_mantis.glb",
+        "accentColor": "#ec4899"
+      },
+      "aiProfile": {
+        "behavior": "objective_hunter",
+        "aggroMode": "nearest",
+        "targetZoneId": "zone_core_sanctum",
+        "skillPriority": ["Q", "E"]
+      },
+      "maxHp": 150,
+      "maxEnergy": 100,
+      "maxBreak": 60,
+      "radius": 450,
+      "height": 900,
+      "weight": 90,
+      "speed": 104,
+      "leash": 0,
+      "auto": {
+        "displayName": "Breach Claws",
+        "visual": "slash",
+        "trajectory": "ground",
+        "range": 620,
+        "intervalTicks": 34,
+        "damage": 13,
+        "break": 4,
+        "knockbackMm": 65,
+        "castPushbackTicks": 2,
+        "delivery": {
+          "type": "swing",
+          "travelTicks": 1,
+          "activeTicks": 3,
+          "obstacleDamage": 18
+        }
+      },
+      "skills": {
+        "Q": "hound_dash",
+        "E": "lab_overdrive_buff"
+      }
+    },
+    "relay_beacon": {
+      "maxHp": 900
+    },
+    "sentinel": {
+      "maxHp": 410
+    },
+    "arc_marksman": {
+      "maxHp": 170
+    },
+    "breach_sapper": {
+      "maxHp": 180
+    },
+    "flank_stalker": {
+      "maxHp": 170
+    },
+    "mortar": {
+      "maxHp": 210
+    },
+    "warden_drone": {
+      "maxHp": 175
+    },
+    "siege_juggernaut": {
+      "maxHp": 565,
+      "maxBreak": 130
+    }
+  }
+}
