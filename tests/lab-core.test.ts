@@ -1931,13 +1931,13 @@ test('LAB-18 — Registered 3-level catalog (First Breach, Assault, Defense) val
 
   let verifiedReplayCount = 0;
   for (const entry of catalog) {
-    const basePkg = loadLevelPackage(entry.id, null, process.cwd());
+    const basePkg = loadLevelPackage(entry.id, { rootDir: process.cwd(), variantId: null });
     const baseVal = validateContent(basePkg.tuning, basePkg.scenario);
     assert.equal(baseVal.ok, true, `${entry.id} default validation failed: ${JSON.stringify(baseVal.issues)}`);
 
     // Validate every declared variant
     for (const variantId of Object.keys(basePkg.manifest.variants ?? {})) {
-      const varPkg = loadLevelPackage(entry.id, variantId, process.cwd());
+      const varPkg = loadLevelPackage(entry.id, { rootDir: process.cwd(), variantId });
       const varVal = validateContent(varPkg.tuning, varPkg.scenario);
       assert.equal(
         varVal.ok,
